@@ -25,7 +25,7 @@ import java.util.UUID
 class MainActivity : Activity() {
 
     private val purple = BoustioDesign.teal
-    private val dark = Color.rgb(20, 49, 52)
+    private val dark = BoustioDesign.ink
     private val background = Color.rgb(244, 250, 249)
 
     private val prefs by lazy {
@@ -101,8 +101,8 @@ class MainActivity : Activity() {
             else -> showDashboard()
         }
     }
-    private val muted = Color.rgb(108, 120, 117)
-    private val mint = Color.rgb(231, 244, 239)
+    private val muted = BoustioDesign.muted
+    private val mint = BoustioDesign.mint
 
     data class Booking(
         val id: String,
@@ -209,7 +209,7 @@ class MainActivity : Activity() {
         renderedRoute = next
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.rgb(249, 250, 248))
+            setBackgroundColor(BoustioDesign.page)
         }
         val scroll = ScrollView(this).apply {
             isFillViewport = false
@@ -246,7 +246,7 @@ class MainActivity : Activity() {
             root.fitsSystemWindows = true
         }
         window.navigationBarColor = Color.WHITE
-        window.statusBarColor = Color.rgb(249, 250, 248)
+        window.statusBarColor = BoustioDesign.page
         @Suppress("DEPRECATION")
         window.decorView.systemUiVisibility =
             View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
@@ -1249,7 +1249,7 @@ class MainActivity : Activity() {
         fun dateAction(label: String, description: String, action: () -> Unit) {
             val selected = label == "Today" && selectedDate == today()
             val tile = android.widget.FrameLayout(this).apply {
-                background = rounded(if (selected) Color.rgb(0, 105, 100) else mint, dp(12).toFloat())
+                background = rounded(if (selected) BoustioDesign.deepTeal else mint, dp(12).toFloat())
                 contentDescription = description
                 isClickable = true
                 isFocusable = true
