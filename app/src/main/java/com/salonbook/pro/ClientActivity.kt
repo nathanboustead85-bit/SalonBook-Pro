@@ -29,14 +29,14 @@ class ClientActivity : Activity() {
     private val prefs by lazy { getSharedPreferences("salonbook_data", MODE_PRIVATE) }
     private val records = mutableListOf<Client>()
     private lateinit var content: LinearLayout
-    private val ink = Color.rgb(20, 49, 52)
-    private val teal = Color.rgb(0, 139, 131)
-    private val muted = Color.rgb(108, 120, 117)
+    private val ink = BoustioDesign.ink
+    private val teal = BoustioDesign.teal
+    private val muted = BoustioDesign.muted
     private var query = ""
     private var sortBy = "Name A-Z"
     private var contactFilter = "All clients"
     private var clientDataReadable = true
-    private val mint = Color.rgb(231, 244, 239)
+    private val mint = BoustioDesign.mint
 
     data class Client(val id: String, var name: String, var phone: String,
                       var email: String, var notes: String)
@@ -138,7 +138,7 @@ class ClientActivity : Activity() {
     private fun render() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.rgb(249, 250, 248))
+            setBackgroundColor(BoustioDesign.page)
             fitsSystemWindows = true
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
@@ -149,7 +149,7 @@ class ClientActivity : Activity() {
             }
         } else root.fitsSystemWindows = true
         window.navigationBarColor = Color.WHITE
-        window.statusBarColor = Color.rgb(249, 250, 248)
+        window.statusBarColor = BoustioDesign.page
         @Suppress("DEPRECATION")
         window.decorView.systemUiVisibility =
             View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
@@ -214,7 +214,7 @@ class ClientActivity : Activity() {
         searchRow.addView(search, LinearLayout.LayoutParams(0, dp(52), 1f))
         val clearSearch = Button(this).apply {
             background = surface(mint)
-            setTextColor(Color.rgb(0, 105, 100))
+            setTextColor(BoustioDesign.deepTeal)
             minHeight = dp(48)
             text = "Clear"
             contentDescription = "Clear client search"
@@ -270,7 +270,7 @@ class ClientActivity : Activity() {
         // One-tap recovery to the full A-Z directory without changing client data.
         content.addView(Button(this).apply {
             background = surface(mint)
-            setTextColor(Color.rgb(0, 105, 100))
+            setTextColor(BoustioDesign.deepTeal)
             minHeight = dp(48)
             text = "Reset search and sorting"
             isAllCaps = false
@@ -296,7 +296,7 @@ class ClientActivity : Activity() {
         content.addView(label("CLIENT MANAGEMENT TOOLS", 12f, true).apply { setTextColor(teal) })
         content.addView(Button(this).apply {
             background = surface(mint)
-            setTextColor(Color.rgb(0, 105, 100))
+            setTextColor(BoustioDesign.deepTeal)
             minHeight = dp(48)
             text = "Check possible duplicate clients"
             isAllCaps = false
@@ -304,7 +304,7 @@ class ClientActivity : Activity() {
         }, LinearLayout.LayoutParams(-1, dp(52)).apply { bottomMargin = dp(12) })
         content.addView(Button(this).apply {
             background = surface(mint)
-            setTextColor(Color.rgb(0, 105, 100))
+            setTextColor(BoustioDesign.deepTeal)
             minHeight = dp(48)
             text = "Client data integrity check"
             isAllCaps = false
@@ -630,7 +630,7 @@ class ClientActivity : Activity() {
         if (c.phone.isNotBlank()) {
             contactAction(Button(this).apply {
             background = surface(mint)
-            setTextColor(Color.rgb(0, 105, 100))
+            setTextColor(BoustioDesign.deepTeal)
             minHeight = dp(48)
                 text = "Call"
                 background = surface(Color.rgb(221, 244, 232))
@@ -649,7 +649,7 @@ class ClientActivity : Activity() {
         if (c.email.isNotBlank()) {
             contactAction(Button(this).apply {
             background = surface(mint)
-            setTextColor(Color.rgb(0, 105, 100))
+            setTextColor(BoustioDesign.deepTeal)
             minHeight = dp(48)
                 text = "Email"
                 background = surface(Color.rgb(225, 237, 252))
@@ -668,7 +668,7 @@ class ClientActivity : Activity() {
         if (c.phone.isNotBlank()) {
             extraActions.add(Button(this).apply {
             background = surface(mint)
-            setTextColor(Color.rgb(0, 105, 100))
+            setTextColor(BoustioDesign.deepTeal)
             minHeight = dp(48)
                 text = "Copy phone number"
                 isAllCaps = false
@@ -682,7 +682,7 @@ class ClientActivity : Activity() {
         if (c.email.isNotBlank()) {
             extraActions.add(Button(this).apply {
             background = surface(mint)
-            setTextColor(Color.rgb(0, 105, 100))
+            setTextColor(BoustioDesign.deepTeal)
             minHeight = dp(48)
                 text = "Copy email address"
                 isAllCaps = false
@@ -696,7 +696,7 @@ class ClientActivity : Activity() {
         whatsappNumber(c.phone)?.let { number ->
             contactAction(Button(this).apply {
             background = surface(mint)
-            setTextColor(Color.rgb(0, 105, 100))
+            setTextColor(BoustioDesign.deepTeal)
             minHeight = dp(48)
                 text = "WhatsApp"
                 background = surface(Color.rgb(218, 245, 225))
@@ -714,7 +714,7 @@ class ClientActivity : Activity() {
         }
         extraActions.add(Button(this).apply {
             background = surface(mint)
-            setTextColor(Color.rgb(0, 105, 100))
+            setTextColor(BoustioDesign.deepTeal)
             minHeight = dp(48)
             text = "Copy client summary"
             isAllCaps = false
@@ -731,7 +731,7 @@ class ClientActivity : Activity() {
         })
         extraActions.add(Button(this).apply {
             background = surface(mint)
-            setTextColor(Color.rgb(0, 105, 100))
+            setTextColor(BoustioDesign.deepTeal)
             minHeight = dp(48)
             text = "Share client contact"
             isAllCaps = false
