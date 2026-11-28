@@ -20,10 +20,10 @@ import java.util.UUID
 class ManagementActivity : Activity() {
 
     private val teal = BoustioDesign.teal // Option C signature teal
-    private val dark = Color.rgb(23, 51, 50)
-    private val muted = Color.rgb(101, 113, 111)
-    private val backgroundColor = Color.rgb(247, 248, 246)
-    private val panelColor = Color.rgb(231, 243, 239)
+    private val dark = BoustioDesign.ink
+    private val muted = BoustioDesign.muted
+    private val backgroundColor = BoustioDesign.page
+    private val panelColor = BoustioDesign.mint
     private val white = Color.WHITE
 
     private val prefs by lazy {
