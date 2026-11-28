@@ -604,9 +604,11 @@ class MainActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL
             weightSum = 3f
         }
+        val dashboardDate = today()
+        val upcomingBookings = bookings.filter { it.date >= dashboardDate }
         listOf(
-            dashboardStat("Today", bookings.count { it.date == today() }),
-            dashboardStat("Upcoming", bookings.count { it.date >= today() }),
+            dashboardStat("Today", upcomingBookings.count { it.date == dashboardDate }),
+            dashboardStat("Upcoming", upcomingBookings.size),
             dashboardStat("Total bookings", bookings.size)
         ).forEach { stat ->
             stats.addView(stat, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply {
@@ -622,7 +624,7 @@ class MainActivity : Activity() {
         homeAction("Clients", "View your customer records") { showClients() }
 
         sectionLabel("Upcoming appointments")
-        val upcoming = bookings.filter { it.date >= today() }
+        val upcoming = upcomingBookings
             .sortedWith(compareBy<Booking> { it.date }.thenBy { it.time })
             .take(3)
         if (upcoming.isEmpty()) {
@@ -2080,8 +2082,9 @@ class MainActivity : Activity() {
             openChild(Intent(this, ClientActivity::class.java))
         }
         sectionLabel("Appointment clients")
-        val names = bookings.map { it.client.trim() }.filter { it.isNotEmpty() }
-            .distinct().sortedWith(String.CASE_INSENSITIVE_ORDER)
+        val clientCounts = bookings.groupingBy { it.client.trim() }.eachCount()
+        val names = clientCounts.keys.filter { it.isNotEmpty() }
+            .sortedWith(String.CASE_INSENSITIVE_ORDER)
         if (names.isEmpty()) {
             premiumCard("♙", "No appointment clients yet",
                 "Create a booking or add a client profile") {
@@ -2089,7 +2092,7 @@ class MainActivity : Activity() {
             }
         } else {
             names.forEach { name ->
-                val count = bookings.count { it.client.trim() == name }
+                val count = clientCounts.getValue(name)
                 premiumCard("♙", name, "$count appointment(s) • view history") {
                     showClientDetails(name)
                 }
