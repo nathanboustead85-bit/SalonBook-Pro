@@ -1,0 +1,3 @@
+# Phase 74 final verification
+
+Automated checks must all pass before installing the signed isolated TEST APK. On Samsung, retain DEV and TEST installations; do not uninstall or clear data. Verify dashboard and navigation, calendar and selected date, client counts and directory, staff/service routes, private portfolio and messaging previews, notification and booking preference drafts, rotation and reopening. Confirm original DEV appointments and customer records remain unchanged. Do not send real messages or publish bookings. Physical iPhone/tablet checks, live employee permissions and production approval remain outstanding. Source assertions are not device UI tests. No production deployment authorised.
