@@ -219,13 +219,27 @@ class MainActivity : Activity() {
             setPadding(dp(20), dp(24), dp(20), dp(30))
         }
         screenScroll = scroll
-        scroll.addView(container)
+        scroll.addView(container, android.widget.FrameLayout.LayoutParams(-1, -2, Gravity.CENTER_HORIZONTAL))
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
-        root.addView(bottomNavigation())
+        val navigation = bottomNavigation()
+        root.addView(navigation, LinearLayout.LayoutParams(-1, -2).apply { gravity = Gravity.CENTER_HORIZONTAL })
+        root.addOnLayoutChangeListener { _, left, _, right, _, _, _, _, _ ->
+            val available = right - left - root.paddingLeft - root.paddingRight
+            if (available > 0) {
+                val contentWidth = minOf(available, dp(840))
+                val navigationWidth = minOf(available, dp(720))
+                if (container.layoutParams.width != contentWidth) {
+                    container.layoutParams = container.layoutParams.apply { width = contentWidth }
+                }
+                if (navigation.layoutParams.width != navigationWidth) {
+                    navigation.layoutParams = navigation.layoutParams.apply { width = navigationWidth }
+                }
+            }
+        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             root.setOnApplyWindowInsetsListener { view, insets ->
                 val bars = insets.getInsets(WindowInsets.Type.systemBars())
-                view.setPadding(0, bars.top, 0, bars.bottom)
+                view.setPadding(bars.left, bars.top, bars.right, bars.bottom)
                 insets
             }
         } else {
