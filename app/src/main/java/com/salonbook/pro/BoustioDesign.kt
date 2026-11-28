@@ -9,6 +9,11 @@ import android.view.View
 
 internal object BoustioDesign {
     val teal = Color.rgb(0,139,131)
+    val ink = Color.rgb(20,49,52)
+    val muted = Color.rgb(82,99,96)
+    val mint = Color.rgb(231,244,239)
+    val page = Color.rgb(249,250,248)
+    val deepTeal = Color.rgb(0,105,100)
     data class Tile(val kind: String, val background: Int, val foreground: Int)
     private fun tile(kind: String, bg: String, fg: String) = Tile(kind, Color.parseColor(bg), Color.parseColor(fg))
     fun tileFor(title: String): Tile {
