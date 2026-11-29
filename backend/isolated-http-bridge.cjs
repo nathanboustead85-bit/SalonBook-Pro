@@ -13,7 +13,7 @@ function createBridge(options){
    const body=JSON.parse(Buffer.concat(chunks).toString("utf8"));
    const receipt=await handle(req.headers.authorization,body);
    reply(200,receipt);
-  }catch(e){if(!res.destroyed)reply(e.message==="Unauthenticated"?401:400,{error:"Request rejected"});}
+  }catch(e){if(!res.destroyed)reply(e.message==="Unauthenticated"?401:400,{error:"Request rejected",...(options.classifyLoadConflicts===true?{category:e.message==="Occupied"?"slot-conflict":"other-rejection"}:{})});}
  });
 }
 async function listenBridge(options){
