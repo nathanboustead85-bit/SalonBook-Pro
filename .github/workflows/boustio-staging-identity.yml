@@ -16,16 +16,27 @@ jobs:
         run: |
           set -euo pipefail
           python3 - <<'PY'
-          import os, json, urllib.request, urllib.parse
+          import os, json, urllib.request, urllib.parse, urllib.error, base64
           audience = 'https://iam.googleapis.com/projects/1035453677284/locations/global/workloadIdentityPools/boustio-github-staging/providers/github-actions'
           url = os.environ['ACTIONS_ID_TOKEN_REQUEST_URL'] + '&' + urllib.parse.urlencode({'audience': audience})
           req = urllib.request.Request(url, headers={'Authorization': 'Bearer ' + os.environ['ACTIONS_ID_TOKEN_REQUEST_TOKEN']})
           with urllib.request.urlopen(req, timeout=30) as response:
               jwt = json.load(response)['value']
+          claims = json.loads(base64.urlsafe_b64decode(jwt.split('.')[1] + '=' * (-len(jwt.split('.')[1]) % 4)))
+          expected = dict(repository_id='1438383994', repository_owner_id='346351662', repository='nathanboustead85-bit/SalonBook-Pro', ref='refs/heads/boustio-staging-identity', sub='repo:nathanboustead85-bit/SalonBook-Pro:environment:boustio-staging', workflow_ref='nathanboustead85-bit/SalonBook-Pro/.github/workflows/boustio-staging-identity.yml@refs/heads/boustio-staging-identity', event_name='workflow_dispatch', aud=audience)
+          for key, value in expected.items():
+              print(f'Claim {key}: {"match" if claims.get(key) == value else "MISMATCH"}')
           body = dict(audience='//iam.googleapis.com/' + audience.split('https://iam.googleapis.com/')[1], grantType='urn:ietf:params:oauth:grant-type:token-exchange', requestedTokenType='urn:ietf:params:oauth:token-type:access_token', scope='https://www.googleapis.com/auth/cloud-platform', subjectTokenType='urn:ietf:params:oauth:token-type:jwt', subjectToken=jwt)
           req = urllib.request.Request('https://sts.googleapis.com/v1/token', data=json.dumps(body).encode(), headers={'Content-Type':'application/json'})
-          with urllib.request.urlopen(req, timeout=30) as response:
-              result = json.load(response)
+          try:
+              with urllib.request.urlopen(req, timeout=30) as response:
+                  result = json.load(response)
+          except urllib.error.HTTPError as exc:
+              error = json.loads(exc.read())
+              description = str(error.get('error_description', '')).lower()
+              categories = ['attribute condition', 'audience', 'issuer', 'disabled', 'not found', 'subject token', 'attribute mapping']
+              print('STS HTTP status:', exc.code, 'category:', next((c for c in categories if c in description), 'unclassified'))
+              raise SystemExit(1) from None
           assert result.get('access_token')
           print('Federation token exchange succeeded; no resource access attempted.')
           PY
