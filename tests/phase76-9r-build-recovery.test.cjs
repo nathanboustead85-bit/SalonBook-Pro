@@ -1,0 +1,1 @@
+const {test}=require('node:test');const a=require('node:assert/strict');const fs=require('node:fs');test('retain mirror routing for affected dependency groups',()=>{const s=fs.readFileSync('settings.gradle.kts','utf8');for(const g of ['junit','org.json','org.robolectric','com.google.code.gson','com.google.errorprone'])a.ok(s.includes('includeGroup("'+g+'")'));});
