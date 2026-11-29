@@ -1,0 +1,3 @@
+# Secure integration readiness
+
+Candidate Firestore rules require verified ownership for latest backup reads and writes; verified owner access remains supported. Existing unverified owners must verify email before cloud backup access if these rules are eventually deployed. No migration, deletion or deployment performed. Emulator test checks verified owners, other tenants, unverified owners, anonymous clients, non-latest backup writes and shared backend token authentication including disabled accounts. Production credentials, actual staging connectivity, full endpoint integration and device compatibility remain unverified. Review legacy backup compatibility before deployment.
