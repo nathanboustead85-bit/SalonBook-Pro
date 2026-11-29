@@ -23,7 +23,7 @@ jobs:
           with urllib.request.urlopen(req, timeout=30) as response:
               jwt = json.load(response)['value']
           claims = json.loads(base64.urlsafe_b64decode(jwt.split('.')[1] + '=' * (-len(jwt.split('.')[1]) % 4)))
-          expected = dict(repository_id='1438383994', repository_owner_id='346351662', repository='nathanboustead85-bit/SalonBook-Pro', ref='refs/heads/boustio-staging-identity', sub='repo:nathanboustead85-bit/SalonBook-Pro:environment:boustio-staging', workflow_ref='nathanboustead85-bit/SalonBook-Pro/.github/workflows/boustio-staging-identity.yml@refs/heads/boustio-staging-identity', event_name='workflow_dispatch', aud=audience)
+          expected = dict(repository_id='1438383994', repository_owner_id='346351662', repository='nathanboustead85-bit/SalonBook-Pro', ref='refs/heads/boustio-staging-identity', sub='repo:nathanboustead85-bit@346351662/SalonBook-Pro@1438383994:environment:boustio-staging', workflow_ref='nathanboustead85-bit/SalonBook-Pro/.github/workflows/boustio-staging-identity.yml@refs/heads/boustio-staging-identity', event_name='workflow_dispatch', aud=audience)
           for key, value in expected.items():
               print(f'Claim {key}: {"match" if claims.get(key) == value else "MISMATCH"}')
           if any(claims.get(k) != v for k, v in expected.items()):
