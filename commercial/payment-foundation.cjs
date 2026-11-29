@@ -1,0 +1,5 @@
+'use strict';
+const {policy}=require('./subscription-policy.cjs');
+function sandboxCheckout(businessId){if(typeof businessId!=='string'||!/^[A-Za-z0-9_-]{1,128}$/.test(businessId))throw Error('Invalid business');return Object.freeze({businessId,mode:'simulation',currency:policy.currency,amountMinor:policy.monthlyPriceMinor,interval:'month',trialDays:policy.trialDays,liveBillingEnabled:false});}
+function evaluateSandboxPayment(intent,event){if(!intent||intent.mode!=='simulation'||intent.liveBillingEnabled!==false||intent.currency!==policy.currency||intent.amountMinor!==policy.monthlyPriceMinor)throw Error('Invalid intent');if(!event||event.mode!=='simulation'||event.businessId!==intent.businessId||event.currency!==policy.currency||event.amountMinor!==policy.monthlyPriceMinor||!['succeeded','failed','pending'].includes(event.status))throw Error('Invalid simulated event');return Object.freeze({status:event.status,simulationOnly:true,grantPaidAccess:false,chargeCustomer:false});}
+module.exports={sandboxCheckout,evaluateSandboxPayment};
