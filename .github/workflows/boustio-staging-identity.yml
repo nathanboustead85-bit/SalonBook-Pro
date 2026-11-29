@@ -56,4 +56,18 @@ jobs:
               raise SystemExit(1) from None
           assert impersonated.get('accessToken')
           print('Dedicated staging service account impersonation succeeded; no resource access attempted.')
+          permissions = ['resourcemanager.projects.get','resourcemanager.projects.setIamPolicy','datastore.entities.get','datastore.entities.list','datastore.entities.create','datastore.entities.update','datastore.entities.delete','firebaseauth.users.get','firebaseauth.users.create','firebaseauth.users.update','firebaseauth.users.delete','iam.serviceAccounts.actAs','cloudfunctions.functions.create','storage.buckets.list']
+          for project in ['boustio-staging','salonbook-pro-ad5ff']:
+              endpoint = 'https://cloudresourcemanager.googleapis.com/v1/projects/' + project + ':testIamPermissions'
+              request = urllib.request.Request(endpoint, data=json.dumps({'permissions':permissions}).encode(), headers={'Authorization':'Bearer '+impersonated['accessToken'],'Content-Type':'application/json'})
+              try:
+                  with urllib.request.urlopen(request, timeout=30) as response:
+                      checked = json.load(response)
+              except urllib.error.HTTPError as exc:
+                  print('Permission query inconclusive:', project, exc.code)
+                  raise SystemExit(1) from None
+              if not isinstance(checked, dict) or checked.get('permissions', []) != []:
+                  print('Unexpected permission response:', project)
+                  raise SystemExit(1)
+              print('No tested project-level permissions returned:', project)
           PY
