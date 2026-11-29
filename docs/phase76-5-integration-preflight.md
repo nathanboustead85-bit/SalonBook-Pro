@@ -1,0 +1,3 @@
+# Unified integration preparation
+
+Local-only preflight validates demo-boustio, loopback emulator endpoints, synthetic-only configuration, disabled live features and declared contract version 1 for Android, business web, customer web and backend. Version 1 is a proposed integration manifest convention, not evidence of actual compatibility. This pure function does not inspect runtime client configurations, authenticate evidence or connect components. Phase 76.6 must wire it into the isolated integration runner and exercise actual shared backend journeys. Cloud staging remains blocked pending independent project/IAM/budget verification. No deployment or real data access.
