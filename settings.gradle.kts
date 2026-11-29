@@ -1,4 +1,21 @@
 pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
-dependencyResolutionManagement { repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS); repositories { google(); mavenCentral() } }
+dependencyResolutionManagement {
+    repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+    repositories {
+        exclusiveContent {
+            forRepository {
+                maven {
+                    name = "GoogleCentralGsonMirror"
+                    url = uri("https://maven-central.storage-download.googleapis.com/maven2")
+                }
+            }
+            filter {
+                includeGroup("com.google.code.gson")
+            }
+        }
+        google()
+        mavenCentral()
+    }
+}
 rootProject.name = "SalonBookPro"
 include(":app")
