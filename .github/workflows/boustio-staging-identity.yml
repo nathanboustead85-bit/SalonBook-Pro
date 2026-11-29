@@ -11,7 +11,7 @@ jobs:
     permissions:
       id-token: write
     steps:
-      - name: Verify federation without service account impersonation
+      - name: Verify federation and dedicated service account impersonation
         shell: bash
         run: |
           set -euo pipefail
@@ -26,6 +26,8 @@ jobs:
           expected = dict(repository_id='1438383994', repository_owner_id='346351662', repository='nathanboustead85-bit/SalonBook-Pro', ref='refs/heads/boustio-staging-identity', sub='repo:nathanboustead85-bit/SalonBook-Pro:environment:boustio-staging', workflow_ref='nathanboustead85-bit/SalonBook-Pro/.github/workflows/boustio-staging-identity.yml@refs/heads/boustio-staging-identity', event_name='workflow_dispatch', aud=audience)
           for key, value in expected.items():
               print(f'Claim {key}: {"match" if claims.get(key) == value else "MISMATCH"}')
+          if any(claims.get(k) != v for k, v in expected.items()):
+              raise SystemExit('Unexpected identity claims')
           subject = claims.get('sub')
           if isinstance(subject, str) and len(subject) <= 1024:
               print('OIDC subject (non-secret identity claim):', json.dumps(subject))
@@ -43,4 +45,15 @@ jobs:
               raise SystemExit(1) from None
           assert result.get('access_token')
           print('Federation token exchange succeeded; no resource access attempted.')
+          account = 'boustio-staging-tester@boustio-staging.iam.gserviceaccount.com'
+          endpoint = 'https://iamcredentials.googleapis.com/v1/projects/-/serviceAccounts/' + account + ':generateAccessToken'
+          request = urllib.request.Request(endpoint, data=json.dumps({'scope':['https://www.googleapis.com/auth/cloud-platform'],'lifetime':'600s'}).encode(), headers={'Authorization':'Bearer ' + result['access_token'],'Content-Type':'application/json'})
+          try:
+              with urllib.request.urlopen(request, timeout=30) as response:
+                  impersonated = json.load(response)
+          except urllib.error.HTTPError as exc:
+              print('Service account impersonation HTTP status:', exc.code)
+              raise SystemExit(1) from None
+          assert impersonated.get('accessToken')
+          print('Dedicated staging service account impersonation succeeded; no resource access attempted.')
           PY
