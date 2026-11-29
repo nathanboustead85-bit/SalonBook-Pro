@@ -1,0 +1,49 @@
+{
+  "gates": [
+    {
+      "id": "performance",
+      "status": "open"
+    },
+    {
+      "id": "cloud-staging",
+      "status": "open"
+    },
+    {
+      "id": "cloud-capacity",
+      "status": "open"
+    },
+    {
+      "id": "full-ui-connectivity",
+      "status": "open"
+    },
+    {
+      "id": "physical-devices",
+      "status": "open"
+    },
+    {
+      "id": "independent-security",
+      "status": "open"
+    },
+    {
+      "id": "commercial-provider",
+      "status": "open"
+    },
+    {
+      "id": "data-recovery",
+      "status": "open"
+    },
+    {
+      "id": "legal-and-privacy",
+      "status": "open"
+    },
+    {
+      "id": "deployment-approval",
+      "status": "open"
+    }
+  ],
+  "productionAuthorized": false,
+  "liveBookings": false,
+  "livePayments": false,
+  "liveMessaging": false,
+  "maxConcurrentUsers": 1000
+}
