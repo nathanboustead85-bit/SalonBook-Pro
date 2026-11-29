@@ -1,0 +1,17 @@
+{
+  "stagingProjectId": null,
+  "protectedProjectIds": [],
+  "spendingApprovalGBP": null,
+  "maxConcurrentUsers": 1000,
+  "cloudExecutionAuthorized": false,
+  "liveFeaturesEnabled": false,
+  "evidence": {
+    "projectIsolation": null,
+    "iam": null,
+    "budgetAlerts": null,
+    "quotaLimits": null,
+    "syntheticData": null,
+    "monitoring": null,
+    "cleanup": null
+  }
+}
