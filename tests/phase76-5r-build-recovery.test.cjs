@@ -1,0 +1,1 @@
+const {test}=require('node:test');const a=require('node:assert/strict');const fs=require('node:fs');test('retain targeted mirror routing',()=>{const s=fs.readFileSync('settings.gradle.kts','utf8');a.match(s,/includeGroup\("com.google.errorprone"\)/);a.match(s,/includeGroup\("com.google.code.gson"\)/);});
