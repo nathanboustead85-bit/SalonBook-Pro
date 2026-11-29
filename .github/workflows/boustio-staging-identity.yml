@@ -70,4 +70,22 @@ jobs:
                   print('Unexpected permission response:', project)
                   raise SystemExit(1)
               print('No tested project-level permissions returned:', project)
+          # Metadata-only request: never query documents or perform writes.
+          for project in ['boustio-staging','salonbook-pro-ad5ff']:
+              endpoint = 'https://firestore.googleapis.com/v1/projects/' + project + '/databases/(default)'
+              request = urllib.request.Request(endpoint, headers={'Authorization':'Bearer '+impersonated['accessToken']})
+              try:
+                  with urllib.request.urlopen(request, timeout=30) as response:
+                      print('Unexpected database metadata access:', project, response.status)
+                      raise SystemExit(1)
+              except urllib.error.HTTPError as exc:
+                  if exc.code != 403:
+                      print('Database metadata check inconclusive:', project, exc.code)
+                      raise SystemExit(1) from None
+                  error = json.loads(exc.read()).get('error', {})
+                  reasons = [d.get('reason') for d in error.get('details', []) if isinstance(d, dict)]
+                  if error.get('status') != 'PERMISSION_DENIED' or any(r in ['SERVICE_DISABLED','BILLING_DISABLED','ACCESS_TOKEN_SCOPE_INSUFFICIENT','CONSUMER_INVALID'] for r in reasons):
+                      print('Database metadata check inconclusive:', project)
+                      raise SystemExit(1)
+                  print('Database metadata request denied (not proof of document permission denial):', project)
           PY
