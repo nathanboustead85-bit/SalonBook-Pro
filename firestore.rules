@@ -48,7 +48,7 @@ service cloud.firestore {
     // ===================================
 
     match /users/{userId}/backups/{backupId} {
-      allow read, write: if isOwner(userId)
+      allow read, write: if isVerifiedOwner(userId)
         && backupId == "latest";
     }
 
