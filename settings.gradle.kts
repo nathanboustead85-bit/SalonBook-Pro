@@ -12,6 +12,9 @@ dependencyResolutionManagement {
             filter {
                 includeGroup("com.google.code.gson")
                 includeGroup("com.google.errorprone")
+                includeGroup("junit")
+                includeGroup("org.json")
+                includeGroup("org.robolectric")
             }
         }
         google()
