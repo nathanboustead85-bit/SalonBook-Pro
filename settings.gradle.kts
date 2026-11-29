@@ -15,6 +15,12 @@ dependencyResolutionManagement {
                 includeGroup("junit")
                 includeGroup("org.json")
                 includeGroup("org.robolectric")
+                includeGroup("org.hamcrest")
+                includeGroup("org.bouncycastle")
+                includeGroup("com.google.auto.value")
+                includeGroup("org.ow2.asm")
+                includeGroup("com.almworks.sqlite4java")
+                includeGroup("com.ibm.icu")
             }
         }
         google()
