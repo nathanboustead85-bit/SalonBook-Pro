@@ -1,0 +1,3 @@
+# Business isolation audit
+
+Synthetic verified owners, unverified owner and anonymous clients exercise existing Firestore rules through REST in local Auth and Firestore emulators. Positive owner reads and negative cross-tenant reads, writes and deletes cover appointments, conversations, messages, client profiles, business profiles and booking snapshots. Internal locks, receipts and subscriptions are denied even to owners. Admin verifies records remain unchanged. Existing rules are unchanged. This is not a production IAM or all-endpoint audit; legacy backup rules permit unverified owners and require separate review. No cloud access or deployment.
