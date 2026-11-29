@@ -11,6 +11,7 @@ dependencyResolutionManagement {
             }
             filter {
                 includeGroup("com.google.code.gson")
+                includeGroup("com.google.errorprone")
             }
         }
         google()
