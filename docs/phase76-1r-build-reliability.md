@@ -1,0 +1,3 @@
+# Build reliability recovery
+
+Repeated HTTP 429 responses for Gson 2.11.0 from repo.maven.apache.org persisted despite writable Gradle caches. Route only com.google.code.gson (including parent metadata) through Google's HTTPS Maven Central mirror using exclusiveContent. Other repositories, dependency versions, signing and regression commands remain unchanged. This is not automatic failover; mirror availability and successful resolution must be verified in CI. Other Maven artifacts and Robolectric runtime downloads may still encounter rate limits. No checksum verification baseline has been established; do not claim cryptographic artifact pinning. No deployment or production data access.
