@@ -26,6 +26,10 @@ jobs:
           expected = dict(repository_id='1438383994', repository_owner_id='346351662', repository='nathanboustead85-bit/SalonBook-Pro', ref='refs/heads/boustio-staging-identity', sub='repo:nathanboustead85-bit/SalonBook-Pro:environment:boustio-staging', workflow_ref='nathanboustead85-bit/SalonBook-Pro/.github/workflows/boustio-staging-identity.yml@refs/heads/boustio-staging-identity', event_name='workflow_dispatch', aud=audience)
           for key, value in expected.items():
               print(f'Claim {key}: {"match" if claims.get(key) == value else "MISMATCH"}')
+          subject = claims.get('sub')
+          if isinstance(subject, str) and len(subject) <= 1024:
+              print('OIDC subject (non-secret identity claim):', json.dumps(subject))
+          print('Environment claim matches:', claims.get('environment') == 'boustio-staging')
           body = dict(audience='//iam.googleapis.com/' + audience.split('https://iam.googleapis.com/')[1], grantType='urn:ietf:params:oauth:grant-type:token-exchange', requestedTokenType='urn:ietf:params:oauth:token-type:access_token', scope='https://www.googleapis.com/auth/cloud-platform', subjectTokenType='urn:ietf:params:oauth:token-type:jwt', subjectToken=jwt)
           req = urllib.request.Request('https://sts.googleapis.com/v1/token', data=json.dumps(body).encode(), headers={'Content-Type':'application/json'})
           try:
