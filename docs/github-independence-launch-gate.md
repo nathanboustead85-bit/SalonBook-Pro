@@ -1,0 +1,2 @@
+# GitHub independence and disaster recovery
+Proposed mandatory launch gate: verify deployed website and backend operate without GitHub availability, retain independent source and release backups, test rollback and database restoration using synthetic data, verify monitoring and outage alerts, and test offline appointment recovery. No production outage simulation or deployment authorized. These are outstanding requirements, not completed tests.
