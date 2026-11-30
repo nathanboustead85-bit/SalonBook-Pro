@@ -1,0 +1,6 @@
+const {test}=require('node:test');const a=require('node:assert/strict');const {createTreeSupervisor}=require('../security/local-process-tree-supervisor.cjs');
+const env={GCLOUD_PROJECT:'demo-boustio',FIRESTORE_EMULATOR_HOST:'127.0.0.1:8080',FIREBASE_AUTH_EMULATOR_HOST:'127.0.0.1:9099'};
+test('normal synthetic process group exits cleanly',async()=>{const r=await createTreeSupervisor(env,{timeoutMs:1000}).run(['normal','normal']);a.equal(r.results.length,2);a.equal(r.stopped,false);});
+test('timeout signals synthetic process group and blocks next task',async()=>{const r=await createTreeSupervisor(env,{timeoutMs:300,graceMs:100}).run(['tree','normal']);a.equal(r.results.length,1);a.equal(r.results[0].timedOut,true);a.equal(r.stopped,true);});
+test('resistant synthetic process tree is scheduled for force-kill',async()=>{const r=await createTreeSupervisor(env,{timeoutMs:300,graceMs:100}).run(['resistantTree','normal']);a.equal(r.results.length,1);a.equal(r.results[0].timedOut,true);await new Promise(resolve=>setTimeout(resolve,250));});
+test('rejects non-emulator environment and arbitrary programs',async()=>{a.throws(()=>createTreeSupervisor({...env,GCLOUD_PROJECT:'salonbook-pro-ad5ff'}));await a.rejects(createTreeSupervisor(env).run(['rm -rf']),/Invalid synthetic mode/);});
