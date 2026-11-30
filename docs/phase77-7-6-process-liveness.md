@@ -1,0 +1,2 @@
+# Phase 77.7.6 — independent process liveness
+On Linux GitHub runners, inspect `/proc` group IDs after timeout and assert no non-zombie descendants remain. Both ordinary and SIGTERM-resistant synthetic trees are covered. Zombie entries are reported separately and may need reaping by init. Does not prove cloud cancellation, non-Linux behavior, or runner-crash cleanup. No cloud access, paid testing or deployment.
