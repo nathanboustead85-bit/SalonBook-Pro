@@ -1,0 +1,14 @@
+name: Boustio Phase 78.10 final assessment
+on:
+  push:
+    branches: [boustio-phase-78-10-final-assessment]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  local:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: node --test tests/phase78-10-final.test.cjs tests/phase78-1-launch-gates.test.cjs tests/phase78-3-billing.test.cjs tests/phase78-5-recovery.test.cjs tests/phase78-6-deployment.test.cjs tests/phase78-7-performance.test.cjs tests/phase78-9-pilot.test.cjs
