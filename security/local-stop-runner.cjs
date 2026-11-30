@@ -2,7 +2,8 @@
 const {assertLocal}=require('./synthetic-dataset.cjs');
 const {createStopController}=require('./staging-stop-controller.cjs');
 // Sequential local rehearsal; no external worker or cloud authorization.
-function createLocalRunner(plan,env){
+function createLocalRunner(plan,env,{maxTaskMs=30000}={}){
+ if(!Number.isFinite(maxTaskMs)||maxTaskMs<=0||maxTaskMs>60000)throw Error('Invalid task watchdog');
  assertLocal(env);
  const controller=createStopController(plan),abort=new AbortController();
  let running=false,used=false;
@@ -17,7 +18,17 @@ function createLocalRunner(plan,env){
  state=controller.observe(await telemetry(),clock());
  if(state.stopped){abort.abort();break;}
  if(abort.signal.aborted)break;
- dispatched++;await task(abort.signal);completed++;
+ dispatched++;
+ let timer;
+ try{
+   await Promise.race([
+     Promise.resolve().then(()=>task(abort.signal)),
+     new Promise((_,reject)=>{timer=setTimeout(()=>{stop();reject(Error('Local task watchdog exceeded'));},maxTaskMs);})
+   ]);
+   if(abort.signal.aborted)break;
+   completed++;
+ }finally{clearTimeout(timer);}
+
  }
  }catch(e){stop();throw e;}finally{running=false;}
  return Object.freeze({dispatched,completed,stopped:abort.signal.aborted,cloudExecutionAuthorized:false});
