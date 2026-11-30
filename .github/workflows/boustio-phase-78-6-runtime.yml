@@ -1,0 +1,14 @@
+name: Boustio Phase 78.6 deployment safety
+on:
+  push:
+    branches: [boustio-phase-78-6-runtime-independence]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  local:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: node --test tests/phase78-6-deployment.test.cjs tests/phase78-1-launch-gates.test.cjs
