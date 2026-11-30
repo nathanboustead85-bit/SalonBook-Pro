@@ -60,3 +60,12 @@ test('confirmation rehearsal remains local and invalidates stale reviews',()=>{
  assert.match(picker,/pagehide/);
  assert.doesNotMatch(picker,/\bfetch\s*\(|\blocalStorage\b|\bsessionStorage\b|XMLHttpRequest|sendBeacon/);
 });
+
+test('refined preview includes fictional telephone and UK date formatting',()=>{
+ const picker=fs.readFileSync(path.join(__dirname,'../website/book/premium-pickers.js'),'utf8');
+ assert.match(picker,/previewPhone/);
+ assert.match(picker,/10–15 digits/);
+ assert.match(picker,/year:"numeric"/);
+ assert.match(picker,/width:100%;min-height:52px/);
+ assert.match(picker,/form.style.display=visible/);
+});
