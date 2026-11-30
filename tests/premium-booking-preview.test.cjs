@@ -37,3 +37,15 @@ test('homepage still links to preview with development warning',()=>{
  assert.match(home,/Development preview/);
  assert.match(home,/does not\s+accept or confirm real appointments/);
 });
+
+test('progressive service/date/time pickers retain native validated controls',()=>{
+ const picker=fs.readFileSync(path.join(__dirname,'../website/book/premium-pickers.js'),'utf8');
+ assert.match(booking,/src="\/book\/premium-pickers\.js"/);
+ assert.match(booking,/\.premium-choice\[aria-pressed="true"\]/);
+ assert.match(picker,/new MutationObserver\(refresh\)/);
+ assert.match(picker,/control\.dispatchEvent\(new Event\("change"/);
+ assert.match(picker,/date\.dispatchEvent\(new Event\("change"/);
+ assert.match(picker,/booking\.classList\.contains\("hidden"\)/);
+ assert.doesNotMatch(picker,/\bfetch\s*\(/);
+ assert.doesNotMatch(picker,/\blocalStorage\b|\bsessionStorage\b/);
+});
