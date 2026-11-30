@@ -102,4 +102,53 @@
     new MutationObserver(refresh).observe(control,{childList:true});
   }
   refresh();
+
+  // Local-only rehearsal: synthetic details, no submission or persistence.
+  const panel = booking.querySelector("button.disabled-action")?.closest("section");
+  if (!panel) return;
+  const heading = panel.querySelector("h2");
+  const form = make("div","summary");
+  form.hidden = true;
+  const note = make("p","","Use fictional details only. Nothing is sent or saved.");
+  const fields = [["previewName","Example customer name","text"],["previewEmail","Example email","email"]];
+  const inputs = fields.map(([id,label,type]) => {
+    const l=make("label","",label); l.htmlFor=id;
+    const input=make("input",""); input.id=id; input.type=type; input.required=true;
+    input.maxLength=120; input.autocomplete="off"; form.append(l,input); return input;
+  });
+  const review=make("button","premium-choice","Review preview"); review.type="button";
+  const confirm=make("button","premium-choice","Simulate confirmation"); confirm.type="button"; confirm.disabled=true;
+  const status=make("div","summary"); status.setAttribute("role","status");
+  form.prepend(note); form.append(review,confirm,status); panel.append(form);
+  let reviewed=null, completed=false;
+  const selection=()=> {
+    if (document.body.classList.contains("real-public") || booking.classList.contains("hidden") ||
+        !["/book","/book/","/book/demo-boustio","/book/demo-boustio/","/book/kody-blends","/book/kody-blends/"].includes(location.pathname) ||
+        [service,staff,date,time].some(c=>c.disabled||!c.value) ||
+        !Array.from(time.options).some(o=>o.value===time.value)) return null;
+    return [service,staff,date,time].map(c=>c.value).join("|");
+  };
+  const invalidate=()=>{reviewed=null;completed=false;confirm.disabled=true;status.textContent="";};
+  const sync=()=>{invalidate();form.hidden=!selection();heading.textContent=form.hidden?"Confirmation — coming soon":"Customer details and preview confirmation";};
+  for(const c of [service,staff,date,time]) c.addEventListener("change",sync);
+  for(const input of inputs) input.addEventListener("input",invalidate);
+  review.addEventListener("click",()=>{
+    invalidate();
+    if(!selection()) return;
+    for(const input of inputs) {
+      if(!input.value.trim() || !input.reportValidity()) {status.textContent="Enter valid fictional customer details.";return;}
+    }
+    reviewed=JSON.stringify([selection(),...inputs.map(i=>i.value)]);
+    status.textContent=document.getElementById("summary").textContent+" Review complete — simulation only.";
+    confirm.disabled=false;
+  });
+  confirm.addEventListener("click",()=>{
+    if(completed || !reviewed || !selection() || reviewed!==JSON.stringify([selection(),...inputs.map(i=>i.value)])) return;
+    completed=true;confirm.disabled=true;reviewed=null;
+    status.textContent="Preview complete. No appointment was created, reserved or sent.";
+    for(const input of inputs) input.value="";
+  });
+  window.addEventListener("pagehide",()=>{for(const input of inputs) input.value="";invalidate();});
+  sync();
+
 })();
