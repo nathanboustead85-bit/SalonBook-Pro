@@ -1,0 +1,2 @@
+# Inspector deployment containment
+30 November 2026, owner screenshot at 20:37 confirms Boustio Read-Only Migration Inspector Deployment (boustio-readonly-inspector-deploy.yml) displays 'This workflow was disabled manually'. Owner UI evidence, not independent API verification. Both identified legacy deployment workflows now disabled per owner screenshots. Credential validity, other deployment routes and effective IAM remain unverified. No deployment authorized.
