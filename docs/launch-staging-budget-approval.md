@@ -1,0 +1,2 @@
+# Staging budget owner approval
+Owner approved initial maximum planned staging test spend of GBP 10, with actual spend alert thresholds GBP 5, 9 and 10 (50%, 90%, 100%) and forecast alert required. Scope: boustio-staging only, not SalonBook Pro. This is a spending authorization ceiling, not a guaranteed cloud billing cap. No billing activation or paid test authorized until independent stop controls, bounded workload and alert delivery verification are arranged. Actual budget configuration and delivery evidence remain outstanding. All formal launch gates remain open.
