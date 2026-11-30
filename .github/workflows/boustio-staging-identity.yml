@@ -89,6 +89,7 @@ jobs:
                       raise SystemExit(1)
                   print('Database metadata request denied (not proof of document permission denial):', project)
           # Reserved synthetic path only; no production document requests or writes.
+          # Cloudflare preview excluded: this is an identity-only security branch.
           endpoint = 'https://firestore.googleapis.com/v1/projects/boustio-staging/databases/(default)/documents/phase78_security_canaries/synthetic-denial-probe'
           request = urllib.request.Request(endpoint, headers={'Authorization':'Bearer '+impersonated['accessToken']})
           try:
