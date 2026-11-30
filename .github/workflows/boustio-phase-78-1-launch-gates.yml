@@ -1,0 +1,14 @@
+name: Boustio Phase 78.1 Launch Gates
+on:
+  workflow_dispatch:
+  push:
+    branches: [boustio-phase-78-1-launch-gates]
+jobs:
+  launch-gates:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test tests/phase78-1-launch-gates.test.cjs tests/phase77-9-launch-readiness.test.cjs tests/phase77-10-final-signoff.test.cjs
