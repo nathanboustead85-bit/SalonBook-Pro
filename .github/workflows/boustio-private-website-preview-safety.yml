@@ -1,0 +1,20 @@
+name: Boustio Private Website Preview - Safety Check (No Deploy)
+on:
+  push:
+    branches:
+      - boustio-private-website-preview-prep
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  preview-static-safety:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: boustio-private-website-preview-prep
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify isolated preview configuration and disabled live actions
+        run: node tests/private-website-preview-safety.cjs
