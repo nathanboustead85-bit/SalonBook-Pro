@@ -1,0 +1,30 @@
+name: Boustio Launch Backup Security
+on:
+  push:
+    branches: [boustio-phase-78-10-final-assessment]
+    paths:
+      - '.github/workflows/boustio-launch-backup-security.yml'
+      - 'security/candidates/launch-preview-backup-readonly.rules'
+      - 'tests/phase574-emulator/launch-backup-readonly.test.cjs'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  backup-security:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - run: npm install --no-audit --no-fund
+        working-directory: tests/phase574-emulator
+      - name: Run synthetic backup tests
+        env:
+          GCLOUD_PROJECT: demo-boustio-launch-backup
+        run: tests/phase574-emulator/node_modules/.bin/firebase emulators:exec --only firestore --project demo-boustio-launch-backup "node --test tests/phase574-emulator/launch-backup-readonly.test.cjs"
