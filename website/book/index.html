@@ -96,6 +96,37 @@
     body.real-public .public-catalogue-card[hidden] { display:none; }
     .disabled-action { margin-top:18px; background:#9ca3af; color:white; font-weight:700; border:0; cursor:not-allowed; }
     footer { text-align:center; padding:20px; color:#64748b; font-size:12px; }
+  
+    /* Premium mobile booking presentation: visual-only, no booking writes or backend changes. */
+    :root { color:#183432; background:#f5faf8; }
+    body { background:linear-gradient(180deg,#e9f7f3 0,#f7faf9 270px); color:#183432; }
+    header { background:linear-gradient(125deg,#087f80,#075b60); padding:24px 18px; box-shadow:0 8px 28px #075b601c; }
+    .brand { font-size:32px; letter-spacing:-1.4px; }
+    .subtitle { color:#d5f2ec; font-size:13px; }
+    main { max-width:820px; margin:26px auto; padding:0 18px 56px; }
+    .card { border:1px solid #deebe6; border-radius:24px; padding:clamp(20px,4vw,34px); box-shadow:0 14px 40px #144a3b0d; }
+    main > .card:first-of-type { background:linear-gradient(125deg,#ffffff,#edf9f4); border-color:#cde7dc; }
+    h1 { font-size:clamp(27px,5vw,36px); letter-spacing:-.8px; line-height:1.18; color:#133e3a; }
+    h2 { color:#153e39; font-size:clamp(20px,3vw,25px); letter-spacing:-.35px; }
+    p { color:#58716c; }
+    label { color:#234a45; font-size:15px; margin-top:20px; }
+    select,input,textarea { min-height:52px; border:1px solid #c9ddd5; border-radius:14px; background:#fff; color:#173f3b; }
+    select:focus-visible,input:focus-visible,textarea:focus-visible,button:focus-visible { outline:3px solid #008c95; outline-offset:3px; }
+    .step { padding:10px 15px; background:#e5f5ee; color:#176a60; border-color:#c8e6da; }
+    .notice { background:#fff9ea; border:1px solid #f3e6be; border-radius:16px; }
+    .service-details { background:#eaf8f3; border-left:5px solid #07857e; border-radius:12px; padding:17px; color:#19594f; }
+    .summary { background:#eaf5f0; border:1px solid #cde7da; border-radius:18px; color:#234d45; font-size:15px; padding:20px; }
+    .preview-tag { background:#dff4ed; color:#086a62; }
+    .disabled-action { border-radius:14px; min-height:52px; }
+    #customerChat { border:1px solid #deebe6; }
+    footer { color:#66847a; }
+    @media (max-width:480px) {
+      main { padding:0 14px 44px; margin-top:18px; }
+      .card { padding:22px 19px; border-radius:21px; }
+      .steps { gap:7px; }
+      .step { font-size:12px; padding:9px 11px; }
+      select,input,textarea { font-size:16px; }
+    }
   </style>
 </head>
 <body>
