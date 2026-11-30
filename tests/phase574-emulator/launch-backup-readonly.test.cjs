@@ -1,0 +1,23 @@
+const {before,after,test}=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const path=require('node:path');
+const {initializeTestEnvironment,assertFails,assertSucceeds}=require('@firebase/rules-unit-testing');
+let env;
+const owner='synthetic-owner', other='synthetic-other';
+const target='users/'+owner+'/backups/latest';
+const fixture={bookings:'[]',services:'[]',staff:'[]',schemaVersion:1};
+const db=(id,verified=true)=>env.authenticatedContext(id,{email_verified:verified}).firestore();
+before(async()=>{
+ assert.match(process.env.FIRESTORE_EMULATOR_HOST||'',/^(127\.0\.0\.1|localhost):\d+$/);
+ assert.match(process.env.GCLOUD_PROJECT||'',/^demo-/);
+ env=await initializeTestEnvironment({projectId:process.env.GCLOUD_PROJECT,firestore:{rules:fs.readFileSync(path.resolve(__dirname,'../../security/candidates/launch-preview-backup-readonly.rules'),'utf8')}});
+ await env.withSecurityRulesDisabled(async c=>{await c.firestore().doc(target).set(fixture)});
+});
+after(async()=>{if(env)await env.cleanup()});
+test('verified owner reads existing backup',async()=>{const s=await assertSucceeds(db(owner).doc(target).get());assert.deepEqual(s.data(),fixture)});
+test('other owner, unverified and anonymous reads denied',async()=>{for(const d of [db(other),db(owner,false),env.unauthenticatedContext().firestore()])await assertFails(d.doc(target).get())});
+test('owner overwrite and deletion denied',async()=>{const d=db(owner).doc(target);await assertFails(d.set({...fixture,bookings:'[1]'}));await assertFails(d.update({bookings:'[1]'}));await assertFails(d.delete());assert.deepEqual((await d.get()).data(),fixture)});
+test('new backup creation and listing denied',async()=>{await assertFails(db(other).doc('users/'+other+'/backups/latest').set(fixture));await assertFails(db(owner).collection('users/'+owner+'/backups').get())});
+test('legacy sync remains permitted for verified owner only',async()=>{const target='users/'+owner+'/liveData/bookings';const data={json:'[]',schemaVersion:1,updatedAt:new Date()};await assertSucceeds(db(owner).doc(target).set(data));await assertFails(db(other).doc(target).get());await assertFails(db(other).doc(target).set(data))});
+test('direct appointment and chat writes denied',async()=>{await assertFails(db(owner).doc('businesses/'+owner+'/appointments/a').set({status:'test'}));await assertFails(db(owner).doc('businesses/'+owner+'/conversations/c/messages/m').set({text:'test'}))});
