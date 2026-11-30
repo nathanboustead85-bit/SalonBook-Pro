@@ -69,3 +69,12 @@ test('refined preview includes fictional telephone and UK date formatting',()=>{
  assert.match(picker,/width:100%;min-height:52px/);
  assert.match(picker,/form.style.display=visible/);
 });
+
+test('receipt excludes customer details and book-again resets time',()=>{
+ const picker=fs.readFileSync(path.join(__dirname,'../website/book/premium-pickers.js'),'utf8');
+ assert.match(picker,/receipt.replaceChildren\(make\("h3","","Preview receipt"\),make\("p","",appointment\)/);
+ assert.match(picker,/Simulation only · No payment taken/);
+ assert.match(picker,/time.value="";time.dispatchEvent/);
+ assert.match(picker,/receipt.hidden=true;receipt.replaceChildren/);
+ assert.match(picker,/fictional name with at least two characters/);
+});
