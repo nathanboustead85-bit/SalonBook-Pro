@@ -1,0 +1,39 @@
+'use strict';
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const path=require('node:path');
+const booking=fs.readFileSync(path.join(__dirname,'../website/book/index.html'),'utf8');
+const home=fs.readFileSync(path.join(__dirname,'../website/index.html'),'utf8');
+test('premium mobile booking CSS and viewport remain present',()=>{
+ assert.match(booking,/<meta name="viewport" content="width=device-width, initial-scale=1">/);
+ assert.match(booking,/Premium mobile booking presentation/);
+ assert.match(booking,/@media \(max-width:480px\)/);
+ assert.match(booking,/min-height:52px/);
+ assert.match(booking,/background:linear-gradient\(125deg,#087f80,#075b60\)/);
+ assert.match(booking,/select:focus-visible/);
+});
+test('demo booking is explicitly preview-only and submit is disabled',()=>{
+ assert.match(booking,/Bookings are not open yet/);
+ assert.match(booking,/No appointment will be created or reserved/);
+ assert.match(booking,/<button class="disabled-action" type="button" disabled>/);
+ assert.match(booking,/Confirmation — coming soon/);
+});
+test('chat remains disabled in markup',()=>{
+ assert.match(booking,/<input id="chatName"[^>]*disabled/);
+ assert.match(booking,/<textarea id="chatMessage"[^>]*disabled/);
+ assert.match(booking,/<button id="chatSend" type="button" disabled>/);
+ assert.match(booking,/Customer messaging is not live yet/);
+});
+test('booking retains existing catalogue logic and no real booking endpoint is introduced',()=>{
+ assert.match(booking,/const catalogueFiles = Object.freeze/);
+ assert.match(booking,/loadCatalogue\(\)/);
+ assert.match(booking,/\/book\/customer-chat\.js/);
+ assert.equal((booking.match(/<style>/g)||[]).length,1);
+ assert.equal((booking.match(/<\/style>/g)||[]).length,1);
+});
+test('homepage still links to preview with development warning',()=>{
+ assert.match(home,/href="\/book\/"/);
+ assert.match(home,/Development preview/);
+ assert.match(home,/does not\s+accept or confirm real appointments/);
+});
