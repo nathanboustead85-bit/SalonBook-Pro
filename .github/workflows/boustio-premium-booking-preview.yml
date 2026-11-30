@@ -1,0 +1,21 @@
+name: Boustio Private Premium Booking Preview Verification
+on:
+  workflow_dispatch:
+  push:
+    branches: [boustio-premium-booking-preview-v1]
+    paths:
+      - 'website/**'
+      - 'tests/premium-booking-preview.test.cjs'
+      - '.github/workflows/boustio-premium-booking-preview.yml'
+jobs:
+  verify-preview:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify responsive preview and safety guardrails
+        run: node --test tests/premium-booking-preview.test.cjs
