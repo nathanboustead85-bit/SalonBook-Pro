@@ -88,4 +88,16 @@ jobs:
                       print('Database metadata check inconclusive:', project)
                       raise SystemExit(1)
                   print('Database metadata request denied (not proof of document permission denial):', project)
+          # Reserved synthetic path only; no production document requests or writes.
+          endpoint = 'https://firestore.googleapis.com/v1/projects/boustio-staging/databases/(default)/documents/phase78_security_canaries/synthetic-denial-probe'
+          request = urllib.request.Request(endpoint, headers={'Authorization':'Bearer '+impersonated['accessToken']})
+          try:
+              with urllib.request.urlopen(request, timeout=30) as response:
+                  raise SystemExit('FAIL: synthetic document access accepted; response not read')
+          except urllib.error.HTTPError as exc:
+              error = json.loads(exc.read()).get('error', {})
+              reasons = [d.get('reason') for d in error.get('details', []) if isinstance(d, dict)]
+              if exc.code != 403 or error.get('status') != 'PERMISSION_DENIED' or any(r in ['SERVICE_DISABLED','BILLING_DISABLED','ACCESS_TOKEN_SCOPE_INSUFFICIENT','CONSUMER_INVALID'] for r in reasons):
+                  raise SystemExit('Inconclusive synthetic document probe: HTTP '+str(exc.code))
+              print('PASS: staging synthetic document GET denied; no writes or production document requests')
           PY
