@@ -14,3 +14,6 @@ Outstanding: independent IAM review, negative federation runtime tests, syntheti
 - Run 46442199647: actual STS attribute-condition rejection for combined unauthorized identity (not exhaustive individual negative cases).
 - PR #6 merged by owner using temporary pull-request-only administrator bypass; owner reports bypass removed and rules restored. Cloudflare preview exclusions configured by owner.
 - Run 46451298934, job 141962255471: actual logs confirm all previous positive identity and metadata checks plus explicit staging synthetic document GET denial. No production document requests or writes. Fixture existence not independently established; existing-document denial and independent IAM/security approval remain open. No launch gates closed.
+
+## Existing synthetic fixture follow-up — 2026-11-30
+Owner screenshot shows synthetic-denial-probe document and purpose field after creation; project identifier is not visible in screenshot, so staging placement is not independently verified. Run 46483917845 job 142078268498 completed successfully at 18:26 UTC; logs explicitly confirm staging synthetic document GET denied, no writes or production document requests. All previous identity and metadata probes passed. Independent approval and confirmation of fixture project remain outstanding; no launch gates closed.
