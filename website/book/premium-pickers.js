@@ -110,25 +110,29 @@
   if (!panel) return;
   const heading = panel.querySelector("h2");
   const form = make("div","summary");
-  form.style.cssText="display:grid;gap:12px;padding:20px";
+  form.style.cssText="display:grid;gap:8px;padding:16px";
   const setVisible = visible => {form.hidden=!visible;form.style.display=visible?"grid":"none";};
   form.hidden = true;
   const note = make("p","","Use fictional details only. Nothing is sent or saved.");
   const fields = [["previewName","Example customer name","text"],["previewEmail","Example email","email"],["previewPhone","Example telephone number","tel"]];
   const inputs = fields.map(([id,label,type]) => {
-    const l=make("label","",label); l.htmlFor=id;
+    const l=make("label","",label); l.htmlFor=id; l.style.margin="8px 0 0";
     const input=make("input",""); input.id=id; input.type=type; input.required=true;
-    input.maxLength=type==="tel"?25:120; input.autocomplete="off";
+    input.style.margin="0"; input.maxLength=type==="tel"?25:120; input.autocomplete="off";
     if(type==="tel"){input.inputMode="tel";input.placeholder="07700 900123";}
     if(type==="email") input.placeholder="test@example.com"; form.append(l,input); return input;
   });
   const review=make("button","premium-choice","Review preview"); review.type="button";
   const confirm=make("button","premium-choice","Simulate confirmation"); confirm.type="button"; confirm.disabled=true;
-  const status=make("div","summary"); status.setAttribute("role","status");
+  const status=make("div","summary");
+  const receipt=make("div","summary"); receipt.hidden=true;
+  const again=make("button","premium-choice","Book again — preview"); again.type="button"; again.hidden=true;
+  again.style.cssText="width:100%;min-height:52px";
+  receipt.style.whiteSpace="pre-line"; status.setAttribute("role","status");
   review.style.cssText="width:100%;min-height:52px";
   confirm.style.cssText="width:100%;min-height:52px;background:#087f80;color:white";
   status.style.whiteSpace="pre-line";
-  form.prepend(note); form.append(review,confirm,status); panel.append(form);
+  form.prepend(note); form.append(review,confirm,status,receipt,again); panel.append(form);
   let reviewed=null, completed=false;
   const selection=()=> {
     if (document.body.classList.contains("real-public") || booking.classList.contains("hidden") ||
@@ -137,7 +141,7 @@
         !Array.from(time.options).some(o=>o.value===time.value)) return null;
     return [service,staff,date,time].map(c=>c.value).join("|");
   };
-  const invalidate=()=>{reviewed=null;completed=false;confirm.disabled=true;status.textContent="";};
+  const invalidate=()=>{reviewed=null;completed=false;confirm.disabled=true;status.textContent="";receipt.hidden=true;receipt.replaceChildren();again.hidden=true;};
   const sync=()=>{invalidate();setVisible(!!selection());heading.textContent=form.hidden?"Confirmation — coming soon":"Customer details and preview confirmation";};
   for(const c of [service,staff,date,time]) c.addEventListener("change",sync);
   for(const input of inputs) input.addEventListener("input",invalidate);
@@ -147,6 +151,7 @@
     for(const input of inputs) {
       if(!input.value.trim() || !input.reportValidity()) {status.textContent="Enter valid fictional customer details.";return;}
     }
+    if(!/\p{L}/u.test(inputs[0].value) || inputs[0].value.trim().length<2){status.textContent="Enter a fictional name with at least two characters.";inputs[0].focus();return;}
     const digits=inputs[2].value.replace(/[\s()-]/g,"");
     if(!/^\+?[0-9]{10,15}$/.test(digits)){status.textContent="Enter a valid fictional telephone number (10–15 digits).";inputs[2].focus();return;}
     reviewed=JSON.stringify([selection(),...inputs.map(i=>i.value)]);
@@ -155,9 +160,19 @@
   });
   confirm.addEventListener("click",()=>{
     if(completed || !reviewed || !selection() || reviewed!==JSON.stringify([selection(),...inputs.map(i=>i.value)])) return;
+    const appointment=document.getElementById("summary").textContent;
     completed=true;confirm.disabled=true;reviewed=null;
+    receipt.replaceChildren(make("h3","","Preview receipt"),make("p","",appointment),make("p","","Simulation only · No payment taken"));
+    receipt.hidden=false;again.hidden=false;
     status.textContent="Preview complete. No appointment was created, reserved or sent.";
     for(const input of inputs) input.value="";
+  });
+  again.addEventListener("click",()=>{
+    if(!completed) return;
+    for(const input of inputs) input.value="";
+    invalidate();
+    time.value="";time.dispatchEvent(new Event("change",{bubbles:true}));
+    service.focus();service.scrollIntoView({block:"center"});
   });
   window.addEventListener("pagehide",()=>{for(const input of inputs) input.value="";invalidate();});
   sync();
