@@ -1,0 +1,39 @@
+name: Boustio Phase 78.2 negative federation
+on:
+  workflow_dispatch:
+  push:
+    branches: [boustio-phase-78-1-launch-gates]
+    paths: ['.github/workflows/boustio-phase-78-2-negative-federation.yml']
+permissions: {}
+jobs:
+  deny:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      id-token: write
+    steps:
+      - name: Require Google STS attribute-condition rejection
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import os,json,urllib.request,urllib.parse,urllib.error,base64
+          audience='https://iam.googleapis.com/projects/1035453677284/locations/global/workloadIdentityPools/boustio-github-staging/providers/github-actions'
+          url=os.environ['ACTIONS_ID_TOKEN_REQUEST_URL']+'&'+urllib.parse.urlencode({'audience':audience})
+          req=urllib.request.Request(url,headers={'Authorization':'Bearer '+os.environ['ACTIONS_ID_TOKEN_REQUEST_TOKEN']})
+          with urllib.request.urlopen(req,timeout=30) as response:
+              jwt=json.load(response)['value']
+          part=jwt.split('.')[1]
+          claims=json.loads(base64.urlsafe_b64decode(part+'='*(-len(part)%4)))
+          if claims.get('repository_id')!='1438383994' or claims.get('aud')!=audience or claims.get('ref')!='refs/heads/boustio-phase-78-1-launch-gates':
+              raise SystemExit('Unexpected probe identity')
+          body=dict(audience=audience.replace('https://','//',1),grantType='urn:ietf:params:oauth:grant-type:token-exchange',requestedTokenType='urn:ietf:params:oauth:token-type:access_token',scope='https://www.googleapis.com/auth/cloud-platform',subjectTokenType='urn:ietf:params:oauth:token-type:jwt',subjectToken=jwt)
+          req=urllib.request.Request('https://sts.googleapis.com/v1/token',data=json.dumps(body).encode(),headers={'Content-Type':'application/json'})
+          try:
+              with urllib.request.urlopen(req,timeout=30) as response:
+                  raise SystemExit('FAIL: unauthorized identity accepted; no resource access attempted')
+          except urllib.error.HTTPError as exc:
+              error=json.loads(exc.read())
+              if exc.code not in (400,403) or 'attribute condition' not in str(error.get('error_description','')).lower():
+                  raise SystemExit('Inconclusive STS rejection: HTTP '+str(exc.code))
+              print('PASS: Google STS rejected unauthorized identity by attribute condition')
+          PY
