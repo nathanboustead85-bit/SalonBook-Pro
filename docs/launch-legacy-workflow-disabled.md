@@ -1,0 +1,2 @@
+# Legacy deployment workflow containment
+30 November 2026, owner screenshot at 20:31 shows Deploy SalonBook Pro Website (deploy-website.yml), banner 'This workflow was disabled manually' and Enable workflow button. Owner-supplied UI evidence, not independent API verification. Legacy code remains on older branches; credential scope and alternative deployment paths still require review. No production deployment authorized. All launch gates remain open.
