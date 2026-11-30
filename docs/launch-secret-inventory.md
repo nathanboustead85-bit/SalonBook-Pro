@@ -1,0 +1,2 @@
+# Repository secret inventory
+Owner screenshot 30 November 2026 shows seven visible secret entries, including truncated FIREBASE_SERVICE_ACCOU... and two truncated debug Google entries, plus four Android signing entries. No values inspected. Preserve signing and debug secrets pending dependency review. Main branch identity-check workflow parses the Firebase secret and reports known account label without cloud API calls or deployment. Owner must dispatch manually; credential validity and effective IAM remain unverified. No secret changes authorized by this evidence.
