@@ -1,0 +1,2 @@
+# Local stop runner rehearsal
+Sequential synthetic callbacks only. Validates emulator environment before construction, checks telemetry before every dispatch, latches stop and signals cooperative cancellation. Tests cover threshold breaches, manual stop, telemetry exceptions and unsafe targets. Does not forcibly terminate callbacks, monitor during a blocked task, or prove cloud worker cancellation. Independent watchdog, actual transport binding, telemetry freshness and cloud authorization remain outstanding. No deployment or paid testing.
