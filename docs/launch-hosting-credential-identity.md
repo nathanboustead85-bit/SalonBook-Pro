@@ -1,0 +1,2 @@
+# Legacy hosting credential identification
+Run 46509401821 job 142168342562 succeeded; actual logs report MATCH: GitHub credential is for SalonBook Hosting Deployment and no credentials displayed, no Google Cloud changes made. Identity mapping in reviewed main workflow corresponds to salonbook-hosting-deploy@salonbook-pro-ad5ff.iam.gserviceaccount.com. Key validity, effective IAM and dependencies remain unverified. Do not revoke or delete until reviewed. No deployment authorized.
