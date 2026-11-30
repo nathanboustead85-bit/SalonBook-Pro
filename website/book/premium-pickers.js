@@ -51,7 +51,7 @@
   function renderDates() {
     dayGrid.replaceChildren();
     const start = date.min;
-    if (date.disabled || !/^\\d{4}-\\d{2}-\\d{2}$/.test(start)) {
+    if (date.disabled || !/^\d{4}-\d{2}-\d{2}$/.test(start)) {
       dateHeading.hidden = true; dayGrid.hidden = true; return;
     }
     dateHeading.hidden = false; dayGrid.hidden = false;
