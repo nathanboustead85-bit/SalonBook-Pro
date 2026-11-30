@@ -17,3 +17,5 @@ Outstanding: independent IAM review, negative federation runtime tests, syntheti
 
 ## Existing synthetic fixture follow-up — 2026-11-30
 Owner screenshot shows synthetic-denial-probe document and purpose field after creation; project identifier is not visible in screenshot, so staging placement is not independently verified. Run 46483917845 job 142078268498 completed successfully at 18:26 UTC; logs explicitly confirm staging synthetic document GET denied, no writes or production document requests. All previous identity and metadata probes passed. Independent approval and confirmation of fixture project remain outstanding; no launch gates closed.
+
+Owner subsequently explicitly confirmed the synthetic fixture is in boustio-staging. This resolves the owner-confirmation item, not independent verification. Independent security approval remains outstanding; no launch gates closed.
