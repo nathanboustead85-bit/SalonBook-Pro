@@ -1,0 +1,2 @@
+# Phase 77.7.3 — local watchdog
+A per-task timer now latches the emergency stop, aborts its cooperative signal and prevents subsequent dispatch when a synthetic callback exceeds its limit. Promise.race cannot forcibly terminate non-cooperative asynchronous work; a real worker process supervisor, independent heartbeat, tested hard termination, and resource cleanup remain required before cloud execution. This is not a production emergency shutdown. Maximum synthetic user cap remains 1000. No live cloud execution, deployment or paid tests.
