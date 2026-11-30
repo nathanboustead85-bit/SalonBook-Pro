@@ -9,3 +9,8 @@ Reviewed actual GitHub job logs:
 - https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/46316990042 : additionally Firestore database metadata requests denied in both projects. This is not proof of document-level denial.
 
 Outstanding: independent IAM review, negative federation runtime tests, synthetic document-level access denial, effective production isolation. No production document reads or writes authorized. No launch gate closed. Do not broaden provider conditions or grant additional privileges merely to pass tests.
+
+## Additional runtime evidence — 2026-11-30
+- Run 46442199647: actual STS attribute-condition rejection for combined unauthorized identity (not exhaustive individual negative cases).
+- PR #6 merged by owner using temporary pull-request-only administrator bypass; owner reports bypass removed and rules restored. Cloudflare preview exclusions configured by owner.
+- Run 46451298934, job 141962255471: actual logs confirm all previous positive identity and metadata checks plus explicit staging synthetic document GET denial. No production document requests or writes. Fixture existence not independently established; existing-document denial and independent IAM/security approval remain open. No launch gates closed.
