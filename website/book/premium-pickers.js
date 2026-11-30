@@ -93,6 +93,8 @@
         return;
       }
       renderServices();renderDates();renderTimes();
+      const summary=document.getElementById("summary");
+      if(summary) summary.textContent=summary.textContent.replace(/\b(\d{4})-(\d{2})-(\d{2})\b/g,(_,y,m,d)=>new Date(+y,+m-1,+d).toLocaleDateString("en-GB",{weekday:"short",day:"numeric",month:"short",year:"numeric"}));
     });
   };
   for(const control of [service,staff,date,time]) {
@@ -108,17 +110,24 @@
   if (!panel) return;
   const heading = panel.querySelector("h2");
   const form = make("div","summary");
+  form.style.cssText="display:grid;gap:12px;padding:20px";
+  const setVisible = visible => {form.hidden=!visible;form.style.display=visible?"grid":"none";};
   form.hidden = true;
   const note = make("p","","Use fictional details only. Nothing is sent or saved.");
-  const fields = [["previewName","Example customer name","text"],["previewEmail","Example email","email"]];
+  const fields = [["previewName","Example customer name","text"],["previewEmail","Example email","email"],["previewPhone","Example telephone number","tel"]];
   const inputs = fields.map(([id,label,type]) => {
     const l=make("label","",label); l.htmlFor=id;
     const input=make("input",""); input.id=id; input.type=type; input.required=true;
-    input.maxLength=120; input.autocomplete="off"; form.append(l,input); return input;
+    input.maxLength=type==="tel"?25:120; input.autocomplete="off";
+    if(type==="tel"){input.inputMode="tel";input.placeholder="07700 900123";}
+    if(type==="email") input.placeholder="test@example.com"; form.append(l,input); return input;
   });
   const review=make("button","premium-choice","Review preview"); review.type="button";
   const confirm=make("button","premium-choice","Simulate confirmation"); confirm.type="button"; confirm.disabled=true;
   const status=make("div","summary"); status.setAttribute("role","status");
+  review.style.cssText="width:100%;min-height:52px";
+  confirm.style.cssText="width:100%;min-height:52px;background:#087f80;color:white";
+  status.style.whiteSpace="pre-line";
   form.prepend(note); form.append(review,confirm,status); panel.append(form);
   let reviewed=null, completed=false;
   const selection=()=> {
@@ -129,7 +138,7 @@
     return [service,staff,date,time].map(c=>c.value).join("|");
   };
   const invalidate=()=>{reviewed=null;completed=false;confirm.disabled=true;status.textContent="";};
-  const sync=()=>{invalidate();form.hidden=!selection();heading.textContent=form.hidden?"Confirmation — coming soon":"Customer details and preview confirmation";};
+  const sync=()=>{invalidate();setVisible(!!selection());heading.textContent=form.hidden?"Confirmation — coming soon":"Customer details and preview confirmation";};
   for(const c of [service,staff,date,time]) c.addEventListener("change",sync);
   for(const input of inputs) input.addEventListener("input",invalidate);
   review.addEventListener("click",()=>{
@@ -138,8 +147,10 @@
     for(const input of inputs) {
       if(!input.value.trim() || !input.reportValidity()) {status.textContent="Enter valid fictional customer details.";return;}
     }
+    const digits=inputs[2].value.replace(/[\s()-]/g,"");
+    if(!/^\+?[0-9]{10,15}$/.test(digits)){status.textContent="Enter a valid fictional telephone number (10–15 digits).";inputs[2].focus();return;}
     reviewed=JSON.stringify([selection(),...inputs.map(i=>i.value)]);
-    status.textContent=document.getElementById("summary").textContent+" Review complete — simulation only.";
+    status.textContent=document.getElementById("summary").textContent+"\nReview complete — simulation only.";
     confirm.disabled=false;
   });
   confirm.addEventListener("click",()=>{
