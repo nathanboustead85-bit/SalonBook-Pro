@@ -49,3 +49,14 @@ test('progressive service/date/time pickers retain native validated controls',()
  assert.doesNotMatch(picker,/\bfetch\s*\(/);
  assert.doesNotMatch(picker,/\blocalStorage\b|\bsessionStorage\b/);
 });
+
+test('confirmation rehearsal remains local and invalidates stale reviews',()=>{
+ const picker=fs.readFileSync(path.join(__dirname,'../website/book/premium-pickers.js'),'utf8');
+ assert.match(picker,/Use fictional details only/);
+ assert.match(picker,/input.reportValidity\(\)/);
+ assert.match(picker,/completed=true;confirm.disabled=true;reviewed=null/);
+ assert.match(picker,/reviewed!==JSON.stringify/);
+ assert.match(picker,/No appointment was created, reserved or sent/);
+ assert.match(picker,/pagehide/);
+ assert.doesNotMatch(picker,/\bfetch\s*\(|\blocalStorage\b|\bsessionStorage\b|XMLHttpRequest|sendBeacon/);
+});
