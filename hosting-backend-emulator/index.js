@@ -11,13 +11,26 @@ exports.previewApi=onRequest({region:'us-central1'},async (req,res)=>{
   res.set('X-Content-Type-Options','nosniff');
   const fail=(status)=>res.status(status).json({error:'Unavailable'});
   if(process.env.FUNCTIONS_EMULATOR!=='true'||process.env.GCLOUD_PROJECT!=='demo-boustio-backend'||process.env.FIRESTORE_EMULATOR_HOST!=='127.0.0.1:8080')return fail(503);
-  let uid;
-  if(['/api/synthetic-manage','/api/synthetic-booking','/api/customer-history'].includes(req.path)){
-    if(req.get('X-Boustio-Synthetic')!=='emulator-test'||(req.path==='/api/customer-history'?req.method!=='GET':req.method!=='POST'||!req.is('application/json')))return fail(403);
+  let uid,claims;
+  if(['/api/synthetic-manage','/api/synthetic-booking','/api/customer-history','/api/business-calendar'].includes(req.path)){
+    if(req.get('X-Boustio-Synthetic')!=='emulator-test'||(['/api/customer-history','/api/business-calendar'].includes(req.path)?req.method!=='GET':req.method!=='POST'||!req.is('application/json')))return fail(403);
     if(process.env.FIREBASE_AUTH_EMULATOR_HOST!=='127.0.0.1:9099')return fail(503);
     const match=/^Bearer ([^\s]+)$/.exec(req.get('Authorization')||'');
     if(!match)return fail(401);
-    try{const token=await getAuth().verifyIdToken(match[1],true);if(!token.uid)return fail(401);uid=token.uid;}catch{return fail(401);}
+    try{const token=await getAuth().verifyIdToken(match[1],true);if(!token.uid)return fail(401);uid=token.uid;claims=token;}catch{return fail(401);}
+  }
+  if(req.path==='/api/business-calendar'){
+    const {slug,date}=req.query;
+    if(Object.keys(req.query).length!==2||typeof slug!=='string'||!Object.hasOwn(files,slug)||typeof date!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(date))return fail(400);
+    if(claims.previewBusiness!==slug)return fail(403);
+    try{
+      const ref=getFirestore().collection('previewBusinesses').doc(slug),c=(await ref.get()).data();
+      if(!c||c.business.slug!==slug||c.business.acceptingBookings!==false)return fail(404);
+      const rows=await ref.collection('appointments').where('date','==',date).limit(501).get();
+      if(rows.size>500)return fail(503);
+      const appointments=rows.docs.filter(d=>d.data().synthetic===true).map(d=>{const a=d.data();return {id:d.id,date:a.date,start:a.start,end:a.end,status:a.status,revision:a.revision,service:c.services.find(s=>s.id===a.serviceId)?.name||'Service',staff:c.staff.find(s=>s.id===a.staffId)?.name||'Professional'};}).sort((a,b)=>a.start.localeCompare(b.start));
+      return res.json({slug,date,previewOnly:true,acceptingBookings:false,appointments});
+    }catch{return fail(503);}
   }
   if(req.path==='/api/customer-history'){
     const {slug}=req.query;
