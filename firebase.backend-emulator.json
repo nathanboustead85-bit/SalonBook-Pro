@@ -1,0 +1,38 @@
+{
+  "functions": {
+    "source": "hosting-backend-emulator"
+  },
+  "hosting": {
+    "public": "website",
+    "ignore": [
+      "**/.*",
+      "**/node_modules/**"
+    ],
+    "rewrites": [
+      {
+        "source": "/api/**",
+        "function": {
+          "functionId": "previewApi",
+          "region": "us-central1"
+        }
+      },
+      {
+        "source": "/book/**",
+        "destination": "/book/index.html"
+      }
+    ]
+  },
+  "emulators": {
+    "hosting": {
+      "host": "127.0.0.1",
+      "port": 5000
+    },
+    "functions": {
+      "host": "127.0.0.1",
+      "port": 5001
+    },
+    "ui": {
+      "enabled": false
+    }
+  }
+}
