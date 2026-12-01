@@ -13,6 +13,16 @@ import android.view.View
 class SharedCalendarActivity : Activity() {
     private val handler=Handler(Looper.getMainLooper())
     private var connected=true
+    private var active=true
+    private var calendarGrant=true
+    private var customerGrant=true
+    private var amendGrant=true
+    private var cancelGrant=true
+    private var permissionEpoch=0
+    private lateinit var customer: TextView
+    private fun changePermissions(change:()->Unit){change();permissionEpoch++;render()}
+    private fun canRead()=connected&&active&&calendarGrant
+    private fun canManage(isCancel:Boolean)=canRead()&&(if(isCancel)cancelGrant else amendGrant)&&!cancelled
     private var cancelled=false
     private var time="09:00"
     private var revision=0
@@ -36,22 +46,29 @@ class SharedCalendarActivity : Activity() {
         label("Offline simulation • synthetic appointments only",16f)
         status=label("",18f)
         appointment=label("",20f)
+        customer=label("",16f)
+        button("Simulate customer permission withdrawal"){changePermissions{customerGrant=false}}
+        button("Simulate calendar permission withdrawal"){changePermissions{calendarGrant=false}}
+        button("Simulate appointment management withdrawal"){changePermissions{amendGrant=false;cancelGrant=false}}
+        button("Simulate employee membership withdrawal"){changePermissions{active=false}}
+        button("Restore simulated employee permissions"){changePermissions{active=true;calendarGrant=true;customerGrant=true;amendGrant=true;cancelGrant=true}}
         button("Refresh preview"){render()}
-        button("Simulate connection loss"){connected=false;render()}
-        button("Restore simulated connection"){connected=true;render()}
+        button("Simulate connection loss"){changePermissions{connected=false}}
+        button("Restore simulated connection"){changePermissions{connected=true}}
         move=button("Reschedule test appointment"){confirm(false)}
         cancel=button("Cancel test appointment"){confirm(true)}
         setContentView(ScrollView(this).apply{addView(root)})
         render()
     }
     private fun confirm(isCancel:Boolean){
-        if(!connected||cancelled)return
+        if(!canManage(isCancel))return
         val expected=revision
+        val epoch=permissionEpoch
         AlertDialog.Builder(this).setTitle(if(isCancel)"Cancel synthetic appointment?" else "Move synthetic appointment to 15:00?")
             .setMessage("Preview only. No customer will be contacted.")
             .setNegativeButton("Go back",null)
             .setPositiveButton("Confirm"){_,_->
-                if(connected&&!cancelled&&revision==expected){
+                if(canManage(isCancel)&&revision==expected&&permissionEpoch==epoch){
                     if(isCancel)cancelled=true else time="15:00"
                     revision++
                 }
@@ -59,11 +76,12 @@ class SharedCalendarActivity : Activity() {
             }.show()
     }
     private fun render(){
-        status.text=if(connected)"Simulated connection ready" else "Offline — appointment data unavailable"
-        appointment.text=if(connected)"Test haircut • "+time+" • "+(if(cancelled)"Cancelled" else "Confirmed")+" • Revision "+revision else ""
-        move.isEnabled=connected&&!cancelled&&time!="15:00"
-        cancel.isEnabled=connected&&!cancelled
+        status.text=when { !connected -> "Offline — appointment data unavailable"; !active -> "Employee access withdrawn"; !calendarGrant -> "Calendar permission withdrawn"; else -> "Simulated connection ready" }
+        appointment.text=if(canRead())"Test haircut • "+time+" • "+(if(cancelled)"Cancelled" else "Confirmed")+" • Revision "+revision else ""
+        customer.text=if(connected&&active&&customerGrant)"Synthetic customer directory: Test customer" else ""
+        move.isEnabled=canManage(false)&&time!="15:00"
+        cancel.isEnabled=canManage(true)
     }
     override fun onResume(){super.onResume();handler.removeCallbacks(tick);handler.post(tick)}
-    override fun onPause(){handler.removeCallbacks(tick);super.onPause()}
+    override fun onPause(){handler.removeCallbacks(tick);permissionEpoch++;appointment.text="";customer.text="";move.isEnabled=false;cancel.isEnabled=false;super.onPause()}
 }
