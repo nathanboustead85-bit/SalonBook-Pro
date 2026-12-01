@@ -1,0 +1,21 @@
+name: Boustio Launch Public Privacy
+on:
+  push:
+    branches: [boustio-phase-78-10-final-assessment]
+    paths:
+      - 'security/launch-public-profile.cjs'
+      - 'tests/launch-public-profile.test.cjs'
+      - '.github/workflows/boustio-launch-public-privacy.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  privacy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - run: node --test tests/launch-public-profile.test.cjs
