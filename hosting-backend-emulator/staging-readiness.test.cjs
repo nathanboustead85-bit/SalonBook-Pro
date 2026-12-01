@@ -31,3 +31,32 @@ test('staging integration plan is inert and preserves all gates',()=>{
  for(const k of ['billingUpgrade','deployment','networkActivation','liveBookings','payments','messaging','devMigration'])assert.equal(p[k],false);
  assert.equal(validate(p,null).ready,false);
 });
+
+const {inspect,stagingEntry}=require('./staging-boundary.cjs');
+const req={projectId:'boustio-staging',origin:'https://boustio-staging.web.app',method:'POST',contentType:'application/json',path:'/api/synthetic-booking',body:{slug:'kody-blends',service:'haircut',staff:'staff-1',date:'2027-01-04',start:'09:00',key:'fixture-1'}};
+const session={projectId:req.projectId,uid:'fixture-user',verified:true,revoked:false,expiresAt:200};
+test('staging boundary accepts only exact request contract',()=>{
+ assert.equal(inspect(req,session,100),200);
+ for(const patch of [{projectId:'salonbook-pro-ad5ff'},{origin:'http://boustio-staging.web.app'},{origin:'https://boustio-staging.web.app.evil.test'},{method:'GET'},{path:'/api/book'},{contentType:'text/plain'}])assert.equal(inspect({...req,...patch},session,100),400);
+});
+test('staging boundary rejects invalid session fixtures',()=>{
+ for(const patch of [{verified:false},{revoked:true},{expiresAt:100},{projectId:'other'},{uid:''}])assert.equal(inspect(req,{...session,...patch},100),401);
+ assert.equal(inspect(req,null,100),401);
+});
+test('business scope and customer identity cannot be supplied by body',()=>{
+ const business={...req,path:'/api/business-booking',body:{...req.body,customer:'fixture-customer'}};
+ assert.equal(inspect(business,{...session,business:'kody-blends'},100),200);
+ assert.equal(inspect(business,{...session,business:'demo-boustio'},100),403);
+ assert.equal(inspect(business,session,100),403);
+ assert.equal(inspect({...req,body:{...req.body,owner:'spoof'}},session,100),400);
+});
+test('mutation contract rejects invalid dates, times and revisions',()=>{
+ for(const patch of [{date:'2027-02-30'},{start:'09:01'},{key:'../bad'}])assert.equal(inspect({...req,body:{...req.body,...patch}},session,100),400);
+ const manage={...req,path:'/api/synthetic-manage',body:{slug:'kody-blends',id:'synthetic-fixture',action:'cancel',revision:0}};
+ assert.equal(inspect(manage,session,100),200);
+ assert.equal(inspect({...manage,body:{...manage.body,revision:-1}},session,100),400);
+});
+test('staging runtime remains disabled even for valid fixtures',()=>{
+ assert.equal(stagingEntry(req,session,100).status,503);
+ assert.equal(stagingEntry(req,session,100).body.acceptingBookings,false);
+});
