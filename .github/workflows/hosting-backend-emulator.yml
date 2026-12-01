@@ -219,7 +219,15 @@ jobs:
                 const browserCustomer=await (await signed).json();
                 await page.waitForFunction(()=>document.querySelector('#status').textContent==='No appointments');
                 assert.equal((await post({...payload,start:'15:00',key:engine.name()+'-history'},true,browserCustomer.idToken)).status,201);
-                await page.getByRole('button',{name:'Refresh history'}).click();
+                // Automatic history refresh after a separate authenticated API mutation.
+                await page.waitForFunction(()=>document.querySelectorAll('#history article').length===1);
+                const historyPattern='**/api/customer-history?*';
+                await page.route(historyPattern,r=>r.abort());
+                await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('History unavailable'));
+                assert.equal(await page.locator('#history article').count(),0);
+                await page.unroute(historyPattern);
+                await page.waitForFunction(()=>document.querySelectorAll('#history article').length===1);
+                console.log(engine.name()+': automatic customer history recovery passed');
                 await page.getByRole('button',{name:'Cancel preview'}).click();
                 await page.getByRole('button',{name:'Go back'}).click();
                 await page.getByRole('button',{name:'Reschedule preview'}).click();
