@@ -10,6 +10,8 @@ const {getAuth}=require('firebase-admin/auth');
  const email='native-business@example.test',password='Synthetic-test-123!';
  const business=await auth.createUser({email,password});
  await auth.setCustomUserClaims(business.uid,{previewBusiness:'kody-blends'});
+ const db=require('firebase-admin/firestore').getFirestore();
+ await db.collection('previewBusinesses').doc('kody-blends').collection('memberships').doc(business.uid).set({uid:business.uid,business:'kody-blends',synthetic:true,active:true,role:'OWNER'});
  async function sign(action,body){
   const r=await fetch('http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/accounts:'+action+'?key=demo-key',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...body,returnSecureToken:true})});
   assert.equal(r.status,200);return r.json();
