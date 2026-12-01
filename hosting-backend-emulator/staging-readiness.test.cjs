@@ -60,3 +60,35 @@ test('staging runtime remains disabled even for valid fixtures',()=>{
  assert.equal(stagingEntry(req,session,100).status,503);
  assert.equal(stagingEntry(req,session,100).body.acceptingBookings,false);
 });
+
+const {evaluate,disabledEntry}=require('./staging-permissions.cjs');
+const businessRequest={...req,path:'/api/business-booking',body:{...req.body,customer:'fixture-customer'}};
+const businessSession={...session,business:'kody-blends'};
+const membership={projectId:'boustio-staging',uid:session.uid,business:'kody-blends',active:true,role:'OWNER'};
+test('server policy independently requires active matching membership',()=>{
+ assert.equal(evaluate(businessRequest,businessSession,membership,100),200);
+ for(const patch of [{active:false},{uid:'other'},{business:'demo-boustio'},{projectId:'salonbook-pro-ad5ff'},{role:'CUSTOMER'}])assert.equal(evaluate(businessRequest,businessSession,{...membership,...patch},100),403);
+ assert.equal(evaluate(businessRequest,businessSession,null,100),403);
+});
+test('employee grants are action specific',()=>{
+ const employee={...membership,role:'EMPLOYEE',grants:['CREATE']};
+ assert.equal(evaluate(businessRequest,businessSession,employee,100),200);
+ const cancel={...businessRequest,path:'/api/business-manage',body:{slug:'kody-blends',id:'synthetic-fixture',action:'cancel',revision:0}};
+ const move={...cancel,body:{...cancel.body,action:'reschedule',date:'2027-01-04',start:'10:00'}};
+ assert.equal(evaluate(cancel,businessSession,employee,100),403);
+ assert.equal(evaluate(move,businessSession,employee,100),403);
+ assert.equal(evaluate(cancel,businessSession,{...employee,grants:['CANCEL']},100),200);
+ assert.equal(evaluate(move,businessSession,{...employee,grants:['AMEND']},100),200);
+ assert.equal(evaluate(businessRequest,businessSession,{...employee,grants:['CREATE','*']},100),403);
+});
+test('request cannot override trusted membership or session',()=>{
+ assert.equal(evaluate({...businessRequest,body:{...businessRequest.body,role:'OWNER'}},businessSession,membership,100),400);
+ assert.equal(evaluate(businessRequest,{...businessSession,revoked:true},membership,100),401);
+ assert.equal(evaluate(businessRequest,businessSession,membership,200),401);
+ assert.equal(evaluate(businessRequest,{...businessSession,business:'demo-boustio'},membership,100),403);
+ assert.equal(evaluate(req,session,membership,100),403);
+});
+test('server permission success cannot activate dispatch',()=>{
+ assert.equal(disabledEntry(businessRequest,businessSession,membership,100).status,503);
+ assert.equal(disabledEntry().body.acceptingBookings,false);
+});
