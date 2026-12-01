@@ -1,7 +1,12 @@
 const {getFirestore}=require('firebase-admin/firestore');
 const minutes=s=>typeof s==='string'&&/^([01]\d|2[0-3]):[0-5]\d$/.test(s)?Number(s.slice(0,2))*60+Number(s.slice(3)):NaN;
 const label=t=>String(Math.floor(t/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');
-async function book(input,uid){
+async function allowed(tx,ref,actor,action){
+ if(!actor||typeof actor.uid!=='string'||!/^[-a-zA-Z0-9]{1,128}$/.test(actor.uid)||actor.business!==ref.id)return false;
+ const m=(await tx.get(ref.collection('memberships').doc(actor.uid))).data();
+ return !!m&&m.synthetic===true&&m.active===true&&m.uid===actor.uid&&m.business===ref.id&&(m.role==='OWNER'||(m.role==='EMPLOYEE'&&Array.isArray(m.grants)&&m.grants.includes(action)));
+}
+async function book(input,uid,actor=null){
  if(process.env.FIRESTORE_EMULATOR_HOST!=='127.0.0.1:8080')throw Error('Emulator required');
  const {slug,service,staff,date,start,key}=input;
  if(!['demo-boustio','kody-blends'].includes(slug)||![service,staff,key].every(x=>typeof x==='string'&&/^[a-zA-Z0-9-]{1,80}$/.test(x))||typeof date!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(date)||!Number.isFinite(minutes(start))||minutes(start)%15)return {status:400};
@@ -10,6 +15,7 @@ async function book(input,uid){
  const db=getFirestore(),ref=db.collection('previewBusinesses').doc(slug),id=ref.collection('appointments').doc('synthetic-'+key),lock=ref.collection('bookingLocks').doc(staff+'_'+date);
  return db.runTransaction(async tx=>{
  const [business,existing,guard]=await Promise.all([tx.get(ref),tx.get(id),tx.get(lock)]);
+ if(actor!==null&&!(await allowed(tx,ref,actor,'CREATE')))return {status:403};
  const c=business.data();
  if(!c||c.business.slug!==slug||c.business.published!==true||c.business.acceptingBookings!==false)return {status:404};
  if(existing.exists){const a=existing.data();return a.synthetic===true&&a.owner===uid&&a.serviceId===service&&a.staffId===staff&&a.date===date&&a.start===start?{status:200,id:id.id}:{status:409};}
@@ -33,8 +39,9 @@ async function manage(input,uid,businessScope=null){
  const db=getFirestore(),ref=db.collection('previewBusinesses').doc(slug),doc=ref.collection('appointments').doc(id);
  return db.runTransaction(async tx=>{
  const [business,snap]=await Promise.all([tx.get(ref),tx.get(doc)]);
+ if(businessScope!==null&&!(await allowed(tx,ref,businessScope,action==='cancel'?'CANCEL':'AMEND')))return {status:403};
  const c=business.data(),a=snap.data();
- if(!c||c.business.slug!==slug||c.business.acceptingBookings!==false||!a||a.synthetic!==true||(businessScope===slug?false:a.owner!==owner))return {status:404};
+ if(!c||c.business.slug!==slug||c.business.acceptingBookings!==false||!a||a.synthetic!==true||(businessScope!==null?false:a.owner!==owner))return {status:404};
  const rev=a.revision||0;
  if(action==='cancel'&&a.status==='cancelled')return {status:200,revision:rev};
  if(a.status!=='confirmed'||rev!==revision)return {status:409};
