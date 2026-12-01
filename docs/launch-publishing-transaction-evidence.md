@@ -1,0 +1,2 @@
+# Publishing transaction candidate evidence
+Run 46598423701 job 142473248048 revision a200558f9f4b4cc53a9eac529942baf51fb34e29. Raw logs confirm 15 passed, 0 failed, 0 skipped. In-memory adapter tests only; real Firestore atomicity, trusted consent persistence, legacy route migration, App Check and deployed integration remain outstanding. No production changes. Nonfatal punycode warning. No formal launch gate closed.
