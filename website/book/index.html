@@ -66,217 +66,60 @@
 <footer>Powered by Boustio · SalonBook Pro</footer>
 <script>
 "use strict";
-
-// Only registered demo slugs may load catalogue files.
-const catalogueFiles = Object.freeze({
-  "demo-boustio": "/data/demo-business.json",
-  "kody-blends": "/data/kody-blends.json"
-});
-const dayNames = ["sunday","monday","tuesday","wednesday","thursday","friday","saturday"];
-const $ = id => document.getElementById(id);
-const ui = {
-  businessName: $("businessName"), businessDescription: $("businessDescription"),
-  bookingContent: $("bookingContent"), service: $("service"), staff: $("staff"),
-  date: $("date"), time: $("time"), timeStatus: $("timeStatus"),
-  summary: $("summary"), error: $("error")
-};
-let catalogue = null;
-
-function slugFromPath() {
-  const parts = location.pathname.split("/").filter(Boolean);
-  if (parts.length === 1 && parts[0] === "book") return "demo-boustio";
-  if (parts.length === 2 && parts[0] === "book" && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(parts[1])) return parts[1];
-  return null;
+const $=id=>document.getElementById(id);
+const service=$("service"),staff=$("staff"),date=$("date"),time=$("time"),status=$("timeStatus"),summary=$("summary");
+let catalogue=null, generation=0, pending=null, catalogueGeneration=0;
+const parts=location.pathname.split("/").filter(Boolean);
+const slug=parts.length===1&&parts[0]==="book"?"demo-boustio":parts.length===2&&parts[0]==="book"&&/^[a-z0-9-]{1,50}$/.test(parts[1])?parts[1]:null;
+const retry=document.createElement("button");
+retry.type="button";retry.textContent="Retry connection";retry.hidden=true;
+$("businessDescription").after(retry);
+function reset(el,label){el.replaceChildren(new Option(label,""));el.disabled=true;}
+function price(n){return "£"+n.toFixed(2);}
+function selected(){return [catalogue?.services.find(s=>s.id===service.value),catalogue?.staff.find(s=>s.id===staff.value)];}
+function clearTimes(label="Select a time"){generation++;pending?.abort();reset(time,label);summary.textContent="Choose a service, professional, date and time to see your appointment summary.";}
+async function api(route,params,signal){
+ const r=await fetch("/api/"+route+"?"+new URLSearchParams(params),{cache:"no-store",credentials:"omit",redirect:"error",signal});
+ if(!r.ok)throw Error("Unavailable");return r.json();
 }
-function showError(title, description) {
-  ui.businessName.textContent = title;
-  ui.businessDescription.textContent = description;
-  ui.bookingContent.classList.add("hidden");
-  ui.error.classList.add("hidden");
-  document.title = title + " | Boustio";
+function updateSummary(){const [s,m]=selected();summary.textContent=s&&m&&date.value&&time.value&&!time.disabled?s.name+" · "+price(s.price)+" · "+s.durationMinutes+" minutes\n"+m.name+" · "+date.value+" at "+time.value+"\nPreview only — not a confirmed or reserved appointment.":"Choose a service, professional, date and time to see your appointment summary.";}
+async function updateTimes(){
+ clearTimes();status.textContent="";const [s,m]=selected();const day=date.value;
+ if(!s||!m||!day||day<date.min)return;
+ const token=generation;pending=new AbortController();const controller=pending;
+ reset(time,"Loading preview times...");status.textContent="Checking availability...";
+ const timeout=setTimeout(()=>controller.abort(),10000);
+ try{
+ const a=await api("availability",{slug,service:s.id,staff:m.id,date:day},controller.signal);
+ if(token!==generation)return;
+ if(a.slug!==slug||a.previewOnly!==true||a.acceptingBookings!==false||!Array.isArray(a.slots)||!a.slots.every(t=>typeof t==="string"&&/^([01]\d|2[0-3]):[0-5]\d$/.test(t))||new Set(a.slots).size!==a.slots.length)throw Error("Invalid availability");
+ reset(time,a.slots.length?"Select a time":"No preview times");
+ for(const t of a.slots)time.add(new Option(t,t));
+ time.disabled=!a.slots.length;status.textContent=a.slots.length+" illustrative start times. Existing bookings are not connected to this preview.";retry.hidden=true;
+ }catch{if(token===generation){reset(time,"Availability unavailable");status.textContent="Could not check availability. Retry connection.";retry.hidden=false;}}
+ finally{clearTimeout(timeout);}
 }
-function localDateString(date) {
-  return [date.getFullYear(), String(date.getMonth()+1).padStart(2,"0"), String(date.getDate()).padStart(2,"0")].join("-");
+function updateStaff(){reset(staff,"Select a professional");const [s]=selected();if(s)for(const m of catalogue.staff.filter(m=>m.serviceIds.includes(s.id)))staff.add(new Option(m.name,m.id));staff.disabled=staff.options.length<2;updateTimes();}
+async function loadCatalogue(){
+ const token=++catalogueGeneration;catalogue=null;clearTimes();reset(service,"Loading services...");reset(staff,"Select a service first");date.disabled=true;retry.hidden=true;
+ $("bookingContent").classList.add("hidden");$("businessName").textContent="Loading salon...";
+ const controller=new AbortController();const timeout=setTimeout(()=>controller.abort(),10000);
+ try{
+ if(!slug)throw Error("Invalid link");
+ const c=await api("catalogue",{slug},controller.signal);
+ if(token!==catalogueGeneration)return;
+ if(c.business?.slug!==slug||c.business.acceptingBookings!==false||typeof c.business.name!=="string"||!Array.isArray(c.services)||!Array.isArray(c.staff)||!c.services.every(s=>typeof s.id==="string"&&typeof s.name==="string"&&Number.isFinite(s.price)&&Number.isInteger(s.durationMinutes)&&s.durationMinutes>0)||!c.staff.every(m=>typeof m.id==="string"&&typeof m.name==="string"&&Array.isArray(m.serviceIds)))throw Error("Invalid catalogue");
+ catalogue=c;$("businessName").textContent=c.business.name;$("businessDescription").textContent="Explore our appointment preview.";document.title=c.business.name+" | Book with Boustio";
+ reset(service,"Select a service");for(const s of c.services)service.add(new Option(s.name+" — "+price(s.price)+" · "+s.durationMinutes+" minutes",s.id));service.disabled=service.options.length<2;
+ const tomorrow=new Date(Date.now()+86400000);date.min=new Intl.DateTimeFormat("en-CA",{timeZone:"Europe/London",year:"numeric",month:"2-digit",day:"2-digit"}).format(tomorrow);date.disabled=false;
+ $("bookingContent").classList.remove("hidden");updateStaff();
+ }catch{if(token===catalogueGeneration){$("businessName").textContent="Booking preview unavailable";$("businessDescription").textContent="This booking link is unavailable. Please retry.";retry.hidden=false;}}
+ finally{clearTimeout(timeout);}
 }
-function parseDate(value) {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
-  const [year,month,day] = value.split("-").map(Number);
-  const date = new Date(year, month-1, day);
-  if (date.getFullYear() !== year || date.getMonth() !== month-1 || date.getDate() !== day) return null;
-  return date;
-}
-function minutes(value) {
-  if (typeof value !== "string" || !/^([01]\d|2[0-3]):[0-5]\d$/.test(value)) return null;
-  const [h,m] = value.split(":").map(Number);
-  return h*60+m;
-}
-function interval(value) {
-  if (!value || typeof value !== "object") return null;
-  const start = minutes(value.open ?? value.start);
-  const end = minutes(value.close ?? value.end);
-  return start !== null && end !== null && end > start ? {start,end} : null;
-}
-function overlaps(a,b,c,d) { return a < d && b > c; }
-function timeLabel(total) {
-  return String(Math.floor(total/60)).padStart(2,"0") + ":" + String(total%60).padStart(2,"0");
-}
-function addOption(select, value, label) {
-  const option = document.createElement("option");
-  option.value = value;
-  option.textContent = label;
-  select.appendChild(option);
-}
-function resetSelect(select, placeholder) {
-  select.replaceChildren();
-  addOption(select,"",placeholder);
-  select.value = "";
-  select.disabled = true;
-}
-function formatPrice(value) {
-  const number = Number(value);
-  return Number.isFinite(number) ? "£" + number.toFixed(2) : "Price unavailable";
-}
-function selectedService() {
-  return catalogue?.services.find(s => s.id === ui.service.value && s.active === true) || null;
-}
-function selectedStaff() {
-  return catalogue?.staff.find(s => s.id === ui.staff.value && s.active === true) || null;
-}
-function updateStaff() {
-  resetSelect(ui.staff,"Select a professional");
-  const service = selectedService();
-  if (service) {
-    const eligible = catalogue.staff.filter(s => s.active === true && Array.isArray(s.serviceIds) && s.serviceIds.includes(service.id));
-    for (const member of eligible) addOption(ui.staff,member.id,member.name);
-    if (!eligible.length) resetSelect(ui.staff,"No staff for this service");
-    else ui.staff.disabled = false;
-  }
-  updateTimes();
-}
-function workingInterval(member, day) {
-  // Staff-specific schedule takes priority. A missing day is closed.
-  if (member.weeklySchedule && typeof member.weeklySchedule === "object") {
-    return interval(member.weeklySchedule[day]);
-  }
-  // Older demo catalogues have business-wide hours only.
-  return interval(catalogue.workingHours?.[day]);
-}
-function blockedPeriods(member, day, dateValue) {
-  const result = [];
-  for (const item of (Array.isArray(member.weeklyBreaks) ? member.weeklyBreaks : [])) {
-    if (item?.day !== day) continue;
-    const p = interval(item);
-    if (!p) return null; // invalid matching break: fail closed
-    result.push(p);
-  }
-  for (const item of (Array.isArray(member.timeOff) ? member.timeOff : [])) {
-    if (item?.date !== dateValue) continue;
-    const p = interval(item);
-    if (!p) return null; // invalid matching time off: fail closed
-    result.push(p);
-  }
-  return result;
-}
-function updateTimes() {
-  resetSelect(ui.time,"Select a time");
-  ui.timeStatus.textContent = "";
-  const service = selectedService();
-  const member = selectedStaff();
-  const dateValue = ui.date.value;
-  if (!service || !member || !dateValue) { updateSummary(); return; }
-  const date = parseDate(dateValue);
-  if (!date || dateValue < ui.date.min) {
-    ui.timeStatus.textContent = "Choose a valid future date.";
-    updateSummary(); return;
-  }
-  const day = dayNames[date.getDay()];
-  const hours = workingInterval(member,day);
-  if (!hours) {
-    resetSelect(ui.time,"Professional unavailable on this day");
-    ui.timeStatus.textContent = "This professional has no working hours on the selected day.";
-    updateSummary(); return;
-  }
-  const duration = Number(service.durationMinutes);
-  const blocked = blockedPeriods(member,day,dateValue);
-  if (!Number.isInteger(duration) || duration <= 0 || duration > 1440 || blocked === null) {
-    ui.timeStatus.textContent = "Availability cannot be calculated for this selection.";
-    updateSummary(); return;
-  }
-  const now = new Date();
-  const today = localDateString(now);
-  const currentMinutes = now.getHours()*60+now.getMinutes();
-  let count = 0;
-  // Offer starts at 15-minute boundaries, as in the Android tester.
-  const first = Math.ceil(hours.start/15)*15;
-  for (let start = first; start+duration <= hours.end; start += 15) {
-    if (dateValue === today && start <= currentMinutes) continue;
-    if (blocked.some(p => overlaps(start,start+duration,p.start,p.end))) continue;
-    const label = timeLabel(start);
-    addOption(ui.time,label,label);
-    count++;
-  }
-  if (!count) resetSelect(ui.time,"No preview times for this date");
-  else ui.time.disabled = false;
-  ui.timeStatus.textContent = count + " illustrative start time" + (count === 1 ? "" : "s") + ". Existing bookings are not connected to this preview.";
-  updateSummary();
-}
-function updateSummary() {
-  const service = selectedService();
-  const member = selectedStaff();
-  if (!service || !member || !ui.date.value || !ui.time.value) {
-    ui.summary.textContent = "Choose a service, professional, date and time to see your appointment summary.";
-    return;
-  }
-  ui.summary.textContent =
-    service.name + " · " + formatPrice(service.price) + " · " + service.durationMinutes + " minutes\n" +
-    member.name + " · " + ui.date.value + " at " + ui.time.value + "\n" +
-    "Preview only — not a confirmed or reserved appointment.";
-}
-async function loadCatalogue() {
-  const slug = slugFromPath();
-  if (!slug || slug.length > 50) {
-    showError("Business not found","This booking link is not available."); return;
-  }
-  if (!Object.prototype.hasOwnProperty.call(catalogueFiles,slug)) {
-    try {
-      const response = await fetch("/api/public-business?slug="+encodeURIComponent(slug),{cache:"no-store",credentials:"omit",redirect:"error"});
-      if (!response.ok) throw new Error("Unavailable");
-      const profile = await response.json();
-      if (profile.slug !== slug || typeof profile.name !== "string" || profile.name.length > 100 || profile.acceptingBookings !== false) throw new Error("Unavailable");
-      showError(profile.name,"Online booking is not available yet.");
-    } catch {
-      showError("Booking unavailable","This booking link is not available.");
-    }
-    return;
-  }
-  try {
-    const response = await fetch(catalogueFiles[slug],{cache:"no-store"});
-    if (!response.ok) throw new Error("Catalogue request failed: " + response.status);
-    const data = await response.json();
-    if (data.schemaVersion !== 1 || !data.business || data.business.slug !== slug ||
-        data.business.published !== true || !Array.isArray(data.services) ||
-        !Array.isArray(data.staff) || !data.workingHours) throw new Error("Invalid catalogue");
-    catalogue = data;
-    ui.businessName.textContent = data.business.name;
-    ui.businessDescription.textContent = data.business.description || "";
-    document.title = data.business.name + " | Book with Boustio";
-    resetSelect(ui.service,"Select a service");
-    for (const service of data.services.filter(s => s.active === true)) {
-      addOption(ui.service,service.id,service.name + " — " + formatPrice(service.price) + " · " + service.durationMinutes + " minutes");
-    }
-    ui.service.disabled = ui.service.options.length <= 1;
-    ui.date.disabled = false;
-    ui.date.min = localDateString(new Date());
-    updateStaff();
-  } catch (error) {
-    showError("Booking preview unavailable","We couldn't load this business. Please try again later.");
-    console.error("Catalogue loading error:",error);
-  }
-}
-ui.service.addEventListener("change",updateStaff);
-ui.staff.addEventListener("change",updateTimes);
-ui.date.addEventListener("change",updateTimes);
-ui.time.addEventListener("change",updateSummary);
+service.addEventListener("change",updateStaff);staff.addEventListener("change",updateTimes);date.addEventListener("change",updateTimes);time.addEventListener("change",updateSummary);
+retry.addEventListener("click",()=>catalogue?updateTimes():loadCatalogue());
+window.addEventListener("offline",()=>{catalogueGeneration++;clearTimes("Offline");status.textContent="Connection lost. Retry when online.";retry.hidden=false;});
+window.addEventListener("online",()=>catalogue?updateTimes():loadCatalogue());
 loadCatalogue();
 </script>
 </body>
