@@ -12,12 +12,36 @@ exports.previewApi=onRequest({region:'us-central1'},async (req,res)=>{
   const fail=(status)=>res.status(status).json({error:'Unavailable'});
   if(process.env.FUNCTIONS_EMULATOR!=='true'||process.env.GCLOUD_PROJECT!=='demo-boustio-backend'||process.env.FIRESTORE_EMULATOR_HOST!=='127.0.0.1:8080')return fail(503);
   let uid,claims;
-  if(['/api/synthetic-manage','/api/synthetic-booking','/api/customer-history','/api/business-calendar'].includes(req.path)){
+  if(['/api/synthetic-manage','/api/synthetic-booking','/api/customer-history','/api/business-calendar','/api/business-booking','/api/business-manage'].includes(req.path)){
     if(req.get('X-Boustio-Synthetic')!=='emulator-test'||(['/api/customer-history','/api/business-calendar'].includes(req.path)?req.method!=='GET':req.method!=='POST'||!req.is('application/json')))return fail(403);
     if(process.env.FIREBASE_AUTH_EMULATOR_HOST!=='127.0.0.1:9099')return fail(503);
     const match=/^Bearer ([^\s]+)$/.exec(req.get('Authorization')||'');
     if(!match)return fail(401);
     try{const token=await getAuth().verifyIdToken(match[1],true);if(!token.uid)return fail(401);uid=token.uid;claims=token;}catch{return fail(401);}
+  }
+  if(['/api/business-booking','/api/business-manage'].includes(req.path)){
+    const body=req.body;
+    if(!body||typeof body.slug!=='string'||!Object.hasOwn(files,body.slug))return fail(400);
+    if(claims.previewBusiness!==body.slug)return fail(403);
+    try{
+      const tx=require('./transactions.cjs');
+      let result;
+      if(req.path==='/api/business-booking'){
+        const keys=['slug','service','staff','date','start','key','customer'];
+        if(Object.keys(body).length!==keys.length||keys.some(k=>typeof body[k]!=='string')||!/^[-a-zA-Z0-9]{1,128}$/.test(body.customer))return fail(400);
+        const customer=await getAuth().getUser(body.customer).catch(()=>null);
+        if(!customer||customer.disabled||customer.customClaims?.previewBusiness)return fail(400);
+        const membership=await getFirestore().collection('previewBusinesses').doc(body.slug).collection('appointments').where('owner','==',customer.uid).limit(1).get();
+        if(membership.empty||membership.docs[0].data().synthetic!==true)return fail(404);
+        const {customer:ignored,...input}=body;
+        result=await tx.book(input,customer.uid);
+      }else{
+        const keys=['slug','id','action','revision',...(body.action==='reschedule'?['date','start']:[])];
+        if(Object.keys(body).length!==keys.length||keys.some(k=>k==='revision'?!Number.isInteger(body[k]):typeof body[k]!=='string'))return fail(400);
+        result=await tx.manage(body,uid,claims.previewBusiness);
+      }
+      return res.status(result.status).json({synthetic:true,acceptingBookings:false,...(result.id?{id:result.id}:{}),...(Number.isInteger(result.revision)?{revision:result.revision}:{})});
+    }catch{return fail(503);}
   }
   if(req.path==='/api/business-calendar'){
     const {slug,date}=req.query;
