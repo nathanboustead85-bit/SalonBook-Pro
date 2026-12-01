@@ -43,6 +43,11 @@ const {getAuth}=require('firebase-admin/auth');
  const ref=db.collection('previewBusinesses').doc('kody-blends');
  const member=ref.collection('memberships').doc(employee.uid);
  const base={uid:employee.uid,business:'kody-blends',synthetic:true,active:true,role:'EMPLOYEE'};
+ function verifyNativeEmployee(mode){
+  const result=spawnSync('gradle',['--no-daemon',':app:testIsolatedDebugUnitTest','--tests','com.salonbook.pro.SharedBookingRuntimeTest.employeeReadLifecycle','--rerun-tasks'],{stdio:'inherit',env:{...process.env,BOUSTIO_EMPLOYEE_RUNTIME:'1',BOUSTIO_TEST_EMPLOYEE_TOKEN:e.idToken,BOUSTIO_TEST_DATE:monday.toISOString().slice(0,10),BOUSTIO_EMPLOYEE_MODE:mode}});
+  assert.equal(result.status,0);
+ }
+
  const day=new Date(monday);day.setUTCDate(day.getUTCDate()+7);
  const date=day.toISOString().slice(0,10);
  const catalogue=(await ref.get()).data();
@@ -89,18 +94,22 @@ const {getAuth}=require('firebase-admin/auth');
  await read('business-calendar','kody-blends',403);
  await read('business-customers','kody-blends',403);
  await member.set({...base,grants:['READ_CALENDAR']});
+ verifyNativeEmployee('calendar');
  assert.ok((await read('business-calendar','kody-blends',200)).appointments.some(a=>a.id===doc.id));
  await read('business-customers','kody-blends',403);
  await member.set({...base,grants:['READ_CUSTOMERS']});
+ verifyNativeEmployee('customers');
  await read('business-calendar','kody-blends',403);
  assert.ok((await read('business-customers','kody-blends',200)).customers.some(a=>a.id===c.localId));
  await member.set({...base,grants:['READ_CALENDAR','READ_CUSTOMERS']});
+ verifyNativeEmployee('both');
  for(const route of ['business-calendar','business-customers']){
   await read(route,'demo-boustio',403);
   await read(route,'kody-blends',200,b.idToken);
   await read(route,'kody-blends',403,c.idToken);
  }
  await member.set({...base,active:false,grants:['READ_CALENDAR','READ_CUSTOMERS']});
+ verifyNativeEmployee('none');
  await read('business-calendar','kody-blends',403);
  await read('business-customers','kody-blends',403);
  await member.delete();

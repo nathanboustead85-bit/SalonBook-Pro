@@ -9,6 +9,40 @@ import java.net.URL
 import java.util.concurrent.Executors
 
 class SharedBookingRuntimeTest {
+    @Test fun employeeReadLifecycle() {
+        assumeTrue(System.getenv("BOUSTIO_EMPLOYEE_RUNTIME") == "1")
+        val employee = System.getenv("BOUSTIO_TEST_EMPLOYEE_TOKEN") ?: error("Missing employee")
+        val date = System.getenv("BOUSTIO_TEST_DATE") ?: error("Missing date")
+        val mode = System.getenv("BOUSTIO_EMPLOYEE_MODE") ?: error("Missing permission mode")
+        val http = SharedBookingHttp()
+        var session: Pair<String,String>? = "kody-blends" to employee
+        var online = true
+        val preview = EmployeeReadPreview({session},{online}) { route,slug,token ->
+            if(route=="calendar") http.calendar(slug,date,token) else http.customers(slug,token)
+        }
+        for(route in listOf("calendar","customers")){
+            var displayed: JSONObject? = JSONObject().put("stale",true)
+            fun refresh() = preview.refresh(route,{displayed=null},{displayed=it})
+            val allowed = mode=="both" || mode==route
+            refresh()
+            assertEquals(allowed,displayed!=null)
+            online=false
+            refresh()
+            assertNull(displayed)
+            online=true
+            refresh()
+            assertEquals(allowed,displayed!=null)
+            session="demo-boustio" to employee
+            refresh()
+            assertNull(displayed)
+            session=null
+            refresh()
+            assertNull(displayed)
+            session="kody-blends" to employee
+        }
+        println("Native employee read permissions and recovery passed: "+mode)
+    }
+
     @Test fun sharedLifecycle() {
         assumeTrue(System.getenv("BOUSTIO_SHARED_RUNTIME") == "1")
         val business = System.getenv("BOUSTIO_TEST_BUSINESS_TOKEN") ?: error("Missing test session")
