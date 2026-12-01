@@ -48,14 +48,19 @@ exports.previewApi=onRequest({region:'us-central1'},async (req,res)=>{
     if(Object.keys(req.query).length!==1||typeof slug!=='string'||!Object.hasOwn(files,slug))return fail(400);
     if(claims.previewBusiness!==slug)return fail(403);
     try{
-      const ref=getFirestore().collection('previewBusinesses').doc(slug),c=(await ref.get()).data();
-      if(!c||c.business.slug!==slug||c.business.acceptingBookings!==false)return fail(404);
-      const rows=await ref.collection('appointments').limit(501).get();
-      if(rows.size>500)return fail(503);
+      const db=getFirestore(),ref=db.collection('previewBusinesses').doc(slug);
+      const result=await db.runTransaction(async tx=>{
+      if(!(await require('./transactions.cjs').allowed(tx,ref,{uid,business:claims.previewBusiness},'READ_CUSTOMERS')))return {status:403};
+      const c=(await tx.get(ref)).data();
+      if(!c||c.business.slug!==slug||c.business.acceptingBookings!==false)return {status:404};
+      const rows=await tx.get(ref.collection('appointments').limit(501));
+      if(rows.size>500)return {status:503};
       const ids=[...new Set(rows.docs.map(d=>d.data()).filter(a=>a.synthetic===true&&typeof a.owner==='string').map(a=>a.owner))];
       const customers=[];
       for(const id of ids){const u=await getAuth().getUser(id).catch(()=>null);if(u&&!u.disabled&&!u.customClaims?.previewBusiness)customers.push({id:u.uid,label:u.displayName||u.email||'Test customer '+u.uid.slice(0,8)});}
-      return res.json({slug,previewOnly:true,acceptingBookings:false,customers});
+      return {status:200,body:{slug,previewOnly:true,acceptingBookings:false,customers}};
+      });
+      return result.status===200?res.json(result.body):fail(result.status);
     }catch{return fail(503);}
   }
   if(req.path==='/api/business-calendar'){
@@ -63,12 +68,17 @@ exports.previewApi=onRequest({region:'us-central1'},async (req,res)=>{
     if(Object.keys(req.query).length!==2||typeof slug!=='string'||!Object.hasOwn(files,slug)||typeof date!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(date))return fail(400);
     if(claims.previewBusiness!==slug)return fail(403);
     try{
-      const ref=getFirestore().collection('previewBusinesses').doc(slug),c=(await ref.get()).data();
-      if(!c||c.business.slug!==slug||c.business.acceptingBookings!==false)return fail(404);
-      const rows=await ref.collection('appointments').where('date','==',date).limit(501).get();
-      if(rows.size>500)return fail(503);
+      const db=getFirestore(),ref=db.collection('previewBusinesses').doc(slug);
+      const result=await db.runTransaction(async tx=>{
+      if(!(await require('./transactions.cjs').allowed(tx,ref,{uid,business:claims.previewBusiness},'READ_CALENDAR')))return {status:403};
+      const c=(await tx.get(ref)).data();
+      if(!c||c.business.slug!==slug||c.business.acceptingBookings!==false)return {status:404};
+      const rows=await tx.get(ref.collection('appointments').where('date','==',date).limit(501));
+      if(rows.size>500)return {status:503};
       const appointments=rows.docs.filter(d=>d.data().synthetic===true).map(d=>{const a=d.data();return {id:d.id,date:a.date,start:a.start,end:a.end,status:a.status,revision:a.revision,serviceId:a.serviceId,staffId:a.staffId,service:c.services.find(s=>s.id===a.serviceId)?.name||'Service',staff:c.staff.find(s=>s.id===a.staffId)?.name||'Professional'};}).sort((a,b)=>a.start.localeCompare(b.start));
-      return res.json({slug,date,previewOnly:true,acceptingBookings:false,appointments});
+      return {status:200,body:{slug,date,previewOnly:true,acceptingBookings:false,appointments}};
+      });
+      return result.status===200?res.json(result.body):fail(result.status);
     }catch{return fail(503);}
   }
   if(req.path==='/api/customer-history'){

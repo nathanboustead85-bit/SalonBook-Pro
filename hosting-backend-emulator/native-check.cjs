@@ -78,7 +78,35 @@ const {getAuth}=require('firebase-admin/auth');
  await post('business-manage',{...cancel,revision:1},200);
  const final=(await doc.get()).data();
  assert.equal(final.status,'cancelled');assert.equal(final.revision,2);assert.equal(final.owner,c.localId);
+ async function read(route,slug,status,token=e.idToken){
+  const query=new URLSearchParams({slug,...(route==='business-calendar'?{date}:{})});
+  const response=await fetch('http://127.0.0.1:5000/api/'+route+'?'+query,{headers:{Authorization:'Bearer '+token,'X-Boustio-Synthetic':'emulator-test'}});
+  assert.equal(response.status,status,route);
+  const body=await response.json();
+  if(status!==200)assert.deepEqual(body,{error:'Unavailable'});
+  return body;
+ }
+ await read('business-calendar','kody-blends',403);
+ await read('business-customers','kody-blends',403);
+ await member.set({...base,grants:['READ_CALENDAR']});
+ assert.ok((await read('business-calendar','kody-blends',200)).appointments.some(a=>a.id===doc.id));
+ await read('business-customers','kody-blends',403);
+ await member.set({...base,grants:['READ_CUSTOMERS']});
+ await read('business-calendar','kody-blends',403);
+ assert.ok((await read('business-customers','kody-blends',200)).customers.some(a=>a.id===c.localId));
+ await member.set({...base,grants:['READ_CALENDAR','READ_CUSTOMERS']});
+ for(const route of ['business-calendar','business-customers']){
+  await read(route,'demo-boustio',403);
+  await read(route,'kody-blends',200,b.idToken);
+  await read(route,'kody-blends',403,c.idToken);
+ }
+ await member.set({...base,active:false,grants:['READ_CALENDAR','READ_CUSTOMERS']});
+ await read('business-calendar','kody-blends',403);
+ await read('business-customers','kody-blends',403);
  await member.delete();
+ await read('business-calendar','kody-blends',403);
+ await read('business-customers','kody-blends',403);
+ console.log('Employee calendar and customer directory runtime permissions passed');
  await post('business-manage',{...cancel,revision:2},403);
  assert.deepEqual((await doc.get()).data(),final);
  console.log('Employee permission lifecycle and rejected transaction integrity passed');

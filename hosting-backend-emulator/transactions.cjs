@@ -70,4 +70,4 @@ async function manage(input,uid,businessScope=null){
  return {status:200,revision:rev+1};
  });
 }
-module.exports={book,manage};
+module.exports={book,manage,allowed};
