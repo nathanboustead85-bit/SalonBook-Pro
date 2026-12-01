@@ -21,8 +21,45 @@ async function book(input){
  const blocks=[...(m.weeklyBreaks||[]).filter(x=>x.day===day),...(m.timeOff||[]).filter(x=>x.date===date),...records.docs.map(x=>x.data()).filter(x=>x.staffId===staff&&x.status!=='cancelled')];
  if(blocks.some(x=>!(minutes(x.start)<minutes(x.end))||a<minutes(x.end)&&end>minutes(x.start)))return {status:409};
  tx.set(lock,{revision:(guard.data()?.revision||0)+1});
- tx.create(id,{synthetic:true,serviceId:service,staffId:staff,date,start,end:label(end),status:'confirmed'});
+ tx.create(id,{synthetic:true,serviceId:service,staffId:staff,date,start,end:label(end),status:'confirmed',owner:'test-'+key,revision:0});
  return {status:201,id:id.id};
  });
 }
-module.exports={book};
+async function manage(input){
+ if(process.env.FIRESTORE_EMULATOR_HOST!=='127.0.0.1:8080')throw Error('Emulator required');
+ const {slug,id,owner,action,date,start,revision}=input;
+ if(!['demo-boustio','kody-blends'].includes(slug)||!/^synthetic-[a-zA-Z0-9-]{1,80}$/.test(id)||!/^test-[a-zA-Z0-9-]{1,80}$/.test(owner)||!['cancel','reschedule'].includes(action)||!Number.isInteger(revision)||revision<0)return {status:400};
+ const db=getFirestore(),ref=db.collection('previewBusinesses').doc(slug),doc=ref.collection('appointments').doc(id);
+ return db.runTransaction(async tx=>{
+ const [business,snap]=await Promise.all([tx.get(ref),tx.get(doc)]);
+ const c=business.data(),a=snap.data();
+ if(!c||c.business.slug!==slug||c.business.acceptingBookings!==false||!a||a.synthetic!==true||a.owner!==owner)return {status:404};
+ const rev=a.revision||0;
+ if(action==='cancel'&&a.status==='cancelled')return {status:200,revision:rev};
+ if(a.status!=='confirmed'||rev!==revision)return {status:409};
+ const oldLock=ref.collection('bookingLocks').doc(a.staffId+'_'+a.date);
+ if(action==='cancel'){
+ const guard=await tx.get(oldLock);
+ tx.set(oldLock,{revision:(guard.data()?.revision||0)+1});
+ tx.update(doc,{status:'cancelled',revision:rev+1});
+ return {status:200,revision:rev+1};
+ }
+ if(typeof date!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(date)||!Number.isFinite(minutes(start))||minutes(start)%15)return {status:400};
+ const d=new Date(date+'T00:00:00Z');
+ if(!Number.isFinite(+d)||d.toISOString().slice(0,10)!==date||date<=new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/London',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date()))return {status:400};
+ const s=c.services.find(x=>x.id===a.serviceId&&x.active===true),m=c.staff.find(x=>x.id===a.staffId&&x.active===true&&x.serviceIds.includes(a.serviceId));
+ if(!s||!m||!Number.isInteger(s.durationMinutes)||s.durationMinutes<=0)return {status:409};
+ const day=['sunday','monday','tuesday','wednesday','thursday','friday','saturday'][d.getUTCDay()],h=(m.weeklySchedule||c.workingHours)[day],t=minutes(start),end=t+s.durationMinutes;
+ if(!h||!(t>=minutes(h.open)&&end<=minutes(h.close)))return {status:409};
+ const newLock=ref.collection('bookingLocks').doc(a.staffId+'_'+date);
+ const locks=oldLock.path===newLock.path?[oldLock]:[oldLock,newLock].sort((x,y)=>x.path.localeCompare(y.path));
+ const guards=await Promise.all(locks.map(x=>tx.get(x)));
+ const records=await tx.get(ref.collection('appointments').where('date','==',date));
+ const blocks=[...(m.weeklyBreaks||[]).filter(x=>x.day===day),...(m.timeOff||[]).filter(x=>x.date===date),...records.docs.filter(x=>x.id!==id).map(x=>x.data()).filter(x=>x.staffId===a.staffId&&x.status!=='cancelled')];
+ if(blocks.some(x=>!(minutes(x.start)<minutes(x.end))||t<minutes(x.end)&&end>minutes(x.start)))return {status:409};
+ locks.forEach((x,i)=>tx.set(x,{revision:(guards[i].data()?.revision||0)+1}));
+ tx.update(doc,{date,start,end:label(end),revision:rev+1});
+ return {status:200,revision:rev+1};
+ });
+}
+module.exports={book,manage};
