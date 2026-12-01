@@ -3,7 +3,7 @@ function validate(config, approval){
  const errors=[];
  if(!config||!approval)return {ready:false,errors:['Missing configuration or approval']};
  if(config.environment!=='staging')errors.push('Staging only');
- if(!/^boustio-staging-[a-z0-9-]+$/.test(config.projectId||'')||config.projectId!==approval.projectId)errors.push('Unapproved project');
+ if(!/^boustio-staging(?:-fixture)?$/.test(config.projectId||'')||config.projectId!==approval.projectId)errors.push('Unapproved project');
  try{
   const u=new URL(config.origin);
   if(u.protocol!=='https:'||u.username||u.password||u.port||u.pathname!=='/'||u.search||u.hash||u.origin!==config.origin||u.origin!==approval.origin)errors.push('Unapproved HTTPS origin');
