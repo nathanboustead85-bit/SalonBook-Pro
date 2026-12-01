@@ -4,14 +4,15 @@
 <script>
 'use strict';
 const $=id=>document.getElementById(id);
-let token='',refreshToken='',expires=0,generation=0,timer;
+let token='',refreshToken='',expires=0,generation=0,timer,poll,loading=false;
 const local=location.origin==='http://127.0.0.1:5000';
-function clear(message){generation++;token='';refreshToken='';$('verify').disabled=true;$('renew').disabled=true;expires=0;clearTimeout(timer);$('history').replaceChildren();$('preview').replaceChildren();$('preview').hidden=true;$('refresh').disabled=true;$('signout').disabled=true;$('status').textContent=message;}
+function clear(message){clearTimeout(poll);generation++;token='';refreshToken='';$('verify').disabled=true;$('renew').disabled=true;expires=0;clearTimeout(timer);$('history').replaceChildren();$('preview').replaceChildren();$('preview').hidden=true;$('refresh').disabled=true;$('signout').disabled=true;$('status').textContent=message;}
 function session(t,seconds,refresh=''){clear('Loading history');token=t;$('verify').disabled=false;refreshToken=refresh;$('renew').disabled=!refresh;expires=Date.now()+seconds*1000;timer=setTimeout(()=>clear('Session expired — start a new test session'),seconds*1000);$('refresh').disabled=false;$('signout').disabled=false;return load();}
-async function load(){const g=++generation;$('history').replaceChildren();$('preview').replaceChildren();$('preview').hidden=true;if(!token||Date.now()>=expires){clear('Session expired — start a new test session');return;} $('status').textContent='Loading history';
+async function load(){clearTimeout(poll);const g=++generation;$('history').replaceChildren();$('preview').replaceChildren();$('preview').hidden=true;if(!token||Date.now()>=expires){clear('Session expired — start a new test session');return;} $('status').textContent='Loading history';
 try{const r=await fetch('/api/customer-history?slug='+encodeURIComponent($('business').value),{headers:{Authorization:'Bearer '+token,'X-Boustio-Synthetic':'emulator-test'},cache:'no-store',signal:AbortSignal.timeout(10000)});if(g!==generation)return;if(r.status===401){clear('Session expired — start a new test session');return;}if(!r.ok)throw Error();const data=await r.json();if(g!==generation)return;if(data.previewOnly!==true||data.acceptingBookings!==false||!Array.isArray(data.appointments))throw Error();$('status').textContent=data.appointments.length?'Appointment history loaded':'No appointments';
 for(const a of data.appointments){const card=document.createElement('article');const p=document.createElement('p');p.textContent=[a.service,a.staff,a.date,a.start,a.status].join(' · ');card.append(p);for(const action of ['Cancel','Reschedule']){const b=document.createElement('button');b.textContent=action+' preview';b.disabled=a.status!=='confirmed';b.onclick=()=>{if(g!==generation)return;openManagement(a,action,g);};card.append(b);}$('history').append(card);}
-}catch{if(g===generation)$('status').textContent='History unavailable — refresh to retry';}}
+}catch{if(g===generation)$('status').textContent='History unavailable — retrying automatically';}finally{if(g===generation&&token)scheduleHistory();}}
+function scheduleHistory(){clearTimeout(poll);if(token&&navigator.onLine&&!document.hidden)poll=setTimeout(()=>{if(!$('preview').hidden||loading){scheduleHistory();return;}load();},5000);}
 function openManagement(a,action,g){
  const panel=$('preview'),slug=$('business').value;
  panel.replaceChildren();panel.hidden=false;
@@ -53,6 +54,6 @@ $('renew').onclick=async()=>{if(!local||!refreshToken)return;const refresh=refre
  if(!r.ok)throw Error();const a=await r.json();if(g!==generation)return;await session(a.id_token,Number(a.expires_in)||3600,a.refresh_token);
  }catch{if(g===generation)clear('Session expired — sign in again');}};
 $('verify').onclick=async()=>{if(!local||!token)return;const g=generation;try{const r=await fetch('http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/accounts:sendOobCode?key=demo-key',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({requestType:'VERIFY_EMAIL',idToken:token}),signal:AbortSignal.timeout(10000)});if(g!==generation)return;if(!r.ok)throw Error();$('status').textContent='Test verification requested';}catch{if(g===generation)$('status').textContent='Verification unavailable — retry';}};
-$('refresh').onclick=load;$('business').onchange=()=>{if(token)load();};$('signout').onclick=()=>clear('Signed out');window.addEventListener('pagehide',()=>clear('Signed out'));window.addEventListener('offline',()=>{if(token){generation++;$('history').replaceChildren();$('preview').replaceChildren();$('preview').hidden=true;$('status').textContent='Offline — refresh when connected';}});
+$('refresh').onclick=load;$('business').onchange=()=>{if(token)load();};$('signout').onclick=()=>clear('Signed out');window.addEventListener('pagehide',()=>clear('Signed out'));window.addEventListener('online',()=>{if(token)load();});document.addEventListener('visibilitychange',()=>{if(document.hidden){clearTimeout(poll);}else if(token&&$('preview').hidden)load();});window.addEventListener('offline',()=>{if(token){clearTimeout(poll);generation++;$('history').replaceChildren();$('preview').replaceChildren();$('preview').hidden=true;$('status').textContent='Offline — refresh when connected';}});
 if(!local){for(const id of ['signin','register','login','reset'])$(id).disabled=true;clear('Emulator preview unavailable');}
 </script></html>
