@@ -92,3 +92,31 @@ test('server permission success cannot activate dispatch',()=>{
  assert.equal(disabledEntry(businessRequest,businessSession,membership,100).status,503);
  assert.equal(disabledEntry().body.acceptingBookings,false);
 });
+
+const data=require('./staging-data.cjs');
+const snapshot=()=>({projectId:'boustio-staging',businesses:['kody-blends','demo-boustio'].map(slug=>({slug,synthetic:true,acceptingBookings:false})),memberships:[{business:'kody-blends',uid:'staff-1',role:'EMPLOYEE',active:true,grants:['CREATE'],synthetic:true}],customers:[{business:'kody-blends',uid:'customer-1',synthetic:true},{business:'demo-boustio',uid:'customer-2',synthetic:true}],appointments:[{business:'kody-blends',id:'synthetic-1',owner:'customer-1',staff:'staff-1',revision:0,status:'confirmed',synthetic:true}]});
+test('synthetic staging data model validates isolated references',()=>assert.equal(data.validate(snapshot()),true));
+test('reject production, real records and unexpected personal fields',()=>{
+ for(const mutate of [s=>s.projectId='salonbook-pro-ad5ff',s=>s.customers[0].synthetic=false,s=>s.customers[0].email='fixture@example.test',s=>s.businesses[0].acceptingBookings=true]){
+  const s=snapshot();mutate(s);assert.equal(data.validate(s),false);
+ }
+});
+test('reject cross-business ownership and staff references',()=>{
+ for(const mutate of [s=>s.appointments[0].owner='customer-2',s=>s.appointments[0].business='demo-boustio',s=>s.appointments[0].staff='missing']){
+  const s=snapshot();mutate(s);assert.equal(data.validate(s),false);
+ }
+});
+test('reject duplicate records and malformed membership grants',()=>{
+ for(const key of ['businesses','memberships','customers','appointments']){const s=snapshot();s[key].push({...s[key][0]});assert.equal(data.validate(s),false);}
+ const s=snapshot();s.memberships[0].grants=['*'];assert.equal(data.validate(s),false);
+});
+test('reject invalid appointment revisions and statuses',()=>{
+ for(const patch of [{revision:-1},{revision:0.5},{status:'unknown'},{id:'real-1'}]){const s=snapshot();Object.assign(s.appointments[0],patch);assert.equal(data.validate(s),false);}
+});
+test('history projection is scoped and detached; database stays disabled',()=>{
+ const s=snapshot();assert.equal(data.customerHistory(s,'kody-blends','customer-1').length,1);
+ assert.deepEqual(data.customerHistory(s,'kody-blends','customer-2'),[]);
+ assert.deepEqual(data.customerHistory(s,'demo-boustio','customer-1'),[]);
+ const rows=data.customerHistory(s,'kody-blends','customer-1');rows[0].revision=99;assert.equal(s.appointments[0].revision,0);
+ assert.throws(()=>data.disabledDatabase(),/not approved/);
+});
