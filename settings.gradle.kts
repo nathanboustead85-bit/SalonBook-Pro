@@ -23,3 +23,5 @@ dependencyResolutionManagement {
 }
 rootProject.name = "SalonBookPro"
 include(":app")
+
+include(":staging-android")
