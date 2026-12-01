@@ -6,6 +6,8 @@ on:
     paths:
       - 'hosting-backend-emulator/**'
       - 'app/src/isolated/**'
+      - 'app/src/networkEmulator/**'
+      - 'app/build.gradle.kts'
       - 'app/src/testIsolated/**'
       - '.github/workflows/shared-booking-android.yml'
 permissions:
@@ -32,6 +34,27 @@ jobs:
           TOOLS=$(find "$ANDROID_HOME/build-tools" -name aapt -printf '%h\n' | sort -V | tail -1)
           "$TOOLS/aapt" dump badging "$APK" | grep "^package: name='com.salonbook.pro.isolated'"
 
+  network-emulator-build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v4
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - run: gradle --no-daemon :app:assembleNetworkEmulatorDebug
+      - name: Verify distinct emulator package
+        run: |
+          APK=$(find app/build/outputs/apk/networkEmulator/debug -name '*.apk' -print -quit)
+          test -n "$APK"
+          TOOLS=$(find "$ANDROID_HOME/build-tools" -name aapt -printf '%h\n' | sort -V | tail -1)
+          "$TOOLS/aapt" dump badging "$APK" | grep "^package: name='com.salonbook.pro.networkemulator'"
+
   native-runtime:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -55,7 +78,7 @@ jobs:
   samsung-apk:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
-    needs: [android, native-runtime]
+    needs: [android, native-runtime, network-emulator-build]
     env:
       BOUSTIO_SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
       BOUSTIO_SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}

@@ -34,6 +34,12 @@ android {
             versionNameSuffix = "-isolated-test"
             manifestPlaceholders["appDisplayName"] = "Boustio TEST"
         }
+        create("networkEmulator") {
+            dimension = "environment"
+            applicationIdSuffix = ".networkemulator"
+            versionNameSuffix = "-network-emulator"
+            manifestPlaceholders["appDisplayName"] = "Boustio Emulator ONLY"
+        }
         create("standard") {
             dimension = "environment"
             manifestPlaceholders["appDisplayName"] = "SalonBook Pro"
@@ -56,6 +62,7 @@ android {
         }
     }
 
+    sourceSets.getByName("networkEmulator").java.srcDir("src/networkEmulator/java")
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
@@ -87,4 +94,9 @@ tasks.withType<org.gradle.api.tasks.testing.Test>().configureEach {
     systemProperty("robolectric.dependency.repo.id", "central")
     systemProperty("robolectric.dependency.repo.username", "")
     systemProperty("robolectric.dependency.repo.password", "")
+}
+
+// No production Firebase configuration is permitted for the network emulator variant.
+tasks.configureEach {
+    if (name.contains("NetworkEmulator") && name.endsWith("GoogleServices")) enabled = false
 }
