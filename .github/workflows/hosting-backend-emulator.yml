@@ -147,6 +147,26 @@ jobs:
                 const target=db.collection('previewBusinesses').doc('kody-blends').collection('appointments').doc(id);
                 const request={slug:'kody-blends',id,action:'reschedule',revision:0,date:testDate,start:'12:15'};
                 const original=(await target.get()).data();
+                // Race cancellation against rescheduling on a separate synthetic appointment.
+                const raceBooking=await post({...payload,start:'16:30',key:engine.name()+'-atomic-race'});
+                assert.equal(raceBooking.status,201);
+                const raceRef=db.collection('previewBusinesses').doc('kody-blends').collection('appointments').doc(raceBooking.body.id);
+                const raceRequest={slug:'kody-blends',id:raceBooking.body.id,revision:0};
+                const raceResults=await Promise.all([
+                  manage({...raceRequest,action:'cancel'}),
+                  manage({...raceRequest,action:'reschedule',date:testDate,start:'15:30'})
+                ]);
+                assert.deepEqual(raceResults.map(x=>x.status).sort(),[200,409]);
+                const raceFinal=(await raceRef.get()).data();
+                assert.equal(raceFinal.owner,customer.localId);
+                assert.equal(raceFinal.revision,1);
+                assert.ok((raceFinal.status==='cancelled'&&raceFinal.start==='16:30')||(raceFinal.status==='confirmed'&&raceFinal.start==='15:30'));
+                if(raceFinal.status==='confirmed')assert.equal((await manage({...raceRequest,action:'cancel',revision:1})).status,200);
+                // Remove only the test fixture after checking the persisted outcome.
+                await raceRef.delete();
+                assert.deepEqual((await target.get()).data(),original);
+                console.log(engine.name()+': atomic cancellation/rescheduling race passed');
+
                 assert.equal((await manage(request,false)).status,403);
                 assert.equal((await manage(request,true,other.idToken)).status,404);
                 assert.equal((await manage({...request,owner:customer.localId})).status,400);
