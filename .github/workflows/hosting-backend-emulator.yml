@@ -104,17 +104,27 @@ jobs:
                 await page.unroute(pattern);
                 const testDate=new Date(Date.parse(date)+(7+['chromium','firefox','webkit'].indexOf(engine.name())*7)*86400000).toISOString().slice(0,10);
                 const payload={slug:'kody-blends',service:'kb-service-001',staff:'kb-staff-001',date:testDate,start:'09:00',key:engine.name()+'-a'};
-                const post=(body,guard=true)=>page.evaluate(async({body,guard})=>{
-                  const r=await fetch('/api/synthetic-booking',{method:'POST',headers:{'Content-Type':'application/json',...(guard?{'X-Boustio-Synthetic':'emulator-test'}:{})},body:JSON.stringify(body)});
+                assert.equal(process.env.FIREBASE_AUTH_EMULATOR_HOST,'127.0.0.1:9099');
+                const signUp=async()=>{
+                  const r=await fetch('http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/accounts:signUp?key=demo-key',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({returnSecureToken:true})});
+                  assert.equal(r.status,200);const a=await r.json();assert.ok(a.idToken&&a.localId);return a;
+                };
+                const customer=await signUp(),other=await signUp();
+                const post=(body,guard=true,token=customer.idToken)=>page.evaluate(async({body,guard,token})=>{
+                  const r=await fetch('/api/synthetic-booking',{method:'POST',headers:{'Content-Type':'application/json',...(token?{'Authorization':'Bearer '+token}:{}),...(guard?{'X-Boustio-Synthetic':'emulator-test'}:{})},body:JSON.stringify(body)});
                   return {status:r.status,body:await r.json()};
-                },{body,guard});
+                },{body,guard,token});
                 assert.equal((await post(payload,false)).status,403);
+                assert.equal((await post(payload,true,'')).status,401);
+                assert.equal((await post(payload,true,'invalid')).status,401);
+                assert.equal((await post({...payload,owner:other.localId})).status,400);
                 const competing={...payload,start:'09:15',key:engine.name()+'-b'};
                 const results=await Promise.all([post(payload),post(competing)]);
                 assert.deepEqual(results.map(x=>x.status).sort(),[201,409]);
                 const winner=results[0].status===201?payload:competing;
                 const replay=await post(winner);
                 assert.equal(replay.status,200);
+                assert.equal((await post(winner,true,other.idToken)).status,409);
                 assert.equal(replay.body.id,results.find(x=>x.status===201).body.id);
                 assert.equal((await post({...winner,start:'11:00'})).status,409);
                 assert.equal((await post({...payload,slug:'demo-boustio',key:engine.name()+'-cross'})).status,400);
@@ -129,16 +139,20 @@ jobs:
                 const records=await db.collection('previewBusinesses').doc('kody-blends').collection('appointments').where('date','==',testDate).get();
                 assert.equal(records.size,2);
                 assert.ok(records.docs.every(d=>d.data().synthetic===true));
-                const manage=(body,guard=true)=>page.evaluate(async({body,guard})=>{
-                  const r=await fetch('/api/synthetic-manage',{method:'POST',headers:{'Content-Type':'application/json',...(guard?{'X-Boustio-Synthetic':'emulator-test'}:{})},body:JSON.stringify(body)});
+                const manage=(body,guard=true,token=customer.idToken)=>page.evaluate(async({body,guard,token})=>{
+                  const r=await fetch('/api/synthetic-manage',{method:'POST',headers:{'Content-Type':'application/json',...(token?{'Authorization':'Bearer '+token}:{}),...(guard?{'X-Boustio-Synthetic':'emulator-test'}:{})},body:JSON.stringify(body)});
                   return {status:r.status,body:await r.json()};
-                },{body,guard});
-                const id=replay.body.id,owner='test-'+winner.key;
+                },{body,guard,token});
+                const id=replay.body.id;
                 const target=db.collection('previewBusinesses').doc('kody-blends').collection('appointments').doc(id);
-                const request={slug:'kody-blends',id,owner,action:'reschedule',revision:0,date:testDate,start:'12:15'};
+                const request={slug:'kody-blends',id,action:'reschedule',revision:0,date:testDate,start:'12:15'};
                 const original=(await target.get()).data();
                 assert.equal((await manage(request,false)).status,403);
-                assert.equal((await manage({...request,owner:'test-other'})).status,404);
+                assert.equal((await manage(request,true,other.idToken)).status,404);
+                assert.equal((await manage({...request,owner:customer.localId})).status,400);
+                assert.equal((await manage(request,true,'')).status,401);
+                assert.equal((await manage(request,true,'invalid')).status,401);
+                assert.equal(original.owner,customer.localId);
                 assert.equal((await manage({...request,slug:'demo-boustio'})).status,404);
                 assert.equal((await manage(request)).status,409);
                 assert.deepEqual((await target.get()).data(),original);
@@ -150,7 +164,7 @@ jobs:
                 const available=await get(base+testDate);
                 assert.ok(available.body.slots.includes(winner.start));
                 assert.ok(!available.body.slots.includes(moved.start));
-                const cancel={slug:'kody-blends',id,owner,action:'cancel',revision:1};
+                const cancel={slug:'kody-blends',id,action:'cancel',revision:1};
                 const cancels=await Promise.all([manage(cancel),manage(cancel)]);
                 assert.ok(cancels.every(x=>x.status===200&&x.body.revision===2));
                 const cancelled=(await target.get()).data();
@@ -159,6 +173,10 @@ jobs:
                 assert.ok((await get(base+testDate)).body.slots.includes(moved.start));
                 assert.equal((await manage({...request,revision:2,start:'15:00'})).status,409);
                 assert.equal((await db.collection('previewBusinesses').doc('kody-blends').collection('appointments').where('date','==',testDate).get()).size,2);
+                const auth=localRequire('firebase-admin/auth').getAuth();
+                await auth.updateUser(customer.localId,{disabled:true});
+                assert.equal((await manage(cancel,true,customer.idToken)).status,401);
+                assert.equal((await post({...payload,key:engine.name()+'-disabled'},true,customer.idToken)).status,401);
                 if(engine.name()==='webkit')await db.terminate();
                 await page.goto(origin+'/book/unknown');
                 await page.waitForFunction(()=>document.querySelector('#bookingContent').classList.contains('hidden'));
@@ -167,4 +185,4 @@ jobs:
             }
           })().catch(e=>{console.error(e);process.exitCode=1;});
           JS
-          npx firebase emulators:exec --config firebase.backend-emulator.json --only hosting,functions,firestore --project demo-boustio-backend "node hosting-backend-emulator/seed.cjs && node backend-check.cjs"
+          npx firebase emulators:exec --config firebase.backend-emulator.json --only hosting,functions,firestore,auth --project demo-boustio-backend "node hosting-backend-emulator/seed.cjs && node backend-check.cjs"
