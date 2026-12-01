@@ -10,6 +10,12 @@ exports.previewApi=onRequest({region:'us-central1'},async (req,res)=>{
   res.set('X-Content-Type-Options','nosniff');
   const fail=(status)=>res.status(status).json({error:'Unavailable'});
   if(process.env.FUNCTIONS_EMULATOR!=='true'||process.env.GCLOUD_PROJECT!=='demo-boustio-backend'||process.env.FIRESTORE_EMULATOR_HOST!=='127.0.0.1:8080')return fail(503);
+  if(req.path==='/api/synthetic-booking'){
+    if(req.method!=='POST'||req.get('X-Boustio-Synthetic')!=='emulator-test'||!req.is('application/json'))return fail(403);
+    const keys=['slug','service','staff','date','start','key'];
+    if(!req.body||Object.keys(req.body).length!==keys.length||keys.some(k=>typeof req.body[k]!=='string'))return fail(400);
+    try{const result=await require('./transactions.cjs').book(req.body);return res.status(result.status).json({synthetic:true,acceptingBookings:false,...(result.id?{id:result.id}:{})});}catch{return fail(503);}
+  }
   if(req.method!=='GET')return fail(405);
   const route=req.path;
   const keys=route==='/api/availability'?['slug','service','staff','date']:['slug'];
