@@ -16,12 +16,14 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
       - name: Install isolated tooling and demo fixtures
         run: |
           npm install --no-save --no-package-lock firebase-tools@14.22.0 playwright@1.56.1
           npm install --prefix hosting-backend-emulator --no-package-lock
-          mkdir -p hosting-backend-emulator/fixtures
-          cp website/data/demo-business.json website/data/kody-blends.json hosting-backend-emulator/fixtures/
           npx playwright install --with-deps chromium firefox webkit
       - name: Browser backend verification
         run: |
@@ -58,6 +60,8 @@ jobs:
                 assert.equal(availability.body.previewOnly,true);
                 assert.equal(availability.body.acceptingBookings,false);
                 assert.ok(availability.body.slots.includes('09:00'));
+                for(const t of ['09:45','10:00','10:15','10:30','10:45'])assert.ok(!availability.body.slots.includes(t));
+                assert.ok(availability.body.slots.includes('11:00'));
                 assert.ok(!availability.body.slots.includes('12:15'));
                 assert.ok(!availability.body.slots.includes('12:30'));
                 assert.ok(availability.body.slots.includes('13:00'));
@@ -105,4 +109,4 @@ jobs:
             }
           })().catch(e=>{console.error(e);process.exitCode=1;});
           JS
-          npx firebase emulators:exec --config firebase.backend-emulator.json --only hosting,functions --project demo-boustio-backend "node backend-check.cjs"
+          npx firebase emulators:exec --config firebase.backend-emulator.json --only hosting,functions,firestore --project demo-boustio-backend "node hosting-backend-emulator/seed.cjs && node backend-check.cjs"
