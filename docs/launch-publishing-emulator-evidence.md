@@ -1,0 +1,2 @@
+# Publishing emulator evidence
+Run 46598764119 job 142474398380 revision d36efdd5c7fed9a1b968f2ae5de151ca6b3ce461. Raw logs: 3 passed, zero failed/skipped. Synthetic demo project, privileged test adapter, concurrent slug collision, atomic abort and retry, stable republication. Production SDK integration, client rules, legacy routing and App Check remain unverified. npm deprecated tar/glob warnings remain; audit disabled during install. No production deployment or gate closure.
