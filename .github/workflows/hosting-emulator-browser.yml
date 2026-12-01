@@ -1,0 +1,67 @@
+name: Hosting emulator browser verification
+on:
+  push:
+    branches: [boustio-release-integration]
+    paths: ['firebase.json', 'website/**', '.github/workflows/hosting-emulator-browser.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  browser:
+    if: github.ref == 'refs/heads/boustio-release-integration'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install test tooling
+        run: |
+          npm install --no-save --no-package-lock firebase-tools@14.22.0 playwright@1.56.1
+          npx playwright install --with-deps chromium firefox webkit
+      - name: Verify local hosting only
+        run: |
+          cat > hosting-check.cjs <<'JS'
+          const assert = require('node:assert/strict');
+          const {chromium, firefox, webkit} = require('playwright');
+          const origin = 'http://127.0.0.1:5000';
+          (async () => {
+            for (const engine of [chromium, firefox, webkit]) {
+              const browser = await engine.launch();
+              try {
+                const context = await browser.newContext({serviceWorkers:'block'});
+                const external = [];
+                await context.route('**/*', route => {
+                  const url = new URL(route.request().url());
+                  if (url.origin === origin && ['GET','HEAD'].includes(route.request().method())) return route.continue();
+                  external.push(url.origin);
+                  return route.abort();
+                });
+                const page = await context.newPage();
+                const errors = [];
+                page.on('pageerror', error => errors.push(error.message));
+                assert.equal((await page.goto(origin)).status(), 200);
+                await page.getByRole('link', {name:'Explore booking preview'}).click();
+                await page.waitForFunction(() => !document.querySelector('#service').disabled);
+                for (const path of ['/book/demo-boustio','/book/kody-blends']) {
+                  assert.equal((await page.goto(origin + path)).status(), 200);
+                  await page.waitForFunction(() => !document.querySelector('#service').disabled);
+                  await page.locator('#service').selectOption({index:1});
+                  await page.waitForFunction(() => !document.querySelector('#staff').disabled);
+                  await page.locator('#staff').selectOption({index:1});
+                  assert.equal(await page.getByRole('button',{name:'Booking unavailable — preview only'}).isDisabled(),true);
+                  await page.reload();
+                  await page.waitForFunction(() => !document.querySelector('#service').disabled);
+                }
+                await page.goto(origin + '/book/nonexistent-test-business');
+                await page.waitForFunction(() => document.querySelector('#bookingContent').classList.contains('hidden'));
+                assert.equal(await page.locator('#businessName').textContent(),'Booking unavailable');
+                assert.deepEqual(external,[]);
+                assert.deepEqual(errors,[]);
+                console.log(engine.name() + ': passed');
+              } finally { await browser.close(); }
+            }
+          })().catch(error => { console.error(error); process.exitCode=1; });
+          JS
+          npx firebase emulators:exec --only hosting --project demo-boustio-hosting "node hosting-check.cjs"
