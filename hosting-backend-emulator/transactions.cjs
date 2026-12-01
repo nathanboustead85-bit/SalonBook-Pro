@@ -1,7 +1,7 @@
 const {getFirestore}=require('firebase-admin/firestore');
 const minutes=s=>typeof s==='string'&&/^([01]\d|2[0-3]):[0-5]\d$/.test(s)?Number(s.slice(0,2))*60+Number(s.slice(3)):NaN;
 const label=t=>String(Math.floor(t/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');
-async function book(input){
+async function book(input,uid){
  if(process.env.FIRESTORE_EMULATOR_HOST!=='127.0.0.1:8080')throw Error('Emulator required');
  const {slug,service,staff,date,start,key}=input;
  if(!['demo-boustio','kody-blends'].includes(slug)||![service,staff,key].every(x=>typeof x==='string'&&/^[a-zA-Z0-9-]{1,80}$/.test(x))||typeof date!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(date)||!Number.isFinite(minutes(start))||minutes(start)%15)return {status:400};
@@ -12,7 +12,7 @@ async function book(input){
  const [business,existing,guard]=await Promise.all([tx.get(ref),tx.get(id),tx.get(lock)]);
  const c=business.data();
  if(!c||c.business.slug!==slug||c.business.published!==true||c.business.acceptingBookings!==false)return {status:404};
- if(existing.exists){const a=existing.data();return a.synthetic===true&&a.serviceId===service&&a.staffId===staff&&a.date===date&&a.start===start?{status:200,id:id.id}:{status:409};}
+ if(existing.exists){const a=existing.data();return a.synthetic===true&&a.owner===uid&&a.serviceId===service&&a.staffId===staff&&a.date===date&&a.start===start?{status:200,id:id.id}:{status:409};}
  const s=c.services.find(x=>x.id===service&&x.active===true),m=c.staff.find(x=>x.id===staff&&x.active===true&&x.serviceIds.includes(service));
  if(!s||!m||!Number.isInteger(s.durationMinutes)||s.durationMinutes<=0)return {status:400};
  const day=['sunday','monday','tuesday','wednesday','thursday','friday','saturday'][d.getUTCDay()],h=(m.weeklySchedule||c.workingHours)[day],a=minutes(start),end=a+s.durationMinutes;
@@ -21,14 +21,15 @@ async function book(input){
  const blocks=[...(m.weeklyBreaks||[]).filter(x=>x.day===day),...(m.timeOff||[]).filter(x=>x.date===date),...records.docs.map(x=>x.data()).filter(x=>x.staffId===staff&&x.status!=='cancelled')];
  if(blocks.some(x=>!(minutes(x.start)<minutes(x.end))||a<minutes(x.end)&&end>minutes(x.start)))return {status:409};
  tx.set(lock,{revision:(guard.data()?.revision||0)+1});
- tx.create(id,{synthetic:true,serviceId:service,staffId:staff,date,start,end:label(end),status:'confirmed',owner:'test-'+key,revision:0});
+ tx.create(id,{synthetic:true,serviceId:service,staffId:staff,date,start,end:label(end),status:'confirmed',owner:uid,revision:0});
  return {status:201,id:id.id};
  });
 }
-async function manage(input){
+async function manage(input,uid){
  if(process.env.FIRESTORE_EMULATOR_HOST!=='127.0.0.1:8080')throw Error('Emulator required');
- const {slug,id,owner,action,date,start,revision}=input;
- if(!['demo-boustio','kody-blends'].includes(slug)||!/^synthetic-[a-zA-Z0-9-]{1,80}$/.test(id)||!/^test-[a-zA-Z0-9-]{1,80}$/.test(owner)||!['cancel','reschedule'].includes(action)||!Number.isInteger(revision)||revision<0)return {status:400};
+ const {slug,id,action,date,start,revision}=input;
+ const owner=uid;
+ if(!['demo-boustio','kody-blends'].includes(slug)||!/^synthetic-[a-zA-Z0-9-]{1,80}$/.test(id)||typeof owner!=='string'||!owner||!['cancel','reschedule'].includes(action)||!Number.isInteger(revision)||revision<0)return {status:400};
  const db=getFirestore(),ref=db.collection('previewBusinesses').doc(slug),doc=ref.collection('appointments').doc(id);
  return db.runTransaction(async tx=>{
  const [business,snap]=await Promise.all([tx.get(ref),tx.get(doc)]);
