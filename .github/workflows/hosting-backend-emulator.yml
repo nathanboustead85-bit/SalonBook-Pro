@@ -30,6 +30,8 @@ jobs:
           npx playwright --version
           test -d /ms-playwright
       - name: Browser backend verification
+        env:
+          HOME: /root
         run: |
           cat > backend-check.cjs <<'JS'
           const assert=require('node:assert/strict');
