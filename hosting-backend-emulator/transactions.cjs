@@ -25,7 +25,7 @@ async function book(input,uid){
  return {status:201,id:id.id};
  });
 }
-async function manage(input,uid){
+async function manage(input,uid,businessScope=null){
  if(process.env.FIRESTORE_EMULATOR_HOST!=='127.0.0.1:8080')throw Error('Emulator required');
  const {slug,id,action,date,start,revision}=input;
  const owner=uid;
@@ -34,7 +34,7 @@ async function manage(input,uid){
  return db.runTransaction(async tx=>{
  const [business,snap]=await Promise.all([tx.get(ref),tx.get(doc)]);
  const c=business.data(),a=snap.data();
- if(!c||c.business.slug!==slug||c.business.acceptingBookings!==false||!a||a.synthetic!==true||a.owner!==owner)return {status:404};
+ if(!c||c.business.slug!==slug||c.business.acceptingBookings!==false||!a||a.synthetic!==true||(businessScope===slug?false:a.owner!==owner))return {status:404};
  const rev=a.revision||0;
  if(action==='cancel'&&a.status==='cancelled')return {status:200,revision:rev};
  if(a.status!=='confirmed'||rev!==revision)return {status:409};
