@@ -1,0 +1,14 @@
+{
+  "environment": "staging",
+  "projectId": null,
+  "origin": null,
+  "liveBookings": false,
+  "payments": false,
+  "messaging": false,
+  "deployment": false,
+  "devMigration": false,
+  "approval": null,
+  "authentication": "unverified",
+  "databasePermissions": "unverified",
+  "physicalConnectivity": "unverified"
+}
