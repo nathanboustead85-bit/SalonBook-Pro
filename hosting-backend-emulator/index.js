@@ -28,7 +28,7 @@ exports.previewApi=onRequest({region:'us-central1'},async (req,res)=>{
       const rows=await ref.collection('appointments').where('owner','==',uid).limit(101).get();
       if(rows.size>100)return fail(503);
       const appointments=rows.docs.filter(d=>d.data().synthetic===true).map(d=>{
-        const a=d.data();return {id:d.id,date:a.date,start:a.start,end:a.end,status:a.status,revision:a.revision,service:c.services.find(s=>s.id===a.serviceId)?.name||'Service',staff:c.staff.find(s=>s.id===a.staffId)?.name||'Professional'};
+        const a=d.data();return {id:d.id,date:a.date,start:a.start,end:a.end,status:a.status,revision:a.revision,serviceId:a.serviceId,staffId:a.staffId,service:c.services.find(s=>s.id===a.serviceId)?.name||'Service',staff:c.staff.find(s=>s.id===a.staffId)?.name||'Professional'};
       }).sort((a,b)=>(a.date+a.start).localeCompare(b.date+b.start));
       return res.json({previewOnly:true,acceptingBookings:false,appointments});
     }catch{return fail(503);}
