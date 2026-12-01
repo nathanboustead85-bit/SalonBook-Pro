@@ -234,8 +234,20 @@ function updateSummary() {
 }
 async function loadCatalogue() {
   const slug = slugFromPath();
-  if (!slug || !Object.prototype.hasOwnProperty.call(catalogueFiles,slug)) {
+  if (!slug || slug.length > 50) {
     showError("Business not found","This booking link is not available."); return;
+  }
+  if (!Object.prototype.hasOwnProperty.call(catalogueFiles,slug)) {
+    try {
+      const response = await fetch("/api/public-business?slug="+encodeURIComponent(slug),{cache:"no-store",credentials:"omit",redirect:"error"});
+      if (!response.ok) throw new Error("Unavailable");
+      const profile = await response.json();
+      if (profile.slug !== slug || typeof profile.name !== "string" || profile.name.length > 100 || profile.acceptingBookings !== false) throw new Error("Unavailable");
+      showError(profile.name,"Online booking is not available yet.");
+    } catch {
+      showError("Booking unavailable","This booking link is not available.");
+    }
+    return;
   }
   try {
     const response = await fetch(catalogueFiles[slug],{cache:"no-store"});
