@@ -1,0 +1,12 @@
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const {projectPublicProfile:project}=require('../security/launch-public-profile.cjs');
+const base={verifiedUid:'private-owner',publicId:'pub_'+'a'.repeat(32),consent:{publish:true},profile:{businessId:'private-owner',name:'Demo Salon',slug:'demo-salon',category:'Hair',phone:'PRIVATE_PHONE',address:'PRIVATE_ADDRESS',description:'PRIVATE_DESCRIPTION',email:'PRIVATE_EMAIL',customers:[{name:'PRIVATE_CUSTOMER'}],staff:[{notes:'PRIVATE_NOTES'}],publicPhone:'PUBLIC_PHONE',publicAddress:'PUBLIC_ADDRESS',publicDescription:'PUBLIC_DESCRIPTION'}};
+test('explicit projection excludes private fields',()=>{const p=project(base);assert.deepEqual(Object.keys(p).sort(),['businessId','name','slug','category','published','acceptingBookings','schemaVersion','phone','address','description'].sort());assert.ok(!JSON.stringify(p).includes('PRIVATE'));assert.equal(p.businessId,base.publicId);assert.equal(p.acceptingBookings,false)});
+test('public contacts default to blank',()=>{const p=project(base);for(const k of ['phone','address','description'])assert.equal(p[k],'')});
+test('separate public contact fields require individual consent',()=>{const p=project({...base,consent:{publish:true,phone:true,address:true}});assert.equal(p.phone,'PUBLIC_PHONE');assert.equal(p.address,'PUBLIC_ADDRESS');assert.equal(p.description,'')});
+test('no fallback to private contact when public value absent',()=>{const profile={...base.profile};delete profile.publicPhone;assert.throws(()=>project({...base,profile,consent:{publish:true,phone:true}}),/INVALID_publicPhone/)});
+test('ownership mismatch rejected',()=>assert.throws(()=>project({...base,verifiedUid:'other'}),/OWNER_MISMATCH/));
+test('private or malformed identifier rejected',()=>{for(const publicId of ['private-owner','',null])assert.throws(()=>project({...base,publicId}),/INVALID_PUBLIC_ID/)});
+test('publication consent mandatory',()=>{for(const consent of [undefined,{}, {publish:false},{publish:'true'}])assert.throws(()=>project({...base,consent}),/PUBLICATION_NOT_APPROVED/)});
+test('invalid slug and excessive public field rejected',()=>{assert.throws(()=>project({...base,profile:{...base.profile,slug:'../bad'}}));assert.throws(()=>project({...base,profile:{...base.profile,publicPhone:'x'.repeat(51)},consent:{publish:true,phone:true}}))});
