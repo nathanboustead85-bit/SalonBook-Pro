@@ -1,0 +1,21 @@
+name: Boustio Launch Publishing Transaction
+on:
+  push:
+    branches: [boustio-phase-78-10-final-assessment]
+    paths:
+      - 'security/launch-publishing-transaction.cjs'
+      - 'tests/launch-publishing-transaction.test.cjs'
+      - '.github/workflows/boustio-launch-publishing-transaction.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  publishing:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - run: node --test tests/launch-public-profile.test.cjs tests/launch-publishing-transaction.test.cjs
