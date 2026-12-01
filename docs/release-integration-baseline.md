@@ -1,0 +1,2 @@
+# Release integration baseline
+Based on final assessment; copied five static website assets from production-release without changing Firebase configuration or security rules. Static demo only. Do not deploy. Dynamic catalogue resolver, trusted backend, consent, public identity mapping, release compatibility and regression verification remain outstanding. Do not copy historical rules over current rules.
