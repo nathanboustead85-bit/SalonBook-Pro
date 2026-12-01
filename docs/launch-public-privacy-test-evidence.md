@@ -1,0 +1,2 @@
+# Public privacy candidate evidence
+2026-12-01. Run 46597945830, job 142471659736, revision 8c90944329dc056a285311eab6dadc821c77e202. Raw logs: eight passed, zero failed/skipped. Pure Node tests only. Candidate not integrated or deployed; trusted server consent provenance, public identifier allocation, routing compatibility, Firestore access rules and deployed revision remain unverified. No production data accessed. All formal launch gates remain open. Nonfatal punycode deprecation warning observed.
