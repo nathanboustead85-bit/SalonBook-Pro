@@ -123,11 +123,13 @@ jobs:
                 const after=await get(base+testDate);
                 assert.ok(!after.body.slots.includes(winner.start));
                 assert.equal(after.body.acceptingBookings,false);
-                const admin=require('./hosting-backend-emulator/node_modules/firebase-admin/app');
-                const db= require('./hosting-backend-emulator/node_modules/firebase-admin/firestore').getFirestore(admin.getApps()[0]||admin.initializeApp({projectId:'demo-boustio-backend'}));
+                const localRequire=require('node:module').createRequire(require('node:path').resolve('hosting-backend-emulator/package.json'));
+                const admin=localRequire('firebase-admin/app');
+                const db= localRequire('firebase-admin/firestore').getFirestore(admin.getApps()[0]||admin.initializeApp({projectId:'demo-boustio-backend'}));
                 const records=await db.collection('previewBusinesses').doc('kody-blends').collection('appointments').where('date','==',testDate).get();
                 assert.equal(records.size,2);
                 assert.ok(records.docs.every(d=>d.data().synthetic===true));
+                if(engine.name()==='webkit')await db.terminate();
                 await page.goto(origin+'/book/unknown');
                 await page.waitForFunction(()=>document.querySelector('#bookingContent').classList.contains('hidden'));
                 console.log(engine.name()+': backend preview passed');
