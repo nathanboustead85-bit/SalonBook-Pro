@@ -54,4 +54,15 @@ internal class SharedBookingHttp {
             it.getJSONArray("appointments")
         }
     }
+    fun customers(slug: String, token: String): JSONObject {
+        require(slug in setOf("kody-blends","demo-boustio"))
+        val (status,raw) = request("business-customers?slug="+URLEncoder.encode(slug,"UTF-8"),token)
+        check(status == 200)
+        return JSONObject(raw).also {
+            check(it.getString("slug")==slug)
+            check(it.get("previewOnly")==true && it.get("acceptingBookings")==false)
+            it.getJSONArray("customers")
+        }
+    }
+
 }
