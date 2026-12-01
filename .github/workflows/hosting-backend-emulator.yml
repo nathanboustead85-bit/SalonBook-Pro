@@ -69,6 +69,35 @@ jobs:
                 assert.equal((await get('/api/catalogue?slug=kody-blends','POST')).status,405);
                 assert.equal((await get('/api/book?slug=kody-blends')).status,404);
                 assert.equal(await page.getByRole('button',{name:'Booking unavailable — preview only'}).isDisabled(),true);
+                await page.selectOption('#service','kb-service-001');
+                await page.selectOption('#staff','kb-staff-001');
+                await page.fill('#date',date);
+                await page.waitForFunction(()=>!document.querySelector('#time').disabled);
+                assert.ok(await page.locator('#time option[value="09:00"]').count());
+                assert.equal(await page.locator('#time option[value="12:30"]').count(),0);
+                await page.selectOption('#time','09:00');
+                assert.match(await page.locator('#summary').innerText(),/09:00/);
+                const pattern='**/api/availability?*';
+                await page.route(pattern,r=>r.abort());
+                await page.fill('#date',new Date(Date.parse(date)+86400000).toISOString().slice(0,10));
+                await page.waitForFunction(()=>document.querySelector('#timeStatus').textContent.includes('Retry'));
+                assert.equal(await page.locator('#time').isDisabled(),true);
+                assert.equal(await page.locator('#time').inputValue(),'');
+                await page.unroute(pattern);
+                await page.getByRole('button',{name:'Retry connection'}).click();
+                await page.waitForFunction(()=>!document.querySelector('#time').disabled);
+                await page.route(pattern,async r=>{
+                  if(new URL(r.request().url()).searchParams.get('date')===date){
+                    await new Promise(resolve=>setTimeout(resolve,500));
+                    await r.fulfill({json:{slug:'kody-blends',previewOnly:true,acceptingBookings:false,slots:['01:00']}}).catch(()=>{});
+                  }else await r.continue();
+                });
+                await page.fill('#date',date);
+                await page.fill('#date',new Date(Date.parse(date)+86400000).toISOString().slice(0,10));
+                await page.waitForFunction(()=>!document.querySelector('#time').disabled);
+                await page.waitForTimeout(650);
+                assert.equal(await page.locator('#time option[value="01:00"]').count(),0);
+                await page.unroute(pattern);
                 await page.goto(origin+'/book/unknown');
                 await page.waitForFunction(()=>document.querySelector('#bookingContent').classList.contains('hidden'));
                 console.log(engine.name()+': backend preview passed');
