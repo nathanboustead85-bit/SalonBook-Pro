@@ -1,0 +1,21 @@
+name: Boustio release backend verification
+on:
+  push:
+    branches: [boustio-release-integration]
+    paths:
+      - 'backend/release/**'
+      - 'tests/release-route-handler.test.cjs'
+      - 'website/book/index.html'
+      - '.github/workflows/boustio-release-backend.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - run: node --test tests/release-route-handler.test.cjs tests/release-route-resolver.test.cjs tests/launch-route-migration.test.cjs
