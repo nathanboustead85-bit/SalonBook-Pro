@@ -60,6 +60,7 @@
       <h2>2. Confirm your appointment</h2>
       <p>Customer details and confirmation will become available after secure live booking is implemented.</p>
       <button class="disabled-action" type="button" disabled>Booking unavailable — preview only</button>
+      <div id="testBooking" hidden><p>Isolated test booking only.</p><label for="testEmail">Test account email</label><input id="testEmail" type="email" autocomplete="username"><label for="testPassword">Test account password</label><input id="testPassword" type="password" autocomplete="current-password"><button id="testLogin" type="button">Sign in to test account</button><button id="testConfirm" type="button" disabled>Confirm test booking</button><p id="testResult" role="status"></p><a href="/manage/">My appointments</a></div>
     </section>
   </div>
 </main>
@@ -120,6 +121,38 @@ service.addEventListener("change",updateStaff);staff.addEventListener("change",u
 retry.addEventListener("click",()=>catalogue?updateTimes():loadCatalogue());
 window.addEventListener("offline",()=>{catalogueGeneration++;clearTimes("Offline");status.textContent="Connection lost. Retry when online.";retry.hidden=false;});
 window.addEventListener("online",()=>catalogue?updateTimes():loadCatalogue());
+const localTest=location.origin==="http://127.0.0.1:5000";
+let testToken="",testExpiry=0,testBusy=false,testSession=0,testAttempt=null;
+const result=$("testResult"),confirm=$("testConfirm");
+function ready(){confirm.disabled=!localTest||!testToken||Date.now()>=testExpiry||testBusy||!time.value||time.disabled||!catalogue;}
+$("testBooking").hidden=!localTest;
+$("testLogin").onclick=async()=>{
+ if(!localTest||testBusy)return;
+ const session=++testSession;testToken="";testAttempt=null;ready();
+ const email=$("testEmail").value.trim(),password=$("testPassword").value;$("testPassword").value="";
+ try{const r=await fetch("http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=demo-key",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({email,password,returnSecureToken:true}),signal:AbortSignal.timeout(10000)});if(!r.ok)throw Error();const a=await r.json();if(session!==testSession)return;testToken=a.idToken;testExpiry=Date.now()+Number(a.expiresIn)*1000;result.textContent="Test account signed in";}catch{if(session===testSession)result.textContent="Sign-in unavailable";}finally{ready();}
+};
+confirm.onclick=async()=>{
+ ready();if(confirm.disabled)return;
+ const [s,m]=selected(),day=date.value,start=time.value,session=testSession,g=generation;
+ if(!s||!m)return;
+ const selection={slug,service:s.id,staff:m.id,date:day,start};
+ const fingerprint=JSON.stringify(selection);
+ if(!testAttempt||testAttempt.fingerprint!==fingerprint)testAttempt={fingerprint,key:crypto.randomUUID()};
+ testBusy=true;ready();result.textContent="Checking final availability";
+ try{
+ const a=await api("availability",{slug,service:s.id,staff:m.id,date:day},AbortSignal.timeout(10000));
+ if(session!==testSession||g!==generation||time.value!==start)throw Error();
+ if(a.previewOnly!==true||a.acceptingBookings!==false||a.slug!==slug||!Array.isArray(a.slots)||!a.slots.includes(start))throw Error();
+ const r=await fetch("/api/synthetic-booking",{method:"POST",headers:{"Content-Type":"application/json","X-Boustio-Synthetic":"emulator-test",Authorization:"Bearer "+testToken},body:JSON.stringify({...selection,key:testAttempt.key}),signal:AbortSignal.timeout(10000)});
+ if(session!==testSession)return;
+ if(!r.ok)throw Error();const data=await r.json();if(data.synthetic!==true||data.acceptingBookings!==false||typeof data.id!=="string")throw Error();
+ result.textContent="Test appointment confirmed. View My appointments.";testAttempt=null;await updateTimes();
+ }catch{if(session===testSession)result.textContent="Booking not confirmed — check My appointments before retrying.";}finally{testBusy=false;ready();}
+};
+for(const el of [service,staff,date,time])el.addEventListener("change",ready);
+new MutationObserver(ready).observe(time,{attributes:true,childList:true});
+window.addEventListener("pagehide",()=>{testSession++;testToken="";testExpiry=0;});
 loadCatalogue();
 </script>
 </body>
