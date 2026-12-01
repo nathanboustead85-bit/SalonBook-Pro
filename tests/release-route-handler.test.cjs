@@ -1,0 +1,7 @@
+const {test}=require('node:test');const a=require('node:assert/strict');const {createHandler}=require('../backend/release/public-route-handler.cjs');
+const id='pub_'+'a'.repeat(32);
+async function call(method,slug,fail=false){const paths=[];const db={doc:p=>p,runTransaction:f=>f({get:async p=>{paths.push(p);if(fail)throw Error('private error');return {data:()=>p==='businessSlugs/demo-salon'?{publicId:id}:p==='publicBusinesses/'+id?{businessId:id,slug:'demo-salon',published:true,schemaVersion:1,name:'Demo Salon',email:'private'}:undefined}}})};const out={paths};const res={set:(k,v)=>out[k]=v,status:n=>{out.status=n;return res},json:v=>{out.body=v;return res}};await createHandler(db)({method,query:{slug}},res);return out}
+test('trusted adapter reads exact paths and returns minimal profile',async()=>{const r=await call('GET','demo-salon');a.equal(r.status,200);a.deepEqual(r.body,{slug:'demo-salon',name:'Demo Salon',acceptingBookings:false});a.deepEqual(r.paths,['businessSlugs/demo-salon','publicBusinesses/'+id]);a.equal(r['Cache-Control'],'no-store')});
+test('invalid route performs no reads',async()=>{const r=await call('GET','../private');a.equal(r.status,404);a.deepEqual(r.paths,[])});
+test('writes rejected',async()=>{const r=await call('POST','demo-salon');a.equal(r.status,405);a.deepEqual(r.paths,[])});
+test('backend failure redacted',async()=>{const r=await call('GET','demo-salon',true);a.equal(r.status,503);a.deepEqual(r.body,{error:'Unavailable'})});
