@@ -55,6 +55,34 @@ class SharedBookingRuntimeTest {
         assertEquals("15:00",record().getString("start"))
         assertEquals(200,web("synthetic-manage",JSONObject().put("slug",slug).put("id",id).put("action","cancel").put("revision",1)).first)
         assertEquals("cancelled",record().getString("status"))
+        assertEquals(2,record().getInt("revision"))
+        assertEquals(409,http.submit("business-manage",business,move.toString()).first)
+        assertEquals(2,record().getInt("revision"))
+        val raceId=native.submit("business-booking",payload("16:00","native-amend-race").put("customer",uid)).getString("id")
+        val cancel=JSONObject().put("slug",slug).put("id",raceId).put("action","cancel").put("revision",0)
+        val reschedule=JSONObject().put("slug",slug).put("id",raceId).put("action","reschedule").put("revision",0).put("date",date).put("start","15:30")
+        val amendments=Executors.newFixedThreadPool(2)
+        try {
+            val a=amendments.submit<Int>{http.submit("business-manage",business,reschedule.toString()).first}
+            val b=amendments.submit<Int>{web("synthetic-manage",cancel).first}
+            assertEquals(listOf(200,409),listOf(a.get(),b.get()).sorted())
+        }finally{amendments.shutdownNow()}
+        fun findRow(rows:org.json.JSONArray):JSONObject = (0 until rows.length()).map{rows.getJSONObject(it)}.single{it.getString("id")==raceId}
+        val customerRow=findRow(history())
+        assertEquals(1,customerRow.getInt("revision"))
+        val businessRow=findRow(http.calendar(slug,date,business).getJSONArray("appointments"))
+        for(field in listOf("start","status","revision")) assertEquals(customerRow.get(field),businessRow.get(field))
+        online=false
+        val next=JSONObject().put("slug",slug).put("id",raceId).put("action","cancel").put("revision",1)
+        assertThrows(IllegalStateException::class.java){native.submit("business-manage",next)}
+        assertEquals(1,findRow(history()).getInt("revision"))
+        online=true
+        if(customerRow.getString("status")=="confirmed") native.submit("business-manage",next)
+        val recovered=findRow(http.calendar(slug,date,business).getJSONArray("appointments"))
+        assertEquals("cancelled",recovered.getString("status"))
+        assertEquals(findRow(history()).getInt("revision"),recovered.getInt("revision"))
+        println("Native concurrent amendments, stale revision rejection and offline recovery passed")
+
         assertTrue(http.calendar(slug,date,business).getJSONArray("appointments").toString().contains("cancelled"))
     }
 }
