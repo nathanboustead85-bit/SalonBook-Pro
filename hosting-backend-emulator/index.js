@@ -34,11 +34,11 @@ exports.previewApi=onRequest({region:'us-central1'},async (req,res)=>{
         const membership=await getFirestore().collection('previewBusinesses').doc(body.slug).collection('appointments').where('owner','==',customer.uid).limit(1).get();
         if(membership.empty||membership.docs[0].data().synthetic!==true)return fail(404);
         const {customer:ignored,...input}=body;
-        result=await tx.book(input,customer.uid);
+        result=await tx.book(input,customer.uid,{uid,business:claims.previewBusiness});
       }else{
         const keys=['slug','id','action','revision',...(body.action==='reschedule'?['date','start']:[])];
         if(Object.keys(body).length!==keys.length||keys.some(k=>k==='revision'?!Number.isInteger(body[k]):typeof body[k]!=='string'))return fail(400);
-        result=await tx.manage(body,uid,claims.previewBusiness);
+        result=await tx.manage(body,uid,{uid,business:claims.previewBusiness});
       }
       return res.status(result.status).json({synthetic:true,acceptingBookings:false,...(result.id?{id:result.id}:{}),...(Number.isInteger(result.revision)?{revision:result.revision}:{})});
     }catch{return fail(503);}
