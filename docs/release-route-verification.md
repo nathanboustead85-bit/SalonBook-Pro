@@ -1,0 +1,2 @@
+# Release route verification
+Run 46600623957 job 142480644762 revision e9b4e9a1fa3b79180e7f7f28eea6680d79fcf79f: 14 passed, zero failed/skipped. Unit tests only. Legacy routes fail closed; static demo links unchanged. Trusted backend adapter, browser connection, catalogue preservation and deployment approval remain outstanding. Nonfatal punycode deprecation warning. No launch gate closed or production change.
