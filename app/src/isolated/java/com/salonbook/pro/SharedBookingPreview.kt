@@ -1,0 +1,23 @@
+package com.salonbook.pro
+
+import org.json.JSONObject
+
+// Isolated flavor only; no local appointment storage or production transport.
+internal class SharedBookingPreview(
+    private val session: () -> Pair<String, String>?,
+    private val online: () -> Boolean,
+    private val transport: (String, String, String) -> Pair<Int, String>
+) {
+    fun submit(route: String, body: JSONObject): JSONObject {
+        require(route in setOf("business-booking", "business-manage"))
+        val before = session() ?: error("Test session required")
+        require(body.getString("slug") == before.first)
+        check(online()) { "Offline; no change submitted" }
+        val (status, raw) = transport(route, before.second, body.toString())
+        check(session() == before && online()) { "Session or connection changed; reconcile before retrying" }
+        check(status == 200 || status == 201) { "Change not confirmed; refresh calendar" }
+        val receipt = JSONObject(raw)
+        check(receipt.get("synthetic") == true && receipt.get("acceptingBookings") == false)
+        return receipt
+    }
+}
