@@ -354,6 +354,7 @@ jobs:
                 const businessPassword='Test-only-Business-123!';
                 const businessUser=await auth.createUser({email:businessEmail,password:businessPassword});
                 await auth.setCustomUserClaims(businessUser.uid,{previewBusiness:'kody-blends'});
+                await db.collection('previewBusinesses').doc('kody-blends').collection('memberships').doc(businessUser.uid).set({uid:businessUser.uid,business:'kody-blends',synthetic:true,active:true,role:'OWNER'});
                 const calendar=(token,slug='kody-blends')=>page.evaluate(async({token,slug,date})=>{const r=await fetch('/api/business-calendar?'+new URLSearchParams({slug,date}),{headers:{'X-Boustio-Synthetic':'emulator-test',...(token?{Authorization:'Bearer '+token}:{})}});return {status:r.status,body:await r.json()};},{token,slug,date:testDate});
                 assert.equal((await calendar('')).status,401);
                 assert.equal((await calendar(currentAccount.idToken)).status,403);
