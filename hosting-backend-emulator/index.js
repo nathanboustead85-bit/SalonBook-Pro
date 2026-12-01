@@ -1,14 +1,15 @@
 const {onRequest}=require('firebase-functions/v2/https');
-const fs=require('node:fs');
-const path=require('node:path');
+const {initializeApp}=require('firebase-admin/app');
+const {getFirestore}=require('firebase-admin/firestore');
+initializeApp({projectId:'demo-boustio-backend'});
 const files={'demo-boustio':'demo-business.json','kody-blends':'kody-blends.json'};
 const days=['sunday','monday','tuesday','wednesday','thursday','friday','saturday'];
 const minutes=s=>typeof s==='string'&&/^([01]\d|2[0-3]):[0-5]\d$/.test(s)?Number(s.slice(0,2))*60+Number(s.slice(3)):NaN;
-exports.previewApi=onRequest({region:'us-central1'},(req,res)=>{
+exports.previewApi=onRequest({region:'us-central1'},async (req,res)=>{
   res.set('Cache-Control','no-store');
   res.set('X-Content-Type-Options','nosniff');
   const fail=(status)=>res.status(status).json({error:'Unavailable'});
-  if(process.env.FUNCTIONS_EMULATOR!=='true'||process.env.GCLOUD_PROJECT!=='demo-boustio-backend')return fail(503);
+  if(process.env.FUNCTIONS_EMULATOR!=='true'||process.env.GCLOUD_PROJECT!=='demo-boustio-backend'||process.env.FIRESTORE_EMULATOR_HOST!=='127.0.0.1:8080')return fail(503);
   if(req.method!=='GET')return fail(405);
   const route=req.path;
   const keys=route==='/api/availability'?['slug','service','staff','date']:['slug'];
@@ -17,7 +18,10 @@ exports.previewApi=onRequest({region:'us-central1'},(req,res)=>{
   const {slug,service,staff,date}=req.query;
   if(!Object.hasOwn(files,slug))return fail(404);
   try{
-    const c=JSON.parse(fs.readFileSync(path.join(__dirname,'fixtures',files[slug]),'utf8'));
+    const ref=getFirestore().collection('previewBusinesses').doc(slug);
+    const snapshot=await ref.get();
+    if(!snapshot.exists)return fail(404);
+    const c=snapshot.data();
     if(c.business.slug!==slug||c.business.published!==true||c.business.acceptingBookings!==false)return fail(404);
     const profile={slug,name:c.business.name,acceptingBookings:false};
     if(route==='/api/public-business')return res.json(profile);
@@ -32,6 +36,8 @@ exports.previewApi=onRequest({region:'us-central1'},(req,res)=>{
     if(date<=today)return fail(400);
     const day=days[d.getUTCDay()],h=(m.weeklySchedule||c.workingHours)[day];
     const blocks=[...(m.weeklyBreaks||[]).filter(x=>x.day===day),...(m.timeOff||[]).filter(x=>x.date===date)];
+    const appointments=await ref.collection('appointments').where('date','==',date).get();
+    for(const doc of appointments.docs){const a=doc.data();if(a.staffId===staff&&a.status!=='cancelled')blocks.push(a);}
     const slots=[];
     if(h&&Number.isInteger(s.durationMinutes)&&s.durationMinutes>0&&blocks.every(x=>minutes(x.start)<minutes(x.end))){
       for(let t=Math.ceil(minutes(h.open)/15)*15;t+s.durationMinutes<=minutes(h.close);t+=15){
