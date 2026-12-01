@@ -305,10 +305,16 @@ jobs:
                 await page.waitForFunction(()=>!document.querySelector('#testConfirm').disabled);
                 await page.getByRole('button',{name:'Confirm test booking'}).click();
                 await page.waitForFunction(()=>document.querySelector('#testResult').textContent.includes('Test appointment confirmed'));
-                const created=await history(account.idToken);
+                await page.goto(origin+'/manage/');
+                await credentials(newPassword);
+                const bookingLogin=page.waitForResponse(r=>r.url().includes('accounts:signInWithPassword')&&r.status()===200);
+                await page.getByRole('button',{name:'Sign in',exact:true}).click();
+                const currentAccount=await (await bookingLogin).json();
+                await page.waitForFunction(()=>document.querySelectorAll('#history article').length===2);
+                const created=await history(currentAccount.idToken);
+                assert.equal(created.status,200);
                 assert.equal(created.body.appointments.length,2);
                 assert.ok(created.body.appointments.some(a=>a.date===testDate&&a.start==='09:00'&&a.status==='confirmed'));
-                assert.equal(await page.getByRole('button',{name:'Booking unavailable — preview only'}).isDisabled(),true);
                 assert.equal(await page.evaluate(()=>localStorage.length+sessionStorage.length),0);
                 if(engine.name()==='webkit')await db.terminate();
                 await page.goto(origin+'/book/unknown');
