@@ -8,6 +8,8 @@ import android.os.Looper
 import android.graphics.Color
 import android.widget.*
 import android.view.View
+import org.json.JSONObject
+import org.json.JSONArray
 
 // Offline Samsung UI rehearsal. Never connects to a server or legacy storage.
 class SharedCalendarActivity : Activity() {
@@ -30,6 +32,20 @@ class SharedCalendarActivity : Activity() {
     private lateinit var appointment: TextView
     private lateinit var move: Button
     private lateinit var cancel: Button
+    // The same fail-closed read boundary exercised against real Firebase in CI.
+    // This downloadable APK deliberately retains its offline-only transport.
+    private val employeeReads=EmployeeReadPreview(
+        { if(active) "kody-blends" to "simulation-"+permissionEpoch else null },
+        { connected },
+        { route,slug,_ ->
+            check(if(route=="calendar") calendarGrant else customerGrant)
+            val rows=JSONArray()
+            if(route=="calendar") rows.put(JSONObject().put("label","Test haircut • "+time+" • "+(if(cancelled)"Cancelled" else "Confirmed")+" • Revision "+revision))
+            else rows.put(JSONObject().put("label","Synthetic customer directory: Test customer"))
+            JSONObject().put("slug",slug).put("previewOnly",true).put("acceptingBookings",false)
+                .put(if(route=="calendar") "appointments" else "customers",rows)
+        }
+    )
     private val tick=object:Runnable {
         override fun run(){render();handler.postDelayed(this,3000)}
     }
@@ -77,8 +93,12 @@ class SharedCalendarActivity : Activity() {
     }
     private fun render(){
         status.text=when { !connected -> "Offline — appointment data unavailable"; !active -> "Employee access withdrawn"; !calendarGrant -> "Calendar permission withdrawn"; else -> "Simulated connection ready" }
-        appointment.text=if(canRead())"Test haircut • "+time+" • "+(if(cancelled)"Cancelled" else "Confirmed")+" • Revision "+revision else ""
-        customer.text=if(connected&&active&&customerGrant)"Synthetic customer directory: Test customer" else ""
+        employeeReads.refresh("calendar",{appointment.text=""},{data->
+            appointment.text=data.getJSONArray("appointments").getJSONObject(0).getString("label")
+        })
+        employeeReads.refresh("customers",{customer.text=""},{data->
+            customer.text=data.getJSONArray("customers").getJSONObject(0).getString("label")
+        })
         move.isEnabled=canManage(false)&&time!="15:00"
         cancel.isEnabled=canManage(true)
     }
