@@ -238,8 +238,11 @@ jobs:
                 const code=codes.oobCodes.find(c=>c.email===email&&c.requestType==='PASSWORD_RESET');
                 assert.ok(code);
                 const newPassword='Test-only-New-Password-456!';
-                const reset=await fetch('http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/accounts:resetPassword?key=demo-key',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({oobCode:code.oobCode,newPassword})});
-                assert.equal(reset.status,200);
+                await page.goto(origin+'/account-action/?mode=resetPassword&oobCode='+encodeURIComponent(code.oobCode));
+                await page.getByLabel('New password').fill(newPassword);
+                await page.getByRole('button',{name:'Continue'}).click();
+                await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('Password updated'));
+                assert.equal(new URL(page.url()).search,'');
                 await page.goto(origin+'/account-action/?mode=resetPassword&oobCode='+encodeURIComponent(code.oobCode));
                 await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('Invalid or expired'));
                 assert.equal(await page.locator('#form').isVisible(),false);
