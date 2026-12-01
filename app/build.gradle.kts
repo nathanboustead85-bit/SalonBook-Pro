@@ -50,6 +50,7 @@ android {
         applicationId = "com.salonbook.pro"
         minSdk = 26
         targetSdk = 35
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         versionCode = 151
         versionName = "0.2.149"
     }
@@ -83,6 +84,8 @@ dependencies {
 
     implementation("com.google.code.gson:gson:2.11.0")
 
+    androidTestImplementation("androidx.test:runner:1.6.2")
+    androidTestImplementation("androidx.test.ext:junit:1.2.1")
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303")
     testImplementation("org.robolectric:robolectric:4.13")
