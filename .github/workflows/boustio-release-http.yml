@@ -1,0 +1,21 @@
+name: Boustio release HTTP integration
+on:
+  push:
+    branches: [boustio-release-integration]
+    paths:
+      - 'tests/release-http.test.cjs'
+      - '.github/workflows/boustio-release-http.yml'
+      - 'backend/release/**'
+      - 'website/book/index.html'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - run: node --test tests/release-http.test.cjs tests/release-route-handler.test.cjs tests/release-route-resolver.test.cjs tests/launch-route-migration.test.cjs
