@@ -1,0 +1,26 @@
+name: Shared staging readiness verification
+on:
+  workflow_dispatch:
+  push:
+    branches: [boustio-release-integration]
+    paths:
+      - 'hosting-backend-emulator/staging-readiness*'
+      - 'app/src/isolated/AndroidManifest.xml'
+      - '.github/workflows/shared-staging-readiness.yml'
+permissions:
+  contents: read
+jobs:
+  readiness:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test hosting-backend-emulator/staging-readiness.test.cjs
+      - name: Preserve offline TEST manifest
+        run: |
+          grep 'android:name="android.permission.INTERNET" tools:node="remove"' app/src/isolated/AndroidManifest.xml
+          grep 'android:usesCleartextTraffic="false"' app/src/isolated/AndroidManifest.xml
+          test -f docs/shared-calendar-staging-gate.md
+          test -f docs/customer-account-launch-gates.md
