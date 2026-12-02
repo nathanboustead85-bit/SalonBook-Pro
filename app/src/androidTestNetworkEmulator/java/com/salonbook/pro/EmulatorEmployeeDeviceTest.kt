@@ -51,7 +51,7 @@ class EmulatorEmployeeDeviceTest {
         }
         fun stage(mode:String):String{
             val c=java.net.URL("http://10.0.2.2:18765/"+mode).openConnection() as java.net.HttpURLConnection
-            try{c.connectTimeout=5000;c.readTimeout=5000;c.requestMethod="POST";assertEquals(200,c.responseCode);return c.inputStream.bufferedReader().use{it.readText()}}finally{c.disconnect()}
+            try{c.connectTimeout=5000;c.readTimeout=20000;c.requestMethod="POST";assertEquals(200,c.responseCode);return c.inputStream.bufferedReader().use{it.readText()}}finally{c.disconnect()}
         }
         try{
             instrumentation.runOnMainSync{
@@ -98,6 +98,14 @@ class EmulatorEmployeeDeviceTest {
             assertEquals(1,modified.size)
             for(field in listOf("date","start","status"))assertEquals(modification.getString(field),modified.single().getString(field))
             assertEquals(1,modified.single().getInt("revision"))
+            val recovery=org.json.JSONObject(stage("retry-book"))
+            val recoveredRows=transport.read("calendar",recovery.getString("date"),token).getJSONArray("appointments")
+            val recovered=(0 until recoveredRows.length()).map{recoveredRows.getJSONObject(it)}.filter{
+                it.getString("staffId")==recovery.getString("staff") && it.getString("start")=="09:00" && it.getString("status")=="confirmed"
+            }
+            assertEquals(1,recovered.size)
+            assertEquals(recovery.getString("id"),recovered.single().getString("id"))
+            assertEquals(0,recovered.single().getInt("revision"))
             instrumentation.runOnMainSync{
                 views().filterIsInstance<android.widget.Button>().single{it.text.toString()=="Sign out"}.performClick()
             }
