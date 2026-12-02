@@ -11,15 +11,41 @@ const {getFirestore}=require('firebase-admin/firestore');
  const employee=await auth.createUser({email:'device-employee@example.test',password:'Synthetic-test-123!'});
  await auth.setCustomUserClaims(employee.uid,{previewBusiness:'kody-blends'});
  const member=getFirestore().collection('previewBusinesses').doc('kody-blends').collection('memberships').doc(employee.uid);
+ let offline=false;
+ const http=require('node:http');
+ const sockets=new Set();
+ const proxy=http.createServer((req,res)=>{
+  if(offline){req.socket.destroy();return;}
+  if(req.method!=='GET'||!/^\/api\/business-(calendar|customers)\?/.test(req.url)){res.writeHead(404).end();return;}
+  const upstream=http.request({hostname:'127.0.0.1',port:5000,path:req.url,method:'GET',headers:{authorization:req.headers.authorization,'x-boustio-synthetic':'emulator-test'}},r=>{res.writeHead(r.statusCode,r.headers);r.pipe(res);});
+  upstream.on('error',()=>res.destroy());
+  req.on('aborted',()=>upstream.destroy());
+  res.on('close',()=>upstream.destroy());
+  upstream.end();
+ });
+ proxy.on('connection',socket=>{sockets.add(socket);socket.on('close',()=>sockets.delete(socket));if(offline)socket.destroy();});
+ await new Promise(resolve=>proxy.listen(18766,'127.0.0.1',resolve));
+ // Keep the event loop available to forward real HTTP requests from the Android device.
+ async function runGradle(mode){
+  return new Promise((resolve,reject)=>{
+   const child=spawn('gradle',['--no-daemon',':app:connectedNetworkEmulatorDebugAndroidTest','-Pandroid.testInstrumentationRunnerArguments.permissionMode='+mode,'--rerun-tasks'],{stdio:'inherit'});
+   child.on('error',reject);child.on('exit',resolve);
+  });
+ }
+ try {
  for(const [mode,grants,active] of [['both',['READ_CALENDAR','READ_CUSTOMERS'],true],['calendar',['READ_CALENDAR'],true],['customers',['READ_CUSTOMERS'],true],['none',[],false],['both',['READ_CALENDAR','READ_CUSTOMERS'],true]]){
   await member.set({uid:employee.uid,business:'kody-blends',synthetic:true,role:'EMPLOYEE',active,grants});
-  const result=spawnSync('gradle',['--no-daemon',':app:connectedNetworkEmulatorDebugAndroidTest','-Pandroid.testInstrumentationRunnerArguments.permissionMode='+mode,'--rerun-tasks'],{stdio:'inherit'});
-  assert.equal(result.status,0);
+  assert.equal(await runGradle(mode),0);
   console.log('Android device transport verified: '+mode);
  }
  const modes={both:['READ_CALENDAR','READ_CUSTOMERS'],calendar:['READ_CALENDAR'],customers:['READ_CUSTOMERS'],none:[]};
  const server=require('node:http').createServer(async(req,res)=>{
   const mode=req.url.slice(1);
+  if(req.method==='POST'&&(mode==='offline'||mode==='online')){
+   offline=mode==='offline';
+   if(offline)for(const socket of sockets)socket.destroy();
+   res.writeHead(200).end();return;
+  }
   if(req.method!=='POST'||!Object.hasOwn(modes,mode)){res.writeHead(404).end();return;}
   try{await member.set({uid:employee.uid,business:'kody-blends',synthetic:true,role:'EMPLOYEE',active:mode!=='none',grants:modes[mode]});res.writeHead(200).end();}
   catch{res.writeHead(500).end();}
@@ -34,4 +60,5 @@ const {getFirestore}=require('firebase-admin/firestore');
   console.log('Android active screen permission lifecycle verified');
  }finally{await new Promise(resolve=>server.close(resolve));}
  await member.delete();
+ }finally{for(const socket of sockets)socket.destroy();await new Promise(resolve=>proxy.close(resolve));}
 })().catch(e=>{console.error(e);process.exitCode=1});

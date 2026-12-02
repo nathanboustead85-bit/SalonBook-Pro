@@ -41,7 +41,8 @@ class EmulatorEmployeeDeviceTest {
                 instrumentation.runOnMainSync{
                     val labels=views().filterIsInstance<android.widget.TextView>().map{it.text.toString()}
                     matches=labels.any{it.startsWith("Calendar appointments:")}==calendar &&
-                        labels.any{it.startsWith("Customer records:")}==customers
+                        labels.any{it.startsWith("Customer records:")}==customers &&
+                        (if(!calendar&&!customers) labels.any{it=="Access unavailable"||it=="Signed out"} else labels.any{it=="Emulator read verified"})
                 }
                 if(matches)return
                 Thread.sleep(200)
@@ -65,6 +66,11 @@ class EmulatorEmployeeDeviceTest {
             stage("customers");waitFor(false,true)
             stage("none");waitFor(false,false)
             stage("both");waitFor(true,true)
+            stage("offline");waitFor(false,false)
+            stage("calendar");stage("online");waitFor(true,false)
+            stage("both");waitFor(true,true)
+            stage("offline");waitFor(false,false)
+            stage("online");waitFor(true,true)
             instrumentation.runOnMainSync{
                 views().filterIsInstance<android.widget.Button>().single{it.text.toString()=="Sign out"}.performClick()
             }
