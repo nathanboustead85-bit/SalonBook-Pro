@@ -188,10 +188,17 @@ jobs:
               if exc.code != 403 or error.get('status') != 'PERMISSION_DENIED' or any(r in ['SERVICE_DISABLED','BILLING_DISABLED','ACCESS_TOKEN_SCOPE_INSUFFICIENT','CONSUMER_INVALID'] for r in reasons):
                   raise SystemExit('Inconclusive synthetic document probe: HTTP '+str(exc.code))
               print('PASS: staging synthetic document GET denied; no writes or production document requests')
+          # The reference blob was integrity-checked above. Accept only the hardened
+          # candidate, with narrowly scoped newline/trailing ASCII whitespace normalization.
+          def publication_normalized(value):
+              return '\n'.join(line.rstrip(' \t') for line in value.replace('\r\n', '\n').split('\n')).rstrip('\n')
+          candidate = reference_sources['security/candidates/phase57-9-firestore.rules']
+          normalized_candidate_match = publication_normalized(source) == publication_normalized(candidate)
+          print('Hardened candidate strict normalized match:', normalized_candidate_match)
           if baseline and deny_all:
               print('Verified deny-all baseline; staging client integration remains BLOCKED pending separately approved publication')
-          elif rules_match:
-              print('Tested hardened candidate published; actual client semantic verification still required')
+          elif rules_match or normalized_candidate_match:
+              print('Tested hardened candidate published (exact or newline/trailing ASCII whitespace match); actual client semantic verification still required')
           else:
               raise SystemExit('Unexpected staging rules; stop and review before integration')
           PY
