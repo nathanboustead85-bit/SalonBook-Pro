@@ -84,6 +84,14 @@ class EmulatorEmployeeDeviceTest {
                 val customers=transport.read("customers",fixture.getString("date"),token).getJSONArray("customers")
                 assertEquals(1,(0 until customers.length()).count{customers.getJSONObject(it).getString("id")==fixture.getString("customer")})
             }
+            val race=org.json.JSONObject(stage("race-book"))
+            val raceRows=transport.read("calendar",race.getString("date"),token).getJSONArray("appointments")
+            val winners=(0 until raceRows.length()).map{raceRows.getJSONObject(it)}.filter{
+                it.getString("staffId")==race.getString("staff") && it.getString("start")==race.getString("start") && it.getString("status")=="confirmed"
+            }
+            assertEquals(1,winners.size)
+            assertEquals(race.getString("id"),winners.single().getString("id"))
+            assertEquals(0,winners.single().getInt("revision"))
             instrumentation.runOnMainSync{
                 views().filterIsInstance<android.widget.Button>().single{it.text.toString()=="Sign out"}.performClick()
             }

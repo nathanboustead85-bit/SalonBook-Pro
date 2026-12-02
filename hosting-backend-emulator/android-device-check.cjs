@@ -84,9 +84,29 @@ const {getFirestore}=require('firebase-admin/firestore');
   const c=await fetch('http://127.0.0.1:5000/api/business-customers?slug=kody-blends',{headers});
   assert.equal(c.status,200);assert.equal((await c.json()).customers.filter(a=>a.id===customer.uid).length,1);
  }
+ let raceVerified=false;
  const modes={both:['READ_CALENDAR','READ_CUSTOMERS'],calendar:['READ_CALENDAR'],customers:['READ_CUSTOMERS'],none:[]};
  const server=require('node:http').createServer(async(req,res)=>{
   const mode=req.url.slice(1);
+  if(req.method==='POST'&&mode==='race-book'){
+   try{
+    const raceDate=new Date(day);raceDate.setUTCDate(raceDate.getUTCDate()+7);
+    const raceInput={...input,date:raceDate.toISOString().slice(0,10)};
+    const keys=['device-race-a','device-race-b'];
+    const responses=await Promise.all(keys.map(key=>fetch('http://127.0.0.1:5000/api/business-booking',{method:'POST',headers,body:JSON.stringify({...raceInput,key})})));
+    assert.deepEqual(responses.map(r=>r.status).sort(),[201,409]);
+    const winner=keys[responses.findIndex(r=>r.status===201)];
+    const loser=keys.find(key=>key!==winner);
+    assert.equal((await business.collection('appointments').doc('synthetic-'+loser).get()).exists,false);
+    const calendar=await fetch('http://127.0.0.1:5000/api/business-calendar?slug=kody-blends&date='+raceInput.date,{headers});
+    assert.equal(calendar.status,200);
+    const rows=(await calendar.json()).appointments.filter(a=>a.staffId===staff.id&&a.start===raceInput.start&&a.status==='confirmed');
+    assert.equal(rows.length,1);assert.equal(rows[0].id,'synthetic-'+winner);
+    raceVerified=true;
+    res.writeHead(200,{'Content-Type':'application/json'}).end(JSON.stringify({date:raceInput.date,id:rows[0].id,staff:staff.id,start:raceInput.start}));
+   }catch(e){console.error(e);res.writeHead(500).end();}
+   return;
+  }
   if(req.method==='POST'&&['sync-create','sync-move','sync-cancel'].includes(mode)){
    try{
     if(mode==='sync-create'){await webPost('business-booking',input,201);await webPost('business-booking',input,200);await webRead(0,'09:00','confirmed');}
@@ -112,6 +132,8 @@ const {getFirestore}=require('firebase-admin/firestore');
    child.on('error',reject);child.on('exit',resolve);
   });
   assert.equal(code,0);
+  assert.equal(raceVerified,true,'Concurrent booking stage must execute');
+  console.log('Concurrent backend booking and Android read verification passed');
   console.log('Android active screen permission lifecycle verified');
  }finally{await new Promise(resolve=>server.close(resolve));}
  await member.delete();
