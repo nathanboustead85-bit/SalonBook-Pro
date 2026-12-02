@@ -1,6 +1,9 @@
 name: Boustio staging authentication diagnostic
 on:
   workflow_dispatch:
+  push:
+    branches: [boustio-release-integration]
+    paths: ['.github/workflows/boustio-staging-auth-diagnostic.yml']
 permissions:
   contents: read
 jobs:
