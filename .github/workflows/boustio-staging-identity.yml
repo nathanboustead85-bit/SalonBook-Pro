@@ -58,7 +58,8 @@ jobs:
           print('Dedicated staging service account impersonation succeeded; no resource access attempted.')
           allowed = ['resourcemanager.projects.get','firebase.projects.get','firebase.clients.list','datastore.databases.get','firebaserules.releases.list','firebaserules.releases.get','firebaserules.rulesets.get']
           permissions = ['resourcemanager.projects.get','resourcemanager.projects.setIamPolicy','datastore.entities.get','datastore.entities.list','datastore.entities.create','datastore.entities.update','datastore.entities.delete','firebaseauth.users.get','firebaseauth.users.create','firebaseauth.users.update','firebaseauth.users.delete','iam.serviceAccounts.actAs','cloudfunctions.functions.create','storage.buckets.list']
-          permissions = sorted(set(permissions + allowed + ['firebasehosting.versions.create','firebasehosting.releases.create','cloudfunctions.functions.update','run.services.create','run.services.update','firebaserules.rulesets.create','firebaserules.releases.update']))
+          # Hosting uses site-level IAM permission names, not REST method names.
+          permissions = sorted(set(permissions + allowed + ['firebasehosting.sites.create','firebasehosting.sites.update','firebasehosting.sites.delete','firebasehosting.sites.get','firebasehosting.sites.list','cloudfunctions.functions.update','run.services.create','run.services.update','firebaserules.rulesets.create','firebaserules.releases.update']))
           failures = []
           for project in ['boustio-staging','salonbook-pro-ad5ff']:
               endpoint = 'https://cloudresourcemanager.googleapis.com/v1/projects/' + project + ':testIamPermissions'
