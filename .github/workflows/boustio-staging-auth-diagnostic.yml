@@ -1,0 +1,29 @@
+name: Boustio staging authentication diagnostic
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  diagnostic:
+    if: github.ref == 'refs/heads/boustio-release-integration'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Diagnose existing synthetic account sign-in
+        env:
+          KEY: ${{ secrets.BOUSTIO_STAGING_WEB_API_KEY }}
+          PASSWORD: ${{ secrets.BOUSTIO_STAGING_OWNER_TEST_PASSWORD }}
+        run: |
+          node <<'JS'
+          const {KEY,PASSWORD}=process.env;
+          if(!KEY||!PASSWORD){console.error('Missing staging diagnostic secrets');process.exit(1);}
+          const allowed=new Set(['EMAIL_NOT_FOUND','INVALID_PASSWORD','INVALID_LOGIN_CREDENTIALS','USER_DISABLED','OPERATION_NOT_ALLOWED','TOO_MANY_ATTEMPTS_TRY_LATER','API_KEY_INVALID','API_KEY_SERVICE_BLOCKED','PROJECT_NOT_FOUND','CONFIGURATION_NOT_FOUND','INVALID_API_KEY','INVALID_EMAIL','INTERNAL_ERROR']);
+          (async()=>{
+            const r=await fetch('https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key='+encodeURIComponent(KEY),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:'owner-test@example.com',password:PASSWORD,returnSecureToken:true}),redirect:'error',signal:AbortSignal.timeout(15000)});
+            const d=await r.json();
+            if(!r.ok){const code=String(d.error?.message||'').split(' : ')[0];console.error('HTTP '+r.status+' Firebase code '+(allowed.has(code)?code:'UNCLASSIFIED'));process.exitCode=1;return;}
+            const c=JSON.parse(Buffer.from(d.idToken.split('.')[1],'base64url'));
+            if(c.aud!=='boustio-staging'||c.iss!=='https://securetoken.google.com/boustio-staging'||c.email!=='owner-test@example.com'){console.error('Unexpected project or identity');process.exitCode=1;return;}
+            console.log('Staging synthetic sign-in passed; email verified: '+(c.email_verified===true));
+          })().catch(()=>{console.error('Diagnostic transport or response failure');process.exitCode=1;});
+          JS
