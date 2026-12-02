@@ -1,5 +1,5 @@
 const assert=require('node:assert/strict');
-const {spawnSync,spawn}=require('node:child_process');
+const {spawn}=require('node:child_process');
 const {initializeApp}=require('firebase-admin/app');
 const {getAuth}=require('firebase-admin/auth');
 const {getFirestore}=require('firebase-admin/firestore');
@@ -26,6 +26,21 @@ const {getFirestore}=require('firebase-admin/firestore');
  proxy.on('connection',socket=>{sockets.add(socket);socket.on('close',()=>sockets.delete(socket));if(offline)socket.destroy();});
  await new Promise(resolve=>proxy.listen(18766,'127.0.0.1',resolve));
  // Keep the event loop available to forward real HTTP requests from the Android device.
+ // Retry only dependency resolution, never a failed security assertion.
+ async function prepareDependencies(){
+  for(let attempt=1;attempt<=4;attempt++){
+   const result=await new Promise((resolve,reject)=>{
+    const child=spawn('gradle',['--no-daemon',':app:checkNetworkEmulatorDebugAndroidTestAarMetadata'],{stdio:['ignore','pipe','pipe']});
+    let output='';
+    for(const stream of [child.stdout,child.stderr])stream.on('data',chunk=>{const line=chunk.toString();output+=line;process.stdout.write(line);});
+    child.on('error',reject);child.on('close',code=>resolve({code,output}));
+   });
+   if(result.code===0)return;
+   if(attempt===4||!/(429|Too Many Requests)/i.test(result.output))throw new Error('Android test dependency preparation failed');
+   console.log('Maven rate limit; retrying dependency preparation in '+(attempt*30)+' seconds');
+   await new Promise(resolve=>setTimeout(resolve,attempt*30000));
+  }
+ }
  async function runGradle(mode){
   return new Promise((resolve,reject)=>{
    const child=spawn('gradle',['--no-daemon',':app:connectedNetworkEmulatorDebugAndroidTest','-Pandroid.testInstrumentationRunnerArguments.permissionMode='+mode,'--rerun-tasks'],{stdio:'inherit'});
@@ -33,6 +48,7 @@ const {getFirestore}=require('firebase-admin/firestore');
   });
  }
  try {
+ await prepareDependencies();
  for(const [mode,grants,active] of [['both',['READ_CALENDAR','READ_CUSTOMERS'],true],['calendar',['READ_CALENDAR'],true],['customers',['READ_CUSTOMERS'],true],['none',[],false],['both',['READ_CALENDAR','READ_CUSTOMERS'],true]]){
   await member.set({uid:employee.uid,business:'kody-blends',synthetic:true,role:'EMPLOYEE',active,grants});
   assert.equal(await runGradle(mode),0);
