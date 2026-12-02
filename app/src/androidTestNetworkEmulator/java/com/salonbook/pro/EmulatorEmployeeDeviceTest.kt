@@ -49,9 +49,9 @@ class EmulatorEmployeeDeviceTest {
             }
             fail("Screen did not reach expected permission state")
         }
-        fun stage(mode:String){
+        fun stage(mode:String):String{
             val c=java.net.URL("http://10.0.2.2:18765/"+mode).openConnection() as java.net.HttpURLConnection
-            try{c.connectTimeout=5000;c.readTimeout=5000;c.requestMethod="POST";assertEquals(200,c.responseCode)}finally{c.disconnect()}
+            try{c.connectTimeout=5000;c.readTimeout=5000;c.requestMethod="POST";assertEquals(200,c.responseCode);return c.inputStream.bufferedReader().use{it.readText()}}finally{c.disconnect()}
         }
         try{
             instrumentation.runOnMainSync{
@@ -71,6 +71,19 @@ class EmulatorEmployeeDeviceTest {
             stage("both");waitFor(true,true)
             stage("offline");waitFor(false,false)
             stage("online");waitFor(true,true)
+            val transport=EmulatorEmployeeTransport()
+            val token=transport.signIn("device-employee@example.test","Synthetic-test-123!")
+            for((index,action) in listOf("sync-create","sync-move","sync-cancel").withIndex()){
+                val fixture=org.json.JSONObject(stage(action))
+                val rows=transport.read("calendar",fixture.getString("date"),token).getJSONArray("appointments")
+                val matches=(0 until rows.length()).map{rows.getJSONObject(it)}.filter{it.getString("id")==fixture.getString("id")}
+                assertEquals(1,matches.size)
+                assertEquals(index,matches.single().getInt("revision"))
+                assertEquals(if(index==0)"09:00" else "15:00",matches.single().getString("start"))
+                assertEquals(if(index==2)"cancelled" else "confirmed",matches.single().getString("status"))
+                val customers=transport.read("customers",fixture.getString("date"),token).getJSONArray("customers")
+                assertEquals(1,(0 until customers.length()).count{customers.getJSONObject(it).getString("id")==fixture.getString("customer")})
+            }
             instrumentation.runOnMainSync{
                 views().filterIsInstance<android.widget.Button>().single{it.text.toString()=="Sign out"}.performClick()
             }

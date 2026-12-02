@@ -54,9 +54,45 @@ const {getFirestore}=require('firebase-admin/firestore');
   assert.equal(await runGradle(mode),0);
   console.log('Android device transport verified: '+mode);
  }
+ const db=getFirestore(),business=db.collection('previewBusinesses').doc('kody-blends');
+ const owner=await auth.createUser({email:'device-owner@example.test',password:'Synthetic-test-123!'});
+ await auth.setCustomUserClaims(owner.uid,{previewBusiness:'kody-blends'});
+ await business.collection('memberships').doc(owner.uid).set({uid:owner.uid,business:'kody-blends',synthetic:true,active:true,role:'OWNER'});
+ const customer=await auth.createUser({email:'device-customer@example.test',displayName:'Synthetic device customer'});
+ const login=await fetch('http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=demo-key',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:owner.email,password:'Synthetic-test-123!',returnSecureToken:true})});
+ assert.equal(login.status,200);
+ const headers={Authorization:'Bearer '+(await login.json()).idToken,'Content-Type':'application/json','X-Boustio-Synthetic':'emulator-test'};
+ const catalogue=(await business.get()).data();
+ const service=catalogue.services.find(s=>s.active);
+ const staff=catalogue.staff.find(s=>s.active&&s.serviceIds.includes(service.id));
+ const day=new Date();day.setUTCDate(day.getUTCDate()+28+(8-day.getUTCDay())%7);
+ const date=day.toISOString().slice(0,10);
+ const input={slug:'kody-blends',service:service.id,staff:staff.id,date,start:'09:00',key:'device-sync',customer:customer.uid};
+ const id='synthetic-device-sync';
+ async function webPost(route,body,status){
+  const r=await fetch('http://127.0.0.1:5000/api/'+route,{method:'POST',headers,body:JSON.stringify(body)});
+  assert.equal(r.status,status,route);
+ }
+ async function webRead(revision,start,status){
+  const r=await fetch('http://127.0.0.1:5000/api/business-calendar?slug=kody-blends&date='+date,{headers});
+  assert.equal(r.status,200);
+  const rows=(await r.json()).appointments.filter(a=>a.id===id);
+  assert.equal(rows.length,1);assert.equal(rows[0].revision,revision);assert.equal(rows[0].start,start);assert.equal(rows[0].status,status);
+  const c=await fetch('http://127.0.0.1:5000/api/business-customers?slug=kody-blends',{headers});
+  assert.equal(c.status,200);assert.equal((await c.json()).customers.filter(a=>a.id===customer.uid).length,1);
+ }
  const modes={both:['READ_CALENDAR','READ_CUSTOMERS'],calendar:['READ_CALENDAR'],customers:['READ_CUSTOMERS'],none:[]};
  const server=require('node:http').createServer(async(req,res)=>{
   const mode=req.url.slice(1);
+  if(req.method==='POST'&&['sync-create','sync-move','sync-cancel'].includes(mode)){
+   try{
+    if(mode==='sync-create'){await webPost('business-booking',input,201);await webPost('business-booking',input,200);await webRead(0,'09:00','confirmed');}
+    if(mode==='sync-move'){await webPost('business-manage',{slug:input.slug,id,action:'reschedule',revision:0,date,start:'15:00'},200);await webRead(1,'15:00','confirmed');}
+    if(mode==='sync-cancel'){await webPost('business-manage',{slug:input.slug,id,action:'cancel',revision:1},200);await webRead(2,'15:00','cancelled');}
+    res.writeHead(200,{'Content-Type':'application/json'}).end(JSON.stringify({date,id,customer:customer.uid}));
+   }catch(e){console.error(e);res.writeHead(500).end();}
+   return;
+  }
   if(req.method==='POST'&&(mode==='offline'||mode==='online')){
    offline=mode==='offline';
    if(offline)for(const socket of sockets)socket.destroy();
