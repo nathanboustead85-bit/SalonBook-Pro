@@ -1,0 +1,23 @@
+name: Boustio staging rules publication preflight
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'security/phase78-staging-publication-preflight.md'
+      - '.github/workflows/boustio-phase-78-staging-preflight.yml'
+permissions:
+  contents: read
+jobs:
+  preflight:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify tested candidate and open launch gates
+        run: |
+          set -euo pipefail
+          test "$(git hash-object security/candidates/phase57-9-firestore.rules)" = "e0ad96e4059e127de572ca9716719871afb77a7c"
+          sha256sum security/candidates/phase57-9-firestore.rules
+          node -e "const g=require('./security/phase51-consolidated-gates.json');if(Object.keys(g.gates).length!==7||Object.values(g.gates).some(x=>x.status!=='OPEN'))process.exit(1)"
+          echo 'Candidate fingerprint verified; all seven gates open. No cloud credentials or deployment.'
