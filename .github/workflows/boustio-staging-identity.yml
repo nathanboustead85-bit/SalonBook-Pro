@@ -124,6 +124,23 @@ jobs:
           rules = config_get('https://firebaserules.googleapis.com/v1/'+ruleset)
           assert rules.get('name') == ruleset and rules.get('source',{}).get('files')
           print('Published staging Firestore rules retrieved; rule semantics not yet verified')
+          # Compare Git blob fingerprints of the actual published source, without logging source.
+          import hashlib
+          files = rules['source']['files']
+          assert isinstance(files, list) and len(files) == 1, 'Unexpected rules source file count'
+          source = files[0].get('content')
+          assert isinstance(source, str) and 0 < len(source) <= 250000, 'Invalid rules source'
+          raw = source.encode('utf-8')
+          fingerprint = hashlib.sha1(b'blob ' + str(len(raw)).encode() + b'\x00' + raw).hexdigest()
+          references = [{"path":"firestore.rules","sha":"69f60244eca337fd97f1f5994494061b2ecc8154"},{"path":"security/candidates/phase57-9-firestore.rules","sha":"e0ad96e4059e127de572ca9716719871afb77a7c"}]
+          matches = [r['path'] for r in references if r['sha'] == fingerprint]
+          print('Published rules Git blob fingerprint:', fingerprint)
+          print('Published rules SHA256:', hashlib.sha256(raw).hexdigest())
+          print('Reference commit:', 'b3b4d2b09c6063e158d30a95a28cffaae7352bc1')
+          print('Exact reference matches:', matches)
+          # A match is source provenance only, not semantic or independent approval.
+          rules_match = bool(matches)
+
           # Reserved synthetic path only; no production document requests or writes.
           # Identity-only security branch; website preview exclusion configured by owner.
           endpoint = 'https://firestore.googleapis.com/v1/projects/boustio-staging/databases/(default)/documents/phase78_security_canaries/synthetic-denial-probe'
@@ -137,6 +154,9 @@ jobs:
               if exc.code != 403 or error.get('status') != 'PERMISSION_DENIED' or any(r in ['SERVICE_DISABLED','BILLING_DISABLED','ACCESS_TOKEN_SCOPE_INSUFFICIENT','CONSUMER_INVALID'] for r in reasons):
                   raise SystemExit('Inconclusive synthetic document probe: HTTP '+str(exc.code))
               print('PASS: staging synthetic document GET denied; no writes or production document requests')
+          if not rules_match:
+              raise SystemExit('Published rules differ from pinned references; review required before staging integration')
+          print('Published rules source matched a pinned reference; semantic verification still required')
           PY
 
 # Configuration verification only; no website deployment.
