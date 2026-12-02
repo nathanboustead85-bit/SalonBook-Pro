@@ -85,9 +85,35 @@ const {getFirestore}=require('firebase-admin/firestore');
   assert.equal(c.status,200);assert.equal((await c.json()).customers.filter(a=>a.id===customer.uid).length,1);
  }
  let raceVerified=false;
+ let modificationVerified=false;
  const modes={both:['READ_CALENDAR','READ_CUSTOMERS'],calendar:['READ_CALENDAR'],customers:['READ_CUSTOMERS'],none:[]};
  const server=require('node:http').createServer(async(req,res)=>{
   const mode=req.url.slice(1);
+  if(req.method==='POST'&&mode==='race-modify'){
+   try{
+    const target=new Date(day);target.setUTCDate(target.getUTCDate()+14);
+    const date=target.toISOString().slice(0,10), key='device-modify-race', id='synthetic-'+key;
+    await webPost('business-booking',{...input,date,key},201);
+    const base={slug:input.slug,id,revision:0};
+    const move={...base,action:'reschedule',date,start:'15:00'};
+    const cancel={...base,action:'cancel'};
+    const results=await Promise.all([move,cancel].map(body=>fetch('http://127.0.0.1:5000/api/business-manage',{method:'POST',headers,body:JSON.stringify(body)})));
+    assert.deepEqual(results.map(r=>r.status).sort(),[200,409]);
+    const moved=results[0].status===200;
+    const expected={id,date,start:moved?'15:00':'09:00',status:moved?'confirmed':'cancelled',revision:1};
+    await webPost('business-manage',{...move,start:'09:00'},409);
+    const calendar=await fetch('http://127.0.0.1:5000/api/business-calendar?slug=kody-blends&date='+date,{headers});
+    assert.equal(calendar.status,200);
+    const rows=(await calendar.json()).appointments.filter(a=>a.id===id);
+    assert.equal(rows.length,1);
+    for(const [field,value] of Object.entries(expected))assert.equal(rows[0][field],value);
+    const stored=(await business.collection('appointments').doc(id).get()).data();
+    for(const field of ['date','start','status','revision'])assert.equal(stored[field],expected[field]);
+    modificationVerified=true;
+    res.writeHead(200,{'Content-Type':'application/json'}).end(JSON.stringify(expected));
+   }catch(e){console.error(e);res.writeHead(500).end();}
+   return;
+  }
   if(req.method==='POST'&&mode==='race-book'){
    try{
     const raceDate=new Date(day);raceDate.setUTCDate(raceDate.getUTCDate()+7);
@@ -133,6 +159,8 @@ const {getFirestore}=require('firebase-admin/firestore');
   });
   assert.equal(code,0);
   assert.equal(raceVerified,true,'Concurrent booking stage must execute');
+  assert.equal(modificationVerified,true,'Concurrent modification stage must execute');
+  console.log('Concurrent modification and stale revision protection verified');
   console.log('Concurrent backend booking and Android read verification passed');
   console.log('Android active screen permission lifecycle verified');
  }finally{await new Promise(resolve=>server.close(resolve));}

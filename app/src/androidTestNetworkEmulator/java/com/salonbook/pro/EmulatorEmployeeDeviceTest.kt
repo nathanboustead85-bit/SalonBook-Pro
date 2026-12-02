@@ -92,6 +92,12 @@ class EmulatorEmployeeDeviceTest {
             assertEquals(1,winners.size)
             assertEquals(race.getString("id"),winners.single().getString("id"))
             assertEquals(0,winners.single().getInt("revision"))
+            val modification=org.json.JSONObject(stage("race-modify"))
+            val modifiedRows=transport.read("calendar",modification.getString("date"),token).getJSONArray("appointments")
+            val modified=(0 until modifiedRows.length()).map{modifiedRows.getJSONObject(it)}.filter{it.getString("id")==modification.getString("id")}
+            assertEquals(1,modified.size)
+            for(field in listOf("date","start","status"))assertEquals(modification.getString(field),modified.single().getString(field))
+            assertEquals(1,modified.single().getInt("revision"))
             instrumentation.runOnMainSync{
                 views().filterIsInstance<android.widget.Button>().single{it.text.toString()=="Sign out"}.performClick()
             }
