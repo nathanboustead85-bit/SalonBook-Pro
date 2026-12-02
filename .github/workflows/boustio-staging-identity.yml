@@ -56,7 +56,9 @@ jobs:
               raise SystemExit(1) from None
           assert impersonated.get('accessToken')
           print('Dedicated staging service account impersonation succeeded; no resource access attempted.')
+          allowed = ['resourcemanager.projects.get','firebase.projects.get','firebase.clients.list','datastore.databases.get','firebaserules.releases.list','firebaserules.releases.get','firebaserules.rulesets.get']
           permissions = ['resourcemanager.projects.get','resourcemanager.projects.setIamPolicy','datastore.entities.get','datastore.entities.list','datastore.entities.create','datastore.entities.update','datastore.entities.delete','firebaseauth.users.get','firebaseauth.users.create','firebaseauth.users.update','firebaseauth.users.delete','iam.serviceAccounts.actAs','cloudfunctions.functions.create','storage.buckets.list']
+          permissions = sorted(set(permissions + allowed + ['firebasehosting.versions.create','firebasehosting.releases.create','cloudfunctions.functions.update','run.services.create','run.services.update','firebaserules.rulesets.create','firebaserules.releases.update']))
           for project in ['boustio-staging','salonbook-pro-ad5ff']:
               endpoint = 'https://cloudresourcemanager.googleapis.com/v1/projects/' + project + ':testIamPermissions'
               request = urllib.request.Request(endpoint, data=json.dumps({'permissions':permissions}).encode(), headers={'Authorization':'Bearer '+impersonated['accessToken'],'Content-Type':'application/json'})
@@ -66,20 +68,23 @@ jobs:
               except urllib.error.HTTPError as exc:
                   print('Permission query inconclusive:', project, exc.code)
                   raise SystemExit(1) from None
-              if not isinstance(checked, dict) or checked.get('permissions', []) != []:
+              if not isinstance(checked, dict) or set(checked.get('permissions', [])) != (set(allowed) if project == 'boustio-staging' else set()):
                   print('Unexpected permission response:', project)
                   raise SystemExit(1)
-              print('No tested project-level permissions returned:', project)
+              print('Expected tested project-level permissions verified:', project)
           # Metadata-only request: never query documents or perform writes.
           for project in ['boustio-staging','salonbook-pro-ad5ff']:
               endpoint = 'https://firestore.googleapis.com/v1/projects/' + project + '/databases/(default)'
               request = urllib.request.Request(endpoint, headers={'Authorization':'Bearer '+impersonated['accessToken']})
               try:
                   with urllib.request.urlopen(request, timeout=30) as response:
-                      print('Unexpected database metadata access:', project, response.status)
-                      raise SystemExit(1)
+                      if project != 'boustio-staging':
+                          raise SystemExit('Unexpected DEV metadata access')
+                      metadata = json.load(response)
+                      assert metadata.get('name') == 'projects/boustio-staging/databases/(default)'
+                      print('Staging database metadata verified')
               except urllib.error.HTTPError as exc:
-                  if exc.code != 403:
+                  if project == 'boustio-staging' or exc.code != 403:
                       print('Database metadata check inconclusive:', project, exc.code)
                       raise SystemExit(1) from None
                   error = json.loads(exc.read()).get('error', {})
@@ -88,6 +93,22 @@ jobs:
                       print('Database metadata check inconclusive:', project)
                       raise SystemExit(1)
                   print('Database metadata request denied (not proof of document permission denial):', project)
+          def config_get(url):
+              request = urllib.request.Request(url, headers={'Authorization':'Bearer '+impersonated['accessToken']})
+              try:
+                  with urllib.request.urlopen(request, timeout=30) as response:
+                      return json.load(response)
+              except urllib.error.HTTPError as exc:
+                  raise SystemExit('Configuration request failed: HTTP '+str(exc.code)) from None
+          config = config_get('https://firebase.googleapis.com/v1beta1/projects/boustio-staging')
+          assert config.get('projectId') == 'boustio-staging'
+          print('Firebase staging project configuration verified')
+          release = config_get('https://firebaserules.googleapis.com/v1/projects/boustio-staging/releases/cloud.firestore')
+          ruleset = release.get('rulesetName','')
+          assert ruleset.startswith('projects/boustio-staging/rulesets/') and len(ruleset.split('/')) == 4
+          rules = config_get('https://firebaserules.googleapis.com/v1/'+ruleset)
+          assert rules.get('name') == ruleset and rules.get('source',{}).get('files')
+          print('Published staging Firestore rules retrieved; rule semantics not yet verified')
           # Reserved synthetic path only; no production document requests or writes.
           # Identity-only security branch; website preview exclusion configured by owner.
           endpoint = 'https://firestore.googleapis.com/v1/projects/boustio-staging/databases/(default)/documents/phase78_security_canaries/synthetic-denial-probe'
@@ -102,3 +123,5 @@ jobs:
                   raise SystemExit('Inconclusive synthetic document probe: HTTP '+str(exc.code))
               print('PASS: staging synthetic document GET denied; no writes or production document requests')
           PY
+
+# Configuration verification only; no website deployment.
