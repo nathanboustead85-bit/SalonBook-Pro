@@ -142,14 +142,18 @@ confirm.onclick=async()=>{
  if(!testAttempt)testAttempt={fingerprint,key:crypto.randomUUID()};
  testBusy=true;ready();result.textContent="Checking final availability";
  try{
+ if(!testAttempt.sent){
  const a=await api("availability",{slug,service:s.id,staff:m.id,date:day},AbortSignal.timeout(10000));
  if(session!==testSession||g!==generation||time.value!==start)throw Error();
  if(a.previewOnly!==true||a.acceptingBookings!==false||a.slug!==slug||!Array.isArray(a.slots)||!a.slots.includes(start))throw Error();
+ }
+ if(session!==testSession||g!==generation||time.value!==start||!navigator.onLine)throw Error();
+ testAttempt.sent=true;
  const r=await fetch("/api/synthetic-booking",{method:"POST",headers:{"Content-Type":"application/json","X-Boustio-Synthetic":"emulator-test",Authorization:"Bearer "+testToken},body:JSON.stringify({...selection,key:testAttempt.key}),signal:AbortSignal.timeout(10000)});
  if(session!==testSession)return;
  if(!r.ok)throw Error();const data=await r.json();if(data.synthetic!==true||data.acceptingBookings!==false||typeof data.id!=="string")throw Error();
  result.textContent="Test appointment confirmed. View My appointments.";testAttempt=null;await updateTimes();
- }catch{if(session===testSession)result.textContent="Booking outcome unknown — check My appointments or retry the same selection.";}finally{testBusy=false;ready();}
+ }catch{if(session===testSession){if(!testAttempt?.sent)testAttempt=null;result.textContent=testAttempt?"Booking outcome unknown — check My appointments or retry the same selection.":"Booking not submitted — retry when connected.";}}finally{testBusy=false;ready();}
 };
 for(const el of [service,staff,date,time])el.addEventListener("change",ready);
 new MutationObserver(ready).observe(time,{attributes:true,childList:true});

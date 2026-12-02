@@ -32,7 +32,7 @@ jobs:
           const {chromium, firefox, webkit} = require('playwright');
           const origin = 'http://127.0.0.1:5000';
           (async () => {
-            for (const engine of [chromium, firefox, webkit]) {
+            for (const [index,engine] of [chromium, firefox, webkit].entries()) {
               const browser = await engine.launch();
               try {
                 const context = await browser.newContext({serviceWorkers:'block'});
@@ -83,6 +83,42 @@ jobs:
                 assert.equal(await page.locator('#testConfirm').isDisabled(),true);
                 await page.unroute('**/api/availability?*');
                 console.log(engine.name()+': customer availability recovery verified');
+                const authOrigin='http://127.0.0.1:9099';
+                const email='browser-'+engine.name()+'-'+Date.now()+'@example.test',password='SyntheticTest123!';
+                const account=await fetch(authOrigin+'/identitytoolkit.googleapis.com/v1/accounts:signUp?key=demo-key',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email,password,returnSecureToken:true})});
+                assert.equal(account.status,200);
+                const token=(await account.json()).idToken;
+                await page.route(authOrigin+'/**',route=>route.continue());
+                day.setUTCDate(day.getUTCDate()+7*(index+1));
+                await page.locator('#date').fill(day.toISOString().slice(0,10));
+                await page.waitForFunction(()=>!document.querySelector('#time').disabled);
+                await page.locator('#time').selectOption({index:1});
+                await page.locator('#testEmail').fill(email);
+                await page.locator('#testPassword').fill(password);
+                await page.locator('#testLogin').click();
+                await page.waitForFunction(()=>!document.querySelector('#testConfirm').disabled);
+                const requests=[],responses=[];
+                await page.route('**/api/synthetic-booking',async route=>{
+                  const body=route.request().postDataJSON();requests.push(body);
+                  const response=await route.fetch();responses.push(response.status());
+                  if(requests.length===1)return route.abort();
+                  return route.fulfill({response});
+                });
+                await page.locator('#testConfirm').evaluate(b=>{b.click();b.click();});
+                await page.waitForFunction(()=>document.querySelector('#testResult').textContent.includes('outcome unknown'));
+                assert.equal(requests.length,1);assert.equal(responses[0],201);
+                const history=async()=>{
+                  const r=await fetch(origin+'/api/customer-history?slug=kody-blends',{headers:{Authorization:'Bearer '+token,'X-Boustio-Synthetic':'emulator-test'}});
+                  assert.equal(r.status,200);return (await r.json()).appointments;
+                };
+                const before=await history();assert.equal(before.length,1);assert.equal(before[0].id,'synthetic-'+requests[0].key);
+                await page.locator('#testConfirm').click();
+                await page.waitForFunction(()=>document.querySelector('#testResult').textContent.includes('Test appointment confirmed'));
+                assert.deepEqual(responses,[201,200]);assert.deepEqual(requests[0],requests[1]);
+                assert.deepEqual(await history(),before);
+                await page.unroute('**/api/synthetic-booking');
+                await page.unroute(authOrigin+'/**');
+                console.log(engine.name()+': customer lost confirmation and duplicate submission verified');
                 await page.goto(origin + '/book/nonexistent-test-business');
                 await page.waitForFunction(() => document.querySelector('#businessName').textContent==='Booking preview unavailable');
                 assert.equal(await page.locator('#businessName').textContent(),'Booking preview unavailable');
@@ -93,4 +129,4 @@ jobs:
             }
           })().catch(error => { console.error(error); process.exitCode=1; });
           JS
-          npx firebase emulators:exec --config firebase.backend-emulator.json --only hosting,functions,firestore --project demo-boustio-backend "node hosting-backend-emulator/seed.cjs && node hosting-check.cjs"
+          npx firebase emulators:exec --config firebase.backend-emulator.json --only hosting,functions,firestore,auth --project demo-boustio-backend "node hosting-backend-emulator/seed.cjs && node hosting-check.cjs"
