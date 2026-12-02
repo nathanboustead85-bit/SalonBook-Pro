@@ -94,11 +94,16 @@ jobs:
                       assert metadata.get('name') == 'projects/boustio-staging/databases/(default)'
                       print('Staging database metadata verified')
               except urllib.error.HTTPError as exc:
-                  if project == 'boustio-staging' or exc.code != 403:
-                      print('Database metadata check inconclusive:', project, exc.code)
-                      raise SystemExit(1) from None
                   error = json.loads(exc.read()).get('error', {})
                   reasons = [d.get('reason') for d in error.get('details', []) if isinstance(d, dict)]
+                  if project == 'boustio-staging' or exc.code != 403:
+                      import re
+                      safe_code = lambda v: v if isinstance(v, str) and re.fullmatch(r'[A-Z][A-Z0-9_]{0,100}', v) else 'UNCLASSIFIED'
+                      print('Database metadata check inconclusive:', project, exc.code, safe_code(error.get('status')), [safe_code(r) for r in reasons])
+                      message = str(error.get('message', '')).lower()
+                      categories = ['serviceusage.services.use', 'datastore.databases.get', 'datastore.databases.getmetadata', 'api has not been used', 'api is disabled', 'quota project', 'billing', 'permission denied', 'vpc service controls']
+                      print('Metadata diagnostic categories:', [c for c in categories if c in message])
+                      raise SystemExit(1) from None
                   if error.get('status') != 'PERMISSION_DENIED' or any(r in ['SERVICE_DISABLED','BILLING_DISABLED','ACCESS_TOKEN_SCOPE_INSUFFICIENT','CONSUMER_INVALID'] for r in reasons):
                       print('Database metadata check inconclusive:', project)
                       raise SystemExit(1)
