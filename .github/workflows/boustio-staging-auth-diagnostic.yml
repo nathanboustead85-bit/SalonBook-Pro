@@ -22,6 +22,10 @@ jobs:
           if(!KEY||!PASSWORD){console.error('Missing staging diagnostic secrets');process.exit(1);}
           const allowed=new Set(['EMAIL_NOT_FOUND','INVALID_PASSWORD','INVALID_LOGIN_CREDENTIALS','USER_DISABLED','OPERATION_NOT_ALLOWED','TOO_MANY_ATTEMPTS_TRY_LATER','API_KEY_INVALID','API_KEY_SERVICE_BLOCKED','PROJECT_NOT_FOUND','CONFIGURATION_NOT_FOUND','INVALID_API_KEY','INVALID_EMAIL','INTERNAL_ERROR']);
           (async()=>{
+            const config=await fetch('https://identitytoolkit.googleapis.com/v1/projects?key='+encodeURIComponent(KEY),{redirect:'error',signal:AbortSignal.timeout(15000)});
+            const project=await config.json();
+            if(!config.ok||String(project.projectId)!=='1035453677284'){console.error('Staging project number not confirmed; HTTP '+config.status+'; no authentication or account creation attempted');process.exitCode=1;return;}
+            console.log('Staging project number confirmed');
             const r=await fetch('https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key='+encodeURIComponent(KEY),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:'owner-test@example.com',password:PASSWORD,returnSecureToken:true}),redirect:'error',signal:AbortSignal.timeout(15000)});
             const d=await r.json();
             if(!r.ok){const code=String(d.error?.message||'').split(' : ')[0];console.error('HTTP '+r.status+' Firebase code '+(allowed.has(code)?code:'UNCLASSIFIED'));process.exitCode=1;return;}
