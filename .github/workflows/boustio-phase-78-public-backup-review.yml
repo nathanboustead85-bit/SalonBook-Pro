@@ -1,0 +1,23 @@
+name: Boustio public catalogue and backup review
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'tests/phase78-public-backup-review.test.cjs'
+      - 'security/launch-public-profile.cjs'
+      - 'security/launch-publishing-transaction.cjs'
+      - 'security/phase526-backup-safety.cjs'
+      - '.github/workflows/boustio-phase-78-public-backup-review.yml'
+permissions:
+  contents: read
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test tests/phase78-public-backup-review.test.cjs tests/launch-public-profile.test.cjs tests/launch-publishing-transaction.test.cjs tests/phase526_backup_safety.test.cjs
