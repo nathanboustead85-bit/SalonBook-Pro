@@ -4,6 +4,7 @@ on:
     paths:
       - 'security/candidates/phase57-9-firestore.rules'
       - 'tests/phase574-emulator/backup-format.test.cjs'
+      - 'tests/phase574-emulator/staging-candidate.test.cjs'
       - 'security/phase57-9-backup-format-review.json'
       - 'security/phase57-9-backup-format-review.md'
       - '.github/workflows/boustio-phase-57-9-backup-format.yml'
@@ -30,7 +31,7 @@ jobs:
         run: npm install --no-audit --no-fund
       - name: Test Android-compatible candidate on demo emulator
         working-directory: tests/phase574-emulator
-        run: npx firebase emulators:exec --only firestore --project demo-boustio-phase579 "node --test backup-format.test.cjs"
+        run: npx firebase emulators:exec --only firestore --project demo-boustio-phase579 "node --test --test-concurrency=1 backup-format.test.cjs staging-candidate.test.cjs"
       - name: Confirm launch gates and source rules unchanged
         run: |
           node -e "const a=require('./security/phase57-9-backup-format-review.json'),g=require('./security/phase51-consolidated-gates.json');if(a.originalRulesChanged||a.publishedRulesChanged||a.deployment||a.originalAndroidAppointments!=='DO_NOT_TOUCH'||Object.values(g.gates).some(x=>x.status!=='OPEN'))process.exit(1)"
