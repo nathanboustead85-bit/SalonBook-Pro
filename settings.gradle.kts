@@ -13,6 +13,7 @@ dependencyResolutionManagement {
                 includeGroup("com.google.code.gson")
                 includeGroup("com.google.errorprone")
                 includeGroup("junit")
+                includeGroup("org.hamcrest")
                 includeGroup("org.json")
                 includeGroup("org.robolectric")
             }

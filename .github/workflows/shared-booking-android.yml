@@ -9,6 +9,7 @@ on:
       - 'app/src/networkEmulator/**'
       - 'app/src/androidTestNetworkEmulator/**'
       - 'app/build.gradle.kts'
+      - 'settings.gradle.kts'
       - 'app/src/testIsolated/**'
       - '.github/workflows/shared-booking-android.yml'
 permissions:
