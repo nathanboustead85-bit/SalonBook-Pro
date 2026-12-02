@@ -48,3 +48,37 @@ test('unknown paths and private locks denied even to verified owner',async()=>{
  await assertFails(db(owner).doc(p).set({synthetic:true}));
  }
 });
+
+test('private client profile schema and server timestamp enforced',async()=>{
+ const {serverTimestamp}=require('firebase/firestore');
+ const p='users/'+owner+'/clientProfiles/'+'a'.repeat(64);
+ const data={name:'Synthetic Client',phone:'',email:'',notes:'',schemaVersion:1,updatedAt:serverTimestamp()};
+ await assertSucceeds(db(owner).doc(p).set(data));
+ await assertFails(db(other).doc(p).get());
+ await assertFails(db(owner,false).doc(p).get());
+ await assertFails(db(owner).collection('users/'+owner+'/clientProfiles').get());
+ await assertFails(db(owner).doc(p).update({name:'Changed',updatedAt:serverTimestamp()}));
+ await assertFails(db(owner).doc(p).update({notes:'x',updatedAt:new Date(0)}));
+ await assertFails(db(owner).doc(p).delete());
+});
+test('business profile cannot enable live bookings or impersonate another owner',async()=>{
+ const p='users/'+owner+'/business/profile';
+ const data={businessId:owner,name:'Synthetic Salon',slug:'synthetic-salon',category:'hair',email:'',phone:'',address:'',description:'',acceptingBookings:false,schemaVersion:1,updatedAt:new Date()};
+ await assertSucceeds(db(owner).doc(p).set(data));
+ await assertFails(db(owner).doc(p).update({acceptingBookings:true}));
+ await assertFails(db(owner).doc(p).update({businessId:other}));
+ await assertFails(db(other).doc(p).get());
+ await assertFails(db(owner,false).doc(p).get());
+});
+test('private chat and settings read boundaries',async()=>{
+ const c='businesses/'+owner+'/conversations/c',m=c+'/messages/m',p='businesses/'+owner+'/settings/bookingMode';
+ await env.withSecurityRulesDisabled(async ctx=>{
+ const d=ctx.firestore();await d.doc(c).set({synthetic:true});await d.doc(m).set({synthetic:true});await d.doc(p).set({mode:'legacy'});
+ });
+ for(const x of [c,m,p]){
+ await assertSucceeds(db(owner).doc(x).get());
+ await assertFails(db(other).doc(x).get());
+ await assertFails(env.unauthenticatedContext().firestore().doc(x).get());
+ await assertFails(db(owner).doc(x).update({synthetic:false}));
+ }
+});
