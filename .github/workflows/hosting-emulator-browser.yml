@@ -59,6 +59,30 @@ jobs:
                   await page.reload();
                   await page.waitForFunction(() => !document.querySelector('#service').disabled);
                 }
+                await page.goto(origin + '/book/kody-blends');
+                await page.waitForFunction(() => !document.querySelector('#service').disabled);
+                await page.locator('#service').selectOption({index:1});
+                await page.locator('#staff').selectOption({index:1});
+                const day = new Date(); day.setUTCDate(day.getUTCDate()+35+(8-day.getUTCDay())%7);
+                const chosenDate=day.toISOString().slice(0,10);
+                let interrupted=true;
+                await page.route('**/api/availability?*', async route => {
+                  if(interrupted) return route.abort();
+                  return route.continue();
+                });
+                await page.locator('#date').fill(chosenDate);
+                await page.waitForFunction(() => document.querySelector('#timeStatus').textContent.includes('Could not check'));
+                assert.equal(await page.locator('#time').isDisabled(),true);
+                assert.equal(await page.locator('#testConfirm').isDisabled(),true);
+                interrupted=false;
+                await page.getByRole('button',{name:'Retry connection'}).click();
+                await page.waitForFunction(() => !document.querySelector('#time').disabled);
+                assert.equal(await page.locator('#date').inputValue(),chosenDate);
+                assert.notEqual(await page.locator('#service').inputValue(),'');
+                assert.notEqual(await page.locator('#staff').inputValue(),'');
+                assert.equal(await page.locator('#testConfirm').isDisabled(),true);
+                await page.unroute('**/api/availability?*');
+                console.log(engine.name()+': customer availability recovery verified');
                 await page.goto(origin + '/book/nonexistent-test-business');
                 await page.waitForFunction(() => document.querySelector('#businessName').textContent==='Booking preview unavailable');
                 assert.equal(await page.locator('#businessName').textContent(),'Booking preview unavailable');

@@ -124,10 +124,10 @@ window.addEventListener("online",()=>catalogue?updateTimes():loadCatalogue());
 const localTest=location.origin==="http://127.0.0.1:5000";
 let testToken="",testExpiry=0,testBusy=false,testSession=0,testAttempt=null;
 const result=$("testResult"),confirm=$("testConfirm");
-function ready(){confirm.disabled=!localTest||!testToken||Date.now()>=testExpiry||testBusy||!time.value||time.disabled||!catalogue;}
+function ready(){confirm.disabled=!localTest||!testToken||Date.now()>=testExpiry||testBusy||!navigator.onLine||!time.value||time.disabled||!catalogue;}
 $("testBooking").hidden=!localTest;
 $("testLogin").onclick=async()=>{
- if(!localTest||testBusy)return;
+ if(!localTest||testBusy||testAttempt)return;
  const session=++testSession;testToken="";testAttempt=null;ready();
  const email=$("testEmail").value.trim(),password=$("testPassword").value;$("testPassword").value="";
  try{const r=await fetch("http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=demo-key",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({email,password,returnSecureToken:true}),signal:AbortSignal.timeout(10000)});if(!r.ok)throw Error();const a=await r.json();if(session!==testSession)return;testToken=a.idToken;testExpiry=Date.now()+Number(a.expiresIn)*1000;result.textContent="Test account signed in";}catch{if(session===testSession)result.textContent="Sign-in unavailable";}finally{ready();}
@@ -138,7 +138,8 @@ confirm.onclick=async()=>{
  if(!s||!m)return;
  const selection={slug,service:s.id,staff:m.id,date:day,start};
  const fingerprint=JSON.stringify(selection);
- if(!testAttempt||testAttempt.fingerprint!==fingerprint)testAttempt={fingerprint,key:crypto.randomUUID()};
+ if(testAttempt&&testAttempt.fingerprint!==fingerprint){result.textContent="Previous booking unresolved — check My appointments before changing your selection.";return;}
+ if(!testAttempt)testAttempt={fingerprint,key:crypto.randomUUID()};
  testBusy=true;ready();result.textContent="Checking final availability";
  try{
  const a=await api("availability",{slug,service:s.id,staff:m.id,date:day},AbortSignal.timeout(10000));
@@ -148,10 +149,11 @@ confirm.onclick=async()=>{
  if(session!==testSession)return;
  if(!r.ok)throw Error();const data=await r.json();if(data.synthetic!==true||data.acceptingBookings!==false||typeof data.id!=="string")throw Error();
  result.textContent="Test appointment confirmed. View My appointments.";testAttempt=null;await updateTimes();
- }catch{if(session===testSession)result.textContent="Booking not confirmed — check My appointments before retrying.";}finally{testBusy=false;ready();}
+ }catch{if(session===testSession)result.textContent="Booking outcome unknown — check My appointments or retry the same selection.";}finally{testBusy=false;ready();}
 };
 for(const el of [service,staff,date,time])el.addEventListener("change",ready);
 new MutationObserver(ready).observe(time,{attributes:true,childList:true});
+window.addEventListener("offline",ready);window.addEventListener("online",ready);
 window.addEventListener("pagehide",()=>{testSession++;testToken="";testExpiry=0;});
 loadCatalogue();
 </script>
