@@ -123,3 +123,5 @@ jobs:
                   raise SystemExit('Inconclusive synthetic document probe: HTTP '+str(exc.code))
               print('PASS: staging synthetic document GET denied; no writes or production document requests')
           PY
+
+# Configuration verification only; no website deployment.
