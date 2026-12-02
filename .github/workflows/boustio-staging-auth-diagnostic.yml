@@ -12,36 +12,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 3
     steps:
-      - name: Controlled second synthetic account creation probe
-        if: github.event_name == 'push' && github.run_attempt == 1
-        env:
-          KEY: ${{ secrets.BOUSTIO_STAGING_WEB_API_KEY }}
-        run: |
-          node <<'JS'
-          const {randomBytes}=require('node:crypto');
-          const key=process.env.KEY;
-          const allowed=new Set(['EMAIL_EXISTS','OPERATION_NOT_ALLOWED','TOO_MANY_ATTEMPTS_TRY_LATER','INVALID_EMAIL','WEAK_PASSWORD','INTERNAL_ERROR','ADMIN_ONLY_OPERATION','CONFIGURATION_NOT_FOUND','QUOTA_EXCEEDED','API_KEY_INVALID','API_KEY_SERVICE_BLOCKED','PROJECT_NOT_FOUND','PASSWORD_DOES_NOT_MEET_REQUIREMENTS']);
-          const call=(path,body)=>fetch('https://identitytoolkit.googleapis.com/v1/'+path+'?key='+encodeURIComponent(key),{...(body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{}),redirect:'error',signal:AbortSignal.timeout(15000)});
-          (async()=>{
-            if(!key)throw Error('missing key');
-            const config=await call('projects');
-            const project=await config.json();
-            if(!config.ok||String(project.projectId)!=='1035453677284')throw Error('project mismatch');
-            console.log('Staging project number confirmed');
-            const email='second-owner-test@example.com';
-            const r=await call('accounts:signUp',{email,password:'Aa9!'+randomBytes(32).toString('hex'),returnSecureToken:true});
-            const d=await r.json();
-            if(!r.ok){const code=String(d.error?.message||'').split(' : ')[0];console.error('Signup HTTP '+r.status+' Firebase code '+(allowed.has(code)?code:'UNCLASSIFIED'));process.exitCode=1;return;}
-            const c=JSON.parse(Buffer.from(d.idToken.split('.')[1],'base64url'));
-            if(c.aud!=='boustio-staging'||c.iss!=='https://securetoken.google.com/boustio-staging'||c.email!==email||c.sub!==d.localId)throw Error('unexpected identity');
-            console.log('Synthetic signup succeeded; attempting cleanup of newly created account only');
-            const cleanup=await call('accounts:delete',{idToken:d.idToken});
-            if(!cleanup.ok){console.error('Cleanup failed; synthetic account may remain; manual deletion required');process.exitCode=1;return;}
-            console.log('Synthetic signup and cleanup passed');
-          })().catch(()=>{console.error('Probe stopped; if signup was submitted, check synthetic account list before retrying');process.exitCode=1;});
-          JS
       - name: Diagnose existing synthetic account sign-in
-        if: always() && !cancelled()
         env:
           KEY: ${{ secrets.BOUSTIO_STAGING_WEB_API_KEY }}
           PASSWORD: ${{ secrets.BOUSTIO_STAGING_OWNER_TEST_PASSWORD }}
