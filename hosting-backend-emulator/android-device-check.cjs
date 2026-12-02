@@ -87,9 +87,51 @@ const {getFirestore}=require('firebase-admin/firestore');
  let raceVerified=false;
  let modificationVerified=false;
  let recoveryVerified=false;
+ let manageRecoveryVerified=false;
  const modes={both:['READ_CALENDAR','READ_CUSTOMERS'],calendar:['READ_CALENDAR'],customers:['READ_CUSTOMERS'],none:[]};
  const server=require('node:http').createServer(async(req,res)=>{
   const mode=req.url.slice(1);
+  if(req.method==='POST'&&mode==='retry-manage'){
+   try{
+    const target=new Date(day);target.setUTCDate(target.getUTCDate()+28);
+    const date=target.toISOString().slice(0,10),key='device-manage-retry',id='synthetic-'+key;
+    await webPost('business-booking',{...input,date,key},201);
+    const doc=business.collection('appointments').doc(id);
+    async function lostResponse(payload){
+     let committed=false;
+     const drop=http.createServer((request,response)=>{
+      const upstream=http.request({hostname:'127.0.0.1',port:5000,path:'/api/business-manage',method:'POST',headers},r=>{
+       r.resume();r.on('end',()=>{if(r.statusCode!==200){response.writeHead(502).end();return;}committed=true;response.destroy();});
+      });
+      upstream.on('error',()=>response.destroy());upstream.end(JSON.stringify(payload));
+     });
+     await new Promise(resolve=>drop.listen(0,'127.0.0.1',resolve));
+     try{await assert.rejects(fetch('http://127.0.0.1:'+drop.address().port,{method:'POST',signal:AbortSignal.timeout(10000)}));}
+     finally{await new Promise(resolve=>drop.close(resolve));}
+     assert.equal(committed,true);
+    }
+    const move={slug:input.slug,id,action:'reschedule',revision:0,date,start:'15:00'};
+    await lostResponse(move);
+    const moved=(await doc.get()).data();
+    assert.equal(moved.revision,1);assert.equal(moved.start,'15:00');assert.equal(moved.status,'confirmed');
+    await webPost('business-manage',move,409);
+    assert.deepEqual((await doc.get()).data(),moved);
+    const cancel={slug:input.slug,id,action:'cancel',revision:1};
+    await lostResponse(cancel);
+    const cancelled=(await doc.get()).data();
+    assert.equal(cancelled.revision,2);assert.equal(cancelled.status,'cancelled');assert.equal(cancelled.start,'15:00');
+    await webPost('business-manage',cancel,200);
+    await webPost('business-manage',{...move,revision:2},409);
+    assert.deepEqual((await doc.get()).data(),cancelled);
+    const calendar=await fetch('http://127.0.0.1:5000/api/business-calendar?slug=kody-blends&date='+date,{headers});
+    assert.equal(calendar.status,200);
+    const rows=(await calendar.json()).appointments.filter(a=>a.id===id);
+    assert.equal(rows.length,1);assert.equal(rows[0].revision,2);assert.equal(rows[0].status,'cancelled');assert.equal(rows[0].start,'15:00');
+    manageRecoveryVerified=true;
+    res.writeHead(200,{'Content-Type':'application/json'}).end(JSON.stringify({date,id}));
+   }catch(e){console.error(e);res.writeHead(500).end();}
+   return;
+  }
   if(req.method==='POST'&&mode==='retry-book'){
    try{
     const target=new Date(day);target.setUTCDate(target.getUTCDate()+21);
@@ -193,6 +235,8 @@ const {getFirestore}=require('firebase-admin/firestore');
   assert.equal(raceVerified,true,'Concurrent booking stage must execute');
   assert.equal(modificationVerified,true,'Concurrent modification stage must execute');
   assert.equal(recoveryVerified,true,'Lost confirmation recovery stage must execute');
+  assert.equal(manageRecoveryVerified,true,'Lost modification confirmation stage must execute');
+  console.log('Lost reschedule and cancellation confirmation recovery verified');
   console.log('Lost booking confirmation and retry protection verified');
   console.log('Concurrent modification and stale revision protection verified');
   console.log('Concurrent backend booking and Android read verification passed');

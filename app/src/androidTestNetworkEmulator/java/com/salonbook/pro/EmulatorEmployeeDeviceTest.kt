@@ -106,6 +106,13 @@ class EmulatorEmployeeDeviceTest {
             assertEquals(1,recovered.size)
             assertEquals(recovery.getString("id"),recovered.single().getString("id"))
             assertEquals(0,recovered.single().getInt("revision"))
+            val manageRecovery=org.json.JSONObject(stage("retry-manage"))
+            val manageRows=transport.read("calendar",manageRecovery.getString("date"),token).getJSONArray("appointments")
+            val managed=(0 until manageRows.length()).map{manageRows.getJSONObject(it)}.filter{it.getString("id")==manageRecovery.getString("id")}
+            assertEquals(1,managed.size)
+            assertEquals("cancelled",managed.single().getString("status"))
+            assertEquals("15:00",managed.single().getString("start"))
+            assertEquals(2,managed.single().getInt("revision"))
             instrumentation.runOnMainSync{
                 views().filterIsInstance<android.widget.Button>().single{it.text.toString()=="Sign out"}.performClick()
             }
