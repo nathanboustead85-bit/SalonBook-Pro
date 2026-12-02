@@ -20,10 +20,22 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
+      - name: Cache npm downloads
+        uses: actions/cache@v4
+        with:
+          path: ~/.npm
+          key: ${{ runner.os }}-${{ runner.arch }}-hosting-npm-firebase14.22.0-playwright1.56.1-${{ hashFiles('hosting-backend-emulator/package*.json') }}
+          restore-keys: |
+            ${{ runner.os }}-${{ runner.arch }}-hosting-npm-
+      - name: Cache Playwright browser binaries
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ runner.os }}-${{ runner.arch }}-playwright-1.56.1
       - name: Install test tooling
         run: |
-          npm install --no-save --no-package-lock firebase-tools@14.22.0 playwright@1.56.1
-          npm install --prefix hosting-backend-emulator --no-package-lock
+          npm install --prefer-offline --no-audit --no-fund --no-save --no-package-lock firebase-tools@14.22.0 playwright@1.56.1
+          npm install --prefer-offline --no-audit --no-fund --prefix hosting-backend-emulator --no-package-lock
           npx playwright install --with-deps chromium firefox webkit
       - name: Verify local hosting with isolated backend
         run: |
