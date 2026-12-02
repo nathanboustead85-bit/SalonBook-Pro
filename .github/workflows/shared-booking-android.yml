@@ -27,6 +27,20 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
+      - name: Prepare isolated test dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          for attempt in 1 2 3 4; do
+            if gradle --no-daemon :app:compileIsolatedDebugUnitTestKotlin 2>&1 | tee "$RUNNER_TEMP/dependency-preparation.log"; then
+              exit 0
+            fi
+            if [ "$attempt" -eq 4 ] || ! grep -Eq 'Could not resolve all files for configuration|Could not find [^ ]+:[^ ]+:|429|Too Many Requests' "$RUNNER_TEMP/dependency-preparation.log"; then
+              exit 1
+            fi
+            sleep "$((attempt * 30))"
+          done
+          exit 1
       - run: gradle --no-daemon :app:testIsolatedDebugUnitTest :app:assembleIsolatedDebug
       - name: Verify isolated package
         run: |
@@ -103,6 +117,20 @@ jobs:
           gradle-version: '8.9'
       - run: npm install --no-save --no-package-lock firebase-tools@14.22.0
       - run: npm install --prefix hosting-backend-emulator --no-package-lock
+      - name: Prepare isolated test dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          for attempt in 1 2 3 4; do
+            if gradle --no-daemon :app:compileIsolatedDebugUnitTestKotlin 2>&1 | tee "$RUNNER_TEMP/dependency-preparation.log"; then
+              exit 0
+            fi
+            if [ "$attempt" -eq 4 ] || ! grep -Eq 'Could not resolve all files for configuration|Could not find [^ ]+:[^ ]+:|429|Too Many Requests' "$RUNNER_TEMP/dependency-preparation.log"; then
+              exit 1
+            fi
+            sleep "$((attempt * 30))"
+          done
+          exit 1
       - run: npx firebase emulators:exec --config firebase.backend-emulator.json --only hosting,functions,firestore,auth --project demo-boustio-backend "node hosting-backend-emulator/seed.cjs && node hosting-backend-emulator/native-check.cjs"
 
   samsung-apk:
