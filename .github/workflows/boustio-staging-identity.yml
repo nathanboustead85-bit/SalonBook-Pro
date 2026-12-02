@@ -59,19 +59,28 @@ jobs:
           allowed = ['resourcemanager.projects.get','firebase.projects.get','firebase.clients.list','datastore.databases.get','firebaserules.releases.list','firebaserules.releases.get','firebaserules.rulesets.get']
           permissions = ['resourcemanager.projects.get','resourcemanager.projects.setIamPolicy','datastore.entities.get','datastore.entities.list','datastore.entities.create','datastore.entities.update','datastore.entities.delete','firebaseauth.users.get','firebaseauth.users.create','firebaseauth.users.update','firebaseauth.users.delete','iam.serviceAccounts.actAs','cloudfunctions.functions.create','storage.buckets.list']
           permissions = sorted(set(permissions + allowed + ['firebasehosting.versions.create','firebasehosting.releases.create','cloudfunctions.functions.update','run.services.create','run.services.update','firebaserules.rulesets.create','firebaserules.releases.update']))
+          failures = []
           for project in ['boustio-staging','salonbook-pro-ad5ff']:
               endpoint = 'https://cloudresourcemanager.googleapis.com/v1/projects/' + project + ':testIamPermissions'
-              request = urllib.request.Request(endpoint, data=json.dumps({'permissions':permissions}).encode(), headers={'Authorization':'Bearer '+impersonated['accessToken'],'Content-Type':'application/json'})
-              try:
-                  with urllib.request.urlopen(request, timeout=30) as response:
-                      checked = json.load(response)
-              except urllib.error.HTTPError as exc:
-                  print('Permission query inconclusive:', project, exc.code)
-                  raise SystemExit(1) from None
-              if not isinstance(checked, dict) or set(checked.get('permissions', [])) != (set(allowed) if project == 'boustio-staging' else set()):
-                  print('Unexpected permission response:', project)
-                  raise SystemExit(1)
-              print('Expected tested project-level permissions verified:', project)
+              for permission in permissions:
+                  request = urllib.request.Request(endpoint, data=json.dumps({'permissions':[permission]}).encode(), headers={'Authorization':'Bearer '+impersonated['accessToken'],'Content-Type':'application/json'}, method='POST')
+                  try:
+                      with urllib.request.urlopen(request, timeout=30) as response:
+                          checked = json.load(response)
+                  except urllib.error.HTTPError as exc:
+                      error = json.loads(exc.read()).get('error', {})
+                      print('Permission query inconclusive:', project, permission, exc.code, error.get('status'))
+                      failures.append((project, permission))
+                      continue
+                  expected_permissions = [permission] if project == 'boustio-staging' and permission in allowed else []
+                  if not isinstance(checked, dict) or checked.get('permissions', []) != expected_permissions:
+                      print('Unexpected permission response:', project, permission)
+                      failures.append((project, permission))
+                  else:
+                      print('Expected permission verified:', project, permission)
+          if failures:
+              raise SystemExit('Permission verification failed or inconclusive: '+str(len(failures)))
+          print('All expected tested project-level permissions verified')
           # Metadata-only request: never query documents or perform writes.
           for project in ['boustio-staging','salonbook-pro-ad5ff']:
               endpoint = 'https://firestore.googleapis.com/v1/projects/' + project + '/databases/(default)'
