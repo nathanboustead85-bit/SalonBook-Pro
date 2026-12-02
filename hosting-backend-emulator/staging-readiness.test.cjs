@@ -120,3 +120,12 @@ test('history projection is scoped and detached; database stays disabled',()=>{
  const rows=data.customerHistory(s,'kody-blends','customer-1');rows[0].revision=99;assert.equal(s.appointments[0].revision,0);
  assert.throws(()=>data.disabledDatabase(),/not approved/);
 });
+
+ test('physical acceptance preparation does not activate staging',()=>{
+ const c=require('../docs/shared-staging-environment.json');
+ const p=require('./staging-integration-plan.cjs').plan();
+ assert.equal(c.projectId,null);assert.equal(c.origin,null);assert.equal(c.approval,null);
+ assert.equal(c.physicalConnectivity,'unverified');assert.equal(p.networkActivation,false);
+ assert.equal(p.deployment,false);assert.equal(p.launchGates,'ALL_SEVEN_OPEN');
+ assert.equal(validate(c,c.approval).ready,false);
+ });
