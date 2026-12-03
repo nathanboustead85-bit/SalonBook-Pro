@@ -10,7 +10,8 @@ import java.net.URLEncoder
 import javax.net.ssl.HttpsURLConnection
 
 class StagingSignInActivity : Activity() {
-    private var generation = 0
+    private val attempts = StagingAttemptState()
+    private lateinit var sign: Button
     private lateinit var status: TextView
     private lateinit var password: EditText
     private lateinit var key: EditText
@@ -21,12 +22,12 @@ class StagingSignInActivity : Activity() {
         key = EditText(this).apply { hint = "Staging web API key"; inputType = 129; isSaveEnabled = false }
         val email = EditText(this).apply { hint = "Synthetic test email"; inputType = 33; isSaveEnabled = false }
         password = EditText(this).apply { hint = "Temporary password"; inputType = 129; isSaveEnabled = false }
-        val sign = Button(this).apply { text = "Test staging sign-in" }
+        sign = Button(this).apply { text = "Test staging sign-in" }
         val clear = Button(this).apply { text = "Clear / sign out" }
         listOf(status,key,email,password,sign,clear).forEach { layout.addView(it) }
         setContentView(layout)
         window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
-        clear.setOnClickListener { generation++; password.text.clear(); key.text.clear(); status.text = "Signed out" }
+        clear.setOnClickListener { attempts.cancel(); sign.isEnabled = true; password.text.clear(); key.text.clear(); status.text = "Signed out" }
         sign.setOnClickListener {
             val address = email.text.toString().trim()
             val uid = address.removeSuffix("@example.com")
@@ -34,14 +35,15 @@ class StagingSignInActivity : Activity() {
             val apiKey = key.text.toString().trim()
             val pass = password.text.toString()
             password.text.clear()
-            val attempt = ++generation
+            val attempt = attempts.begin() ?: return@setOnClickListener
+            sign.isEnabled = false
             status.text = "Checking staging project…"
             Thread {
                 val result = try {
                     require(StagingSignInProbe(::request).verify(apiKey,address,pass,System.currentTimeMillis()/1000))
                     "Verified staging sign-in succeeded. Token discarded; no database access."
                 } catch (_: Exception) { "Sign-in rejected or unavailable. No session retained." }
-                runOnUiThread { if (attempt == generation && !isFinishing && !isDestroyed) status.text = result }
+                runOnUiThread { if (!isFinishing && !isDestroyed && attempts.complete(attempt)) { status.text = result; sign.isEnabled = true } }
             }.start()
         }
     }
