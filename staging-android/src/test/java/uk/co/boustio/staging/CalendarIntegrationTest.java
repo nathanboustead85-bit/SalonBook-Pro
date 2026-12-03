@@ -3,13 +3,12 @@ import org.junit.Test;
 import static org.junit.Assert.*;
 import org.json.*;
 import java.nio.file.Files;
-import java.nio.file.Path;
 import java.nio.charset.StandardCharsets;
 public class CalendarIntegrationTest {
     @Test public void backendGeneratedLifecycle() throws Exception {
         String fixture=System.getenv("BOUSTIO_CALENDAR_FIXTURE");
         if(fixture==null){assertFalse("CI requires generated fixture","true".equals(System.getenv("CI")));return;}
-        JSONArray results=new JSONArray(Files.readString(Path.of(fixture)));
+        JSONArray results=new JSONArray(new String(Files.readAllBytes(java.nio.file.Paths.get(fixture)),StandardCharsets.UTF_8));
         assertEquals(8,results.length());
         CalendarTransportTest.View view=new CalendarTransportTest.View();
         for(int i=0;i<results.length();i++){
