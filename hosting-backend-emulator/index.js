@@ -109,10 +109,10 @@ exports.previewApi=onRequest({region:'us-central1'},async (req,res)=>{
   }
   if(req.path==='/api/customer-history'){
     const {slug}=req.query;
-    if(Object.keys(req.query).length!==1||typeof slug!=='string'||!Object.hasOwn(files,slug))return fail(400);
+    if(Object.keys(req.query).length!==1||typeof slug!=='string'||(!Object.hasOwn(files,slug)&&!/^test-[a-f0-9]{32}$/.test(slug)))return fail(400);
     try{
       const ref=getFirestore().collection('previewBusinesses').doc(slug),c=(await ref.get()).data();
-      if(!c||c.business.slug!==slug||c.business.published!==true||c.business.acceptingBookings!==false)return fail(404);
+      if(!c||(!Object.hasOwn(files,slug)&&(!c.syntheticOwner||testSlug(c.syntheticOwner)!==slug))||c.business.slug!==slug||c.business.published!==true||c.business.acceptingBookings!==false)return fail(404);
       const rows=await ref.collection('appointments').where('owner','==',uid).limit(101).get();
       if(rows.size>100)return fail(503);
       const appointments=rows.docs.filter(d=>d.data().synthetic===true).map(d=>{

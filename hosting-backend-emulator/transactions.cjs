@@ -1,4 +1,8 @@
 const {getFirestore}=require('firebase-admin/firestore');
+const {createHash}=require('node:crypto');
+const fixed=slug=>['demo-boustio','kody-blends'].includes(slug);
+const valid=slug=>typeof slug==='string'&&(fixed(slug)||/^test-[a-f0-9]{32}$/.test(slug));
+const scoped=(c,slug)=>fixed(slug)||(typeof c?.syntheticOwner==='string'&&slug==='test-'+createHash('sha256').update(c.syntheticOwner).digest('hex').slice(0,32));
 const minutes=s=>typeof s==='string'&&/^([01]\d|2[0-3]):[0-5]\d$/.test(s)?Number(s.slice(0,2))*60+Number(s.slice(3)):NaN;
 const label=t=>String(Math.floor(t/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');
 async function allowed(tx,ref,actor,action){
@@ -9,7 +13,7 @@ async function allowed(tx,ref,actor,action){
 async function book(input,uid,actor=null){
  if(process.env.FIRESTORE_EMULATOR_HOST!=='127.0.0.1:8080')throw Error('Emulator required');
  const {slug,service,staff,date,start,key}=input;
- if(!['demo-boustio','kody-blends'].includes(slug)||![service,staff,key].every(x=>typeof x==='string'&&/^[a-zA-Z0-9-]{1,80}$/.test(x))||typeof date!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(date)||!Number.isFinite(minutes(start))||minutes(start)%15)return {status:400};
+ if(!valid(slug)||![service,staff,key].every(x=>typeof x==='string'&&/^[a-zA-Z0-9-]{1,80}$/.test(x))||typeof date!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(date)||!Number.isFinite(minutes(start))||minutes(start)%15)return {status:400};
  const d=new Date(date+'T00:00:00Z');
  if(!Number.isFinite(+d)||d.toISOString().slice(0,10)!==date||date<=new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/London',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date()))return {status:400};
  const db=getFirestore(),ref=db.collection('previewBusinesses').doc(slug),id=ref.collection('appointments').doc('synthetic-'+key),lock=ref.collection('bookingLocks').doc(staff+'_'+date);
@@ -17,7 +21,7 @@ async function book(input,uid,actor=null){
  const [business,existing,guard]=await Promise.all([tx.get(ref),tx.get(id),tx.get(lock)]);
  if(actor!==null&&!(await allowed(tx,ref,actor,'CREATE')))return {status:403};
  const c=business.data();
- if(!c||c.business.slug!==slug||c.business.published!==true||c.business.acceptingBookings!==false)return {status:404};
+ if(!c||!scoped(c,slug)||c.business.slug!==slug||c.business.published!==true||c.business.acceptingBookings!==false)return {status:404};
  if(existing.exists){const a=existing.data();return a.synthetic===true&&a.owner===uid&&a.serviceId===service&&a.staffId===staff&&a.date===date&&a.start===start?{status:200,id:id.id}:{status:409};}
  const s=c.services.find(x=>x.id===service&&x.active===true),m=c.staff.find(x=>x.id===staff&&x.active===true&&x.serviceIds.includes(service));
  if(!s||!m||!Number.isInteger(s.durationMinutes)||s.durationMinutes<=0)return {status:400};
@@ -35,13 +39,13 @@ async function manage(input,uid,businessScope=null){
  if(process.env.FIRESTORE_EMULATOR_HOST!=='127.0.0.1:8080')throw Error('Emulator required');
  const {slug,id,action,date,start,revision}=input;
  const owner=uid;
- if(!['demo-boustio','kody-blends'].includes(slug)||!/^synthetic-[a-zA-Z0-9-]{1,80}$/.test(id)||typeof owner!=='string'||!owner||!['cancel','reschedule'].includes(action)||!Number.isInteger(revision)||revision<0)return {status:400};
+ if(!valid(slug)||!/^synthetic-[a-zA-Z0-9-]{1,80}$/.test(id)||typeof owner!=='string'||!owner||!['cancel','reschedule'].includes(action)||!Number.isInteger(revision)||revision<0)return {status:400};
  const db=getFirestore(),ref=db.collection('previewBusinesses').doc(slug),doc=ref.collection('appointments').doc(id);
  return db.runTransaction(async tx=>{
  const [business,snap]=await Promise.all([tx.get(ref),tx.get(doc)]);
  if(businessScope!==null&&!(await allowed(tx,ref,businessScope,action==='cancel'?'CANCEL':'AMEND')))return {status:403};
  const c=business.data(),a=snap.data();
- if(!c||c.business.slug!==slug||c.business.acceptingBookings!==false||!a||a.synthetic!==true||(businessScope!==null?false:a.owner!==owner))return {status:404};
+ if(!c||!scoped(c,slug)||c.business.slug!==slug||c.business.acceptingBookings!==false||!a||a.synthetic!==true||(businessScope!==null?false:a.owner!==owner))return {status:404};
  const rev=a.revision||0;
  if(action==='cancel'&&a.status==='cancelled')return {status:200,revision:rev};
  if(a.status!=='confirmed'||rev!==revision)return {status:409};
