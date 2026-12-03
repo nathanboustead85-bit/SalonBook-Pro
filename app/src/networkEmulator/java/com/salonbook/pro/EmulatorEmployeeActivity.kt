@@ -38,6 +38,10 @@ internal class EmulatorEmployeeTransport {
     }
     fun signIn(email:String,password:String):String =
         request("http://10.0.2.2:9099/identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=demo-key",body=JSONObject().put("email",email).put("password",password).put("returnSecureToken",true)).getString("idToken")
+    fun onboarded(token:String):JSONObject = request("http://10.0.2.2:18766/api/business-setup?calendar=1",token).also{
+        check(it.get("synthetic")==true && it.get("acceptingBookings")==false)
+        it.getJSONArray("appointments")
+    }
     fun read(route:String,date:String,token:String):JSONObject {
         require(route in setOf("calendar","customers"))
         require(java.time.LocalDate.parse(date).toString()==date)
@@ -59,6 +63,7 @@ class EmulatorEmployeeActivity : Activity() {
     private var epoch=0
     private var foreground=false
     private var busy=false
+    private var onboarded=false
     private lateinit var calendar:TextView
     private lateinit var customers:TextView
     private lateinit var status:TextView
@@ -87,8 +92,9 @@ class EmulatorEmployeeActivity : Activity() {
                 handler.post{if(foreground&&epoch==expected){token=result;status.text=if(result==null)"Sign-in rejected" else "Emulator session";refresh()}}
             }
         }
+        button("New business calendar"){epoch++;onboarded=true;clear();refresh()}
         button("Refresh"){refresh()}
-        button("Sign out"){epoch++;token=null;clear();status.text="Signed out"}
+        button("Sign out"){epoch++;token=null;onboarded=false;clear();status.text="Signed out"}
         setContentView(ScrollView(this).apply{addView(root)})
     }
     private fun refresh(){
@@ -97,8 +103,27 @@ class EmulatorEmployeeActivity : Activity() {
         val session=token?:return
         val expected=epoch
         val day=date.text.toString()
+        val ownerMode=onboarded
         busy=true
         worker.execute{
+            if(ownerMode){
+                val rows=runCatching{
+                    val data=transport.onboarded(session).getJSONArray("appointments")
+                    val ids=mutableSetOf<String>()
+                    (0 until data.length()).map{data.getJSONObject(it)}.map{
+                        check(ids.add(it.getString("id")))
+                        listOf("date","start","end","service","staff","status").joinToString(" · "){key->it.getString(key)}
+                    }.joinToString("\n")
+                }.getOrNull()
+                handler.post{
+                    busy=false
+                    if(foreground&&epoch==expected&&token==session){
+                        calendar.text=rows?:""
+                        status.text=if(rows==null)"Access unavailable" else "New business calendar verified"
+                    }
+                }
+                return@execute
+            }
             val a=runCatching{transport.read("calendar",day,session).getJSONArray("appointments").length()}.getOrNull()
             val b=runCatching{transport.read("customers",day,session).getJSONArray("customers").length()}.getOrNull()
             handler.post{

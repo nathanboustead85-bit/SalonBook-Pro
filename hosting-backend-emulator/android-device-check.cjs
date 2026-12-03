@@ -16,7 +16,7 @@ const {getFirestore}=require('firebase-admin/firestore');
  const sockets=new Set();
  const proxy=http.createServer((req,res)=>{
   if(offline){req.socket.destroy();return;}
-  if(req.method!=='GET'||!/^\/api\/business-(calendar|customers)\?/.test(req.url)){res.writeHead(404).end();return;}
+  if(req.method!=='GET'||!(/^\/api\/business-(calendar|customers)\?/.test(req.url)||req.url==='/api/business-setup?calendar=1')){res.writeHead(404).end();return;}
   const upstream=http.request({hostname:'127.0.0.1',port:5000,path:req.url,method:'GET',headers:{authorization:req.headers.authorization,'x-boustio-synthetic':'emulator-test'}},r=>{res.writeHead(r.statusCode,r.headers);r.pipe(res);});
   upstream.on('error',()=>res.destroy());
   req.on('aborted',()=>upstream.destroy());
@@ -84,6 +84,20 @@ const {getFirestore}=require('firebase-admin/firestore');
   const c=await fetch('http://127.0.0.1:5000/api/business-customers?slug=kody-blends',{headers});
   assert.equal(c.status,200);assert.equal((await c.json()).customers.filter(a=>a.id===customer.uid).length,1);
  }
+ const newOwner=await auth.createUser({email:'device-onboard@example.test',password:'Synthetic-test-123!'});
+ const newCustomer=await auth.createUser({email:'device-onboard-customer@example.test',password:'Synthetic-test-123!'});
+ async function tokenFor(email){
+  const r=await fetch('http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=demo-key',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email,password:'Synthetic-test-123!',returnSecureToken:true})});
+  assert.equal(r.status,200);return (await r.json()).idToken;
+ }
+ async function onboardPost(route,token,body,status){
+  const r=await fetch('http://127.0.0.1:5000/api/'+route,{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json','X-Boustio-Synthetic':'emulator-test'},body:JSON.stringify(body)});
+  assert.equal(r.status,status);return r.json();
+ }
+ const newOwnerToken=await tokenFor(newOwner.email),newCustomerToken=await tokenFor(newCustomer.email);
+ await onboardPost('business-setup',newOwnerToken,{name:'Device new salon'},201);
+ const newSlug=(await onboardPost('business-setup',newOwnerToken,{action:'complete',service:'Haircut',duration:30,hours:['09:00','17:00']},200)).setup.slug;
+ let newId,newStage=0;
  let raceVerified=false;
  let modificationVerified=false;
  let recoveryVerified=false;
@@ -91,6 +105,15 @@ const {getFirestore}=require('firebase-admin/firestore');
  const modes={both:['READ_CALENDAR','READ_CUSTOMERS'],calendar:['READ_CALENDAR'],customers:['READ_CUSTOMERS'],none:[]};
  const server=require('node:http').createServer(async(req,res)=>{
   const mode=req.url.slice(1);
+  if(req.method==='POST'&&['new-create','new-move','new-cancel'].includes(mode)){
+   try{
+    if(mode==='new-create'){newId=(await onboardPost('synthetic-booking',newCustomerToken,{slug:newSlug,service:'initial-service',staff:'initial-staff',date,start:'09:00',key:'device-onboard'},201)).id;newStage=1;}
+    if(mode==='new-move'){assert.equal(newStage,1);await onboardPost('synthetic-manage',newCustomerToken,{slug:newSlug,id:newId,action:'reschedule',revision:0,date,start:'10:00'},200);newStage=2;}
+    if(mode==='new-cancel'){assert.equal(newStage,2);await onboardPost('synthetic-manage',newCustomerToken,{slug:newSlug,id:newId,action:'cancel',revision:1},200);newStage=3;}
+    res.writeHead(200).end('{}');
+   }catch(e){console.error(e);res.writeHead(500).end();}
+   return;
+  }
   if(req.method==='POST'&&mode==='retry-manage'){
    try{
     const target=new Date(day);target.setUTCDate(target.getUTCDate()+28);
@@ -232,6 +255,7 @@ const {getFirestore}=require('firebase-admin/firestore');
    child.on('error',reject);child.on('exit',resolve);
   });
   assert.equal(code,0);
+  assert.equal(newStage,3,'New business screen lifecycle must execute');
   assert.equal(raceVerified,true,'Concurrent booking stage must execute');
   assert.equal(modificationVerified,true,'Concurrent modification stage must execute');
   assert.equal(recoveryVerified,true,'Lost confirmation recovery stage must execute');

@@ -117,6 +117,33 @@ class EmulatorEmployeeDeviceTest {
                 views().filterIsInstance<android.widget.Button>().single{it.text.toString()=="Sign out"}.performClick()
             }
             waitFor(false,false)
+            fun waitLabel(value:String){
+                val deadline=android.os.SystemClock.elapsedRealtime()+25000
+                while(android.os.SystemClock.elapsedRealtime()<deadline){
+                    var found=false
+                    instrumentation.runOnMainSync{found=views().filterIsInstance<android.widget.TextView>().any{it.text.toString().contains(value)}}
+                    if(found)return
+                    Thread.sleep(200)
+                }
+                fail("Missing screen state: "+value)
+            }
+            instrumentation.runOnMainSync{
+                val fields=views().filterIsInstance<android.widget.EditText>()
+                fields[0].setText("device-onboard@example.test")
+                fields[1].setText("Synthetic-test-123!")
+                views().filterIsInstance<android.widget.Button>().single{it.text.toString()=="New business calendar"}.performClick()
+                views().filterIsInstance<android.widget.Button>().single{it.text.toString()=="Sign in"}.performClick()
+            }
+            waitLabel("New business calendar verified")
+            stage("new-create");waitLabel("09:00 · 09:30 · Haircut")
+            stage("offline");waitLabel("Access unavailable")
+            stage("online");waitLabel("09:00 · 09:30 · Haircut")
+            stage("new-move");waitLabel("10:00 · 10:30 · Haircut")
+            stage("new-cancel");waitLabel("cancelled")
+            instrumentation.runOnMainSync{
+                views().filterIsInstance<android.widget.Button>().single{it.text.toString()=="Sign out"}.performClick()
+                assertFalse(views().filterIsInstance<android.widget.TextView>().any{it.text.toString().contains("Haircut")})
+            }
         }finally{instrumentation.runOnMainSync{activity.finish()}}
     }
 }
