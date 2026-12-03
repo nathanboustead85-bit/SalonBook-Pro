@@ -47,7 +47,7 @@ class StagingSignInActivity : Activity() {
             }.start()
         }
     }
-    override fun onStop() { generation++; password.text.clear(); key.text.clear(); status.text = "Signed out"; super.onStop() }
+    override fun onStop() { attempts.cancel(); sign.isEnabled = true; password.text.clear(); key.text.clear(); status.text = "Signed out"; super.onStop() }
     private fun request(path: String, apiKey: String, payload: JSONObject?): JSONObject {
         require(path == "projects" || path == "accounts:signInWithPassword")
         val connection = URL(StagingAuthBoundary.AUTH_BASE+path+"?key="+URLEncoder.encode(apiKey,"UTF-8")).openConnection() as HttpsURLConnection
