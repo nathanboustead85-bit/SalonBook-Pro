@@ -102,10 +102,11 @@ jobs:
                   raise RuntimeError('HTTP '+str(exc.code)+' '+(code if code in safe else 'UNCLASSIFIED')) from None
           if str(call('projects').get('projectId')) != '1035453677284':
               raise SystemExit('Staging API key project mismatch')
+          identities = []
           created = []
           failed = False
           try:
-              for verified in [True, False]:
+              for verified in [True, True, False]:
                   nonce = secrets.token_hex(16)
                   uid = 'phase78-auth-'+nonce
                   email = uid+'@example.com'
@@ -122,7 +123,43 @@ jobs:
                   c = json.loads(base64.urlsafe_b64decode(token+'='*(-len(token)%4)))
                   if c.get('aud')!='boustio-staging' or c.get('iss')!='https://securetoken.google.com/boustio-staging' or c.get('sub')!=uid or c.get('email')!=email or c.get('email_verified') is not verified:
                       raise RuntimeError('Unexpected synthetic token claims')
+                  identities.append((uid, login['idToken'], email, password))
                   print('Synthetic sign-in and email verification claim passed:', verified)
+              owner, other, unverified = identities
+              def probe(uid, token, method, suffix, expected, payload=None):
+                  url = 'https://firestore.googleapis.com/v1/projects/boustio-staging/databases/(default)/documents/businesses/'+uid+'/'+suffix
+                  headers = {'Content-Type':'application/json'}
+                  if token:
+                      headers['Authorization'] = 'Bearer '+token
+                  req = urllib.request.Request(url, data=None if payload is None else json.dumps(payload).encode(), headers=headers, method=method)
+                  try:
+                      with opener.open(req, timeout=15) as response:
+                          status = response.status
+                  except urllib.error.HTTPError as exc:
+                      status = exc.code
+                      error = json.loads(exc.read()).get('error',{}).get('status')
+                      if status == 403 and error != 'PERMISSION_DENIED':
+                          raise RuntimeError('Unexpected denial reason')
+                      if status == 404 and error != 'NOT_FOUND':
+                          raise RuntimeError('Unexpected missing-document reason')
+                  if status != expected:
+                      raise RuntimeError('Unexpected Firestore status '+str(status)+' expected '+str(expected))
+                  print('Firestore probe passed:', method, suffix.split('/')[0], status)
+              doc = 'appointments/phase78-'+secrets.token_hex(16)
+              probe(owner[0], owner[1], 'GET', doc, 404)
+              probe(owner[0], other[1], 'GET', doc, 403)
+              probe(unverified[0], unverified[1], 'GET', doc, 403)
+              probe(owner[0], None, 'GET', doc, 403)
+              probe(owner[0], owner[1], 'GET', 'bookingLocks/phase78-'+secrets.token_hex(16), 403)
+              # Downgrade only the newly created owner, then obtain a fresh token.
+              call('projects/boustio-staging/accounts:update', {'localId':owner[0],'emailVerified':False}, True)
+              fresh = call('accounts:signInWithPassword', {'email':owner[2],'password':owner[3],'returnSecureToken':True})['idToken']
+              segment = fresh.split('.')[1]
+              claims2 = json.loads(base64.urlsafe_b64decode(segment+'='*(-len(segment)%4)))
+              if claims2.get('aud')!='boustio-staging' or claims2.get('sub')!=owner[0] or claims2.get('email_verified') is not False:
+                  raise RuntimeError('Unexpected downgraded token')
+              probe(owner[0], fresh, 'GET', doc, 403)
+              print('Six staging client read probes passed; no document writes attempted.')
           except Exception as exc:
               print('Synthetic authentication failed:', str(exc) if isinstance(exc, RuntimeError) else type(exc).__name__)
               failed = True
@@ -136,5 +173,5 @@ jobs:
                       failed = True
           if failed:
               raise SystemExit(1)
-          print('Synthetic authentication lifecycle passed; no Firestore operations performed.')
+          print('Synthetic authentication and staging read probes passed; no Firestore writes performed.')
           PY
