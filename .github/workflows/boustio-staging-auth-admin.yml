@@ -51,4 +51,12 @@ jobs:
           try:
               with urllib.request.urlopen(request, timeout=30) as response:
                   impersonated = json.load(response)
+          except urllib.error.HTTPError as exc:
+              print('Service account impersonation HTTP status:', exc.code)
+              raise SystemExit(1) from None
+          if not impersonated.get('accessToken'):
+              raise SystemExit('Missing access token')
+          if claims.get('environment') != 'boustio-staging-auth':
+              raise SystemExit('Unexpected environment')
+          print('Dedicated staging authentication identity verified; no account changes made.')
           PY
