@@ -1,0 +1,50 @@
+package com.salonbook.pro
+
+import org.junit.Test
+import org.junit.Assert.*
+import org.junit.Assume.assumeTrue
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+
+class OnboardedCalendarRuntimeTest {
+    @Test fun websiteAppointmentLifecycle() {
+        val owner = System.getenv("BOUSTIO_ONBOARD_OWNER")
+        assumeTrue(owner != null)
+        val customer = requireNotNull(System.getenv("BOUSTIO_ONBOARD_CUSTOMER"))
+        val slug = requireNotNull(System.getenv("BOUSTIO_ONBOARD_SLUG"))
+        val date = requireNotNull(System.getenv("BOUSTIO_TEST_DATE"))
+        var token: String? = owner
+        var online = true
+        var snapshot: JSONObject? = null
+        val reader = OnboardedCalendarReader({token},{online})
+        fun refresh() = reader.refresh({snapshot=null},{snapshot=it})
+        fun post(route:String, body:JSONObject, expected:Int):JSONObject {
+            val c = URL("http://127.0.0.1:5000/api/"+route).openConnection() as HttpURLConnection
+            try {
+                c.requestMethod="POST"; c.doOutput=true; c.connectTimeout=5000; c.readTimeout=5000
+                c.setRequestProperty("Authorization","Bearer "+customer)
+                c.setRequestProperty("X-Boustio-Synthetic","emulator-test")
+                c.setRequestProperty("Content-Type","application/json")
+                c.outputStream.use{it.write(body.toString().toByteArray())}
+                assertEquals(expected,c.responseCode)
+                return JSONObject(c.inputStream.bufferedReader().use{it.readText()})
+            } finally { c.disconnect() }
+        }
+        refresh(); assertEquals(0,snapshot!!.getJSONArray("appointments").length())
+        val booking=JSONObject().put("slug",slug).put("service","initial-service").put("staff","initial-staff").put("date",date).put("start","09:00").put("key","native-onboard")
+        val id=post("synthetic-booking",booking,201).getString("id")
+        post("synthetic-booking",booking,200)
+        refresh(); assertEquals(1,snapshot!!.getJSONArray("appointments").length())
+        assertEquals(id,snapshot!!.getJSONArray("appointments").getJSONObject(0).getString("id"))
+        online=false;refresh();assertNull(snapshot)
+        online=true;refresh();assertNotNull(snapshot)
+        val change=JSONObject().put("slug",slug).put("id",id).put("action","reschedule").put("revision",0).put("date",date).put("start","10:00")
+        post("synthetic-manage",change,200)
+        refresh();assertEquals("10:00",snapshot!!.getJSONArray("appointments").getJSONObject(0).getString("start"))
+        post("synthetic-manage",JSONObject().put("slug",slug).put("id",id).put("action","cancel").put("revision",1),200)
+        refresh();assertEquals("cancelled",snapshot!!.getJSONArray("appointments").getJSONObject(0).getString("status"))
+        token=customer;refresh();assertNull(snapshot)
+        token=null;refresh();assertNull(snapshot)
+    }
+}
