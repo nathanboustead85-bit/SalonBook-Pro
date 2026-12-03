@@ -250,17 +250,34 @@ jobs:
                 assert.equal((await initialCalendar.json()).appointments[0].id,firstId);
                 assert.equal((await ownerCalendar(firstCustomer)).status,404);
                 assert.equal((await ownerCalendar(setupToken)).status,404);
+                await page.waitForFunction(()=>document.querySelector('#calendar').textContent.includes('09:00')&&document.querySelector('#calendar').textContent.includes('confirmed'),null,{timeout:25000});
+                await page.context().setOffline(true);
+                try{
+                  await page.waitForFunction(()=>document.querySelector('#calendarStatus').textContent==='Connection lost');
+                  assert.equal(await page.locator('#calendar li').count(),0);
+                  await page.locator('#refreshCalendar').click();
+                  assert.equal(await page.locator('#calendarStatus').textContent(),'Connection lost');
+                }finally{await page.context().setOffline(false);}
+                await page.waitForFunction(()=>document.querySelector('#calendar').textContent.includes('09:00'),null,{timeout:25000});
                 assert.equal((await requestBooking('synthetic-manage',firstCustomer,change)).status,200);
                 assert.equal((await (await ownerCalendar(isolatedToken)).json()).appointments[0].start,'10:00');
+                await page.locator('#refreshCalendar').click();
+                await page.waitForFunction(()=>document.querySelector('#calendar').textContent.includes('10:00')&&!document.querySelector('#calendar').textContent.includes('09:00'));
 
                 assert.equal((await requestBooking('synthetic-manage',firstCustomer,{slug:newSetup.slug,id:firstId,action:'cancel',revision:1})).status,200);
                 assert.equal((await (await ownerCalendar(isolatedToken)).json()).appointments[0].status,'cancelled');
+                await page.locator('#refreshCalendar').click();
+                await page.waitForFunction(()=>document.querySelector('#calendar').textContent.includes('cancelled'));
+                assert.equal(await page.locator('#calendar li').count(),1);
 
 
 
                 assert.equal((await (await setupRequest(setupToken)).json()).setup.details,undefined);
                 await page.locator('#logout').click();
                 assert.equal(await page.locator('#dashboard').isVisible(),false);
+                assert.equal(await page.locator('#calendar li').count(),0);
+                assert.equal(await page.locator('#calendarStatus').textContent(),'');
+                console.log(engine.name()+': dashboard refresh, offline recovery and logout verified');
                 console.log(engine.name()+': registration interruption and duplicate click recovery passed');
                 // Exercise the existing registration UI against the isolated Auth emulator.
                 await page.route(authOrigin+'/**',route=>route.continue());
