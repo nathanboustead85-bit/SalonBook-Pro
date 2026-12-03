@@ -1,0 +1,57 @@
+name: Shared staging Hosting inventory (read only)
+on:
+  workflow_dispatch:
+  push:
+    branches: [boustio-release-integration]
+    paths: ['.github/workflows/shared-staging-hosting-inventory.yml']
+permissions:
+  contents: read
+jobs:
+  inventory:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: boustio-staging
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check staging gates
+        run: |
+          node -e "const c=require('./docs/shared-staging-environment.json');const g=require('./security/phase51-consolidated-gates.json');if(c.projectId!==null||c.approval!==null||['liveBookings','payments','messaging','deployment','devMigration'].some(k=>c[k]!==false)||Object.keys(g.gates).length!==7||Object.values(g.gates).some(x=>x.status!=='OPEN'))process.exit(1)"
+      - name: Obtain staging-only federated identity
+        id: auth
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: projects/1035453677284/locations/global/workloadIdentityPools/boustio-github-staging/providers/github-actions
+          project_id: boustio-staging
+          create_credentials_file: true
+      - uses: google-github-actions/setup-gcloud@v2
+      - name: List staging Hosting sites and current releases
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json,subprocess,urllib.request,urllib.error,re
+          token=subprocess.check_output(['gcloud','auth','print-access-token'],text=True).strip()
+          def get(path):
+              req=urllib.request.Request('https://firebasehosting.googleapis.com/v1beta1/'+path,headers={'Authorization':'Bearer '+token})
+              try:
+                  with urllib.request.urlopen(req,timeout=20) as r: return json.load(r)
+              except urllib.error.HTTPError as e:
+                  raise SystemExit('Read-only Hosting inventory denied or unavailable: HTTP '+str(e.code))
+          data=get('projects/boustio-staging/sites?pageSize=100')
+          if data.get('nextPageToken'): raise SystemExit('Inventory incomplete: pagination required')
+          sites=data.get('sites',[])
+          print('Staging sites: '+str(len(sites)))
+          for site in sites:
+              name=site.get('name','')
+              if not re.fullmatch(r'projects/(?:boustio-staging|1035453677284)/sites/[a-z0-9-]+',name): raise SystemExit('Unexpected site scope')
+              site_id=name.rsplit('/',1)[1]
+              print('Site: '+site_id+'; expected HTTPS: https://'+site_id+'.web.app')
+              releases=get('sites/'+site_id+'/releases?pageSize=1').get('releases',[])
+              print('Latest release type: '+str(releases[0].get('type','unknown')) if releases else 'No releases found')
+          if not sites: raise SystemExit('No staging Hosting sites found')
+          PY
