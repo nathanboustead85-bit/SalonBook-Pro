@@ -196,7 +196,15 @@ jobs:
                 assert.equal(await page.locator('#dashboard').isVisible(),false);
                 assert.equal((await setupRequest(isolatedToken,{action:'complete',service:'Haircut',duration:30,hours:['17:00','09:00']})).status,400);
                 await page.locator('#service').fill('Haircut');
+                await page.route('**/api/business-setup',async route=>{
+                  if(route.request().method()!=='POST')return route.continue();
+                  const response=await route.fetch();
+                  return route.fulfill({response});
+                });
+                const completionResponse=page.waitForResponse(r=>r.url()===origin+'/api/business-setup'&&r.request().method()==='POST');
                 await page.locator('#complete').click();
+                assert.equal((await completionResponse).status(),200);
+                await page.unroute('**/api/business-setup');
                 await page.waitForFunction(()=>document.querySelector('#status').textContent==='Test setup complete');
                 assert.equal(await page.locator('#dashboard').isVisible(),true);
                 await page.reload();
