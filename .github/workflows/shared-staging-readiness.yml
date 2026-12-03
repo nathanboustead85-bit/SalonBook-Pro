@@ -25,6 +25,7 @@ jobs:
       - run: node --test hosting-backend-emulator/staging-calendar-contract.test.cjs
       - run: node --test hosting-backend-emulator/staging-auth-adapter.test.cjs
       - run: node --test hosting-backend-emulator/staging-calendar-service.test.cjs
+      - run: node --test hosting-backend-emulator/staging-firestore-adapter.test.cjs
       - run: node --test hosting-backend-emulator/environment-isolation.test.cjs
       - name: Reject unapproved staging activation
         run: node -e "const c=require('./docs/shared-staging-environment.json'); const v=require('./hosting-backend-emulator/staging-readiness.cjs'); if(v.validate(c,c.approval).ready || c.projectId!==null || c.origin!==null || ['liveBookings','payments','messaging','deployment','devMigration'].some(k=>c[k]!==false)) process.exit(1)"
