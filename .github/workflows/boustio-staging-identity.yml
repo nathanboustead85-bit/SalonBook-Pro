@@ -82,6 +82,34 @@ jobs:
           if failures:
               raise SystemExit('Permission verification failed or inconclusive: '+str(len(failures)))
           print('All expected tested project-level permissions verified')
+          # Hosting discovery is optional and must not expand this identity's permissions.
+          # Existing IAM checks above require Hosting permissions to remain absent.
+          hosting_url = 'https://firebasehosting.googleapis.com/v1beta1/projects/boustio-staging/sites?pageSize=100'
+          request = urllib.request.Request(hosting_url, headers={'Authorization':'Bearer '+impersonated['accessToken']})
+          try:
+              with urllib.request.urlopen(request, timeout=30) as response:
+                  raise SystemExit('Unexpected Hosting access: stop for independent IAM review')
+          except urllib.error.HTTPError as exc:
+              if exc.code == 403:
+                  print('Hosting inventory blocked by current read-only identity; separate Hosting Viewer approval required')
+              else:
+                  print('Hosting inventory unavailable: HTTP', exc.code)
+          # Public HTTPS diagnostics require no cloud credentials.
+          for suffix in ['/', '/api/business-setup?calendar=1']:
+              request = urllib.request.Request('https://boustio-staging.web.app'+suffix, headers={'Accept':'application/json'})
+              class NoRedirect(urllib.request.HTTPRedirectHandler):
+                  def redirect_request(self, req, fp, code, msg, headers, newurl):
+                      return None
+              try:
+                  with urllib.request.build_opener(NoRedirect()).open(request, timeout=20) as response:
+                      print('Public staging route', suffix, 'HTTP', response.status)
+                      if suffix != '/':
+                          raise SystemExit('Unexpected anonymous calendar success; review required')
+              except urllib.error.HTTPError as exc:
+                  print('Public staging route', suffix, 'HTTP', exc.code)
+                  if suffix != '/' and exc.code not in (401,403,404,503):
+                      raise SystemExit('Unexpected anonymous calendar status')
+          print('Hosting diagnostics do not establish deployment or authenticated connectivity.')
           # Metadata-only request: never query documents or perform writes.
           for project in ['boustio-staging','salonbook-pro-ad5ff']:
               endpoint = 'https://firestore.googleapis.com/v1/projects/' + project + '/databases/(default)'
