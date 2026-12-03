@@ -1,0 +1,9 @@
+package uk.co.boustio.staging;
+import org.junit.Test;
+import static org.junit.Assert.*;
+public class CalendarPayloadTest {
+    static final String ROW="{\"id\":\"a\",\"date\":\"2027-01-04\",\"start\":\"09:00\",\"end\":\"09:30\",\"service\":\"Haircut\",\"staff\":\"Professional\",\"status\":\"confirmed\",\"revision\":0}";
+    static String wrap(String rows){return "{\"synthetic\":true,\"acceptingBookings\":false,\"appointments\":["+rows+"]}";}
+    @Test public void validLifecycle(){assertTrue(CalendarPayload.valid(wrap("")));assertTrue(CalendarPayload.valid(wrap(ROW)));assertTrue(CalendarPayload.valid(wrap(ROW.replace("confirmed","cancelled"))));}
+    @Test public void invalidPayloads(){for(String s:new String[]{"{}",wrap(ROW)+ " trailing",wrap(ROW).replace("false","true"),wrap(ROW+","+ROW),wrap(ROW.replace("2027-01-04","2027-02-30")),wrap(ROW.replace("09:30","08:30")),wrap(ROW.replace("confirmed","unknown")),wrap(ROW.replace("\"revision\":0","\"revision\":-1")),wrap(ROW.replace("\"revision\":0","\"revision\":0,\"privateNote\":\"secret\""))})assertFalse(s,CalendarPayload.valid(s));}
+}
