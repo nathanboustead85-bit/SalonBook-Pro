@@ -6,17 +6,23 @@ import java.util.HashSet;
 import java.util.Set;
 /** Strict synthetic calendar response validation, before any rendering. */
 final class CalendarPayload {
+    private static Set<String> keys(JSONObject object) {
+        Set<String> result=new HashSet<>();
+        java.util.Iterator<String> iterator=object.keys();
+        while(iterator.hasNext())result.add(iterator.next());
+        return result;
+    }
     static boolean valid(String json) {
         try {
             JSONTokener tokener=new JSONTokener(json);
             Object value=tokener.nextValue();
-            if(!(value instanceof JSONObject root)||tokener.nextClean()!=0||!root.keySet().equals(Set.of("synthetic","acceptingBookings","appointments"))||!Boolean.TRUE.equals(root.get("synthetic"))||!Boolean.FALSE.equals(root.get("acceptingBookings")))return false;
+            if(!(value instanceof JSONObject root)||tokener.nextClean()!=0||!keys(root).equals(Set.of("synthetic","acceptingBookings","appointments"))||!Boolean.TRUE.equals(root.get("synthetic"))||!Boolean.FALSE.equals(root.get("acceptingBookings")))return false;
             JSONArray rows=root.getJSONArray("appointments");
             if(rows.length()>500)return false;
             Set<String> ids=new HashSet<>();
             for(int i=0;i<rows.length();i++){
                 JSONObject row=rows.getJSONObject(i);
-                if(!row.keySet().equals(Set.of("id","date","start","end","service","staff","status","revision")))return false;
+                if(!keys(row).equals(Set.of("id","date","start","end","service","staff","status","revision")))return false;
                 for(String key:Set.of("id","date","start","end","service","staff","status")){
                     Object v=row.get(key);
                     if(!(v instanceof String s)||s.isBlank()||s.length()>160||s.chars().anyMatch(Character::isISOControl))return false;
