@@ -5,6 +5,7 @@ on:
     branches: [boustio-release-integration]
     paths:
       - 'app/src/stagingAuth/**'
+      - 'app/src/testStagingAuth/**'
       - 'app/build.gradle.kts'
       - '.github/workflows/staging-auth-android.yml'
 permissions:
@@ -23,7 +24,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
-      - run: gradle --no-daemon :app:testStagingPreviewDebugUnitTest :app:assembleStagingAuthDebug
+      - run: gradle --no-daemon :app:testStagingPreviewDebugUnitTest :app:testStagingAuthDebugUnitTest :app:assembleStagingAuthDebug
       - name: Verify distinct package
         run: |
           set -eu

@@ -38,12 +38,7 @@ class StagingSignInActivity : Activity() {
             status.text = "Checking staging project…"
             Thread {
                 val result = try {
-                    require(apiKey.matches(Regex("[A-Za-z0-9_-]{20,100}")))
-                    val config = request("projects", apiKey, null)
-                    require(StagingAuthBoundary.acceptsProject(config.getString("projectId")))
-                    val login = request("accounts:signInWithPassword", apiKey, JSONObject().put("email",address).put("password",pass).put("returnSecureToken",true))
-                    require(login.getString("localId") == uid)
-                    require(StagingAuthBoundary.acceptsClaims(login.getString("idToken"),uid,System.currentTimeMillis()/1000))
+                    require(StagingSignInProbe(::request).verify(apiKey,address,pass,System.currentTimeMillis()/1000))
                     "Verified staging sign-in succeeded. Token discarded; no database access."
                 } catch (_: Exception) { "Sign-in rejected or unavailable. No session retained." }
                 runOnUiThread { if (attempt == generation && !isFinishing && !isDestroyed) status.text = result }
