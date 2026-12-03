@@ -189,6 +189,25 @@ jobs:
                 assert.equal(await page.locator('#name').inputValue(),'');
                 assert.equal(await page.locator('#save').isDisabled(),true);
                 await page.unroute('**/accounts:signInWithPassword?*');
+                await page.locator('#email').fill(isolatedEmail);
+                await page.locator('#password').fill(interruptedPassword);
+                await page.locator('#login').click();
+                await page.waitForFunction(()=>document.querySelector('#status').textContent==='Test setup saved');
+                assert.equal(await page.locator('#dashboard').isVisible(),false);
+                assert.equal((await setupRequest(isolatedToken,{action:'complete',service:'Haircut',duration:30,hours:['17:00','09:00']})).status,400);
+                await page.locator('#service').fill('Haircut');
+                await page.locator('#complete').click();
+                await page.waitForFunction(()=>document.querySelector('#status').textContent==='Test setup complete');
+                assert.equal(await page.locator('#dashboard').isVisible(),true);
+                await page.reload();
+                await page.locator('#email').fill(isolatedEmail);
+                await page.locator('#password').fill(interruptedPassword);
+                await page.locator('#login').click();
+                await page.waitForFunction(()=>document.querySelector('#status').textContent==='Test setup complete');
+                assert.ok((await page.locator('#summary').textContent()).includes('Haircut'));
+                assert.equal((await (await setupRequest(setupToken)).json()).setup.details,undefined);
+                await page.locator('#logout').click();
+                assert.equal(await page.locator('#dashboard').isVisible(),false);
                 console.log(engine.name()+': registration interruption and duplicate click recovery passed');
                 // Exercise the existing registration UI against the isolated Auth emulator.
                 await page.route(authOrigin+'/**',route=>route.continue());

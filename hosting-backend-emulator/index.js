@@ -23,8 +23,15 @@ exports.previewApi=onRequest({region:'us-central1'},async (req,res)=>{
     if(claims.firebase?.sign_in_provider!=='password'||claims.previewBusiness)return fail(403);
     const db=getFirestore(),ref=db.collection('syntheticBusinessSetup').doc(uid);
     try{
-      if(req.method==='GET'){const d=await ref.get();return res.json({synthetic:true,acceptingBookings:false,setup:d.exists?{name:d.data().name}:null});}
+      if(req.method==='GET'){const d=await ref.get();return res.json({synthetic:true,acceptingBookings:false,setup:d.exists?{name:d.data().name,...(d.data().details?{details:d.data().details}:{})}:null});}
       const b=req.body;
+      if(b?.action==='complete'){
+        if(Object.keys(b).length!==4||typeof b.service!=='string'||b.service.trim().length<2||b.service.trim().length>80||!Number.isInteger(b.duration)||b.duration<15||b.duration>480||!Array.isArray(b.hours)||b.hours.length!==2||b.hours.some(h=>!Number.isFinite(minutes(h)))||minutes(b.hours[0])>=minutes(b.hours[1])||b.duration>minutes(b.hours[1])-minutes(b.hours[0]))return fail(400);
+        const details={service:b.service.trim(),duration:b.duration,hours:b.hours};
+        const result=await db.runTransaction(async tx=>{const d=await tx.get(ref);if(!d.exists)return {status:409};const old=d.data();if(old.details&&JSON.stringify(old.details)!==JSON.stringify(details))return {status:409};if(!old.details)tx.update(ref,{details});return {status:200,setup:{name:old.name,details}};});
+        if(result.status!==200)return fail(result.status);
+        return res.json({synthetic:true,acceptingBookings:false,setup:result.setup});
+      }
       if(!b||Object.keys(b).length!==1||typeof b.name!=='string'||b.name.trim().length<2||b.name.trim().length>80)return fail(400);
       const name=b.name.trim();
       const result=await db.runTransaction(async tx=>{const d=await tx.get(ref);if(d.exists)return d.data().name===name?200:409;tx.create(ref,{name,synthetic:true,acceptingBookings:false});return 201;});
