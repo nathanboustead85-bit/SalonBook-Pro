@@ -4,6 +4,8 @@ const {getAuth}=require('firebase-admin/auth');
 const {getFirestore}=require('firebase-admin/firestore');
 initializeApp({projectId:'demo-boustio-backend'});
 const files={'demo-boustio':'demo-business.json','kody-blends':'kody-blends.json'};
+const {createHash}=require('node:crypto');
+const testSlug=uid=>'test-'+createHash('sha256').update(uid).digest('hex').slice(0,32);
 const days=['sunday','monday','tuesday','wednesday','thursday','friday','saturday'];
 const minutes=s=>typeof s==='string'&&/^([01]\d|2[0-3]):[0-5]\d$/.test(s)?Number(s.slice(0,2))*60+Number(s.slice(3)):NaN;
 exports.previewApi=onRequest({region:'us-central1'},async (req,res)=>{
@@ -23,12 +25,16 @@ exports.previewApi=onRequest({region:'us-central1'},async (req,res)=>{
     if(claims.firebase?.sign_in_provider!=='password'||claims.previewBusiness)return fail(403);
     const db=getFirestore(),ref=db.collection('syntheticBusinessSetup').doc(uid);
     try{
-      if(req.method==='GET'){const d=await ref.get();return res.json({synthetic:true,acceptingBookings:false,setup:d.exists?{name:d.data().name,...(d.data().details?{details:d.data().details}:{})}:null});}
+      if(req.method==='GET'){const d=await ref.get();return res.json({synthetic:true,acceptingBookings:false,setup:d.exists?{name:d.data().name,...(d.data().details?{details:d.data().details,slug:testSlug(uid)}:{})}:null});}
       const b=req.body;
       if(b?.action==='complete'){
         if(Object.keys(b).length!==4||typeof b.service!=='string'||b.service.trim().length<2||b.service.trim().length>80||!Number.isInteger(b.duration)||b.duration<15||b.duration>480||!Array.isArray(b.hours)||b.hours.length!==2||b.hours.some(h=>!Number.isFinite(minutes(h)))||minutes(b.hours[0])>=minutes(b.hours[1])||b.duration>minutes(b.hours[1])-minutes(b.hours[0]))return fail(400);
         const details={service:b.service.trim(),duration:b.duration,hours:b.hours};
-        const result=await db.runTransaction(async tx=>{const d=await tx.get(ref);if(!d.exists)return {status:409};const old=d.data();if(old.details&&JSON.stringify(old.details)!==JSON.stringify(details))return {status:409};if(!old.details)tx.update(ref,{details});return {status:200,setup:{name:old.name,details}};});
+        const result=await db.runTransaction(async tx=>{const d=await tx.get(ref);if(!d.exists)return {status:409};const old=d.data();if(old.details&&JSON.stringify(old.details)!==JSON.stringify(details))return {status:409};const slug=testSlug(uid),catalogue=db.collection('previewBusinesses').doc(slug),existing=await tx.get(catalogue);
+        if(existing.exists&&existing.data().syntheticOwner!==uid)return {status:409};
+        if(!old.details)tx.update(ref,{details});
+        if(!existing.exists)tx.create(catalogue,{syntheticOwner:uid,business:{slug,name:old.name,published:true,acceptingBookings:false},services:[{id:'initial-service',name:details.service,durationMinutes:details.duration,price:0,active:true}],staff:[{id:'initial-staff',name:'Test professional',active:true,serviceIds:['initial-service']}],workingHours:Object.fromEntries(days.map(day=>[day,{open:details.hours[0],close:details.hours[1]}]))});
+        return {status:200,setup:{name:old.name,details,slug}};});
         if(result.status!==200)return fail(result.status);
         return res.json({synthetic:true,acceptingBookings:false,setup:result.setup});
       }
@@ -133,12 +139,13 @@ exports.previewApi=onRequest({region:'us-central1'},async (req,res)=>{
   if(!['/api/public-business','/api/catalogue','/api/availability'].includes(route))return fail(404);
   if(Object.keys(req.query).some(k=>!keys.includes(k))||keys.some(k=>typeof req.query[k]!=='string'))return fail(400);
   const {slug,service,staff,date}=req.query;
-  if(!Object.hasOwn(files,slug))return fail(404);
+  if(!Object.hasOwn(files,slug)&&!/^test-[a-f0-9]{32}$/.test(slug))return fail(404);
   try{
     const ref=getFirestore().collection('previewBusinesses').doc(slug);
     const snapshot=await ref.get();
     if(!snapshot.exists)return fail(404);
     const c=snapshot.data();
+    if(!Object.hasOwn(files,slug)&&(!c.syntheticOwner||testSlug(c.syntheticOwner)!==slug))return fail(404);
     if(c.business.slug!==slug||c.business.published!==true||c.business.acceptingBookings!==false)return fail(404);
     const profile={slug,name:c.business.name,acceptingBookings:false};
     if(route==='/api/public-business')return res.json(profile);

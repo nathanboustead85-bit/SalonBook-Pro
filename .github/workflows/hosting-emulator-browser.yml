@@ -213,6 +213,24 @@ jobs:
                 await page.locator('#login').click();
                 await page.waitForFunction(()=>document.querySelector('#status').textContent==='Test setup complete');
                 assert.ok((await page.locator('#summary').textContent()).includes('Haircut'));
+                const newSetup=(await (await setupRequest(isolatedToken)).json()).setup;
+                assert.match(newSetup.slug,/^test-[a-f0-9]{32}$/);
+                assert.equal(await page.locator('#bookingLink').getAttribute('href'),'/book/'+newSetup.slug);
+                const catalogueResponse=await fetch(origin+'/api/catalogue?slug='+newSetup.slug);
+                assert.equal(catalogueResponse.status,200);
+                const newCatalogue=await catalogueResponse.json();
+                assert.equal(newCatalogue.business.name,'Other salon');
+                assert.equal(newCatalogue.business.acceptingBookings,false);
+                assert.equal(newCatalogue.services[0].name,'Haircut');
+                assert.equal(newCatalogue.staff[0].id,'initial-staff');
+                const futureDate=new Date(Date.now()+14*86400000).toISOString().slice(0,10);
+                const availabilityResponse=await fetch(origin+'/api/availability?slug='+newSetup.slug+'&service=initial-service&staff=initial-staff&date='+futureDate);
+                assert.equal(availabilityResponse.status,200);
+                const newAvailability=await availabilityResponse.json();
+                assert.equal(newAvailability.slots[0],'09:00');
+                assert.equal(newAvailability.slots.at(-1),'16:30');
+                assert.equal(newAvailability.acceptingBookings,false);
+
                 assert.equal((await (await setupRequest(setupToken)).json()).setup.details,undefined);
                 await page.locator('#logout').click();
                 assert.equal(await page.locator('#dashboard').isVisible(),false);
