@@ -40,6 +40,12 @@ android {
             versionNameSuffix = "-network-emulator"
             manifestPlaceholders["appDisplayName"] = "Boustio Emulator ONLY"
         }
+        create("stagingPreview") {
+            dimension = "environment"
+            applicationIdSuffix = ".stagingpreview"
+            versionNameSuffix = "-staging-preview"
+            manifestPlaceholders["appDisplayName"] = "Boustio STAGING"
+        }
         create("standard") {
             dimension = "environment"
             manifestPlaceholders["appDisplayName"] = "SalonBook Pro"
@@ -101,5 +107,5 @@ tasks.withType<org.gradle.api.tasks.testing.Test>().configureEach {
 
 // No production Firebase configuration is permitted for the network emulator variant.
 tasks.configureEach {
-    if (name.contains("NetworkEmulator") && name.endsWith("GoogleServices")) enabled = false
+    if ((name.contains("NetworkEmulator") || name.contains("StagingPreview")) && name.endsWith("GoogleServices")) enabled = false
 }
