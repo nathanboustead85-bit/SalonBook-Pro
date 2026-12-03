@@ -1,0 +1,38 @@
+name: Shared staging HTTPS boundary probe
+on:
+  workflow_dispatch:
+  push:
+    branches: [boustio-release-integration]
+    paths: ['.github/workflows/shared-staging-https-probe.yml']
+permissions:
+  contents: read
+jobs:
+  public-boundary:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify activation remains disabled
+        run: |
+          node -e "const c=require('./docs/shared-staging-environment.json');const g=require('./security/phase51-consolidated-gates.json');if(c.projectId!==null||c.origin!==null||c.approval!==null||['liveBookings','payments','messaging','deployment','devMigration'].some(k=>c[k]!==false)||Object.keys(g.gates).length!==7||Object.values(g.gates).some(x=>x.status!=='OPEN'))process.exit(1)"
+      - name: Inspect public staging HTTPS and anonymous denial
+        run: |
+          node <<'JS'
+          const origin='https://boustio-staging.web.app';
+          (async()=>{
+            const root=await fetch(origin+'/',{redirect:'manual',signal:AbortSignal.timeout(15000)});
+            console.log('Staging HTTPS root status: '+root.status);
+            await root.body?.cancel();
+            if(root.status!==200)throw Error('Staging root not available');
+            const response=await fetch(origin+'/api/business-setup?calendar=1',{redirect:'manual',signal:AbortSignal.timeout(15000),headers:{Accept:'application/json'}});
+            console.log('Anonymous calendar HTTP status: '+response.status);
+            await response.body?.cancel();
+            if(![401,403,404,503].includes(response.status))throw Error('Anonymous denial not established');
+            console.log('Anonymous request denied or endpoint unavailable; authenticated access and IAM remain unverified.');
+          })().catch(e=>{console.error(e.message);process.exitCode=1});
+          JS
