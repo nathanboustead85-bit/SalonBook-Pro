@@ -108,6 +108,23 @@ jobs:
                 assert.equal(await page.locator('#password').inputValue(),'');
                 await page.locator('#verify').click();
                 await page.waitForFunction(()=>document.querySelector('#status').textContent==='Test verification requested');
+                // Consume only emulator-generated verification codes for this synthetic account.
+                const codes=async()=>{
+                  const r=await fetch(authOrigin+'/emulator/v1/projects/demo-boustio-backend/oobCodes');
+                  assert.equal(r.status,200);return (await r.json()).oobCodes;
+                };
+                const verification=(await codes()).find(c=>c.email===registrationEmail&&c.requestType==='VERIFY_EMAIL');
+                assert.ok(verification?.oobCode);
+                const apply=await fetch(authOrigin+'/identitytoolkit.googleapis.com/v1/accounts:update?key=demo-key',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({oobCode:verification.oobCode})});
+                assert.equal(apply.status,200);
+                await page.locator('#renew').click();
+                await page.waitForFunction(()=>!document.querySelector('#renew').disabled && document.querySelector('#status').textContent==='No appointments');
+                const verifiedLogin=await fetch(authOrigin+'/identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=demo-key',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:registrationEmail,password:registrationPassword,returnSecureToken:true})});
+                assert.equal(verifiedLogin.status,200);
+                const claims=JSON.parse(Buffer.from((await verifiedLogin.json()).idToken.split('.')[1],'base64url').toString());
+                assert.equal(claims.email_verified,true);
+                console.log(engine.name()+': emulator email verification completion and session renewal passed');
+
                 await page.locator('#signout').click();
                 assert.equal(await page.locator('#verify').isDisabled(),true);
                 await page.locator('#password').fill(registrationPassword);
@@ -121,6 +138,22 @@ jobs:
                 await page.locator('#login').click();
                 await page.waitForFunction(()=>!document.querySelector('#verify').disabled);
                 await page.locator('#signout').click();
+
+                await page.locator('#reset').click();
+                await page.waitForFunction(()=>document.querySelector('#status').textContent==='If the test account exists, recovery was requested');
+                const reset=(await codes()).find(c=>c.email===registrationEmail&&c.requestType==='PASSWORD_RESET');
+                assert.ok(reset?.oobCode);
+                const newPassword='SyntheticRecovered456!';
+                const resetResult=await fetch(authOrigin+'/identitytoolkit.googleapis.com/v1/accounts:resetPassword?key=demo-key',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({oobCode:reset.oobCode,newPassword})});
+                assert.equal(resetResult.status,200);
+                await page.locator('#password').fill(registrationPassword);
+                await page.locator('#login').click();
+                await page.waitForFunction(()=>document.querySelector('#status').textContent==='Account unavailable — retry');
+                await page.locator('#password').fill(newPassword);
+                await page.locator('#login').click();
+                await page.waitForFunction(()=>!document.querySelector('#verify').disabled && document.querySelector('#status').textContent==='No appointments');
+                await page.locator('#signout').click();
+                console.log(engine.name()+': emulator password reset and old password rejection passed');
                 console.log(engine.name()+': emulator registration, verification request, duplicate rejection and login recovery passed');
                 await page.goto(origin+'/book/kody-blends');
                 await page.waitForFunction(()=>!document.querySelector('#service').disabled);
