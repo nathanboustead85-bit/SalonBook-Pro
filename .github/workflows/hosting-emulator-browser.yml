@@ -121,6 +121,30 @@ jobs:
                 await page.locator('#login').click();
                 await page.waitForFunction(()=>document.querySelector('#status').textContent==='No appointments');
                 await page.locator('#signout').click();
+                await page.goto(origin+'/business-setup/');
+                await page.locator('#email').fill(interruptedEmail);
+                await page.locator('#password').fill(interruptedPassword);
+                await page.locator('#login').click();
+                await page.waitForFunction(()=>document.querySelector('#status').textContent==='No saved setup');
+                await page.locator('#name').fill('Synthetic salon '+engine.name());
+                let setupWrites=0;
+                await page.route('**/api/business-setup',async route=>{
+                  if(route.request().method()!=='POST')return route.continue();
+                  setupWrites++;
+                  const response=await route.fetch();assert.equal(response.status(),201);return route.abort();
+                });
+                await page.locator('#save').evaluate(b=>{b.click();b.click();});
+                await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('Setup not confirmed'));
+                assert.equal(setupWrites,1);
+                await page.unroute('**/api/business-setup');
+                await page.reload();
+                await page.locator('#email').fill(interruptedEmail);
+                await page.locator('#password').fill(interruptedPassword);
+                await page.locator('#login').click();
+                await page.waitForFunction(()=>document.querySelector('#status').textContent==='Test setup saved');
+                assert.equal(await page.locator('#name').inputValue(),'Synthetic salon '+engine.name());
+                assert.equal(await page.locator('#save').isDisabled(),true);
+                await page.locator('#logout').click();
                 console.log(engine.name()+': registration interruption and duplicate click recovery passed');
                 // Exercise the existing registration UI against the isolated Auth emulator.
                 await page.route(authOrigin+'/**',route=>route.continue());

@@ -12,12 +12,25 @@ exports.previewApi=onRequest({region:'us-central1'},async (req,res)=>{
   const fail=(status)=>res.status(status).json({error:'Unavailable'});
   if(process.env.FUNCTIONS_EMULATOR!=='true'||process.env.GCLOUD_PROJECT!=='demo-boustio-backend'||process.env.FIRESTORE_EMULATOR_HOST!=='127.0.0.1:8080')return fail(503);
   let uid,claims;
-  if(['/api/synthetic-manage','/api/synthetic-booking','/api/customer-history','/api/business-calendar','/api/business-booking','/api/business-manage','/api/business-customers'].includes(req.path)){
-    if(req.get('X-Boustio-Synthetic')!=='emulator-test'||(['/api/customer-history','/api/business-calendar','/api/business-customers'].includes(req.path)?req.method!=='GET':req.method!=='POST'||!req.is('application/json')))return fail(403);
+  if(['/api/business-setup','/api/synthetic-manage','/api/synthetic-booking','/api/customer-history','/api/business-calendar','/api/business-booking','/api/business-manage','/api/business-customers'].includes(req.path)){
+    if(req.get('X-Boustio-Synthetic')!=='emulator-test'||(req.path==='/api/business-setup'? !['GET','POST'].includes(req.method)||(req.method==='POST'&&!req.is('application/json')) : ['/api/customer-history','/api/business-calendar','/api/business-customers'].includes(req.path)?req.method!=='GET':req.method!=='POST'||!req.is('application/json')))return fail(403);
     if(process.env.FIREBASE_AUTH_EMULATOR_HOST!=='127.0.0.1:9099')return fail(503);
     const match=/^Bearer ([^\s]+)$/.exec(req.get('Authorization')||'');
     if(!match)return fail(401);
     try{const token=await getAuth().verifyIdToken(match[1],true);if(!token.uid)return fail(401);uid=token.uid;claims=token;}catch{return fail(401);}
+  }
+  if(req.path==='/api/business-setup'){
+    if(claims.firebase?.sign_in_provider!=='password'||claims.previewBusiness)return fail(403);
+    const db=getFirestore(),ref=db.collection('syntheticBusinessSetup').doc(uid);
+    try{
+      if(req.method==='GET'){const d=await ref.get();return res.json({synthetic:true,acceptingBookings:false,setup:d.exists?{name:d.data().name}:null});}
+      const b=req.body;
+      if(!b||Object.keys(b).length!==1||typeof b.name!=='string'||b.name.trim().length<2||b.name.trim().length>80)return fail(400);
+      const name=b.name.trim();
+      const result=await db.runTransaction(async tx=>{const d=await tx.get(ref);if(d.exists)return d.data().name===name?200:409;tx.create(ref,{name,synthetic:true,acceptingBookings:false});return 201;});
+      if(result===409)return fail(409);
+      return res.status(result).json({synthetic:true,acceptingBookings:false,setup:{name}});
+    }catch{return fail(503);}
   }
   if(['/api/business-booking','/api/business-manage'].includes(req.path)){
     const body=req.body;
