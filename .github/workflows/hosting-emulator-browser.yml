@@ -145,6 +145,50 @@ jobs:
                 assert.equal(await page.locator('#name').inputValue(),'Synthetic salon '+engine.name());
                 assert.equal(await page.locator('#save').isDisabled(),true);
                 await page.locator('#logout').click();
+                // Independent account isolation and transactional replay checks.
+                const authAccount=async(email,password,action='signUp')=>{
+                  const r=await fetch(authOrigin+'/identitytoolkit.googleapis.com/v1/accounts:'+action+'?key=demo-key',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email,password,returnSecureToken:true})});
+                  assert.equal(r.status,200);return (await r.json()).idToken;
+                };
+                const setupToken=await authAccount(interruptedEmail,interruptedPassword,'signInWithPassword');
+                const isolatedEmail='setup-isolation-'+engine.name()+'-'+Date.now()+'@example.test';
+                const isolatedToken=await authAccount(isolatedEmail,interruptedPassword);
+                const setupRequest=(token,body)=>fetch(origin+'/api/business-setup',{method:body===undefined?'GET':'POST',headers:{Authorization:'Bearer '+token,'X-Boustio-Synthetic':'emulator-test','Content-Type':'application/json'},...(body===undefined?{}:{body:JSON.stringify(body)})});
+                assert.equal((await setupRequest('invalid')).status,401);
+                assert.equal((await (await setupRequest(isolatedToken)).json()).setup,null);
+                assert.equal((await setupRequest(isolatedToken,{name:'Other salon',owner:interruptedEmail})).status,400);
+                await page.locator('#email').fill(isolatedEmail);
+                await page.locator('#password').fill(interruptedPassword);
+                await page.locator('#login').click();
+                await page.waitForFunction(()=>document.querySelector('#status').textContent==='No saved setup');
+                await page.locator('#name').fill('Other salon');
+                await page.route('**/api/business-setup',route=>route.request().method()==='POST'?route.abort():route.continue());
+                await page.locator('#save').click();
+                await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('Setup not confirmed'));
+                await page.unroute('**/api/business-setup');
+                await page.locator('#resume').click();
+                await page.waitForFunction(()=>document.querySelector('#status').textContent==='No saved setup');
+                const concurrent=await Promise.all([setupRequest(isolatedToken,{name:'Other salon'}),setupRequest(isolatedToken,{name:'Other salon'})]);
+                assert.deepEqual(concurrent.map(r=>r.status).sort(),[200,201]);
+                assert.equal((await setupRequest(isolatedToken,{name:'Changed salon'})).status,409);
+                await page.locator('#resume').click();
+                await page.waitForFunction(()=>document.querySelector('#status').textContent==='Test setup saved');
+                assert.equal(await page.locator('#name').inputValue(),'Other salon');
+                assert.equal((await (await setupRequest(setupToken)).json()).setup.name,'Synthetic salon '+engine.name());
+                await page.locator('#logout').click();
+                assert.equal(await page.locator('#name').inputValue(),'');
+                // Shorten only the synthetic login response lifetime to exercise expiry.
+                await page.route('**/accounts:signInWithPassword?*',async route=>{
+                  const response=await route.fetch();const json=await response.json();json.expiresIn='2';await route.fulfill({response,json});
+                });
+                await page.locator('#email').fill(isolatedEmail);
+                await page.locator('#password').fill(interruptedPassword);
+                await page.locator('#login').click();
+                await page.waitForFunction(()=>document.querySelector('#status').textContent==='Test setup saved');
+                await page.waitForFunction(()=>document.querySelector('#status').textContent==='Signed out');
+                assert.equal(await page.locator('#name').inputValue(),'');
+                assert.equal(await page.locator('#save').isDisabled(),true);
+                await page.unroute('**/accounts:signInWithPassword?*');
                 console.log(engine.name()+': registration interruption and duplicate click recovery passed');
                 // Exercise the existing registration UI against the isolated Auth emulator.
                 await page.route(authOrigin+'/**',route=>route.continue());
