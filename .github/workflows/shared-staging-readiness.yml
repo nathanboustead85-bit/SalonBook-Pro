@@ -48,7 +48,14 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Generate backend calendar lifecycle responses
+        run: node hosting-backend-emulator/staging-calendar-integration.cjs > /tmp/boustio-calendar-fixture.json
       - run: gradle --no-daemon :staging-android:testDebugUnitTest :staging-android:assembleDebug
+        env:
+          BOUSTIO_CALENDAR_FIXTURE: /tmp/boustio-calendar-fixture.json
       - name: Verify separate package and absence of network permissions
         run: |
           APK=staging-android/build/outputs/apk/debug/staging-android-debug.apk
