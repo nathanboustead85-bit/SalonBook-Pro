@@ -239,9 +239,9 @@ jobs:
                 const firstId=(await firstResult.json()).id;
                 assert.equal((await requestBooking('synthetic-booking',firstCustomer,firstBooking)).status,200);
                 assert.equal((await requestBooking('synthetic-booking',secondCustomer,{...firstBooking,key:'overlap-'+engine.name(),start:'09:15'})).status,409);
-                const history=await fetch(origin+'/api/customer-history?slug='+newSetup.slug,{headers:{Authorization:'Bearer '+firstCustomer,'X-Boustio-Synthetic':'emulator-test'}});
-                assert.equal(history.status,200);
-                assert.equal((await history.json()).appointments[0].id,firstId);
+                const firstHistoryResponse=await fetch(origin+'/api/customer-history?slug='+newSetup.slug,{headers:{Authorization:'Bearer '+firstCustomer,'X-Boustio-Synthetic':'emulator-test'}});
+                assert.equal(firstHistoryResponse.status,200);
+                assert.equal((await firstHistoryResponse.json()).appointments[0].id,firstId);
                 const change={slug:newSetup.slug,id:firstId,action:'reschedule',revision:0,date:futureDate,start:'10:00'};
                 assert.equal((await requestBooking('synthetic-manage',secondCustomer,change)).status,404);
                 assert.equal((await requestBooking('synthetic-manage',firstCustomer,change)).status,200);
