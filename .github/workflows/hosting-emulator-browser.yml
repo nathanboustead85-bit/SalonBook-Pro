@@ -96,6 +96,37 @@ jobs:
                 await page.unroute('**/api/availability?*');
                 console.log(engine.name()+': customer availability recovery verified');
                 const authOrigin='http://127.0.0.1:9099';
+                // Exercise the existing registration UI against the isolated Auth emulator.
+                await page.route(authOrigin+'/**',route=>route.continue());
+                await page.goto(origin+'/manage/');
+                const registrationEmail='registration-'+engine.name()+'-'+Date.now()+'@example.test';
+                const registrationPassword='SyntheticRegistration123!';
+                await page.locator('#email').fill(registrationEmail);
+                await page.locator('#password').fill(registrationPassword);
+                await page.locator('#register').click();
+                await page.waitForFunction(()=>!document.querySelector('#verify').disabled);
+                assert.equal(await page.locator('#password').inputValue(),'');
+                await page.locator('#verify').click();
+                await page.waitForFunction(()=>document.querySelector('#status').textContent==='Test verification requested');
+                await page.locator('#signout').click();
+                assert.equal(await page.locator('#verify').isDisabled(),true);
+                await page.locator('#password').fill(registrationPassword);
+                await page.locator('#register').click();
+                await page.waitForFunction(()=>document.querySelector('#status').textContent==='Account unavailable — retry');
+                assert.equal(await page.locator('#verify').isDisabled(),true);
+                await page.locator('#password').fill('incorrect-password');
+                await page.locator('#login').click();
+                await page.waitForFunction(()=>document.querySelector('#status').textContent==='Account unavailable — retry');
+                await page.locator('#password').fill(registrationPassword);
+                await page.locator('#login').click();
+                await page.waitForFunction(()=>!document.querySelector('#verify').disabled);
+                await page.locator('#signout').click();
+                console.log(engine.name()+': emulator registration, verification request, duplicate rejection and login recovery passed');
+                await page.goto(origin+'/book/kody-blends');
+                await page.waitForFunction(()=>!document.querySelector('#service').disabled);
+                await page.locator('#service').selectOption({index:1});
+                await page.locator('#staff').selectOption({index:1});
+
                 const email='browser-'+engine.name()+'-'+Date.now()+'@example.test',password='SyntheticTest123!';
                 const account=await fetch(authOrigin+'/identitytoolkit.googleapis.com/v1/accounts:signUp?key=demo-key',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email,password,returnSecureToken:true})});
                 assert.equal(account.status,200);
