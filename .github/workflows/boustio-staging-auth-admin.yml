@@ -151,6 +151,14 @@ jobs:
               probe(unverified[0], unverified[1], 'GET', doc, 403)
               probe(owner[0], None, 'GET', doc, 403)
               probe(owner[0], owner[1], 'GET', 'bookingLocks/phase78-'+secrets.token_hex(16), 403)
+              # Use only freshly generated synthetic paths. Never target existing records.
+              payload = {'fields': {'synthetic': {'booleanValue': True}}}
+              for label, token in [('owner',owner[1]),('other',other[1]),('unverified',unverified[1]),('anonymous',None)]:
+                  for method in ['PATCH','DELETE']:
+                      probe(owner[0], token, method, doc, 403, payload if method == 'PATCH' else None)
+                      print('Appointment write denial verified:', label, method)
+              probe(owner[0], owner[1], 'GET', doc, 404)
+              print('Eight appointment write-denial probes passed; synthetic document remains absent.')
               # Downgrade only the newly created owner, then obtain a fresh token.
               call('projects/boustio-staging/accounts:update', {'localId':owner[0],'emailVerified':False}, True)
               fresh = call('accounts:signInWithPassword', {'email':owner[2],'password':owner[3],'returnSecureToken':True})['idToken']
@@ -159,7 +167,7 @@ jobs:
               if claims2.get('aud')!='boustio-staging' or claims2.get('sub')!=owner[0] or claims2.get('email_verified') is not False:
                   raise RuntimeError('Unexpected downgraded token')
               probe(owner[0], fresh, 'GET', doc, 403)
-              print('Six staging client read probes passed; no document writes attempted.')
+              print('Seven staging client read probes and eight write-denial probes passed.')
           except Exception as exc:
               print('Synthetic authentication failed:', str(exc) if isinstance(exc, RuntimeError) else type(exc).__name__)
               failed = True
@@ -173,5 +181,5 @@ jobs:
                       failed = True
           if failed:
               raise SystemExit(1)
-          print('Synthetic authentication and staging read probes passed; no Firestore writes performed.')
+          print('Synthetic authentication and staging read/write-denial probes passed.')
           PY
