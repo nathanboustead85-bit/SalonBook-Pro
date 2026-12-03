@@ -244,8 +244,18 @@ jobs:
                 assert.equal((await firstHistoryResponse.json()).appointments[0].id,firstId);
                 const change={slug:newSetup.slug,id:firstId,action:'reschedule',revision:0,date:futureDate,start:'10:00'};
                 assert.equal((await requestBooking('synthetic-manage',secondCustomer,change)).status,404);
+                const ownerCalendar=token=>fetch(origin+'/api/business-setup?calendar=1',{headers:{Authorization:'Bearer '+token,'X-Boustio-Synthetic':'emulator-test'}});
+                const initialCalendar=await ownerCalendar(isolatedToken);
+                assert.equal(initialCalendar.status,200);
+                assert.equal((await initialCalendar.json()).appointments[0].id,firstId);
+                assert.equal((await ownerCalendar(firstCustomer)).status,404);
+                assert.equal((await ownerCalendar(setupToken)).status,404);
                 assert.equal((await requestBooking('synthetic-manage',firstCustomer,change)).status,200);
+                assert.equal((await (await ownerCalendar(isolatedToken)).json()).appointments[0].start,'10:00');
+
                 assert.equal((await requestBooking('synthetic-manage',firstCustomer,{slug:newSetup.slug,id:firstId,action:'cancel',revision:1})).status,200);
+                assert.equal((await (await ownerCalendar(isolatedToken)).json()).appointments[0].status,'cancelled');
+
 
 
                 assert.equal((await (await setupRequest(setupToken)).json()).setup.details,undefined);

@@ -25,7 +25,19 @@ exports.previewApi=onRequest({region:'us-central1'},async (req,res)=>{
     if(claims.firebase?.sign_in_provider!=='password'||claims.previewBusiness)return fail(403);
     const db=getFirestore(),ref=db.collection('syntheticBusinessSetup').doc(uid);
     try{
-      if(req.method==='GET'){const d=await ref.get();return res.json({synthetic:true,acceptingBookings:false,setup:d.exists?{name:d.data().name,...(d.data().details?{details:d.data().details,slug:testSlug(uid)}:{})}:null});}
+      if(req.method==='GET'&&req.query.calendar==='1'){
+        if(Object.keys(req.query).length!==1)return fail(400);
+        const slug=testSlug(uid),business=db.collection('previewBusinesses').doc(slug);
+        const result=await db.runTransaction(async tx=>{
+          const setup=(await tx.get(ref)).data(),c=(await tx.get(business)).data();
+          if(!setup?.details||c?.syntheticOwner!==uid||c.business?.acceptingBookings!==false)return null;
+          const rows=await tx.get(business.collection('appointments').limit(501));
+          if(rows.size>500)return null;
+          return rows.docs.filter(d=>d.data().synthetic===true).map(d=>{const a=d.data();return {id:d.id,date:a.date,start:a.start,end:a.end,status:a.status,revision:a.revision,service:c.services.find(s=>s.id===a.serviceId)?.name||'Service',staff:c.staff.find(s=>s.id===a.staffId)?.name||'Professional'};}).sort((a,b)=>(a.date+a.start).localeCompare(b.date+b.start));
+        });
+        return result===null?fail(404):res.json({synthetic:true,acceptingBookings:false,appointments:result});
+      }
+      if(req.method==='GET'){if(Object.keys(req.query).length)return fail(400);const d=await ref.get();return res.json({synthetic:true,acceptingBookings:false,setup:d.exists?{name:d.data().name,...(d.data().details?{details:d.data().details,slug:testSlug(uid)}:{})}:null});}
       const b=req.body;
       if(b?.action==='complete'){
         if(Object.keys(b).length!==4||typeof b.service!=='string'||b.service.trim().length<2||b.service.trim().length>80||!Number.isInteger(b.duration)||b.duration<15||b.duration>480||!Array.isArray(b.hours)||b.hours.length!==2||b.hours.some(h=>!Number.isFinite(minutes(h)))||minutes(b.hours[0])>=minutes(b.hours[1])||b.duration>minutes(b.hours[1])-minutes(b.hours[0]))return fail(400);
