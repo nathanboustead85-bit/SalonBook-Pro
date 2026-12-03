@@ -1,0 +1,9 @@
+name: Boustio staging auth admin preflight
+on:
+  workflow_dispatch:
+permissions: {}
+jobs:
+  registration:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo 'Select the dedicated boustio-staging-auth branch for the identity preflight.'
