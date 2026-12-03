@@ -5,6 +5,7 @@ on:
     branches: [boustio-release-integration]
     paths:
       - 'app/src/stagingPreview/**'
+      - 'app/src/testStagingPreview/**'
       - 'app/build.gradle.kts'
       - '.github/workflows/staging-preview-isolation.yml'
 permissions:
@@ -23,7 +24,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
-      - run: gradle --no-daemon :app:assembleStagingPreviewDebug
+      - run: gradle --no-daemon :app:testStagingPreviewDebugUnitTest :app:assembleStagingPreviewDebug
       - name: Verify package and offline isolation
         run: |
           set -eu
