@@ -96,6 +96,32 @@ jobs:
                 await page.unroute('**/api/availability?*');
                 console.log(engine.name()+': customer availability recovery verified');
                 const authOrigin='http://127.0.0.1:9099';
+                // Lost registration response: the server creates exactly one account.
+                await page.route(authOrigin+'/**',route=>route.continue());
+                await page.goto(origin+'/manage/');
+                const interruptedEmail='interrupted-'+engine.name()+'-'+Date.now()+'@example.test';
+                const interruptedPassword='SyntheticInterrupted123!';
+                let signupCount=0;
+                await page.route('**/accounts:signUp?*',async route=>{
+                  signupCount++;
+                  const response=await route.fetch();
+                  assert.equal(response.status(),200);
+                  return route.abort();
+                });
+                await page.locator('#email').fill(interruptedEmail);
+                await page.locator('#password').fill(interruptedPassword);
+                await page.locator('#register').evaluate(b=>{b.click();b.click();});
+                await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('Registration outcome unknown'));
+                assert.equal(signupCount,1);
+                assert.equal(await page.locator('#password').inputValue(),'');
+                await page.unroute('**/accounts:signUp?*');
+                await page.reload();
+                await page.locator('#email').fill(interruptedEmail);
+                await page.locator('#password').fill(interruptedPassword);
+                await page.locator('#login').click();
+                await page.waitForFunction(()=>document.querySelector('#status').textContent==='No appointments');
+                await page.locator('#signout').click();
+                console.log(engine.name()+': registration interruption and duplicate click recovery passed');
                 // Exercise the existing registration UI against the isolated Auth emulator.
                 await page.route(authOrigin+'/**',route=>route.continue());
                 await page.goto(origin+'/manage/');

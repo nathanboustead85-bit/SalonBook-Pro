@@ -34,8 +34,11 @@ function openManagement(a,action,g){
  panel.append(confirm,back);
 }
 $('signin').onclick=async()=>{if(!local)return;clear('Starting test session');const g=generation;try{const r=await fetch('http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/accounts:signUp?key=demo-key',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({returnSecureToken:true}),signal:AbortSignal.timeout(10000)});if(!r.ok)throw Error();const a=await r.json();if(g!==generation)return;await session(a.idToken,Number(a.expiresIn)||3600,a.refreshToken);}catch{if(g===generation)clear('Session unavailable — retry');}};
+let accountBusy=false;
+function accountControls(busy){for(const id of ['register','login','reset','signin'])$(id).disabled=busy||!local;}
 async function account(action){
- if(!local)return;
+ if(!local||accountBusy)return;
+ accountBusy=true;accountControls(true);
  const email=$('email').value.trim(),password=$('password').value;
  $('password').value='';
  clear('Connecting');const g=generation;
@@ -44,9 +47,10 @@ async function account(action){
  const r=await fetch('http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/accounts:'+action+'?key=demo-key',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.timeout(10000)});
  if(g!==generation)return;
  if(action==='sendOobCode'){clear('If the test account exists, recovery was requested');return;}
- if(!r.ok)throw Error();const a=await r.json();if(g!==generation)return;
+ if(!r.ok)throw Object.assign(Error(),{definitive:true});const a=await r.json();if(g!==generation)return;
  await session(a.idToken,Number(a.expiresIn)||3600,a.refreshToken);
- }catch{if(g===generation)clear('Account unavailable — retry');}
+ }catch(error){if(g===generation)clear(action==='signUp'&&!error.definitive?'Registration outcome unknown — sign in with the same details; if unavailable, retry registration':'Account unavailable — retry');}
+ finally{accountBusy=false;accountControls(false);}
 }
 $('register').onclick=()=>account('signUp');$('login').onclick=()=>account('signInWithPassword');$('reset').onclick=()=>account('sendOobCode');
 $('renew').onclick=async()=>{if(!local||!refreshToken)return;const refresh=refreshToken;clear('Renewing session');const g=generation;try{
@@ -54,6 +58,6 @@ $('renew').onclick=async()=>{if(!local||!refreshToken)return;const refresh=refre
  if(!r.ok)throw Error();const a=await r.json();if(g!==generation)return;await session(a.id_token,Number(a.expires_in)||3600,a.refresh_token);
  }catch{if(g===generation)clear('Session expired — sign in again');}};
 $('verify').onclick=async()=>{if(!local||!token)return;const g=generation;try{const r=await fetch('http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/accounts:sendOobCode?key=demo-key',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({requestType:'VERIFY_EMAIL',idToken:token}),signal:AbortSignal.timeout(10000)});if(g!==generation)return;if(!r.ok)throw Error();$('status').textContent='Test verification requested';}catch{if(g===generation)$('status').textContent='Verification unavailable — retry';}};
-$('refresh').onclick=load;$('business').onchange=()=>{if(token)load();};$('signout').onclick=()=>clear('Signed out');window.addEventListener('pagehide',()=>clear('Signed out'));window.addEventListener('online',()=>{if(token)load();});document.addEventListener('visibilitychange',()=>{if(document.hidden){clearTimeout(poll);generation++;$('history').replaceChildren();$('preview').replaceChildren();$('preview').hidden=true;}else if(token)load();});window.addEventListener('offline',()=>{if(token){clearTimeout(poll);generation++;$('history').replaceChildren();$('preview').replaceChildren();$('preview').hidden=true;$('status').textContent='Offline — refresh when connected';}});
+$('refresh').onclick=load;$('business').onchange=()=>{if(token)load();};$('signout').onclick=()=>clear('Signed out');window.addEventListener('pagehide',()=>{$('password').value='';clear('Signed out');});window.addEventListener('online',()=>{if(token)load();});document.addEventListener('visibilitychange',()=>{if(document.hidden){clearTimeout(poll);generation++;$('history').replaceChildren();$('preview').replaceChildren();$('preview').hidden=true;}else if(token)load();});window.addEventListener('offline',()=>{if(token){clearTimeout(poll);generation++;$('history').replaceChildren();$('preview').replaceChildren();$('preview').hidden=true;$('status').textContent='Offline — refresh when connected';}});
 if(!local){for(const id of ['signin','register','login','reset'])$(id).disabled=true;clear('Emulator preview unavailable');}
 </script></html>
