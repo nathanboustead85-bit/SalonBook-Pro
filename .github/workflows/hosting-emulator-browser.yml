@@ -104,7 +104,7 @@ jobs:
                 await page.locator('#email').fill(registrationEmail);
                 await page.locator('#password').fill(registrationPassword);
                 await page.locator('#register').click();
-                await page.waitForFunction(()=>!document.querySelector('#verify').disabled);
+                await page.waitForFunction(()=>!document.querySelector('#verify').disabled && ['No appointments','Appointment history loaded'].includes(document.querySelector('#status').textContent));
                 assert.equal(await page.locator('#password').inputValue(),'');
                 await page.locator('#verify').click();
                 await page.waitForFunction(()=>document.querySelector('#status').textContent==='Test verification requested');
