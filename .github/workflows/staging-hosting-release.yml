@@ -1,0 +1,9 @@
+name: Staging Hosting authentication only
+on:
+  workflow_dispatch:
+permissions: {}
+jobs:
+  registration-only:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo 'Registration only. Select boustio-release-integration to run the authentication test.'
