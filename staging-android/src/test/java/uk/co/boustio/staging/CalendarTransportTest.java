@@ -27,5 +27,18 @@ public class CalendarTransportTest {
         CalendarTransport.refresh(()->"a.b.c",()->true,r->{throw new java.io.IOException();},v);assertNull(v.value);
         CalendarTransport.refresh(()->"a.b.c",()->true,r->new CalendarTransport.Response(401,"application/json",new byte[0]),v);assertNull(v.value);
     }
+    @Test public void overlappingRefreshCannotOverwriteNewerResult(){
+        View v=new View(); CalendarTransport.Coordinator c=new CalendarTransport.Coordinator(v);
+        c.refresh(()->"a.b.c",()->true,r->{c.refresh(()->"a.b.c",()->true,x->new CalendarTransport.Response(401,"application/json",new byte[0]));return ok();});
+        assertNull(v.value);
+        c.refresh(()->"a.b.c",()->true,r->{c.refresh(()->"a.b.c",()->true,x->ok());throw new java.io.IOException();});
+        assertEquals(CalendarPayloadTest.wrap(""),v.value);
+    }
+    @Test public void sameTokenLogoutAndReconnectInvalidateInFlightResponse(){
+        View v=new View(); CalendarTransport.Coordinator c=new CalendarTransport.Coordinator(v);
+        c.refresh(()->"a.b.c",()->true,r->{c.invalidate();return ok();});assertNull(v.value);
+        c.refresh(()->"a.b.c",()->true,r->ok());assertEquals(CalendarPayloadTest.wrap(""),v.value);
+        c.invalidate();assertNull(v.value);
+    }
     @Test(expected=IllegalStateException.class) public void activationRemainsDisabled(){CalendarTransport.connect();}
 }

@@ -22,5 +22,20 @@ public final class CalendarTransport {
             if(CalendarPayload.valid(json) && online.getAsBoolean() && session.equals(token.get())) renderer.render(json);
         } catch(Exception e) { renderer.clear(); }
     }
+    /** One coordinator per view. All session/connectivity lifecycle changes must invalidate it. */
+    static final class Coordinator {
+        private long generation;
+        private final Renderer view;
+        Coordinator(Renderer view){this.view=view;}
+        synchronized void invalidate(){generation++;view.clear();}
+        void refresh(Supplier<String> token, BooleanSupplier online, Exchange exchange){
+            final long request;
+            synchronized(this){request=++generation;view.clear();}
+            CalendarTransport.refresh(token,online,exchange,new Renderer(){
+                public void clear(){synchronized(Coordinator.this){if(request==generation)view.clear();}}
+                public void render(String json){synchronized(Coordinator.this){if(request==generation && online.getAsBoolean())view.render(json);}}
+            });
+        }
+    }
     public static void connect() { StagingBoundary.approvedEndpoint(StagingBoundary.CANDIDATE_ORIGIN); }
 }
