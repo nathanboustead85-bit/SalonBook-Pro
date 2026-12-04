@@ -98,3 +98,6 @@ jobs:
           else:
               print('No prior release returned; first-release recovery plan required')
           PY
+
+      - name: Construct blocked first release plan from verified cloud inventory
+        run: node staging-hosting/release-preflight.cjs "$RUNNER_TEMP/hosting-sites.json" "$RUNNER_TEMP/hosting-releases.json"

@@ -2,7 +2,7 @@ name: Staging Hosting identity plan validation
 on:
   push:
     branches: [boustio-release-integration]
-    paths: ['staging-hosting/first-release*.cjs', 'staging-hosting/FIRST-RELEASE.md', 'staging-hosting/deployment-identity-plan.json', 'staging-hosting/IDENTITY-REVIEW.md', '.github/workflows/staging-hosting-identity-plan.yml']
+    paths: ['staging-hosting/release-preflight*.cjs', 'staging-hosting/first-release*.cjs', 'staging-hosting/FIRST-RELEASE.md', 'staging-hosting/deployment-identity-plan.json', 'staging-hosting/IDENTITY-REVIEW.md', '.github/workflows/staging-hosting-identity-plan.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -29,3 +29,6 @@ jobs:
 
       - name: Test first release recovery and HTTPS verification contracts offline
         run: node --test staging-hosting/first-release.test.cjs
+
+      - name: Verify first release preflight rejects changed scope and baseline
+        run: node --test staging-hosting/release-preflight.test.cjs
