@@ -36,7 +36,7 @@ async function publish(){
  if(required.length){const u=new URL(p.uploadUrl);a.equal(u.protocol,'https:');a.equal(u.hostname,'upload-firebasehosting.googleapis.com');a(!u.username&&!u.password&&!u.search&&!u.hash);a.equal(u.pathname,'/upload/'+version.name+'/files');await api(u.href.replace(/\/$/,'')+'/'+hash,'POST',compressed,true);}
  await api(v+'?updateMask=status','PATCH',{status:'FINALIZED'});
  const latest=await api(base+'/releases?pageSize=10');a(!latest.nextPageToken);a.deepEqual(latest.releases||[],[]);
- const release=await api(base+'/releases?versionName='+encodeURIComponent(version.name),'POST',{type:'DEPLOY',message:'Approved static staging connectivity check'});
+ const release=await api(base+'/releases?versionName='+encodeURIComponent(version.name),'POST',{message:'Approved static staging connectivity check'});
  console.log('Created staging release '+release.name);
  await verifyHttps();console.log('HTTPS content and security headers verified');
 }
