@@ -25,6 +25,7 @@ jobs:
       - run: node --test hosting-backend-emulator/staging-calendar-contract.test.cjs
       - run: node --test hosting-backend-emulator/staging-auth-adapter.test.cjs
       - run: node --test hosting-backend-emulator/staging-calendar-service.test.cjs
+      - run: node --test hosting-backend-emulator/staging-http-boundary.test.cjs
       - run: node --test hosting-backend-emulator/staging-firestore-adapter.test.cjs
       - run: node --test hosting-backend-emulator/environment-isolation.test.cjs
       - name: Reject unapproved staging activation
