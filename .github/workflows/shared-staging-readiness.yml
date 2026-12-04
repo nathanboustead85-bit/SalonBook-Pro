@@ -102,6 +102,6 @@ jobs:
           script: |
             adb install -r staging-android/build/outputs/apk/debug/staging-android-debug.apk
             adb install -r staging-android/build/outputs/apk/androidTest/debug/staging-android-debug-androidTest.apk
-            adb shell am instrument -w uk.co.boustio.staging.test/uk.co.boustio.staging.PlatformLifecycleRunner | tee /tmp/platform-lifecycle.log
+            adb shell am instrument -w -r uk.co.boustio.staging.test/uk.co.boustio.staging.PlatformLifecycleRunner > /tmp/platform-lifecycle.log && cat /tmp/platform-lifecycle.log
             grep -F 'Platform lifecycle checks passed: background, resume, close and reopen.' /tmp/platform-lifecycle.log
             grep -F 'INSTRUMENTATION_CODE: -1' /tmp/platform-lifecycle.log
