@@ -1,0 +1,40 @@
+name: Staging Hosting authentication only
+on:
+  workflow_dispatch:
+permissions: {}
+jobs:
+  verify:
+    if: github.ref == 'refs/heads/boustio-release-integration' && github.repository_id == '1438383994'
+    environment: boustio-hosting-release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check launch gates remain closed
+        run: |
+          node <<'JS'
+          const a=require('node:assert/strict'),c=require('./docs/shared-staging-environment.json'),g=require('./security/phase51-consolidated-gates.json');
+          a.equal(c.approval,null);a.equal(c.projectId,null);
+          for(const k of ['liveBookings','payments','messaging','deployment','devMigration'])a.equal(c[k],false);
+          a.equal(Object.keys(g.gates).length,7);a(Object.values(g.gates).every(x=>x.status==='OPEN'));
+          JS
+      - uses: google-github-actions/auth@v2
+        id: auth
+        with:
+          workload_identity_provider: projects/1035453677284/locations/global/workloadIdentityPools/boustio-github-hosting-staging/providers/github-actions
+          service_account: boustio-staging-hosting-deploy@boustio-staging.iam.gserviceaccount.com
+          token_format: access_token
+          access_token_lifetime: 300s
+          create_credentials_file: false
+          export_environment_variables: false
+      - name: Read staging Hosting site only
+        env:
+          ACCESS_TOKEN: ${{ steps.auth.outputs.access_token }}
+        run: |
+          set -eu
+          test -n "$ACCESS_TOKEN"
+          curl --silent --show-error --fail --max-time 30 -H "Authorization: Bearer $ACCESS_TOKEN" https://firebasehosting.googleapis.com/v1beta1/projects/boustio-staging/sites/boustio-staging | python -c 'import json,sys; d=json.load(sys.stdin); assert d["name"].endswith("/sites/boustio-staging"); assert d["defaultUrl"]=="https://boustio-staging.web.app"; print("Staging Hosting read-only authentication verified")'
