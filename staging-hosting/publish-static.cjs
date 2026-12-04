@@ -30,8 +30,10 @@ async function publish(){
  const compressed=zlib.gzipSync(fs.readFileSync(root+'/public/index.html'));
  const hash=crypto.createHash('sha256').update(compressed).digest('hex');
  const p=await api(v+':populateFiles','POST',{files:{'/index.html':hash}});
- a(Array.isArray(p.uploadRequiredHashes));a(p.uploadRequiredHashes.every(h=>h===hash));
- if(p.uploadRequiredHashes.length){const u=new URL(p.uploadUrl);a.equal(u.protocol,'https:');a.equal(u.hostname,'upload-firebasehosting.googleapis.com');a(!u.username&&!u.password&&!u.search&&!u.hash);a.equal(u.pathname,'/upload/'+version.name+'/files');await api(u.href.replace(/\/$/,'')+'/'+hash,'POST',compressed,true);}
+ const required=p.uploadRequiredHashes===undefined?[]:p.uploadRequiredHashes;
+ a(Array.isArray(required));a(required.every(h=>h===hash));
+ console.log('Required file uploads: '+required.length);
+ if(required.length){const u=new URL(p.uploadUrl);a.equal(u.protocol,'https:');a.equal(u.hostname,'upload-firebasehosting.googleapis.com');a(!u.username&&!u.password&&!u.search&&!u.hash);a.equal(u.pathname,'/upload/'+version.name+'/files');await api(u.href.replace(/\/$/,'')+'/'+hash,'POST',compressed,true);}
  await api(v+'?updateMask=status','PATCH',{status:'FINALIZED'});
  const latest=await api(base+'/releases?pageSize=10');a(!latest.nextPageToken);a.deepEqual(latest.releases||[],[]);
  const release=await api(base+'/releases?versionName='+encodeURIComponent(version.name),'POST',{type:'DEPLOY',message:'Approved static staging connectivity check'});
