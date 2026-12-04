@@ -1,0 +1,17 @@
+{
+  "project": "boustio-staging",
+  "region": "europe-west2",
+  "activationApproved": false,
+  "proposedRuntimeIdentity": "boustio-staging-calendar@boustio-staging.iam.gserviceaccount.com",
+  "proposedRuntimeRoles": [
+    "roles/datastore.viewer",
+    "roles/firebaseauth.viewer"
+  ],
+  "reviewRequired": [
+    "Verify exact permissions for token revocation checks",
+    "Verify effective inherited grants and synthetic fixture isolation",
+    "Verify App Check and budget alerts",
+    "Independent review and separate owner approval"
+  ],
+  "deploymentEnabled": false
+}

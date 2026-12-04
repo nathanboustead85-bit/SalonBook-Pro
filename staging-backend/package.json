@@ -1,0 +1,11 @@
+{
+  "name": "boustio-staging-backend",
+  "private": true,
+  "main": "index.cjs",
+  "engines": {
+    "node": "22"
+  },
+  "dependencies": {
+    "firebase-functions": "6.4.0"
+  }
+}
