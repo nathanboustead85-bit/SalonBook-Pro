@@ -101,3 +101,6 @@ jobs:
 
       - name: Construct blocked first release plan from verified cloud inventory
         run: node staging-hosting/release-preflight.cjs "$RUNNER_TEMP/hosting-sites.json" "$RUNNER_TEMP/hosting-releases.json"
+
+      - name: Prepare exact staging-only deployment command without executing
+        run: node staging-hosting/protected-release.cjs "$RUNNER_TEMP/hosting-sites.json" "$RUNNER_TEMP/hosting-releases.json"

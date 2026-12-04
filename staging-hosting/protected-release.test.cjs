@@ -1,0 +1,4 @@
+const {test}=require('node:test'),a=require('node:assert/strict'),{prepare,command}=require('./protected-release.cjs');
+test('exact staging-only command remains disabled',()=>{const c=prepare(['boustio-staging'],[]);a.equal(c.enabled,false);a.deepEqual(c.args,['deploy','--only','hosting','--project','boustio-staging','--config','firebase.json','--non-interactive'])});
+test('foreign site or changed baseline rejected',()=>{a.throws(()=>prepare(['production'],[]));a.throws(()=>prepare(['boustio-staging'],[{}]))});
+test('approval cannot be asserted through this preparation helper',()=>{const p={project:'boustio-staging',site:'boustio-staging',activation:'BLOCKED',cloudWrites:false};a.throws(()=>command(p,{independentReview:true,ownerApproval:true}));a.throws(()=>command(p,{independentReview:false,ownerApproval:true}))});
