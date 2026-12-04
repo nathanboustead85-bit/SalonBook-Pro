@@ -1,6 +1,11 @@
 name: Staging Hosting authentication only
 on:
   workflow_dispatch:
+    inputs:
+      publish_static:
+        description: 'Publish approved static staging page only'
+        type: boolean
+        default: false
   push:
     branches: [boustio-release-integration]
     paths: ['.github/workflows/staging-hosting-release.yml']
@@ -108,3 +113,10 @@ jobs:
 
       - name: Prepare exact staging-only deployment command without executing
         run: node staging-hosting/protected-release.cjs "$RUNNER_TEMP/hosting-sites.json" "$RUNNER_TEMP/hosting-releases.json"
+
+      - name: Publish approved static staging candidate and verify HTTPS
+        if: inputs.publish_static == true
+        env:
+          ACCESS_TOKEN: ${{ steps.auth.outputs.access_token }}
+          PUBLISH_STATIC: ${{ inputs.publish_static }}
+        run: node staging-hosting/publish-static.cjs
