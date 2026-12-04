@@ -59,3 +59,42 @@ jobs:
           set -eu
           test -n "$ACCESS_TOKEN"
           curl --silent --show-error --fail --max-time 30 -H "Authorization: Bearer $ACCESS_TOKEN" https://firebasehosting.googleapis.com/v1beta1/projects/boustio-staging/sites/boustio-staging | python -c 'import json,sys; d=json.load(sys.stdin); assert d["name"].endswith("/sites/boustio-staging"); assert d["defaultUrl"]=="https://boustio-staging.web.app"; print("Staging Hosting read-only authentication verified")'
+
+      - name: Verify static candidate and record digest
+        run: |
+          node <<'JS'
+          const a=require('node:assert/strict'),fs=require('node:fs'),crypto=require('node:crypto');
+          const c=require('./staging-hosting/firebase.json'),p=require('./staging-hosting/deployment-identity-plan.json');
+          a.deepEqual(Object.keys(c),['hosting']);a.equal(c.hosting.site,'boustio-staging');a.equal(c.hosting.public,'public');a.equal(c.hosting.rewrites,undefined);
+          a.equal(p.deploymentEnabled,false);a.equal(p.status,'UNAPPROVED');
+          a.deepEqual(fs.readdirSync('staging-hosting/public'),['index.html']);
+          const file='staging-hosting/public/index.html';a(fs.lstatSync(file).isFile());
+          const html=fs.readFileSync(file,'utf8');a(html.includes('Bookings, payments and messaging are disabled.'));a(!/<(?:script|form|iframe|link|img)\b/i.test(html));a(!/https?:\/\//i.test(html));
+          for(const file of ['staging-hosting/firebase.json',fileSafe()]) console.log(file+' SHA256 '+crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex'));
+          function fileSafe(){return 'staging-hosting/public/index.html'}
+          JS
+      - name: Read site inventory and release baseline without changes
+        env:
+          ACCESS_TOKEN: ${{ steps.auth.outputs.access_token }}
+        run: |
+          set -eu
+          base=https://firebasehosting.googleapis.com/v1beta1/projects/boustio-staging
+          curl --silent --show-error --fail --max-time 30 -H "Authorization: Bearer $ACCESS_TOKEN" "$base/sites?pageSize=100" > "$RUNNER_TEMP/hosting-sites.json"
+          curl --silent --show-error --fail --max-time 30 -H "Authorization: Bearer $ACCESS_TOKEN" "$base/sites/boustio-staging/releases?pageSize=10" > "$RUNNER_TEMP/hosting-releases.json"
+          python <<'PY'
+          import json,os
+          from pathlib import Path
+          root=Path(os.environ['RUNNER_TEMP'])
+          sites=json.loads((root/'hosting-sites.json').read_text())
+          assert not sites.get('nextPageToken'), 'Incomplete site inventory'
+          names=[s['name'].split('/')[-1] for s in sites.get('sites',[])]
+          assert names==['boustio-staging'], 'Unexpected Hosting site inventory'
+          print('Single staging site verified')
+          releases=json.loads((root/'hosting-releases.json').read_text()).get('releases',[])
+          if releases:
+              r=releases[0]
+              print('Latest release:',r.get('name'),'type:',r.get('type'),'version:',r.get('version',{}).get('name'))
+              print('Rollback baseline requires review before deployment')
+          else:
+              print('No prior release returned; first-release recovery plan required')
+          PY
