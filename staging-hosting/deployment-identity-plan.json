@@ -1,0 +1,16 @@
+{
+  "status": "UNAPPROVED",
+  "project": "boustio-staging",
+  "projectNumber": "1035453677284",
+  "site": "boustio-staging",
+  "proposedServiceAccount": "boustio-staging-hosting-deployer@boustio-staging.iam.gserviceaccount.com",
+  "proposedPool": "boustio-hosting-release",
+  "proposedProvider": "github-actions",
+  "branch": "boustio-release-integration",
+  "workflow": ".github/workflows/staging-hosting-release.yml",
+  "environment": "boustio-hosting-release",
+  "event": "workflow_dispatch",
+  "condition": "assertion.repository_id == '1438383994' && assertion.repository_owner_id == '346351662' && assertion.repository == 'nathanboustead85-bit/SalonBook-Pro' && assertion.ref == 'refs/heads/boustio-release-integration' && assertion.workflow_ref == 'nathanboustead85-bit/SalonBook-Pro/.github/workflows/staging-hosting-release.yml@refs/heads/boustio-release-integration' && assertion.environment == 'boustio-hosting-release' && assertion.event_name == 'workflow_dispatch'",
+  "roleReview": "Hosting-only custom role to be independently validated; no project-wide editor, owner, Firebase Admin or service account keys",
+  "deploymentEnabled": false
+}
