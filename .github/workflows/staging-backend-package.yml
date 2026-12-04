@@ -24,7 +24,7 @@ jobs:
           node <<'NODE'
           const a=require('node:assert/strict'),vm=require('node:vm'),fs=require('node:fs');
           const exports={};
-          vm.runInNewContext(fs.readFileSync('staging-backend/index.cjs','utf8'),{exports,require:n=>{a.equal(n,'firebase-functions/v2/https');return {onRequest:(opts,fn)=>{a.equal(opts.invoker,'private');a.equal(opts.maxInstances,1);return fn;}}}});
+          vm.runInNewContext(fs.readFileSync('staging-backend/index.cjs','utf8'),{exports,require:n=>{a.equal(n,'firebase-functions/v2/https');return {onRequest:(opts,fn)=>{a.equal(opts.invoker,'private');a.equal(opts.serviceAccount,'boustio-staging-calendar@boustio-staging.iam.gserviceaccount.com');a.equal(opts.maxInstances,1);return fn;}}}});
           let status,body;
           exports.stagingCalendar({}, {set:(k,v)=>{a.equal(k,'Cache-Control');a.equal(v,'no-store');},status:s=>{status=s;return {json:b=>{body=b;}}}});
           a.equal(status,503);a.equal(body.acceptingBookings,false);
