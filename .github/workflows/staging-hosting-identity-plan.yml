@@ -2,7 +2,7 @@ name: Staging Hosting identity plan validation
 on:
   push:
     branches: [boustio-release-integration]
-    paths: ['staging-hosting/protected-release*.cjs', 'staging-hosting/release-preflight*.cjs', 'staging-hosting/first-release*.cjs', 'staging-hosting/FIRST-RELEASE.md', 'staging-hosting/deployment-identity-plan.json', 'staging-hosting/IDENTITY-REVIEW.md', '.github/workflows/staging-hosting-identity-plan.yml']
+    paths: ['staging-hosting/recovery-guard*.cjs', 'staging-hosting/protected-release*.cjs', 'staging-hosting/release-preflight*.cjs', 'staging-hosting/first-release*.cjs', 'staging-hosting/FIRST-RELEASE.md', 'staging-hosting/deployment-identity-plan.json', 'staging-hosting/IDENTITY-REVIEW.md', '.github/workflows/staging-hosting-identity-plan.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -10,7 +10,7 @@ jobs:
   validate:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
       - name: Validate proposed identity and closed activation
@@ -35,3 +35,6 @@ jobs:
 
       - name: Test restricted deployment command preparation
         run: node --test staging-hosting/protected-release.test.cjs
+
+      - name: Test recovery ownership and approval boundary
+        run: node --test staging-hosting/recovery-guard.test.cjs

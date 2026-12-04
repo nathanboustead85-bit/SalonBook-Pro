@@ -5,6 +5,9 @@ on:
     branches: [boustio-release-integration]
     paths: ['.github/workflows/staging-hosting-release.yml']
 permissions: {}
+concurrency:
+  group: boustio-staging-hosting-release
+  cancel-in-progress: false
 jobs:
   registration:
     if: github.event_name == 'push'
@@ -20,7 +23,7 @@ jobs:
       contents: read
       id-token: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
       - name: Check launch gates remain closed
@@ -32,7 +35,7 @@ jobs:
           a.equal(Object.keys(g.gates).length,7);a(Object.values(g.gates).every(x=>x.status==='OPEN'));
           JS
       - name: Inspect selected OIDC identity claims without exposing token
-        uses: actions/github-script@v7
+        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
         with:
           script: |
             const token = await core.getIDToken('https://iam.googleapis.com/projects/1035453677284/locations/global/workloadIdentityPools/boustio-github-hosting-staging/providers/github-actions');
@@ -42,8 +45,9 @@ jobs:
               core.info(key + ': ' + JSON.stringify(value));
             }
             const expected = 'repo:nathanboustead85-bit@346351662/SalonBook-Pro@1438383994:environment:boustio-hosting-release';
-            if (claims.sub !== expected) core.setFailed('Subject differs from the configured IAM principal');
-      - uses: google-github-actions/auth@v2
+            const required = {sub:expected,repository:'nathanboustead85-bit/SalonBook-Pro',repository_id:'1438383994',repository_owner_id:'346351662',ref:'refs/heads/boustio-release-integration',environment:'boustio-hosting-release',event_name:'workflow_dispatch',workflow_ref:'nathanboustead85-bit/SalonBook-Pro/.github/workflows/staging-hosting-release.yml@refs/heads/boustio-release-integration'};
+            for (const [key,value] of Object.entries(required)) if (claims[key] !== value) core.setFailed('Unexpected OIDC claim: '+key);
+      - uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed # v2
         id: auth
         with:
           workload_identity_provider: projects/1035453677284/locations/global/workloadIdentityPools/boustio-github-hosting-staging/providers/github-actions
