@@ -6,14 +6,25 @@ final class RecoveryPolicy {
     private long epoch;
     private long lastNetworkEvent=-1;
     private long claimedEpoch=-1;
+    private boolean closed;
     private final CalendarTransport.Coordinator calendar;
     RecoveryPolicy(CalendarTransport.Coordinator calendar){this.calendar=calendar;}
     record Decision(long epoch, long delayMillis) {}
     synchronized Decision lifecycle(boolean online, boolean foreground, boolean authenticated, boolean networkChanged){
+        if(closed)return null;
         boolean changed=this.online!=online || this.foreground!=foreground || this.authenticated!=authenticated || networkChanged;
         this.online=online;this.foreground=foreground;this.authenticated=authenticated;
         if(!changed)return null;
         epoch++;failures=0;calendar.invalidate();
+        return eligible()?new Decision(epoch,0):null;
+    }
+    synchronized void close(){
+        if(closed)return;
+        closed=true;epoch++;failures=0;calendar.invalidate();
+    }
+    synchronized Decision sessionChanged(boolean authenticated){
+        if(closed)return null;
+        this.authenticated=authenticated;epoch++;failures=0;calendar.invalidate();
         return eligible()?new Decision(epoch,0):null;
     }
     // Sequence is assigned at event observation, before asynchronous delivery.
@@ -43,5 +54,5 @@ final class RecoveryPolicy {
         });
         return completed(decision.epoch(),retry[0]);
     }
-    private boolean eligible(){return online && foreground && authenticated;}
+    private boolean eligible(){return !closed && online && foreground && authenticated;}
 }

@@ -33,6 +33,23 @@ public class RecoveryIntegrationTest {
         assertNull(policy.networkEvent(10,true,false));
         assertNotNull(policy.networkEvent(12,true,false));
     }
+    @Test public void closureAndSessionReplacementInvalidatePendingWork(){
+        var view=new CalendarTransportTest.View();
+        var policy=new RecoveryPolicy(new CalendarTransport.Coordinator(view));
+        var first=policy.lifecycle(true,true,true,false);
+        var next=policy.sessionChanged(true);
+        assertFalse(policy.current(first));assertTrue(policy.current(next));
+        policy.execute(next,()->"a.b.c",()->true,r->{policy.close();return CalendarTransportTest.ok();});
+        assertNull(view.value);assertFalse(policy.current(next));
+        assertNull(policy.networkEvent(20,true,true));
+        assertNull(policy.sessionChanged(true));
+        assertNull(policy.lifecycle(true,true,true,true));
+        policy.close();
+        var reopened=new RecoveryPolicy(new CalendarTransport.Coordinator(view));
+        var fresh=reopened.lifecycle(true,true,true,false);
+        reopened.execute(fresh,()->"a.b.c",()->true,r->CalendarTransportTest.ok());
+        assertEquals(CalendarPayloadTest.wrap(""),view.value);
+    }
     @Test public void unauthorizedDoesNotRetry(){
         var view=new CalendarTransportTest.View();
         var policy=new RecoveryPolicy(new CalendarTransport.Coordinator(view));
