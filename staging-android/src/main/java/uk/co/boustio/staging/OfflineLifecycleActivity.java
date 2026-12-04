@@ -8,6 +8,9 @@ import android.widget.TextView;
 public final class OfflineLifecycleActivity extends Activity {
     private RecoveryLifecycle bridge;
     private TextView label;
+    private int exchanges;
+    private boolean failNext;
+    private Runnable lastScheduled;
     private final Handler handler=new Handler(Looper.getMainLooper());
     @Override public void onCreate(Bundle state){
         super.onCreate(state);
@@ -18,13 +21,16 @@ public final class OfflineLifecycleActivity extends Activity {
         });
         bridge=new RecoveryLifecycle(new RecoveryPolicy(coordinator),new RecoveryLifecycle.Scheduler(){
             public void cancel(){handler.removeCallbacksAndMessages(null);}
-            public void schedule(long delay,Runnable task){handler.postDelayed(task,delay);}
-        },()->"local.test.fixture",()->true,r->new CalendarTransport.Response(200,"application/json",
-            "{\"synthetic\":true,\"acceptingBookings\":false,\"appointments\":[]}".getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+            public void schedule(long delay,Runnable task){lastScheduled=task;handler.postDelayed(task,delay);}
+        },()->"local.test.fixture",()->true,r->{exchanges++;if(failNext){failNext=false;throw new java.io.IOException();}return new CalendarTransport.Response(200,"application/json",
+            "{\"synthetic\":true,\"acceptingBookings\":false,\"appointments\":[]}".getBytes(java.nio.charset.StandardCharsets.UTF_8));});
         bridge.session(true);bridge.network(1,true,false);
     }
     @Override protected void onStart(){super.onStart();bridge.foreground(true);}
     @Override protected void onStop(){bridge.foreground(false);super.onStop();}
     @Override protected void onDestroy(){bridge.close();super.onDestroy();}
+    void rehearseRetry(){failNext=true;bridge.session(true);}
+    Runnable scheduledTask(){return lastScheduled;}
+    int exchangeCount(){return exchanges;}
     String status(){return label.getText().toString();}
 }

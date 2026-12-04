@@ -29,7 +29,18 @@ public final class PlatformLifecycleRunner extends Instrumentation {
             runOnMainSync(first::finish);waitForIdleSync();
             a=startActivitySync(intent);
             check(a,"Offline rehearsal: synthetic calendar");
-            final Activity second=a;runOnMainSync(second::finish);waitForIdleSync();
+            final OfflineLifecycleActivity second=(OfflineLifecycleActivity)a;
+            runOnMainSync(second::rehearseRetry);waitForIdleSync();
+            final Runnable[] stale=new Runnable[1];
+            final int[] count=new int[1];
+            runOnMainSync(()->{stale[0]=second.scheduledTask();count[0]=second.exchangeCount();second.recreate();});
+            long deadline=android.os.SystemClock.uptimeMillis()+10000;
+            while(!second.isDestroyed() && android.os.SystemClock.uptimeMillis()<deadline){android.os.SystemClock.sleep(50);waitForIdleSync();}
+            if(!second.isDestroyed())throw new AssertionError("Activity recreation did not destroy original");
+            runOnMainSync(()->{
+                stale[0].run();
+                if(second.exchangeCount()!=count[0] || !second.status().equals("Offline rehearsal: cleared"))throw new AssertionError("Destroyed activity accepted stale retry");
+            });
             result.putString("stream","Platform lifecycle checks passed: background, resume, close and reopen.\n");
             finish(Activity.RESULT_OK,result);
         }catch(Throwable error){
