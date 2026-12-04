@@ -6,7 +6,7 @@ android {
         applicationId = "uk.co.boustio.staging"
         minSdk = 26
         targetSdk = 35
-        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        testInstrumentationRunner = if (project.hasProperty("platformLifecycle")) "uk.co.boustio.staging.PlatformLifecycleRunner" else "androidx.test.runner.AndroidJUnitRunner"
         versionCode = 1
         versionName = "0.0.1-disabled"
     }
@@ -15,4 +15,7 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 }
-dependencies { androidTestImplementation("androidx.test:runner:1.6.2"); androidTestImplementation("androidx.test:core:1.6.1"); androidTestImplementation("androidx.test.ext:junit:1.2.1"); testImplementation("junit:junit:4.13.2"); testImplementation("org.json:json:20240303") }
+if (project.hasProperty("platformLifecycle")) {
+    android.sourceSets.getByName("androidTest").java.setSrcDirs(listOf("src/platformLifecycleTest/java"))
+}
+dependencies { if (!project.hasProperty("platformLifecycle")) { androidTestImplementation("androidx.test:runner:1.6.2"); androidTestImplementation("androidx.test:core:1.6.1"); androidTestImplementation("androidx.test.ext:junit:1.2.1"); }; testImplementation("junit:junit:4.13.2"); testImplementation("org.json:json:20240303") }

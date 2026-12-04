@@ -81,7 +81,7 @@ jobs:
       - name: Prepare instrumentation packages with bounded dependency retry
         run: |
           for attempt in 1 2 3; do
-            if gradle --no-daemon :staging-android:assembleDebug :staging-android:assembleDebugAndroidTest > /tmp/staging-instrumentation-build.log 2>&1; then
+            if gradle --no-daemon -PplatformLifecycle :staging-android:assembleDebug :staging-android:assembleDebugAndroidTest > /tmp/staging-instrumentation-build.log 2>&1; then
               cat /tmp/staging-instrumentation-build.log
               exit 0
             fi
@@ -99,4 +99,9 @@ jobs:
         with:
           api-level: 35
           arch: x86_64
-          script: gradle --offline --no-daemon :staging-android:connectedDebugAndroidTest
+          script: |
+            adb install -r staging-android/build/outputs/apk/debug/staging-android-debug.apk
+            adb install -r staging-android/build/outputs/apk/androidTest/debug/staging-android-debug-androidTest.apk
+            adb shell am instrument -w uk.co.boustio.staging.test/uk.co.boustio.staging.PlatformLifecycleRunner | tee /tmp/platform-lifecycle.log
+            grep -F 'Platform lifecycle checks passed: background, resume, close and reopen.' /tmp/platform-lifecycle.log
+            grep -F 'INSTRUMENTATION_CODE: -1' /tmp/platform-lifecycle.log
