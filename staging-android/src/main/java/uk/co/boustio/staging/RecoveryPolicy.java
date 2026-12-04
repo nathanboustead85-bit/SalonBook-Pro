@@ -43,9 +43,10 @@ final class RecoveryPolicy {
     synchronized boolean current(Decision d){return d!=null && d.epoch()==epoch && eligible();}
     // Caller supplies a simulated exchange and schedules only returned decisions.
     Decision execute(Decision decision, java.util.function.Supplier<String> token, java.util.function.BooleanSupplier onlineNow, CalendarTransport.Exchange exchange){
-        synchronized(this){if(!current(decision)||claimedEpoch==decision.epoch())return null;claimedEpoch=decision.epoch();}
+        final long reservation;
+        synchronized(this){if(!current(decision)||claimedEpoch==decision.epoch())return null;claimedEpoch=decision.epoch();reservation=calendar.reserve();}
         final boolean[] retry={false};
-        calendar.refresh(token,onlineNow,request->{
+        calendar.refreshReserved(reservation,token,onlineNow,request->{
             try{
                 var response=exchange.execute(request);
                 retry[0]=response==null || response.status()==429 || response.status()>=500;

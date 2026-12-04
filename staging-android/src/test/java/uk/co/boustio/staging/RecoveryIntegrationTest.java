@@ -50,6 +50,35 @@ public class RecoveryIntegrationTest {
         reopened.execute(fresh,()->"a.b.c",()->true,r->CalendarTransportTest.ok());
         assertEquals(CalendarPayloadTest.wrap(""),view.value);
     }
+    @Test public void reservedRefreshCannotStartAfterInvalidation(){
+        var view=new CalendarTransportTest.View();
+        var coordinator=new CalendarTransport.Coordinator(view);
+        long old=coordinator.reserve();coordinator.invalidate();
+        coordinator.refresh(()->"a.b.c",()->true,r->CalendarTransportTest.ok());
+        coordinator.refreshReserved(old,()->"a.b.c",()->true,r->{fail();return null;});
+        assertEquals(CalendarPayloadTest.wrap(""),view.value);
+    }
+    @Test public void concurrentSessionReplacementSuppressesOldFailure() throws Exception {
+        var view=new CalendarTransportTest.View();
+        var policy=new RecoveryPolicy(new CalendarTransport.Coordinator(view));
+        var entered=new java.util.concurrent.CountDownLatch(1);
+        var release=new java.util.concurrent.CountDownLatch(1);
+        var pool=java.util.concurrent.Executors.newSingleThreadExecutor();
+        try{
+            var first=policy.lifecycle(true,true,true,false);
+            var pending=pool.submit(()->policy.execute(first,()->"a.b.c",()->true,r->{
+                entered.countDown();
+                if(!release.await(5,java.util.concurrent.TimeUnit.SECONDS))throw new java.io.IOException();
+                throw new java.io.IOException();
+            }));
+            assertTrue(entered.await(5,java.util.concurrent.TimeUnit.SECONDS));
+            var fresh=policy.sessionChanged(true);
+            policy.execute(fresh,()->"d.e.f",()->true,r->CalendarTransportTest.ok());
+            release.countDown();
+            assertNull(pending.get(5,java.util.concurrent.TimeUnit.SECONDS));
+            assertEquals(CalendarPayloadTest.wrap(""),view.value);
+        }finally{release.countDown();pool.shutdownNow();}
+    }
     @Test public void unauthorizedDoesNotRetry(){
         var view=new CalendarTransportTest.View();
         var policy=new RecoveryPolicy(new CalendarTransport.Coordinator(view));

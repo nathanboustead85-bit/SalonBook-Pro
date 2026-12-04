@@ -29,9 +29,15 @@ public final class CalendarTransport {
         Coordinator(Renderer view){this.view=view;}
         synchronized void invalidate(){generation++;view.clear();}
         void refresh(Supplier<String> token, BooleanSupplier online, Exchange exchange){
-            final long request;
-            synchronized(this){request=++generation;view.clear();}
-            CalendarTransport.refresh(token,online,exchange,new Renderer(){
+            refreshReserved(reserve(),token,online,exchange);
+        }
+        synchronized long reserve(){generation++;view.clear();return generation;}
+        void refreshReserved(long request,Supplier<String> token,BooleanSupplier online,Exchange exchange){
+            synchronized(this){if(request!=generation)return;}
+            CalendarTransport.refresh(token,online,r->{
+                synchronized(this){if(request!=generation)return null;}
+                return exchange.execute(r);
+            },new Renderer(){
                 public void clear(){synchronized(Coordinator.this){if(request==generation)view.clear();}}
                 public void render(String json){synchronized(Coordinator.this){if(request==generation && online.getAsBoolean())view.render(json);}}
             });
