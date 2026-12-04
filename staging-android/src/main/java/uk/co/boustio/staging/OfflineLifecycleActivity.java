@@ -14,7 +14,15 @@ public final class OfflineLifecycleActivity extends Activity {
     private final Handler handler=new Handler(Looper.getMainLooper());
     @Override public void onCreate(Bundle state){
         super.onCreate(state);
-        label=new TextView(this);setContentView(label);
+        var panel=new android.widget.LinearLayout(this);
+        panel.setOrientation(android.widget.LinearLayout.VERTICAL);
+        panel.setPadding(32,64,32,32);
+        var heading=new TextView(this);heading.setText("Boustio | Offline TEST");heading.setTextSize(24);panel.addView(heading);
+        var explanation=new TextView(this);explanation.setText("Synthetic calendar only. No live connection or customer data.");panel.addView(explanation);
+        label=new TextView(this);label.setTextSize(18);panel.addView(label);
+        var retry=new android.widget.Button(this);retry.setText("Simulate recovery");retry.setOnClickListener(v->rehearseRetry());panel.addView(retry);
+        var recreate=new android.widget.Button(this);recreate.setText("Recreate screen");recreate.setOnClickListener(v->recreate());panel.addView(recreate);
+        setContentView(panel);
         var coordinator=new CalendarTransport.Coordinator(new CalendarTransport.Renderer(){
             public void clear(){label.setText("Offline rehearsal: cleared");}
             public void render(String json){label.setText("Offline rehearsal: synthetic calendar");}

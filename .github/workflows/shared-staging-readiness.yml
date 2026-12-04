@@ -105,3 +105,20 @@ jobs:
             adb shell am instrument -w -r uk.co.boustio.staging.test/uk.co.boustio.staging.PlatformLifecycleRunner > /tmp/platform-lifecycle.log && cat /tmp/platform-lifecycle.log
             grep -F 'Platform lifecycle checks passed: background, resume, close and reopen.' /tmp/platform-lifecycle.log
             grep -F 'INSTRUMENTATION_CODE: -1' /tmp/platform-lifecycle.log
+
+      - name: Verify tested APK before distribution
+        run: |
+          APK=staging-android/build/outputs/apk/debug/staging-android-debug.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify "$APK"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep "package: name='uk.co.boustio.staging'"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump permissions "$APK" > /tmp/device-permissions.txt
+          ! grep -E 'android.permission.(INTERNET|ACCESS_NETWORK_STATE)' /tmp/device-permissions.txt
+          mkdir -p /tmp/boustio-offline-test
+          cp "$APK" /tmp/boustio-offline-test/Boustio-Offline-TEST.apk
+          cd /tmp/boustio-offline-test
+          sha256sum Boustio-Offline-TEST.apk > SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Boustio-Offline-TEST
+          path: /tmp/boustio-offline-test/
+          if-no-files-found: error
