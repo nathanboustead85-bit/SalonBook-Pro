@@ -1,0 +1,44 @@
+{
+  "date": "2026-12-04",
+  "workflowRun": 47430235828,
+  "source": "Owner-reported physical Samsung verification in conversation",
+  "tests": [
+    {
+      "name": "Installation and launch",
+      "result": "passed"
+    },
+    {
+      "name": "Simulated recovery",
+      "result": "passed"
+    },
+    {
+      "name": "Screen recreation",
+      "result": "passed"
+    },
+    {
+      "name": "Background recovery",
+      "result": "passed"
+    },
+    {
+      "name": "Closure and reopening",
+      "result": "passed"
+    },
+    {
+      "name": "Original two DEV appointments unchanged",
+      "result": "passed"
+    }
+  ],
+  "observedIssue": "Diagnostic heading clipped near status bar; inset-aware padding correction prepared, physical retest pending",
+  "scope": "Offline synthetic status display only; no actual calendar rows, cloud connectivity or production authorization verified",
+  "nextIntegration": {
+    "target": "Read-only staging website-to-Android calendar",
+    "prerequisites": [
+      "Verify staging rules and effective runtime identity permissions",
+      "Resolve synthetic authentication access",
+      "Independent security review and separate owner authorization",
+      "Verify actual HTTPS authentication and synthetic calendar on Samsung"
+    ],
+    "activationApproved": false
+  },
+  "productionGatesChanged": false
+}

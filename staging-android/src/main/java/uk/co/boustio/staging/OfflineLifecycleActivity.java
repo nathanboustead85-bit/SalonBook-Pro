@@ -16,13 +16,27 @@ public final class OfflineLifecycleActivity extends Activity {
         super.onCreate(state);
         var panel=new android.widget.LinearLayout(this);
         panel.setOrientation(android.widget.LinearLayout.VERTICAL);
-        panel.setPadding(32,64,32,32);
+        final float density=getResources().getDisplayMetrics().density;
+        final int padding=(int)(16*density+0.5f);
+        panel.setPadding(padding,padding,padding,padding);
+        panel.setOnApplyWindowInsetsListener((view,insets)->{
+            int top,bottom,left,right;
+            if(android.os.Build.VERSION.SDK_INT>=30){
+                var bars=insets.getInsets(android.view.WindowInsets.Type.systemBars() | android.view.WindowInsets.Type.displayCutout());
+                top=bars.top;bottom=bars.bottom;left=bars.left;right=bars.right;
+            }else{
+                top=insets.getSystemWindowInsetTop();bottom=insets.getSystemWindowInsetBottom();
+                left=insets.getSystemWindowInsetLeft();right=insets.getSystemWindowInsetRight();
+            }
+            view.setPadding(padding+left,padding+top,padding+right,padding+bottom);
+            return insets;
+        });
         var heading=new TextView(this);heading.setText("Boustio | Offline TEST");heading.setTextSize(24);panel.addView(heading);
         var explanation=new TextView(this);explanation.setText("Synthetic calendar only. No live connection or customer data.");panel.addView(explanation);
         label=new TextView(this);label.setTextSize(18);panel.addView(label);
         var retry=new android.widget.Button(this);retry.setText("Simulate recovery");retry.setOnClickListener(v->rehearseRetry());panel.addView(retry);
         var recreate=new android.widget.Button(this);recreate.setText("Recreate screen");recreate.setOnClickListener(v->recreate());panel.addView(recreate);
-        setContentView(panel);
+        setContentView(panel);panel.requestApplyInsets();
         var coordinator=new CalendarTransport.Coordinator(new CalendarTransport.Renderer(){
             public void clear(){label.setText("Offline rehearsal: cleared");}
             public void render(String json){label.setText("Offline rehearsal: synthetic calendar");}
