@@ -2,7 +2,7 @@ name: Staging Hosting identity plan validation
 on:
   push:
     branches: [boustio-release-integration]
-    paths: ['staging-hosting/deployment-identity-plan.json', 'staging-hosting/IDENTITY-REVIEW.md', '.github/workflows/staging-hosting-identity-plan.yml']
+    paths: ['staging-hosting/first-release*.cjs', 'staging-hosting/FIRST-RELEASE.md', 'staging-hosting/deployment-identity-plan.json', 'staging-hosting/IDENTITY-REVIEW.md', '.github/workflows/staging-hosting-identity-plan.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -26,3 +26,6 @@ jobs:
           for(const k of ['liveBookings','payments','messaging','deployment','devMigration'])a.equal(c[k],false);
           a.equal(Object.keys(g.gates).length,7);a(Object.values(g.gates).every(x=>x.status==='OPEN'));
           JS
+
+      - name: Test first release recovery and HTTPS verification contracts offline
+        run: node --test staging-hosting/first-release.test.cjs
