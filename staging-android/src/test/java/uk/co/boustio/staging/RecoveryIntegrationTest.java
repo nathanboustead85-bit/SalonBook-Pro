@@ -16,6 +16,23 @@ public class RecoveryIntegrationTest {
         assertNull(policy.execute(restored,()->"a.b.c",online::get,r->CalendarTransportTest.ok()));
         assertEquals(CalendarPayloadTest.wrap(""),view.value);
     }
+    @Test public void delayedNetworkEventsAndDuplicateExecutionAreIgnored(){
+        var view=new CalendarTransportTest.View();
+        var policy=new RecoveryPolicy(new CalendarTransport.Coordinator(view));
+        policy.lifecycle(false,true,true,false);
+        var connected=policy.networkEvent(10,true,false);
+        assertNull(policy.networkEvent(9,false,false));
+        assertTrue(policy.current(connected));
+        assertNull(policy.networkEvent(10,false,false));
+        policy.execute(connected,()->"a.b.c",()->true,r->{
+            assertNull(policy.execute(connected,()->"a.b.c",()->true,x->{fail();return null;}));
+            return CalendarTransportTest.ok();
+        });
+        assertEquals(CalendarPayloadTest.wrap(""),view.value);
+        policy.networkEvent(11,false,false);assertNull(view.value);
+        assertNull(policy.networkEvent(10,true,false));
+        assertNotNull(policy.networkEvent(12,true,false));
+    }
     @Test public void unauthorizedDoesNotRetry(){
         var view=new CalendarTransportTest.View();
         var policy=new RecoveryPolicy(new CalendarTransport.Coordinator(view));

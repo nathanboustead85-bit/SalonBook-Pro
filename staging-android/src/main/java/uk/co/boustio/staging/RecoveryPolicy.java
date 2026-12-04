@@ -4,6 +4,8 @@ final class RecoveryPolicy {
     private boolean online, foreground, authenticated;
     private int failures;
     private long epoch;
+    private long lastNetworkEvent=-1;
+    private long claimedEpoch=-1;
     private final CalendarTransport.Coordinator calendar;
     RecoveryPolicy(CalendarTransport.Coordinator calendar){this.calendar=calendar;}
     record Decision(long epoch, long delayMillis) {}
@@ -13,6 +15,12 @@ final class RecoveryPolicy {
         if(!changed)return null;
         epoch++;failures=0;calendar.invalidate();
         return eligible()?new Decision(epoch,0):null;
+    }
+    // Sequence is assigned at event observation, before asynchronous delivery.
+    synchronized Decision networkEvent(long sequence, boolean available, boolean switched){
+        if(sequence<0 || sequence<=lastNetworkEvent)return null;
+        lastNetworkEvent=sequence;
+        return lifecycle(available,foreground,authenticated,switched);
     }
     synchronized Decision completed(long requestEpoch,boolean retryableFailure){
         if(requestEpoch!=epoch || !eligible())return null;
@@ -24,7 +32,7 @@ final class RecoveryPolicy {
     synchronized boolean current(Decision d){return d!=null && d.epoch()==epoch && eligible();}
     // Caller supplies a simulated exchange and schedules only returned decisions.
     Decision execute(Decision decision, java.util.function.Supplier<String> token, java.util.function.BooleanSupplier onlineNow, CalendarTransport.Exchange exchange){
-        synchronized(this){if(!current(decision))return null;}
+        synchronized(this){if(!current(decision)||claimedEpoch==decision.epoch())return null;claimedEpoch=decision.epoch();}
         final boolean[] retry={false};
         calendar.refresh(token,onlineNow,request->{
             try{
