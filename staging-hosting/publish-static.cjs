@@ -14,7 +14,8 @@ async function publish(){
  const token=process.env.ACCESS_TOKEN;a(token);
  async function api(url,method='GET',body,raw=false){
  const r=await fetch(url,{method,redirect:'error',signal:AbortSignal.timeout(30000),headers:{Authorization:'Bearer '+token,...(body?{'Content-Type':raw?'application/octet-stream':'application/json'}:{})},body:body?(raw?body:JSON.stringify(body)):undefined});
- if(!r.ok)throw Error('Hosting API '+method+' failed: '+r.status);
+ if(!r.ok){let detail='';try{const e=await r.json();detail=String(e.error?.message||e.message||'').replace(/[\r\n]/g,' ').slice(0,600).split(token).join('[redacted]');}catch{}throw Error('Hosting API '+method+' '+new URL(url).pathname+' failed: '+r.status+' '+detail);}
+ console.log('Hosting API '+method+' '+new URL(url).pathname+' succeeded');
  return raw?null:r.json();
  }
  const project='https://firebasehosting.googleapis.com/v1beta1/projects/boustio-staging';
