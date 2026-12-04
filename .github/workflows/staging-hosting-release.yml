@@ -31,6 +31,18 @@ jobs:
           for(const k of ['liveBookings','payments','messaging','deployment','devMigration'])a.equal(c[k],false);
           a.equal(Object.keys(g.gates).length,7);a(Object.values(g.gates).every(x=>x.status==='OPEN'));
           JS
+      - name: Inspect selected OIDC identity claims without exposing token
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const token = await core.getIDToken('https://iam.googleapis.com/projects/1035453677284/locations/global/workloadIdentityPools/boustio-github-hosting-staging/providers/github-actions');
+            const claims = JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString('utf8'));
+            for (const key of ['sub','repository','repository_id','repository_owner_id','ref','environment','event_name','workflow_ref']) {
+              const value = claims[key];
+              core.info(key + ': ' + JSON.stringify(value));
+            }
+            const expected = 'repo:nathanboustead85-bit/SalonBook-Pro:environment:boustio-hosting-release';
+            if (claims.sub !== expected) core.warning('Subject differs from the configured IAM principal');
       - uses: google-github-actions/auth@v2
         id: auth
         with:
