@@ -1,0 +1,12 @@
+{
+  "project": "boustio-staging",
+  "site": "boustio-staging",
+  "origin": "https://boustio-staging.web.app",
+  "runId": 47338416426,
+  "version": "b55981b8b7f05221",
+  "release": "sites/boustio-staging/releases/1796388820411000",
+  "httpsVerified": true,
+  "scope": "static only",
+  "backendActivationApproved": false,
+  "productionGatesChanged": false
+}
