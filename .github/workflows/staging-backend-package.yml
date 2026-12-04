@@ -50,4 +50,4 @@ jobs:
         working-directory: staging-backend
         env:
           GCLOUD_PROJECT: demo-boustio-sdk
-        run: npx --no-install firebase emulators:exec --only firestore --project demo-boustio-sdk --config firebase.sdk-emulator.json "node --test sdk-emulator.test.cjs"
+        run: npx --no-install firebase emulators:exec --only firestore,auth --project demo-boustio-sdk --config firebase.sdk-emulator.json "node --test --test-concurrency=1 sdk-emulator.test.cjs auth-sdk-emulator.test.cjs"
