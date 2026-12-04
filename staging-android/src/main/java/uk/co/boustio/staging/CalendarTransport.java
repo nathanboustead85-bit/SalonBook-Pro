@@ -16,6 +16,7 @@ public final class CalendarTransport {
             String session=token.get();
             if (!online.getAsBoolean() || session==null || session.length()>16384 || !session.matches("[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+")) return;
             Request request=new Request(URI.create(StagingBoundary.CANDIDATE_ORIGIN+"/api/business-setup?calendar=1"),"Bearer "+session,5000,1048576,false);
+            if(!StagingRequestGuard.valid(request)) return;
             Response response=exchange.execute(request);
             if(response==null || response.status()!=200 || response.contentType()==null || !response.contentType().matches("(?i)application/json(?:;\\s*charset=utf-8)?") || response.body()==null || response.body().length>request.maxBytes()) return;
             String json=StandardCharsets.UTF_8.newDecoder().decode(java.nio.ByteBuffer.wrap(response.body())).toString();
