@@ -8,6 +8,7 @@ on:
       - 'staging-android/**'
       - 'staging-hosting/routing-candidate*'
       - 'staging-backend/index.cjs'
+      - 'staging-backend/access-candidate*'
       - 'settings.gradle.kts'
       - 'docs/shared-staging-environment.json'
       - 'firebase.backend-emulator.json'
@@ -31,6 +32,7 @@ jobs:
       - run: node --test hosting-backend-emulator/staging-firestore-adapter.test.cjs
       - run: node --test hosting-backend-emulator/environment-isolation.test.cjs
       - run: node --test staging-hosting/routing-candidate.test.cjs
+      - run: node --test staging-backend/access-candidate.test.cjs
       - name: Reject unapproved staging activation
         run: node -e "const c=require('./docs/shared-staging-environment.json'); const v=require('./hosting-backend-emulator/staging-readiness.cjs'); if(v.validate(c,c.approval).ready || c.projectId!==null || c.origin!==null || ['liveBookings','payments','messaging','deployment','devMigration'].some(k=>c[k]!==false)) process.exit(1)"
       - name: Preserve offline TEST manifest
