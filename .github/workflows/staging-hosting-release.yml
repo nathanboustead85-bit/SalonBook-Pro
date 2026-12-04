@@ -1,10 +1,19 @@
 name: Staging Hosting authentication only
 on:
   workflow_dispatch:
+  push:
+    branches: [boustio-release-integration]
+    paths: ['.github/workflows/staging-hosting-release.yml']
 permissions: {}
 jobs:
+  registration:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - run: echo 'Workflow registered. Manual dispatch required for authentication.'
   verify:
-    if: github.ref == 'refs/heads/boustio-release-integration' && github.repository_id == '1438383994'
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/boustio-release-integration' && github.repository_id == '1438383994'
     environment: boustio-hosting-release
     runs-on: ubuntu-latest
     permissions:
