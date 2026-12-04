@@ -1,0 +1,22 @@
+{
+  "scope": "static staging Hosting only",
+  "project": "boustio-staging",
+  "site": "boustio-staging",
+  "ownerApproval": true,
+  "reviewType": "AI-assisted and owner console inspection",
+  "independentReviewCompleted": false,
+  "independentReviewWaivedForStaticStagingOnly": true,
+  "approvalDate": "2026-12-04",
+  "approvalGateEvidence": 47332009629,
+  "candidateSha256": {
+    "firebase.json": "ac0860337da7c4626776c3c7ea68a89a49b041d7631be7854cd2c5c4684e6cf0",
+    "public/index.html": "51d976ecda67a4c370a93316cfea45fdea105b4bd63167ea75b4c95b207725ea"
+  },
+  "residualRisks": [
+    "Project-level Firebase SDK Token Creator",
+    "Effective inherited and cross-project permissions not fully verified",
+    "Live recovery untested"
+  ],
+  "productionGatesChanged": false,
+  "deploymentExecutionEnabled": false
+}
