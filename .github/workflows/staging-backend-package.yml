@@ -32,3 +32,22 @@ jobs:
           a.equal(p.activationApproved,false);a.equal(p.deploymentEnabled,false);a.equal(g.approval,null);
           for(const k of ['liveBookings','payments','messaging','deployment','devMigration'])a.equal(g[k],false);
           NODE
+  sdk-emulator:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Install isolated SDK test dependencies
+        working-directory: staging-backend
+        run: npm install --no-save --package-lock=false firebase-admin@13.4.0 firebase-tools@14.22.0
+      - name: Run real Firestore SDK against demo project only
+        working-directory: staging-backend
+        env:
+          GCLOUD_PROJECT: demo-boustio-sdk
+        run: npx --no-install firebase emulators:exec --only firestore --project demo-boustio-sdk --config firebase.sdk-emulator.json "node --test sdk-emulator.test.cjs"
