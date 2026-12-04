@@ -13,6 +13,12 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - run: node --check staging-backend/index.cjs
+      - name: Verify packaged adapters match tested sources
+        run: |
+          for f in staging-auth-adapter staging-firestore-adapter staging-calendar-contract staging-calendar-service staging-http-boundary; do
+            cmp staging-backend/$f.cjs hosting-backend-emulator/$f.cjs
+          done
+      - run: node --test staging-backend/internal-calendar.test.cjs
       - name: Verify disabled handler and approval boundary
         run: |
           node <<'NODE'
