@@ -41,8 +41,8 @@ jobs:
               const value = claims[key];
               core.info(key + ': ' + JSON.stringify(value));
             }
-            const expected = 'repo:nathanboustead85-bit/SalonBook-Pro:environment:boustio-hosting-release';
-            if (claims.sub !== expected) core.warning('Subject differs from the configured IAM principal');
+            const expected = 'repo:nathanboustead85-bit@346351662/SalonBook-Pro@1438383994:environment:boustio-hosting-release';
+            if (claims.sub !== expected) core.setFailed('Subject differs from the configured IAM principal');
       - uses: google-github-actions/auth@v2
         id: auth
         with:

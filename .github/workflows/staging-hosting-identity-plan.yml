@@ -19,10 +19,10 @@ jobs:
           const a=require('node:assert/strict'),p=require('./staging-hosting/deployment-identity-plan.json'),c=require('./docs/shared-staging-environment.json'),g=require('./security/phase51-consolidated-gates.json');
           a.equal(p.status,'UNAPPROVED');a.equal(p.deploymentEnabled,false);
           a.equal(p.project,'boustio-staging');a.equal(p.site,p.project);
-          a.equal(p.proposedPool,'boustio-hosting-release');
-          a.equal(p.proposedServiceAccount,'boustio-staging-hosting-deployer@boustio-staging.iam.gserviceaccount.com');
+          a.equal(p.proposedPool,'boustio-github-hosting-staging');
+          a.equal(p.proposedServiceAccount,'boustio-staging-hosting-deploy@boustio-staging.iam.gserviceaccount.com');
           for(const s of ["assertion.repository_id == '1438383994'","assertion.repository_owner_id == '346351662'","assertion.ref == 'refs/heads/boustio-release-integration'","assertion.environment == 'boustio-hosting-release'","assertion.event_name == 'workflow_dispatch'","assertion.workflow_ref == 'nathanboustead85-bit/SalonBook-Pro/.github/workflows/staging-hosting-release.yml@refs/heads/boustio-release-integration'"])a(p.condition.includes(s));
-          a(!p.condition.includes('||'));a.equal(c.approval,null);a.equal(c.projectId,null);
+          a.equal(p.subject,"repo:nathanboustead85-bit@346351662/SalonBook-Pro@1438383994:environment:boustio-hosting-release");a.equal(p.authenticationEvidence.runId,47305180530);a.equal(p.authenticationEvidence.result,'READ_ONLY_VERIFIED');a.equal(p.authenticationEvidence.deploymentApproved,false);a(!p.condition.includes('||'));a.equal(c.approval,null);a.equal(c.projectId,null);
           for(const k of ['liveBookings','payments','messaging','deployment','devMigration'])a.equal(c[k],false);
           a.equal(Object.keys(g.gates).length,7);a(Object.values(g.gates).every(x=>x.status==='OPEN'));
           JS
