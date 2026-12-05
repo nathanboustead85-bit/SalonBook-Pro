@@ -36,7 +36,7 @@ final class StagingFirebaseBootstrap implements AutoCloseable {
         try {
             requireOpen();
             StagingIdentityAdapter.Identity identity = provider.signIn(email, password);
-            session.install(identity.token(), identity.expiresAtMillis(), System.currentTimeMillis());
+            session.install(identity.token(), identity.expiry(), System.currentTimeMillis());
         } catch (Exception e) {
             session.clear();
             if (!closed) provider.signOut();
