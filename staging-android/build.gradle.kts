@@ -28,3 +28,10 @@ if (project.hasProperty("firebaseEmulatorInstrumentation")) {
 } else {
     android.sourceSets.getByName("androidTest").java.exclude("**/FirebaseEmulatorIdentityTest.java")
 }
+
+ // Separate SDK preparation build; no network permission or Firebase auto-init.
+if (project.hasProperty("stagingSdkPreparation")) {
+    require(!project.hasProperty("firebaseEmulatorInstrumentation"))
+    dependencies { debugImplementation("com.google.firebase:firebase-auth:23.2.1") }
+    android.sourceSets.getByName("debug").manifest.srcFile("src/stagingSdkPreparation/AndroidManifest.xml")
+}
