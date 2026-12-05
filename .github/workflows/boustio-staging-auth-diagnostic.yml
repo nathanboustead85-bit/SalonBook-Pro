@@ -47,3 +47,5 @@ jobs:
             console.log('Staging synthetic sign-in, pinned UID, verified email and token signature passed; revocation and IAM remain unverified');
           })().catch(()=>{console.error('Diagnostic transport or response failure');process.exitCode=1;});
           JS
+
+# Repeat protected diagnostic after owner-confirmed synthetic password rotation.
