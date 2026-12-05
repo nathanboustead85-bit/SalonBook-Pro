@@ -18,7 +18,25 @@ test('real emulator identity and owner-scoped calendar transaction',async()=>{
  await ref.collection('appointments').doc('fixture').set({synthetic:true,status:'confirmed'});
  const read=async token=>{const c=await auth.verifyIdToken(token,true);return db.runTransaction(async tx=>{const s='test-'+createHash('sha256').update(c.uid).digest('hex').slice(0,32);const b=db.collection('previewBusinesses').doc(s);const d=(await tx.get(b)).data();if(d?.syntheticOwner!==c.uid||d.business?.acceptingBookings!==false)return null;const rows=await tx.get(b.collection('appointments').limit(501));a(rows.size<=500);return rows.docs.map(x=>{a.equal(x.data().synthetic,true);return x.id;});},{readOnly:true});};
  a.deepEqual(await read(idToken),['fixture']);
+ // Production gateway must reject unsigned emulator credentials. For the isolated
+ // composition only, map an opaque signed-shaped fixture to the SDK-issued token.
+ const {prepare}=require('./access-candidate.cjs');
+ let issues=0;
+ const issue=async()=>{issues++;return 'service.test.fixture';};
+ const path='/api/business-setup?calendar=1';
+ const verify=async bearer=>{if(bearer!=='Bearer emulator.user.fixture')return false;try{const c=await auth.verifyIdToken(idToken,true);return c.uid===user.uid&&c.email_verified===true;}catch{return false;}};
+ const request={method:'GET',path,authorization:'Bearer emulator.user.fixture'};
+ a.equal(await prepare({...request,authorization:'Bearer '+idToken},verify,issue,'synthetic-audience'),null);
+ a.equal(issues,0);
+ const forwarded=await prepare(request,verify,issue,'synthetic-audience');
+ a.equal(forwarded.headers.Authorization,request.authorization);
+ a.equal(forwarded.headers['X-Serverless-Authorization'],'Bearer service.test.fixture');
+ a.deepEqual(await read(idToken),['fixture']);
+ a.equal(await prepare({...request,authorization:'Bearer foreign.user.fixture'},verify,issue,'synthetic-audience'),null);
+ a.equal(issues,1);
+
  await ref.update({syntheticOwner:'foreign'});a.equal(await read(idToken),null);
  await auth.updateUser(user.uid,{disabled:true});await a.rejects(()=>read(idToken));
+ a.equal(await prepare(request,verify,issue,'synthetic-audience'),null);a.equal(issues,1);
  }finally{await deleteApp(app);}
 });
