@@ -12,9 +12,15 @@ public final class EmulatorCalendarActivity extends Activity {
  private final ExecutorService worker=Executors.newSingleThreadExecutor();
  private final android.os.Handler retryHandler=new android.os.Handler(android.os.Looper.getMainLooper());
  private int retries;
+ private android.net.ConnectivityManager connectivity;
+ private final android.net.ConnectivityManager.NetworkCallback networkCallback=new android.net.ConnectivityManager.NetworkCallback(){
+  @Override public void onAvailable(android.net.Network n){runOnUiThread(()->{if(active)refresh();});}
+  @Override public void onLost(android.net.Network n){runOnUiThread(()->{if(active&&connectivity.getActiveNetwork()==null){generation++;retryHandler.removeCallbacksAndMessages(null);rows.setText("Network disconnected");}});}
+ };
  private TextView rows; private int generation; private boolean active; private FirebaseAuth auth;
  @Override public void onCreate(Bundle state){
   super.onCreate(state);
+  connectivity=getSystemService(android.net.ConnectivityManager.class);
   auth=FirebaseAuth.getInstance(com.google.firebase.FirebaseApp.getInstance(getIntent().getStringExtra("testApp")));
   LinearLayout panel=new LinearLayout(this);panel.setOrientation(1);panel.setPadding(32,64,32,32);
   TextView title=new TextView(this);title.setText("Boustio | Emulator TEST");title.setTextSize(24);panel.addView(title);
@@ -22,12 +28,13 @@ public final class EmulatorCalendarActivity extends Activity {
   Button logout=new Button(this);logout.setText("Sign out");panel.addView(logout);logout.setOnClickListener(v->{generation++;retryHandler.removeCallbacksAndMessages(null);auth.signOut();rows.setText("Signed out");});
   rows=new TextView(this);rows.setTextSize(18);panel.addView(rows);setContentView(panel);
  }
- @Override protected void onStart(){super.onStart();active=true;refresh();}
- @Override protected void onStop(){active=false;generation++;retryHandler.removeCallbacksAndMessages(null);rows.setText("");super.onStop();}
+ @Override protected void onStart(){super.onStart();active=true;connectivity.registerDefaultNetworkCallback(networkCallback);if(connectivity.getActiveNetwork()==null)rows.setText("Network disconnected");}
+ @Override protected void onStop(){active=false;connectivity.unregisterNetworkCallback(networkCallback);generation++;retryHandler.removeCallbacksAndMessages(null);rows.setText("");super.onStop();}
  @Override protected void onDestroy(){worker.shutdownNow();super.onDestroy();}
  void refresh(){retries=0;retryHandler.removeCallbacksAndMessages(null);attempt();}
  private void attempt(){
   int request=++generation;rows.setText("Loading calendar");
+  if(connectivity.getActiveNetwork()==null){rows.setText("Network disconnected");return;}
   if(auth.getCurrentUser()==null){rows.setText("Signed out");return;}
   String uid=auth.getCurrentUser().getUid();
   worker.execute(()->{
