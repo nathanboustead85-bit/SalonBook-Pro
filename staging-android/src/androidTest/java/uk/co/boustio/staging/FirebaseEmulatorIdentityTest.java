@@ -30,6 +30,16 @@ public class FirebaseEmulatorIdentityTest {
    }
   }finally{c.disconnect();}
  }
+ private static void awaitDisplay(androidx.test.core.app.ActivityScenario<EmulatorCalendarActivity> scenario,String expected) throws Exception {
+  long deadline=System.nanoTime()+TimeUnit.SECONDS.toNanos(70);
+  while(System.nanoTime()<deadline){
+   java.util.concurrent.atomic.AtomicReference<String> value=new java.util.concurrent.atomic.AtomicReference<>();
+   scenario.onActivity(a->value.set(a.displayed()));
+   if(value.get().contains(expected))return;
+   Thread.sleep(100);
+  }
+  fail("Expected calendar display: "+expected);
+ }
  @Test public void syntheticIdentityLifecycle() throws Exception {
   FirebaseApp app=FirebaseApp.initializeApp(androidx.test.core.app.ApplicationProvider.getApplicationContext(),
    new FirebaseOptions.Builder().setProjectId("demo-boustio").setApplicationId("1:123456789:android:abcdef123456").setApiKey("fake-api-key").build(),"isolated-"+UUID.randomUUID());
@@ -49,6 +59,15 @@ public class FirebaseEmulatorIdentityTest {
    calendar(Tasks.await(auth.getCurrentUser().getIdToken(true),30,TimeUnit.SECONDS).getToken(),200,1);
    calendar(Tasks.await(auth.getCurrentUser().getIdToken(false),30,TimeUnit.SECONDS).getToken(),200,2);
    calendar(Tasks.await(auth.getCurrentUser().getIdToken(false),30,TimeUnit.SECONDS).getToken(),200,3);
+   android.content.Intent intent=new android.content.Intent(androidx.test.core.app.ApplicationProvider.getApplicationContext(),EmulatorCalendarActivity.class);
+   intent.putExtra("testApp",app.getName());
+   try(androidx.test.core.app.ActivityScenario<EmulatorCalendarActivity> scenario=androidx.test.core.app.ActivityScenario.launch(intent)){
+    awaitDisplay(scenario,"Calendar unavailable");
+    scenario.onActivity(EmulatorCalendarActivity::refresh);
+    awaitDisplay(scenario,"browser-fixture");
+    awaitDisplay(scenario,"11:00 | cancelled | 3");
+    awaitDisplay(scenario,"android-auth-fixture");
+   }
    auth.signOut();
    Tasks.await(auth.signInWithEmailAndPassword("android-calendar-foreign@example.test",password),30,TimeUnit.SECONDS);
    calendar(Tasks.await(auth.getCurrentUser().getIdToken(true),30,TimeUnit.SECONDS).getToken(),403,0);
