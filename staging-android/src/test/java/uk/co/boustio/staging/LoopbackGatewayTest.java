@@ -34,8 +34,34 @@ public class LoopbackGatewayTest {
   online.set(false);policy.networkEvent(1,false,false);assertNull(view.value);
   online.set(true);var restored=policy.networkEvent(2,true,false);
   assertNull(policy.execute(restored,()->"emulator.user.fixture",online::get,exchange));assertNotNull(view.value);
+  assertSnapshot(view.value,2,"10:00","confirmed",0);
+  var rescheduled=policy.sessionChanged(true);
+  assertNull(policy.execute(rescheduled,()->"emulator.user.fixture",online::get,exchange));
+  assertSnapshot(view.value,2,"11:00","confirmed",1);
+  var cancelled=policy.sessionChanged(true);
+  assertNull(policy.execute(cancelled,()->"emulator.user.fixture",online::get,exchange));
+  assertSnapshot(view.value,2,"11:00","cancelled",2);
+  online.set(false);policy.networkEvent(3,false,false);assertNull(view.value);
+  online.set(true);var reconnected=policy.networkEvent(4,true,false);
+  assertNull(policy.execute(reconnected,()->"emulator.user.fixture",online::get,exchange));
+  assertSnapshot(view.value,2,"11:00","cancelled",2);
   var foreign=policy.sessionChanged(true);
   assertNull(policy.execute(foreign,()->"foreign.user.fixture",online::get,exchange));assertNull(view.value);
   policy.close();
+ }
+ private static void assertSnapshot(String json,int count,String start,String status,int revision) throws Exception {
+  assertNotNull(json);assertTrue(CalendarPayload.valid(json));
+  org.json.JSONArray rows=new org.json.JSONObject(json).getJSONArray("appointments");
+  assertEquals(count,rows.length());
+  int matches=0,original=0;
+  for(int i=0;i<rows.length();i++){
+   org.json.JSONObject row=rows.getJSONObject(i);
+   if(row.getString("id").equals("new-fixture")){
+    matches++;assertEquals(start,row.getString("start"));assertEquals(status,row.getString("status"));assertEquals(revision,row.getInt("revision"));
+   }else if(row.getString("id").equals("fixture")){
+    original++;assertEquals("09:00",row.getString("start"));assertEquals("confirmed",row.getString("status"));assertEquals(0,row.getInt("revision"));
+   }
+  }
+  assertEquals(1,matches);assertEquals(1,original);
  }
 }
