@@ -46,7 +46,9 @@ public class FirebaseEmulatorIdentityTest {
    Tasks.await(auth.signInWithEmailAndPassword("android-calendar-owner@example.test",password),30,TimeUnit.SECONDS);
    assertTrue(auth.getCurrentUser().isEmailVerified());
    calendar(Tasks.await(auth.getCurrentUser().getIdToken(false),30,TimeUnit.SECONDS).getToken(),200,0);
-   calendar(Tasks.await(auth.getCurrentUser().getIdToken(true),30,TimeUnit.SECONDS).getToken(),200);
+   calendar(Tasks.await(auth.getCurrentUser().getIdToken(true),30,TimeUnit.SECONDS).getToken(),200,1);
+   calendar(Tasks.await(auth.getCurrentUser().getIdToken(false),30,TimeUnit.SECONDS).getToken(),200,2);
+   calendar(Tasks.await(auth.getCurrentUser().getIdToken(false),30,TimeUnit.SECONDS).getToken(),200,3);
    auth.signOut();
    Tasks.await(auth.signInWithEmailAndPassword("android-calendar-foreign@example.test",password),30,TimeUnit.SECONDS);
    calendar(Tasks.await(auth.getCurrentUser().getIdToken(true),30,TimeUnit.SECONDS).getToken(),403,0);
