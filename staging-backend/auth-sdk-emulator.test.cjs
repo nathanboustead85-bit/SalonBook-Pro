@@ -50,13 +50,33 @@ test('real emulator identity and owner-scoped calendar transaction',async()=>{
  
  if(process.env.BOUSTIO_LOOPBACK_TEST==='1'){
   const http=require('node:http'),{spawn}=require('node:child_process'),path=require('node:path');
+  let refresh=0;
+  const readRows=async()=>{
+   const claims=await auth.verifyIdToken(idToken,true);
+   return db.runTransaction(async tx=>{
+    const business=(await tx.get(ref)).data();
+    if(business?.syntheticOwner!==claims.uid||business.business?.acceptingBookings!==false)return null;
+    const snapshot=await tx.get(ref.collection('appointments').limit(501));
+    a(snapshot.size<=500);
+    return snapshot.docs.map(doc=>{
+     const d=doc.data();a.equal(d.synthetic,true);
+     return {id:doc.id,date:d.date,start:d.start,end:d.end,service:d.service,staff:d.staff,status:d.status,revision:d.revision};
+    });
+   },{readOnly:true});
+  };
   const server=http.createServer(async(req,res)=>{
    try{
     const forwarded=await prepare({method:req.method,path:req.url,authorization:req.headers.authorization},verify,issue,'synthetic-audience');
     const result=await rehearse({method:req.method,url:req.url,authorization:req.headers.authorization},async()=>{
      if(!forwarded)return {status:401};
-     const ids=await read(idToken);
-     return ids?{status:200,body:{synthetic:true,acceptingBookings:false,appointments:ids.map(id=>({id,...row}))}}:{status:404};
+     // Test harness writes only synthetic emulator records between authenticated refreshes.
+     refresh++;
+     const added=ref.collection('appointments').doc('new-fixture');
+     if(refresh===2)await added.set({...row,synthetic:true,start:'10:00',end:'10:30'});
+     if(refresh===3)await added.update({start:'11:00',end:'11:30',revision:1});
+     if(refresh===4)await added.update({status:'cancelled',revision:2});
+     const rows=await readRows();
+     return rows?{status:200,body:{synthetic:true,acceptingBookings:false,appointments:rows}}:{status:404};
     });
     res.writeHead(result.status,result.headers);res.end(JSON.stringify(result.body));
    }catch{res.writeHead(503);res.end();}
@@ -68,10 +88,10 @@ test('real emulator identity and owner-scoped calendar transaction',async()=>{
     child.once('error',reject);child.once('exit',code=>code===0?resolve():reject(new Error('Loopback Android test failed: '+code)));
    });
   }finally{await new Promise(resolve=>server.close(resolve));}
-  a.equal(issues,3);
+  a.equal(refresh,5);a.equal(issues,6);
  }
  await ref.update({syntheticOwner:'foreign'});a.equal(await read(idToken),null);
  await auth.updateUser(user.uid,{disabled:true});await a.rejects(()=>read(idToken));
- a.equal(await prepare(request,verify,issue,'synthetic-audience'),null);a.equal(issues,process.env.BOUSTIO_LOOPBACK_TEST==='1'?3:1);
+ a.equal(await prepare(request,verify,issue,'synthetic-audience'),null);a.equal(issues,process.env.BOUSTIO_LOOPBACK_TEST==='1'?6:1);
  }finally{await deleteApp(app);}
 });
