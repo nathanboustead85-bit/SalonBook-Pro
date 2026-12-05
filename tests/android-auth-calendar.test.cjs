@@ -8,7 +8,7 @@ test('real Android token reads owner booking calendar',{timeout:600000},async()=
  a.equal(process.env.GCLOUD_PROJECT,'demo-boustio');
  for(const k of ['FIREBASE_AUTH_EMULATOR_HOST','FIRESTORE_EMULATOR_HOST'])a.match(process.env[k],/^127\.0\.0\.1:\d+$/);
  const app=initializeApp({projectId:'demo-boustio'},'android-calendar'),auth=getAuth(app),db=getFirestore(app);
- let server,bridge,web,browser,reads=0,denials=0;
+ let server,bridge,web,browser,reads=0,denials=0,unavailable=0;
  try{
  const email='android-calendar-owner@example.test',password='SyntheticTest123!';
  const owner=await auth.createUser({email,password,emailVerified:true});
@@ -46,6 +46,7 @@ test('real Android token reads owner booking calendar',{timeout:600000},async()=
  let claims;try{claims=await auth.verifyIdToken((req.headers.authorization||'').replace(/^Bearer /,''),true);}catch{denials++;return reply(401,{});}
  if(claims.uid!==b||claims.email_verified!==true){denials++;return reply(403,{});}
  try{
+ if(reads===4&&unavailable===0){unavailable++;return reply(503,{});}
  if(reads===1)await book();
  if(reads===2)await send(ownerToken,{businessId:b,actorId:b,action:'reschedule',appointmentId:'browser-fixture',requestId:'move',expectedRevision:1,serviceId:'cut',staffId:'staff',date,startTime:'11:00'});
  if(reads===3)await send(ownerToken,{businessId:b,actorId:b,action:'cancel',appointmentId:'browser-fixture',requestId:'cancel',expectedRevision:2});
@@ -55,6 +56,6 @@ test('real Android token reads owner booking calendar',{timeout:600000},async()=
  });
  await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(8765,'127.0.0.1',resolve);});
  await new Promise((resolve,reject)=>{const child=spawn('gradle',['--no-daemon',':staging-android:connectedDebugAndroidTest','-PfirebaseEmulatorInstrumentation','-Pandroid.testInstrumentationRunnerArguments.class=uk.co.boustio.staging.FirebaseEmulatorIdentityTest'],{stdio:'inherit'});child.once('error',reject);child.once('exit',code=>code===0?resolve():reject(Error('Instrumentation failed '+code)));});
- a.equal(reads,4);a.equal(denials,2);a.equal((await root.collection('appointments').get()).size,2);a.equal((await root.collection('bookingRequests').get()).size,4);
+ a.equal(reads,5);a.equal(unavailable,1);a.equal(denials,2);a.equal((await root.collection('appointments').get()).size,2);a.equal((await root.collection('bookingRequests').get()).size,4);
  }finally{if(browser)await browser.close();for(const s of [server,bridge,web])if(s)await new Promise(resolve=>s.close(resolve));await deleteApp(app);}
 });
