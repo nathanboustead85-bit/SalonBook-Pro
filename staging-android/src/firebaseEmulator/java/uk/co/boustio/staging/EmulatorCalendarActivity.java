@@ -13,9 +13,18 @@ public final class EmulatorCalendarActivity extends Activity {
  private final android.os.Handler retryHandler=new android.os.Handler(android.os.Looper.getMainLooper());
  private int retries;
  private android.net.ConnectivityManager connectivity;
+ private final Runnable networkCheck=new Runnable(){
+  public void run(){
+   if(!active)return;
+   boolean online=connectivity.getActiveNetwork()!=null;
+   if(!online){if(!rows.getText().toString().equals("Network disconnected")){generation++;rows.setText("Network disconnected");}}
+   else if(rows.getText().toString().equals("Network disconnected"))refresh();
+   retryHandler.removeCallbacks(this);retryHandler.postDelayed(this,500);
+  }
+ };
  private final android.net.ConnectivityManager.NetworkCallback networkCallback=new android.net.ConnectivityManager.NetworkCallback(){
   @Override public void onAvailable(android.net.Network n){runOnUiThread(()->{if(active)refresh();});}
-  @Override public void onLost(android.net.Network n){runOnUiThread(()->{if(active&&connectivity.getActiveNetwork()==null){generation++;retryHandler.removeCallbacksAndMessages(null);rows.setText("Network disconnected");}});}
+  @Override public void onLost(android.net.Network n){runOnUiThread(()->{if(active){generation++;retryHandler.removeCallbacksAndMessages(null);rows.setText("Network disconnected");retryHandler.postDelayed(networkCheck,250);}});}
  };
  private TextView rows; private int generation; private boolean active; private FirebaseAuth auth;
  @Override public void onCreate(Bundle state){
@@ -28,10 +37,10 @@ public final class EmulatorCalendarActivity extends Activity {
   Button logout=new Button(this);logout.setText("Sign out");panel.addView(logout);logout.setOnClickListener(v->{generation++;retryHandler.removeCallbacksAndMessages(null);auth.signOut();rows.setText("Signed out");});
   rows=new TextView(this);rows.setTextSize(18);panel.addView(rows);setContentView(panel);
  }
- @Override protected void onStart(){super.onStart();active=true;connectivity.registerDefaultNetworkCallback(networkCallback);if(connectivity.getActiveNetwork()==null)rows.setText("Network disconnected");}
+ @Override protected void onStart(){super.onStart();active=true;connectivity.registerDefaultNetworkCallback(networkCallback);retryHandler.postDelayed(networkCheck,500);if(connectivity.getActiveNetwork()==null)rows.setText("Network disconnected");}
  @Override protected void onStop(){active=false;connectivity.unregisterNetworkCallback(networkCallback);generation++;retryHandler.removeCallbacksAndMessages(null);rows.setText("");super.onStop();}
  @Override protected void onDestroy(){worker.shutdownNow();super.onDestroy();}
- void refresh(){retries=0;retryHandler.removeCallbacksAndMessages(null);attempt();}
+ void refresh(){retries=0;retryHandler.removeCallbacksAndMessages(null);retryHandler.postDelayed(networkCheck,500);attempt();}
  private void attempt(){
   int request=++generation;rows.setText("Loading calendar");
   if(connectivity.getActiveNetwork()==null){rows.setText("Network disconnected");return;}
