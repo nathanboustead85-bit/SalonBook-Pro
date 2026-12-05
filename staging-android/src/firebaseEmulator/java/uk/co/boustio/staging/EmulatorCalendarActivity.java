@@ -10,6 +10,8 @@ import java.util.concurrent.*;
 import org.json.*;
 public final class EmulatorCalendarActivity extends Activity {
  private final ExecutorService worker=Executors.newSingleThreadExecutor();
+ private final android.os.Handler retryHandler=new android.os.Handler(android.os.Looper.getMainLooper());
+ private int retries;
  private TextView rows; private int generation; private boolean active; private FirebaseAuth auth;
  @Override public void onCreate(Bundle state){
   super.onCreate(state);
@@ -17,32 +19,33 @@ public final class EmulatorCalendarActivity extends Activity {
   LinearLayout panel=new LinearLayout(this);panel.setOrientation(1);panel.setPadding(32,64,32,32);
   TextView title=new TextView(this);title.setText("Boustio | Emulator TEST");title.setTextSize(24);panel.addView(title);
   Button refresh=new Button(this);refresh.setText("Refresh calendar");panel.addView(refresh);refresh.setOnClickListener(v->refresh());
-  Button logout=new Button(this);logout.setText("Sign out");panel.addView(logout);logout.setOnClickListener(v->{generation++;auth.signOut();rows.setText("Signed out");});
+  Button logout=new Button(this);logout.setText("Sign out");panel.addView(logout);logout.setOnClickListener(v->{generation++;retryHandler.removeCallbacksAndMessages(null);auth.signOut();rows.setText("Signed out");});
   rows=new TextView(this);rows.setTextSize(18);panel.addView(rows);setContentView(panel);
  }
  @Override protected void onStart(){super.onStart();active=true;refresh();}
- @Override protected void onStop(){active=false;generation++;rows.setText("");super.onStop();}
+ @Override protected void onStop(){active=false;generation++;retryHandler.removeCallbacksAndMessages(null);rows.setText("");super.onStop();}
  @Override protected void onDestroy(){worker.shutdownNow();super.onDestroy();}
- void refresh(){
+ void refresh(){retries=0;retryHandler.removeCallbacksAndMessages(null);attempt();}
+ private void attempt(){
   int request=++generation;rows.setText("Loading calendar");
   if(auth.getCurrentUser()==null){rows.setText("Signed out");return;}
   String uid=auth.getCurrentUser().getUid();
   worker.execute(()->{
-   String result;
+   String result; boolean retryable=false;
    try{
     String token=Tasks.await(auth.getCurrentUser().getIdToken(false),30,TimeUnit.SECONDS).getToken();
     HttpURLConnection c=(HttpURLConnection)new URL("http://10.0.2.2:8765/calendar").openConnection();
     c.setInstanceFollowRedirects(false);c.setConnectTimeout(5000);c.setReadTimeout(60000);c.setRequestProperty("Authorization","Bearer "+token);
     try{
-     if(c.getResponseCode()!=200)throw new IOException("Rejected");
+     int status=c.getResponseCode();if(status!=200){retryable=status==429||status>=500;throw new IOException("Rejected");}
      byte[] bytes=c.getInputStream().readNBytes(1048577);if(bytes.length>1048576)throw new IOException("Oversize");
      String body=new String(bytes,java.nio.charset.StandardCharsets.UTF_8);if(!CalendarPayload.valid(body))throw new IOException("Invalid");
      JSONArray a=new JSONObject(body).getJSONArray("appointments");StringBuilder b=new StringBuilder();
      for(int i=0;i<a.length();i++){JSONObject r=a.getJSONObject(i);b.append(r.getString("id")).append(" | ").append(r.getString("date")).append(" | ").append(r.getString("start")).append(" | ").append(r.getString("status")).append(" | ").append(r.getInt("revision")).append("\n");}
      result=b.length()==0?"No appointments":b.toString();
     }finally{c.disconnect();}
-   }catch(Exception e){result="Calendar unavailable — refresh to retry";}
-   String display=result;runOnUiThread(()->{if(active&&request==generation&&auth.getCurrentUser()!=null&&uid.equals(auth.getCurrentUser().getUid()))rows.setText(display);});
+   }catch(Exception e){if(e instanceof java.net.SocketException||e instanceof java.net.SocketTimeoutException)retryable=true;result="Calendar unavailable — refresh to retry";}
+   String display=result;boolean retry=retryable;runOnUiThread(()->{if(active&&request==generation&&auth.getCurrentUser()!=null&&uid.equals(auth.getCurrentUser().getUid())){rows.setText(display);if(retry&&retries<3){long delay=1000L<<retries++;retryHandler.postDelayed(()->{if(active&&request==generation)attempt();},delay);}}});
   });
  }
  String displayed(){return rows.getText().toString();}
