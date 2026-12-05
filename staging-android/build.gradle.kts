@@ -19,3 +19,8 @@ if (project.hasProperty("platformLifecycle")) {
     android.sourceSets.getByName("androidTest").java.setSrcDirs(listOf("src/platformLifecycleTest/java"))
 }
 dependencies { if (!project.hasProperty("platformLifecycle")) { androidTestImplementation("androidx.test:runner:1.6.2"); androidTestImplementation("androidx.test:core:1.6.1"); androidTestImplementation("androidx.test.ext:junit:1.2.1"); }; testImplementation("junit:junit:4.13.2"); testImplementation("org.json:json:20240303") }
+
+// Firebase SDK is confined to instrumentation tests, never the offline APK.
+if (!project.hasProperty("platformLifecycle")) {
+    dependencies { androidTestImplementation("com.google.firebase:firebase-auth:23.2.1") }
+}
