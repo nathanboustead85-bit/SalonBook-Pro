@@ -3,6 +3,7 @@ on:
   push:
     branches: [boustio-release-integration]
     paths:
+      - 'settings.gradle.kts'
       - 'staging-backend/**'
       - 'staging-android/**'
       - 'tests/web-android-gateway.test.cjs'
