@@ -8,6 +8,7 @@ on:
       - 'tests/web-android-gateway.test.cjs'
       - 'backend/**'
       - 'sync/**'
+      - 'website/book/**'
       - '.github/workflows/staging-backend-package.yml'
 permissions:
   contents: read
@@ -80,5 +81,6 @@ jobs:
         env:
           GCLOUD_PROJECT: demo-boustio
         run: |
-          npm install --no-save --package-lock=false firebase-admin@13.4.0 firebase-tools@14.22.0
+          npm install --no-save --package-lock=false firebase-admin@13.4.0 firebase-tools@14.22.0 playwright@1.51.1
+          npx --no-install playwright install --with-deps chromium
           npx --no-install firebase emulators:exec --config firebase.phase73.json --only auth,firestore --project demo-boustio "node --test tests/web-android-gateway.test.cjs"
