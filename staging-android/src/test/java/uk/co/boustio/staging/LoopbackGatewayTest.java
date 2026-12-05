@@ -57,9 +57,9 @@ public class LoopbackGatewayTest {
   for(int i=0;i<rows.length();i++){
    org.json.JSONObject row=rows.getJSONObject(i);
    if(row.getString("id").equals("new-fixture")){
-    matches++;assertEquals(start,row.getString("start"));assertEquals(status,row.getString("status"));assertEquals(revision,row.getInt("revision"));
+    matches++;assertEquals(start,row.getString("start"));assertEquals(status,row.getString("status"));assertEquals(revision+("1".equals(System.getenv("BOUSTIO_TRANSACTION_REVISIONS"))?1:0),row.getInt("revision"));
    }else if(row.getString("id").equals("fixture")){
-    original++;assertEquals("09:00",row.getString("start"));assertEquals("confirmed",row.getString("status"));assertEquals(0,row.getInt("revision"));
+    original++;assertEquals("09:00",row.getString("start"));assertEquals("confirmed",row.getString("status"));assertEquals("1".equals(System.getenv("BOUSTIO_TRANSACTION_REVISIONS"))?1:0,row.getInt("revision"));
    }
   }
   assertEquals(1,matches);assertEquals(1,original);
