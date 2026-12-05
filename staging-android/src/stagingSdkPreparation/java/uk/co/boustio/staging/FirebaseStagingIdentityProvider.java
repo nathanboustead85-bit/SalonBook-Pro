@@ -18,7 +18,7 @@ final class FirebaseStagingIdentityProvider implements StagingIdentityAdapter.Pr
     }
     @Override public StagingIdentityAdapter.Identity refresh() throws Exception {
         if (!StagingBoundary.connectivityEnabled()) throw new IllegalStateException("Authentication disabled");
-        if (!StagingIdentityPolicy.configuration(app.getOptions().getProjectId(), app.getOptions().getApplicationId(), approvedUid)) throw new SecurityException("Unapproved configuration");
+        if (!StagingIdentityPolicy.pinnedConfiguration(app.getOptions().getProjectId(), app.getOptions().getApplicationId(), approvedUid)) throw new SecurityException("Unapproved configuration");
         FirebaseAuth auth = FirebaseAuth.getInstance(app);
         try {
             FirebaseUser user = auth.getCurrentUser();
