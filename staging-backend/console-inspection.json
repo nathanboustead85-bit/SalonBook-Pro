@@ -1,0 +1,18 @@
+{
+  "projectId": "boustio-staging",
+  "projectNumber": "1035453677284",
+  "androidPackage": "uk.co.boustio.staging",
+  "webRegistered": true,
+  "androidRegistered": true,
+  "emailPasswordEnabled": true,
+  "visibleRootCollections": [
+    "phase78_security_canari…"
+  ],
+  "visibleAuthAccountCount": 2,
+  "existingAccountsMustRemainUnchanged": true,
+  "installedRules": "legacy owner-scoped rules; client writes permitted on selected user paths",
+  "isolatedBackendRules": "default deny",
+  "runtimeAuthenticationVerified": false,
+  "effectiveIamVerified": false,
+  "remoteConnectivityApproved": false
+}
