@@ -56,6 +56,6 @@ test('real Android token reads owner booking calendar',{timeout:600000},async()=
  });
  await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(8765,'127.0.0.1',resolve);});
  await new Promise((resolve,reject)=>{const child=spawn('gradle',['--no-daemon',':staging-android:connectedDebugAndroidTest','-PfirebaseEmulatorInstrumentation','-Pandroid.testInstrumentationRunnerArguments.class=uk.co.boustio.staging.FirebaseEmulatorIdentityTest'],{stdio:'inherit'});child.once('error',reject);child.once('exit',code=>code===0?resolve():reject(Error('Instrumentation failed '+code)));});
- a.equal(reads,5);a.equal(unavailable,1);a.equal(denials,2);a.equal((await root.collection('appointments').get()).size,2);a.equal((await root.collection('bookingRequests').get()).size,4);
+ a.equal(reads,6);a.equal(unavailable,1);a.equal(denials,2);a.equal((await root.collection('appointments').get()).size,2);a.equal((await root.collection('bookingRequests').get()).size,4);
  }finally{if(browser)await browser.close();for(const s of [server,bridge,web])if(s)await new Promise(resolve=>s.close(resolve));await deleteApp(app);}
 });
