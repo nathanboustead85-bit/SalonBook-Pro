@@ -38,7 +38,7 @@ jobs:
           for(const k of ['liveBookings','payments','messaging','deployment','devMigration'])a.equal(g[k],false);
           NODE
   sdk-emulator:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - uses: actions/setup-node@v4
