@@ -33,5 +33,6 @@ if (project.hasProperty("firebaseEmulatorInstrumentation")) {
 if (project.hasProperty("stagingSdkPreparation")) {
     require(!project.hasProperty("firebaseEmulatorInstrumentation"))
     dependencies { debugImplementation("com.google.firebase:firebase-auth:23.2.1") }
+    android.sourceSets.getByName("debug").java.srcDir("src/stagingSdkPreparation/java")
     android.sourceSets.getByName("debug").manifest.srcFile("src/stagingSdkPreparation/AndroidManifest.xml")
 }
