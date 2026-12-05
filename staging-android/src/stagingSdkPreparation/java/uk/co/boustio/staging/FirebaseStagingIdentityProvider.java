@@ -16,7 +16,29 @@ final class FirebaseStagingIdentityProvider implements StagingIdentityAdapter.Pr
         this.app = app;
         this.approvedUid = approvedUid;
     }
-    @Override public StagingIdentityAdapter.Identity refresh() throws Exception {
+    /** Explicit sign-in; never called by the offline launcher. Caller owns and clears password input. */
+    synchronized StagingIdentityAdapter.Identity signIn(String email, char[] password) throws Exception {
+        try {
+            if (!StagingBoundary.connectivityEnabled()) throw new IllegalStateException("Authentication disabled");
+            if (!StagingIdentityPolicy.EMAIL.equals(email) || password == null || password.length == 0
+                || !StagingIdentityPolicy.pinnedConfiguration(app.getOptions().getProjectId(), app.getOptions().getApplicationId(), approvedUid))
+                throw new SecurityException("Unapproved sign-in");
+            FirebaseAuth auth = FirebaseAuth.getInstance(app);
+            guard.invalidate();
+            auth.signOut();
+            try {
+                Tasks.await(auth.signInWithEmailAndPassword(email, new String(password)), 15, TimeUnit.SECONDS);
+                return refresh();
+            } catch (Exception e) {
+                guard.invalidate();
+                auth.signOut();
+                throw e;
+            }
+        } finally {
+            if (password != null) java.util.Arrays.fill(password, '\0');
+        }
+    }
+    @Override public synchronized StagingIdentityAdapter.Identity refresh() throws Exception {
         if (!StagingBoundary.connectivityEnabled()) throw new IllegalStateException("Authentication disabled");
         if (!StagingIdentityPolicy.pinnedConfiguration(app.getOptions().getProjectId(), app.getOptions().getApplicationId(), approvedUid)) throw new SecurityException("Unapproved configuration");
         FirebaseAuth auth = FirebaseAuth.getInstance(app);
@@ -32,7 +54,7 @@ final class FirebaseStagingIdentityProvider implements StagingIdentityAdapter.Pr
                 token.getToken(), Math.multiplyExact(token.getExpirationTimestamp(),1000L));
         } catch (Exception e) { guard.invalidate(); auth.signOut(); throw e; }
     }
-    @Override public void signOut() {
+    @Override public synchronized void signOut() {
         guard.invalidate();
         if (StagingBoundary.connectivityEnabled()) FirebaseAuth.getInstance(app).signOut();
     }
