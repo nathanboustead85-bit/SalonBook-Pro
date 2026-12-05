@@ -5,6 +5,9 @@ on:
     paths:
       - 'staging-backend/**'
       - 'staging-android/**'
+      - 'tests/web-android-gateway.test.cjs'
+      - 'backend/**'
+      - 'sync/**'
       - '.github/workflows/staging-backend-package.yml'
 permissions:
   contents: read
@@ -72,3 +75,10 @@ jobs:
         run: |
           test -s "$BOUSTIO_DELIVERY_FIXTURE"
           gradle --no-daemon :staging-android:testDebugUnitTest --tests '*EmulatorDeliveryTest'
+
+      - name: Verify customer booking transaction to Android calendar
+        env:
+          GCLOUD_PROJECT: demo-boustio
+        run: |
+          npm install --no-save --package-lock=false firebase-admin@13.4.0 firebase-tools@14.22.0
+          npx --no-install firebase emulators:exec --config firebase.phase73.json --only auth,firestore --project demo-boustio "node --test tests/web-android-gateway.test.cjs"
