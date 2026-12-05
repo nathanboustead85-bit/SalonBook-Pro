@@ -13,7 +13,7 @@ import static org.junit.Assert.*;
 @RunWith(AndroidJUnit4.class)
 public class FirebaseEmulatorIdentityTest {
  @Test public void syntheticIdentityLifecycle() throws Exception {
-  FirebaseApp app=FirebaseApp.initializeApp(InstrumentationRegistry.getInstrumentation().getContext(),
+  FirebaseApp app=FirebaseApp.initializeApp(androidx.test.core.app.ApplicationProvider.getApplicationContext(),
    new FirebaseOptions.Builder().setProjectId("demo-boustio").setApplicationId("1:123456789:android:abcdef123456").setApiKey("fake-api-key").build(),"isolated-"+UUID.randomUUID());
   FirebaseAuth auth=FirebaseAuth.getInstance(app);
   auth.useEmulator("10.0.2.2",9099);
