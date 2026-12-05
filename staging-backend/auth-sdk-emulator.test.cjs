@@ -48,8 +48,30 @@ test('real emulator identity and owner-scoped calendar transaction',async()=>{
  a.equal(delivery.body.appointments[0].id,'fixture');
  if(process.env.BOUSTIO_DELIVERY_FIXTURE)require('node:fs').writeFileSync(process.env.BOUSTIO_DELIVERY_FIXTURE,JSON.stringify(delivery.body));
  
+ if(process.env.BOUSTIO_LOOPBACK_TEST==='1'){
+  const http=require('node:http'),{spawn}=require('node:child_process'),path=require('node:path');
+  const server=http.createServer(async(req,res)=>{
+   try{
+    const forwarded=await prepare({method:req.method,path:req.url,authorization:req.headers.authorization},verify,issue,'synthetic-audience');
+    const result=await rehearse({method:req.method,url:req.url,authorization:req.headers.authorization},async()=>{
+     if(!forwarded)return {status:401};
+     const ids=await read(idToken);
+     return ids?{status:200,body:{synthetic:true,acceptingBookings:false,appointments:ids.map(id=>({id,...row}))}}:{status:404};
+    });
+    res.writeHead(result.status,result.headers);res.end(JSON.stringify(result.body));
+   }catch{res.writeHead(503);res.end();}
+  });
+  await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(0,'127.0.0.1',resolve);});
+  try{
+   await new Promise((resolve,reject)=>{
+    const child=spawn('gradle',['--no-daemon',':staging-android:testDebugUnitTest','--tests','*LoopbackGatewayTest','--rerun-tasks'],{cwd:path.resolve(__dirname,'..'),env:{...process.env,BOUSTIO_LOOPBACK_PORT:String(server.address().port)},stdio:'inherit'});
+    child.once('error',reject);child.once('exit',code=>code===0?resolve():reject(new Error('Loopback Android test failed: '+code)));
+   });
+  }finally{await new Promise(resolve=>server.close(resolve));}
+  a.equal(issues,3);
+ }
  await ref.update({syntheticOwner:'foreign'});a.equal(await read(idToken),null);
  await auth.updateUser(user.uid,{disabled:true});await a.rejects(()=>read(idToken));
- a.equal(await prepare(request,verify,issue,'synthetic-audience'),null);a.equal(issues,1);
+ a.equal(await prepare(request,verify,issue,'synthetic-audience'),null);a.equal(issues,process.env.BOUSTIO_LOOPBACK_TEST==='1'?3:1);
  }finally{await deleteApp(app);}
 });
