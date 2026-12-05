@@ -4,6 +4,7 @@ on:
     branches: [boustio-release-integration]
     paths:
       - 'staging-backend/**'
+      - 'staging-android/**'
       - '.github/workflows/staging-backend-package.yml'
 permissions:
   contents: read
