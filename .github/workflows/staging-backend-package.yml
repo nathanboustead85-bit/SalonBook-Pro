@@ -50,4 +50,19 @@ jobs:
         working-directory: staging-backend
         env:
           GCLOUD_PROJECT: demo-boustio-sdk
+          BOUSTIO_DELIVERY_FIXTURE: /tmp/boustio-delivery.json
         run: npx --no-install firebase emulators:exec --only firestore,auth --project demo-boustio-sdk --config firebase.sdk-emulator.json "node --test --test-concurrency=1 sdk-emulator.test.cjs auth-sdk-emulator.test.cjs"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v4
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Validate emulator-derived calendar response in Android
+        env:
+          BOUSTIO_DELIVERY_FIXTURE: /tmp/boustio-delivery.json
+        run: |
+          test -s "$BOUSTIO_DELIVERY_FIXTURE"
+          gradle --no-daemon :staging-android:testDebugUnitTest --tests '*EmulatorDeliveryTest'

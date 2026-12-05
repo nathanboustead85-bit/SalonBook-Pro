@@ -34,7 +34,20 @@ test('real emulator identity and owner-scoped calendar transaction',async()=>{
  a.deepEqual(await read(idToken),['fixture']);
  a.equal(await prepare({...request,authorization:'Bearer foreign.user.fixture'},verify,issue,'synthetic-audience'),null);
  a.equal(issues,1);
-
+ // Export only a minimal synthetic response derived from a real owner-scoped read.
+ const row={date:'2027-01-04',start:'09:00',end:'09:30',service:'Haircut',staff:'Test professional',status:'confirmed',revision:0};
+ await ref.collection('appointments').doc('fixture').update(row);
+ const {rehearse}=require('./staging-http-boundary.cjs');
+ const delivery=await rehearse({method:forwarded.method,url:forwarded.path,authorization:forwarded.headers.Authorization},async bearer=>{
+  if(!await verify(bearer))return {status:401};
+  const ids=await read(idToken);
+  if(!ids)return {status:404};
+  return {status:200,body:{synthetic:true,acceptingBookings:false,appointments:ids.map(id=>({id,...row}))}};
+ });
+ a.equal(delivery.status,200);
+ a.equal(delivery.body.appointments[0].id,'fixture');
+ if(process.env.BOUSTIO_DELIVERY_FIXTURE)require('node:fs').writeFileSync(process.env.BOUSTIO_DELIVERY_FIXTURE,JSON.stringify(delivery.body));
+ 
  await ref.update({syntheticOwner:'foreign'});a.equal(await read(idToken),null);
  await auth.updateUser(user.uid,{disabled:true});await a.rejects(()=>read(idToken));
  a.equal(await prepare(request,verify,issue,'synthetic-audience'),null);a.equal(issues,1);
