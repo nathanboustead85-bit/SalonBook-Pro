@@ -79,6 +79,8 @@ jobs:
           test -s "$BOUSTIO_DELIVERY_FIXTURE"
           gradle --no-daemon :staging-android:testDebugUnitTest --tests '*EmulatorDeliveryTest'
 
+      - name: Verify disabled remote transport and identity security
+        run: gradle --no-daemon :staging-android:testDebugUnitTest --tests '*StagingHttpsExchangeTest' --tests '*StagingSessionTest' --tests '*StagingIdentityAdapterTest'
       - name: Verify customer booking transaction to Android calendar
         env:
           GCLOUD_PROJECT: demo-boustio
