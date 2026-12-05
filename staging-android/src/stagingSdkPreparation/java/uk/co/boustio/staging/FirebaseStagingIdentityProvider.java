@@ -10,6 +10,7 @@ import java.util.concurrent.TimeUnit;
 /** Compiled only in the disabled SDK preparation build. Server verification remains mandatory. */
 final class FirebaseStagingIdentityProvider implements StagingIdentityAdapter.Provider {
     private final FirebaseApp app;
+    private final IdentityRefreshGuard guard = new IdentityRefreshGuard();
     private final String approvedUid;
     FirebaseStagingIdentityProvider(FirebaseApp app, String approvedUid) {
         this.app = app;
@@ -22,14 +23,17 @@ final class FirebaseStagingIdentityProvider implements StagingIdentityAdapter.Pr
         try {
             FirebaseUser user = auth.getCurrentUser();
             if (user == null || !StagingIdentityPolicy.account(approvedUid,user.getUid(),user.getEmail(),user.isEmailVerified())) throw new SecurityException("Unapproved identity");
+            long ticket = guard.begin(user.getUid());
             GetTokenResult token = Tasks.await(user.getIdToken(true), 15, TimeUnit.SECONDS);
             FirebaseUser current = auth.getCurrentUser();
             if (current == null || !StagingIdentityPolicy.account(approvedUid,current.getUid(),current.getEmail(),current.isEmailVerified()) || !StagingIdentityPolicy.token(approvedUid,current.getUid(),token.getClaims(),token.getExpirationTimestamp(),System.currentTimeMillis()/1000)) throw new SecurityException("Unapproved token");
+            guard.verify(ticket,current.getUid());
             return new StagingIdentityAdapter.Identity("boustio-staging", approvedUid, true,
                 token.getToken(), Math.multiplyExact(token.getExpirationTimestamp(),1000L));
-        } catch (Exception e) { auth.signOut(); throw e; }
+        } catch (Exception e) { guard.invalidate(); auth.signOut(); throw e; }
     }
     @Override public void signOut() {
+        guard.invalidate();
         if (StagingBoundary.connectivityEnabled()) FirebaseAuth.getInstance(app).signOut();
     }
 }
