@@ -2,6 +2,10 @@ package uk.co.boustio.staging;
 import java.util.Map;
 final class StagingIdentityPolicy {
  static final String PROJECT="boustio-staging", APP="1:1035453677284:android:4b32777b9725ed0303b6f1", EMAIL="owner-test@example.com";
+ static final String APPROVED_STAGING_UID="E5sYhpGqSbbUERwRm72GGP8LA0o2";
+ static boolean pinnedConfiguration(String project,String app,String uid) {
+  return APPROVED_STAGING_UID.equals(uid)&&configuration(project,app,uid);
+ }
  static boolean configuration(String project,String app,String uid) {
   return PROJECT.equals(project)&&APP.equals(app)&&uid!=null&&!uid.isBlank();
  }
