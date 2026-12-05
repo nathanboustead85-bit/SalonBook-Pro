@@ -40,6 +40,16 @@ public class FirebaseEmulatorIdentityTest {
   }
   fail("Expected calendar display: "+expected);
  }
+ private static void shell(String command) throws Exception {
+  try(android.os.ParcelFileDescriptor fd=InstrumentationRegistry.getInstrumentation().getUiAutomation().executeShellCommand(command);
+      java.io.InputStream in=new android.os.ParcelFileDescriptor.AutoCloseInputStream(fd)){while(in.read()!=-1){}}
+ }
+ private static void awaitNetwork(boolean connected) throws Exception {
+  android.net.ConnectivityManager cm=androidx.test.core.app.ApplicationProvider.getApplicationContext().getSystemService(android.net.ConnectivityManager.class);
+  long deadline=System.nanoTime()+TimeUnit.SECONDS.toNanos(30);
+  while(System.nanoTime()<deadline){if((cm.getActiveNetwork()!=null)==connected)return;Thread.sleep(200);}
+  fail("Android default network did not change");
+ }
  @Test public void syntheticIdentityLifecycle() throws Exception {
   FirebaseApp app=FirebaseApp.initializeApp(androidx.test.core.app.ApplicationProvider.getApplicationContext(),
    new FirebaseOptions.Builder().setProjectId("demo-boustio").setApplicationId("1:123456789:android:abcdef123456").setApiKey("fake-api-key").build(),"isolated-"+UUID.randomUUID());
@@ -69,6 +79,12 @@ public class FirebaseEmulatorIdentityTest {
     scenario.moveToState(androidx.lifecycle.Lifecycle.State.CREATED);
     scenario.onActivity(a->assertEquals("",a.displayed()));
     scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED);
+    awaitDisplay(scenario,"11:00 | cancelled | 3");
+    try{
+     shell("svc wifi disable");shell("svc data disable");awaitNetwork(false);
+     awaitDisplay(scenario,"Network disconnected");
+    }finally{shell("svc data enable");shell("svc wifi enable");}
+    awaitNetwork(true);
     awaitDisplay(scenario,"11:00 | cancelled | 3");
    }
    auth.signOut();
