@@ -16,6 +16,11 @@ dependencyResolutionManagement {
                 includeGroup("org.hamcrest")
                 includeGroup("org.json")
                 includeGroup("org.robolectric")
+                if (providers.gradleProperty("firebaseEmulatorInstrumentation").isPresent) {
+                    includeGroup("org.jetbrains.kotlin")
+                    includeGroup("org.jetbrains.kotlinx")
+                    includeGroup("org.jetbrains")
+                }
             }
         }
         google()
