@@ -11,6 +11,13 @@ public class StagingIdentityPolicyTest {
   assertFalse(StagingIdentityPolicy.configuration(StagingIdentityPolicy.PROJECT,"wrong-app","synthetic-uid"));
   assertFalse(StagingIdentityPolicy.configuration(StagingIdentityPolicy.PROJECT,StagingIdentityPolicy.APP," "));
  }
+ @Test public void pinnedConfiguration(){
+  assertTrue(StagingIdentityPolicy.pinnedConfiguration(StagingIdentityPolicy.PROJECT,StagingIdentityPolicy.APP,StagingIdentityPolicy.APPROVED_STAGING_UID));
+  assertFalse(StagingIdentityPolicy.pinnedConfiguration(StagingIdentityPolicy.PROJECT,StagingIdentityPolicy.APP,"foreign"));
+  assertFalse(StagingIdentityPolicy.pinnedConfiguration("production",StagingIdentityPolicy.APP,StagingIdentityPolicy.APPROVED_STAGING_UID));
+  assertFalse(StagingIdentityPolicy.pinnedConfiguration(StagingIdentityPolicy.PROJECT,"wrong-app",StagingIdentityPolicy.APPROVED_STAGING_UID));
+  assertFalse(StagingIdentityPolicy.pinnedConfiguration(StagingIdentityPolicy.PROJECT,StagingIdentityPolicy.APP,null));
+ }
  @Test public void account(){
   assertTrue(StagingIdentityPolicy.account("synthetic-uid","synthetic-uid",StagingIdentityPolicy.EMAIL,true));
   assertFalse(StagingIdentityPolicy.account("synthetic-uid","foreign",StagingIdentityPolicy.EMAIL,true));
