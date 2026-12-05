@@ -63,10 +63,13 @@ public class FirebaseEmulatorIdentityTest {
    intent.putExtra("testApp",app.getName());
    try(androidx.test.core.app.ActivityScenario<EmulatorCalendarActivity> scenario=androidx.test.core.app.ActivityScenario.launch(intent)){
     awaitDisplay(scenario,"Calendar unavailable");
-    scenario.onActivity(EmulatorCalendarActivity::refresh);
     awaitDisplay(scenario,"browser-fixture");
     awaitDisplay(scenario,"11:00 | cancelled | 3");
     awaitDisplay(scenario,"android-auth-fixture");
+    scenario.moveToState(androidx.lifecycle.Lifecycle.State.CREATED);
+    scenario.onActivity(a->assertEquals("",a.displayed()));
+    scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED);
+    awaitDisplay(scenario,"11:00 | cancelled | 3");
    }
    auth.signOut();
    Tasks.await(auth.signInWithEmailAndPassword("android-calendar-foreign@example.test",password),30,TimeUnit.SECONDS);
