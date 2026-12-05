@@ -16,7 +16,7 @@ dependencyResolutionManagement {
                 includeGroup("org.hamcrest")
                 includeGroup("org.json")
                 includeGroup("org.robolectric")
-                if (providers.gradleProperty("firebaseEmulatorInstrumentation").isPresent) {
+                if ((providers.gradleProperty("firebaseEmulatorInstrumentation").isPresent || providers.gradleProperty("stagingSdkPreparation").isPresent)) {
                     includeGroup("org.jetbrains.kotlin")
                     includeGroup("org.jetbrains.kotlinx")
                     includeGroup("org.jetbrains")
