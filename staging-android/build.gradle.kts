@@ -23,6 +23,7 @@ dependencies { if (!project.hasProperty("platformLifecycle")) { androidTestImple
 // Firebase SDK is confined to instrumentation tests, never the offline APK.
 if (project.hasProperty("firebaseEmulatorInstrumentation")) {
     dependencies { debugImplementation("com.google.firebase:firebase-auth:23.2.1") }
+    android.sourceSets.getByName("debug").java.srcDir("src/firebaseEmulator/java")
     android.sourceSets.getByName("debug").manifest.srcFile("src/firebaseEmulator/AndroidManifest.xml")
 } else {
     android.sourceSets.getByName("androidTest").java.exclude("**/FirebaseEmulatorIdentityTest.java")
