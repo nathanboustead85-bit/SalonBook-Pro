@@ -20,6 +20,7 @@ dependencyResolutionManagement {
                     includeGroup("org.jetbrains.kotlin")
                     includeGroup("org.jetbrains.kotlinx")
                     includeGroup("org.jetbrains")
+                    includeModule("com.google.guava", "listenablefuture")
                 }
             }
         }
