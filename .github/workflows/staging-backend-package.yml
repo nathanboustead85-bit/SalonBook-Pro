@@ -7,6 +7,7 @@ on:
       - 'staging-backend/**'
       - 'staging-android/**'
       - 'tests/web-android-gateway.test.cjs'
+      - 'tests/android-auth-calendar.test.cjs'
       - 'backend/**'
       - 'sync/**'
       - 'website/book/**'
@@ -98,4 +99,4 @@ jobs:
           api-level: 35
           arch: x86_64
           target: google_apis
-          script: npx --no-install firebase emulators:exec --config firebase.phase73.json --only auth --project demo-boustio "gradle --no-daemon :staging-android:connectedDebugAndroidTest -PfirebaseEmulatorInstrumentation -Pandroid.testInstrumentationRunnerArguments.class=uk.co.boustio.staging.FirebaseEmulatorIdentityTest"
+          script: npx --no-install firebase emulators:exec --config firebase.phase73.json --only auth,firestore --project demo-boustio "node --test tests/android-auth-calendar.test.cjs"
