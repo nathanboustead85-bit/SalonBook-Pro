@@ -26,6 +26,8 @@ jobs:
             cmp staging-backend/$f.cjs hosting-backend-emulator/$f.cjs
           done
       - run: node --test staging-backend/internal-calendar.test.cjs
+      - name: Report physical Samsung staging approval blockers
+        run: node staging-backend/physical-test-preflight.cjs
       - name: Verify disabled handler and approval boundary
         run: |
           node <<'NODE'
