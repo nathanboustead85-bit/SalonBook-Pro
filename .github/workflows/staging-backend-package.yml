@@ -83,6 +83,15 @@ jobs:
 
       - name: Verify disabled remote transport and identity security
         run: gradle --no-daemon :staging-android:testDebugUnitTest --tests '*StagingHttpsExchangeTest' --tests '*StagingSessionTest' --tests '*StagingIdentityAdapterTest'
+      - name: Build and inspect disabled staging SDK preparation APK
+        run: |
+          gradle --no-daemon :staging-android:assembleDebug -PstagingSdkPreparation
+          APK=$(find staging-android/build/outputs/apk/debug -name '*.apk' -print -quit)
+          test -n "$APK"
+          AAPT=$(find "$ANDROID_HOME/build-tools" -name aapt | sort -V | tail -1)
+          "$AAPT" dump badging "$APK" | grep "^package: name='uk.co.boustio.staging'"
+          "$AAPT" dump xmltree "$APK" AndroidManifest.xml > "$RUNNER_TEMP/staging-sdk-manifest"
+          ! grep -E 'android.permission.INTERNET|FirebaseInitProvider' "$RUNNER_TEMP/staging-sdk-manifest"
       - name: Verify customer booking transaction to Android calendar
         env:
           GCLOUD_PROJECT: demo-boustio
