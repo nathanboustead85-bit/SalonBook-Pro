@@ -31,14 +31,7 @@ final class FirebaseStagingIdentityProvider implements StagingIdentityAdapter.Pr
             lifecycle.begin();
             try {
                 var pending = auth.signInWithEmailAndPassword(email, new String(password));
-                try {
-                    Tasks.await(pending, 15, TimeUnit.SECONDS);
-                } catch (java.util.concurrent.TimeoutException | InterruptedException e) {
-                    lifecycle.abandon();
-                    pending.addOnCompleteListener(Runnable::run, ignored -> auth.signOut());
-                    if (e instanceof InterruptedException) Thread.currentThread().interrupt();
-                    throw e;
-                }
+                AbandonedAuthTask.await(pending, 15, TimeUnit.SECONDS, lifecycle, auth::signOut);
                 lifecycle.complete();
                 return refresh();
             } catch (Exception e) {
