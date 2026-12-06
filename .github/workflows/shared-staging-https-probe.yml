@@ -33,6 +33,8 @@ jobs:
             console.log('Anonymous calendar HTTP status: '+response.status);
             await response.body?.cancel();
             if(![401,403,404,503].includes(response.status))throw Error('Anonymous denial not established');
-            console.log('Anonymous request denied or endpoint unavailable; authenticated access and IAM remain unverified.');
+            if(response.status===404||response.status===503)console.log('Calendar endpoint is not ready for connected device testing.');
+            else console.log('Anonymous denial established; authenticated access remains unverified.');
+            console.log('No deployment or permission changes performed.');
           })().catch(e=>{console.error(e.message);process.exitCode=1});
           JS
