@@ -66,7 +66,7 @@ jobs:
           GCLOUD_PROJECT: demo-boustio-sdk
           BOUSTIO_LOOPBACK_TEST: '1'
           BOUSTIO_DELIVERY_FIXTURE: /tmp/boustio-delivery.json
-        run: npx --no-install firebase emulators:exec --only firestore,auth --project demo-boustio-sdk --config firebase.sdk-emulator.json "node --test --test-concurrency=1 sdk-emulator.test.cjs auth-sdk-emulator.test.cjs"
+        run: npx --no-install firebase emulators:exec --only firestore,auth --project demo-boustio-sdk --config firebase.sdk-emulator.json "node --test --test-concurrency=1 sdk-emulator.test.cjs auth-sdk-emulator.test.cjs synthetic-booking-sdk.test.cjs"
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
