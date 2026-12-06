@@ -1,0 +1,35 @@
+name: Staging runtime IAM read-only probe
+on:
+  workflow_dispatch:
+  push:
+    branches: [boustio-release-integration]
+    paths: ['.github/workflows/staging-runtime-iam-probe.yml']
+permissions: {}
+jobs:
+  probe:
+    if: github.ref == 'refs/heads/boustio-release-integration' && github.repository_id == '1438383994'
+    environment: boustio-staging
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Verify disabled launch gates
+        run: |
+          node -e "const a=require('node:assert/strict'),p=require('./staging-backend/permission-plan.json'),g=require('./security/phase51-consolidated-gates.json');a.equal(p.activationApproved,false);a.equal(p.deploymentEnabled,false);a.equal(Object.keys(g.gates).length,7);a(Object.values(g.gates).every(x=>x.status==='OPEN'))"
+      - uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed
+        with:
+          workload_identity_provider: projects/1035453677284/locations/global/workloadIdentityPools/boustio-github-staging/providers/github-actions
+          project_id: boustio-staging
+          create_credentials_file: true
+      - uses: google-github-actions/setup-gcloud@v2
+      - name: Inspect proposed runtime identity without modifying IAM
+        run: |
+          set -euo pipefail
+          gcloud iam service-accounts describe boustio-staging-calendar@boustio-staging.iam.gserviceaccount.com --project=boustio-staging --format='value(email,disabled)'
+          gcloud projects get-iam-policy boustio-staging --flatten='bindings[].members' --filter='bindings.members:serviceAccount:boustio-staging-calendar@boustio-staging.iam.gserviceaccount.com' --format='table(bindings.role,bindings.condition.title)'
+          echo 'Direct project grants inspected; inherited grants and effective runtime access require separate verification.'
