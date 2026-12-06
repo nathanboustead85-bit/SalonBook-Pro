@@ -141,14 +141,20 @@ class EmulatorEmployeeDeviceTest {
             stage("offline");waitLabel("Access unavailable")
             stage("new-move")
             waitLabel("Access unavailable")
-            stage("online");waitLabel("10:00 · 10:30 · Haircut")
-            instrumentation.runOnMainSync{
-                assertFalse(views().filterIsInstance<android.widget.TextView>().any{it.text.toString().contains("09:00 · 09:30 · Haircut")})
-            }
-            stage("offline");waitLabel("Access unavailable")
+            // Keep the device disconnected across both website mutations.
             stage("new-cancel")
             waitLabel("Access unavailable")
+            Thread.sleep(6500) // Span multiple calendar polling intervals.
+            instrumentation.runOnMainSync{
+                assertFalse(views().filterIsInstance<android.widget.TextView>().any{it.text.toString().contains("Haircut")})
+            }
             stage("online");waitLabel("cancelled")
+            waitLabel("10:00 · 10:30 · Haircut")
+            instrumentation.runOnMainSync{
+                val labels=views().filterIsInstance<android.widget.TextView>().map{it.text.toString()}
+                assertFalse(labels.any{it.contains("09:00 · 09:30 · Haircut")})
+                assertEquals(1,labels.count{it.contains("10:00 · 10:30 · Haircut")})
+            }
             instrumentation.runOnMainSync{
                 views().filterIsInstance<android.widget.Button>().single{it.text.toString()=="Sign out"}.performClick()
                 assertFalse(views().filterIsInstance<android.widget.TextView>().any{it.text.toString().contains("Haircut")})
