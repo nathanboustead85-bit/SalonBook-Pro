@@ -21,6 +21,15 @@ jobs:
       - name: Verify disabled launch gates
         run: |
           node -e "const a=require('node:assert/strict'),p=require('./staging-backend/permission-plan.json'),g=require('./security/phase51-consolidated-gates.json');a.equal(p.activationApproved,false);a.equal(p.deploymentEnabled,false);a.equal(Object.keys(g.gates).length,7);a(Object.values(g.gates).every(x=>x.status==='OPEN'))"
+      - name: Inspect allowlisted identity claims without exposing credential
+        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b
+        with:
+          script: |
+            const token = await core.getIDToken('https://iam.googleapis.com/projects/1035453677284/locations/global/workloadIdentityPools/boustio-github-staging/providers/github-actions');
+            const c = JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString('utf8'));
+            for (const k of ['sub','repository','repository_id','repository_owner_id','ref','environment','event_name','workflow_ref']) core.info(k+': '+JSON.stringify(c[k]));
+            const expected={repository_id:'1438383994',repository_owner_id:'346351662',ref:'refs/heads/boustio-release-integration',environment:'boustio-staging'};
+            for(const [k,v] of Object.entries(expected)) if(c[k]!==v) throw Error('Unexpected identity claim: '+k);
       - uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed
         with:
           workload_identity_provider: projects/1035453677284/locations/global/workloadIdentityPools/boustio-github-staging/providers/github-actions
