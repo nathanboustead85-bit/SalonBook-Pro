@@ -70,7 +70,10 @@ jobs:
           "$AAPT" dump badging "$APK" | grep "package: name='uk.co.boustio.staging'"
           "$AAPT" dump permissions "$APK" > /tmp/staging-permissions.txt
           ! grep -E 'android.permission.(INTERNET|ACCESS_NETWORK_STATE)' /tmp/staging-permissions.txt
-          ! grep -R -E 'firebase|com.salonbook.pro' staging-android/build.gradle.kts staging-android/src/main
+          if grep -R -E 'firebase|com.salonbook.pro' staging-android/src/main; then exit 1; fi
+          gradle --no-daemon :staging-android:dependencies --configuration debugRuntimeClasspath > /tmp/staging-runtime-dependencies.txt
+          cat /tmp/staging-runtime-dependencies.txt
+          if grep -E 'com\.google\.firebase|com\.salonbook\.pro' /tmp/staging-runtime-dependencies.txt; then exit 1; fi
 
   offline-device-lifecycle:
     runs-on: ubuntu-24.04
