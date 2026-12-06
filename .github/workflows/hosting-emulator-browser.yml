@@ -16,6 +16,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Verify staging identity boundary
+        run: node --test website/book/staging-identity.test.cjs
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
