@@ -6,6 +6,11 @@
 const $=id=>document.getElementById(id);
 let token='',refreshToken='',expires=0,generation=0,timer,poll,loading=false;
 const local=location.origin==='http://127.0.0.1:5000';
+// Accept a newly onboarded synthetic business only in the isolated emulator.
+const requestedBusiness=new URLSearchParams(location.search).get('slug');
+if(local&&requestedBusiness&&/^test-[a-f0-9]{32}$/.test(requestedBusiness)){
+ const option=document.createElement('option');option.value=requestedBusiness;option.textContent='Selected test business';$('business').append(option);$('business').value=requestedBusiness;
+}
 function clear(message){clearTimeout(poll);generation++;token='';refreshToken='';$('verify').disabled=true;$('renew').disabled=true;expires=0;clearTimeout(timer);$('history').replaceChildren();$('preview').replaceChildren();$('preview').hidden=true;$('refresh').disabled=true;$('signout').disabled=true;$('status').textContent=message;}
 function session(t,seconds,refresh=''){clear('Loading history');token=t;$('verify').disabled=false;refreshToken=refresh;$('renew').disabled=!refresh;expires=Date.now()+seconds*1000;timer=setTimeout(()=>clear('Session expired — start a new test session'),seconds*1000);$('refresh').disabled=false;$('signout').disabled=false;return load();}
 async function load(){clearTimeout(poll);if(!navigator.onLine||document.hidden)return;const g=++generation;$('history').replaceChildren();$('preview').replaceChildren();$('preview').hidden=true;if(!token||Date.now()>=expires){clear('Session expired — start a new test session');return;} $('status').textContent='Loading history';
