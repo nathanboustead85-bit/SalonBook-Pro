@@ -12,8 +12,7 @@ final class FirebaseStagingIdentityProvider implements StagingIdentityAdapter.Pr
     private final FirebaseApp app;
     private final IdentityRefreshGuard guard = new IdentityRefreshGuard();
     private final String approvedUid;
-    private boolean quarantined;
-    private boolean explicitSignIn;
+    private final SignInLifecycle lifecycle = new SignInLifecycle();
     FirebaseStagingIdentityProvider(FirebaseApp app, String approvedUid) {
         this.app = app;
         this.approvedUid = approvedUid;
@@ -22,28 +21,28 @@ final class FirebaseStagingIdentityProvider implements StagingIdentityAdapter.Pr
     synchronized StagingIdentityAdapter.Identity signIn(String email, char[] password) throws Exception {
         try {
             if (!StagingBoundary.connectivityEnabled()) throw new IllegalStateException("Authentication disabled");
-            if (quarantined) throw new IllegalStateException("Previous sign-in unresolved; close staging session");
+            lifecycle.requireReusable();
             if (!StagingIdentityPolicy.EMAIL.equals(email) || password == null || password.length == 0
                 || !StagingIdentityPolicy.pinnedConfiguration(app.getOptions().getProjectId(), app.getOptions().getApplicationId(), approvedUid))
                 throw new SecurityException("Unapproved sign-in");
             FirebaseAuth auth = FirebaseAuth.getInstance(app);
             guard.invalidate();
             auth.signOut();
-            explicitSignIn = false;
+            lifecycle.begin();
             try {
                 var pending = auth.signInWithEmailAndPassword(email, new String(password));
                 try {
                     Tasks.await(pending, 15, TimeUnit.SECONDS);
                 } catch (java.util.concurrent.TimeoutException | InterruptedException e) {
-                    quarantined = true;
+                    lifecycle.abandon();
                     pending.addOnCompleteListener(Runnable::run, ignored -> auth.signOut());
                     if (e instanceof InterruptedException) Thread.currentThread().interrupt();
                     throw e;
                 }
-                explicitSignIn = true;
+                lifecycle.complete();
                 return refresh();
             } catch (Exception e) {
-                explicitSignIn = false;
+                lifecycle.signOut();
                 guard.invalidate();
                 auth.signOut();
                 throw e;
@@ -54,7 +53,7 @@ final class FirebaseStagingIdentityProvider implements StagingIdentityAdapter.Pr
     }
     @Override public synchronized StagingIdentityAdapter.Identity refresh() throws Exception {
         if (!StagingBoundary.connectivityEnabled()) throw new IllegalStateException("Authentication disabled");
-        if (quarantined || !explicitSignIn) throw new SecurityException("Explicit sign-in required");
+        lifecycle.requireAuthenticated();
         if (!StagingIdentityPolicy.pinnedConfiguration(app.getOptions().getProjectId(), app.getOptions().getApplicationId(), approvedUid)) throw new SecurityException("Unapproved configuration");
         FirebaseAuth auth = FirebaseAuth.getInstance(app);
         try {
@@ -67,10 +66,10 @@ final class FirebaseStagingIdentityProvider implements StagingIdentityAdapter.Pr
             guard.verify(ticket,current.getUid());
             return new StagingIdentityAdapter.Identity("boustio-staging", approvedUid, true,
                 token.getToken(), Math.multiplyExact(token.getExpirationTimestamp(),1000L));
-        } catch (Exception e) { explicitSignIn = false; guard.invalidate(); auth.signOut(); throw e; }
+        } catch (Exception e) { lifecycle.signOut(); guard.invalidate(); auth.signOut(); throw e; }
     }
     @Override public synchronized void signOut() {
-        explicitSignIn = false;
+        lifecycle.signOut();
         guard.invalidate();
         if (StagingBoundary.connectivityEnabled()) FirebaseAuth.getInstance(app).signOut();
     }
