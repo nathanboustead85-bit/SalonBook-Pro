@@ -56,6 +56,27 @@ jobs:
               raise SystemExit(1) from None
           assert impersonated.get('accessToken')
           print('Dedicated staging service account impersonation succeeded; no resource access attempted.')
+          # Read-only runtime account and direct role inspection.
+          runtime = 'boustio-staging-calendar@boustio-staging.iam.gserviceaccount.com'
+          headers = {'Authorization':'Bearer '+impersonated['accessToken'],'Content-Type':'application/json'}
+          for label, url, data in [
+              ('Runtime account', 'https://iam.googleapis.com/v1/projects/boustio-staging/serviceAccounts/'+runtime, None),
+              ('Direct IAM bindings', 'https://cloudresourcemanager.googleapis.com/v1/projects/boustio-staging:getIamPolicy', json.dumps({'options':{'requestedPolicyVersion':3}}).encode())
+          ]:
+              try:
+                  with urllib.request.urlopen(urllib.request.Request(url, headers=headers, data=data), timeout=20) as response:
+                      info = json.load(response)
+                  if data is None:
+                      assert info.get('email') == runtime
+                      print('Runtime account exists; disabled:', bool(info.get('disabled',False)))
+                  else:
+                      bindings = [b for b in info.get('bindings',[]) if 'serviceAccount:'+runtime in b.get('members',[])]
+                      for b in bindings:
+                          print('Direct runtime role:', b.get('role'), 'conditional:', bool(b.get('condition')))
+                      print('Direct runtime bindings:', len(bindings))
+              except urllib.error.HTTPError as exc:
+                  print(label, 'inspection inconclusive: HTTP', exc.code)
+          print('Effective runtime IAM and inherited grants remain unverified.')
           allowed = ['resourcemanager.projects.get','firebase.projects.get','firebase.clients.list','datastore.databases.getMetadata','firebaserules.releases.list','firebaserules.releases.get','firebaserules.rulesets.get']
           permissions = ['datastore.databases.get','resourcemanager.projects.get','resourcemanager.projects.setIamPolicy','datastore.entities.get','datastore.entities.list','datastore.entities.create','datastore.entities.update','datastore.entities.delete','firebaseauth.users.get','firebaseauth.users.create','firebaseauth.users.update','firebaseauth.users.delete','iam.serviceAccounts.actAs','cloudfunctions.functions.create','storage.buckets.list']
           # Hosting uses site-level IAM permission names, not REST method names.
