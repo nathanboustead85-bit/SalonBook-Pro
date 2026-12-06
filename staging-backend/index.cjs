@@ -1,2 +1,12 @@
 const {onRequest}=require('firebase-functions/v2/https');
-exports.stagingCalendar=onRequest({region:'europe-west2',maxInstances:1,timeoutSeconds:15,memory:'256MiB',invoker:'private',serviceAccount:'boustio-staging-calendar@boustio-staging.iam.gserviceaccount.com'},(req,res)=>{res.set('Cache-Control','no-store');res.status(503).json({error:'Unavailable',acceptingBookings:false});});
+const {createCalendarEntry}=require('./calendar-entry.cjs');
+const APPROVED=false;
+function loadRuntime(){
+ if(process.env.GCLOUD_PROJECT!=='boustio-staging'||process.env.FIRESTORE_EMULATOR_HOST||process.env.FIREBASE_AUTH_EMULATOR_HOST)throw Error('Wrong runtime');
+ const {initializeApp,getApps}=require('firebase-admin/app');
+ const {getAuth}=require('firebase-admin/auth');
+ const {getFirestore}=require('firebase-admin/firestore');
+ const app=getApps().find(a=>a.name==='boustio-calendar')||initializeApp({projectId:'boustio-staging'},'boustio-calendar');
+ return {app,auth:getAuth(app),db:getFirestore(app),clock:()=>Math.floor(Date.now()/1000),environment:process.env};
+}
+exports.stagingCalendar=onRequest({region:'europe-west2',maxInstances:1,timeoutSeconds:15,memory:'256MiB',invoker:'private',serviceAccount:'boustio-staging-calendar@boustio-staging.iam.gserviceaccount.com'},createCalendarEntry({approved:APPROVED,loadRuntime}));
