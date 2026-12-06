@@ -1,13 +1,32 @@
-(function(){
+(function(root){
 "use strict";
-const form=document.getElementById("booking"),status=document.getElementById("status"),button=document.getElementById("submit");
-const submit=window.BoustioStagingSubmission.create();
-const approved=false;
-button.disabled=true;
-form.addEventListener("submit",async event=>{
- event.preventDefault();
- if(!approved){status.textContent="Staging connectivity is disabled.";return;}
- // A separately reviewed in-memory identity provider is required before activation.
- status.textContent="Verified staging sign-in required.";
-});
-})();
+const OWNER="E5sYhpGqSbbUERwRm72GGP8LA0o2";
+function bindForm({document,approved,identity,submit}){
+ const form=document.getElementById("booking"),status=document.getElementById("status"),button=document.getElementById("submit");
+ const fields=["service","staff","date","start"].map(id=>document.getElementById(id));
+ let busy=false,pending=false,confirmed=false;
+ button.disabled=approved!==true;
+ form.addEventListener("submit",async event=>{
+  event.preventDefault();
+  if(approved!==true||busy||confirmed)return;
+  busy=true;button.disabled=true;
+  try{
+   const user=identity.currentUser;
+   if(!user||user.uid!==OWNER||user.emailVerified!==true)throw Error("identity");
+   const token=await user.getIdToken(true);
+   if(identity.currentUser!==user)throw Error("identity changed");
+   const [serviceId,staffId,date,start]=fields.map(f=>f.value);
+   pending=true;fields.forEach(f=>f.disabled=true);
+   const id=await submit({serviceId,staffId,date,start},token);
+   confirmed=true;pending=false;
+   status.textContent="Test booking confirmed. Reference: "+id;
+  }catch{
+   status.textContent=pending?"Booking not confirmed. Retry the same selection.":"Verified staging sign-in required.";
+  }finally{
+   busy=false;button.disabled=confirmed||approved!==true;
+  }
+ });
+}
+if(typeof module==="object")module.exports={bindForm};
+else bindForm({document:root.document,approved:false,identity:{currentUser:null},submit:root.BoustioStagingSubmission.create()});
+})(typeof window==="undefined"?null:window);
