@@ -1,0 +1,44 @@
+const {createHash}=require('node:crypto');
+const {verifySession}=require('./staging-auth-adapter.cjs');
+const OWNER='E5sYhpGqSbbUERwRm72GGP8LA0o2';
+const hash=s=>createHash('sha256').update(s).digest('hex');
+const slug='test-'+hash(OWNER).slice(0,32);
+const project='boustio-staging';
+const validId=s=>typeof s==='string'&&/^[A-Za-z0-9_-]{1,80}$/.test(s);
+function createSyntheticBooking({db,auth,clock,environment}){
+ if(db?.projectId!==project||auth?.app?.options?.projectId!==project||environment?.GCLOUD_PROJECT!==project||environment.FIRESTORE_EMULATOR_HOST||environment.FIREBASE_AUTH_EMULATOR_HOST)throw Error('Wrong project');
+ return async req=>{
+  if(req.method!=='POST'||req.url!=='/api/synthetic-booking'||req.origin!=='https://boustio-staging.web.app')return {status:403};
+  const session=await verifySession(req.authorization,auth,clock());
+  if(session?.uid!==OWNER)return {status:401};
+  const b=req.body;
+  if(!b||Object.keys(b).sort().join(',')!=='date,requestId,serviceId,staffId,start'||![b.requestId,b.serviceId,b.staffId].every(validId)||typeof b.date!=='string'||!/^20\d\d-\d\d-\d\d$/.test(b.date)||typeof b.start!=='string'||!/^([01]\d|2[0-3]):[0-5]\d$/.test(b.start))return {status:400};
+  const date=new Date(b.date+'T00:00:00Z');
+  if(!Number.isFinite(+date)||date.toISOString().slice(0,10)!==b.date)return {status:400};
+  const business=db.collection('previewBusinesses').doc(slug);
+  const setup=db.collection('syntheticBusinessSetup').doc(OWNER);
+  const id=hash(OWNER+':'+b.requestId),fingerprint=hash(JSON.stringify([b.date,b.start,b.serviceId,b.staffId]));
+  const receipt=business.collection('bookingRequests').doc(id),appointment=business.collection('appointments').doc(id);
+  try{return await db.runTransaction(async tx=>{
+   const s=(await tx.get(setup)).data(),c=(await tx.get(business)).data();
+   if(!s?.details||c?.syntheticOwner!==OWNER||c.business?.slug!==slug||c.business?.acceptingBookings!==false||c.syntheticBookingTest!==true)return {status:403};
+   const previous=(await tx.get(receipt)).data();
+   if(previous)return previous.fingerprint===fingerprint?{status:200,body:{synthetic:true,appointmentId:id,acceptingBookings:false}}:{status:409};
+   const service=c.services?.find(x=>x.id===b.serviceId),staff=c.staff?.find(x=>x.id===b.staffId);
+   if(!service||!staff||!Number.isInteger(service.durationMinutes)||service.durationMinutes<5||service.durationMinutes>180)return {status:400};
+   const slot=c.syntheticTestSlots?.find(x=>x.date===b.date&&x.start===b.start&&x.staffId===b.staffId&&x.serviceId===b.serviceId);
+   if(!slot)return {status:409};
+   const [h,m]=b.start.split(':').map(Number),start=h*60+m,end=start+service.durationMinutes;
+   if(end>1440||start%5||end%5||end===1440)return {status:400};
+   const locks=[];
+   for(let t=start;t<end;t+=5)locks.push(business.collection('bookingLocks').doc(hash(b.date+':'+b.staffId+':'+t)));
+   for(const lock of locks)if((await tx.get(lock)).exists)return {status:409};
+   if((await tx.get(appointment)).exists)return {status:409};
+   for(const lock of locks)tx.create(lock,{synthetic:true,appointmentId:id});
+   tx.create(appointment,{synthetic:true,date:b.date,start:b.start,end:String(Math.floor(end/60)).padStart(2,'0')+':'+String(end%60).padStart(2,'0'),serviceId:b.serviceId,staffId:b.staffId,status:'confirmed',revision:1});
+   tx.create(receipt,{synthetic:true,fingerprint});
+   return {status:200,body:{synthetic:true,appointmentId:id,acceptingBookings:false}};
+  });}catch{return {status:503};}
+ };
+}
+module.exports={createSyntheticBooking};
