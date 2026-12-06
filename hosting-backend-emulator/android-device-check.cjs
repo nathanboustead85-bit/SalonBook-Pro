@@ -110,7 +110,38 @@ const {getFirestore}=require('firebase-admin/firestore');
     if(mode==='new-create'){
      assert.equal(newStage,0);
      const payload={slug:newSlug,service:'initial-service',staff:'initial-staff',date,start:'09:00',key:'device-onboard'};
-     newId=(await onboardPost('synthetic-booking',newCustomerToken,payload,201)).id;
+     const {chromium}=require('playwright');
+     const browser=await chromium.launch();
+     try{
+      const context=await browser.newContext({serviceWorkers:'block'});
+      await context.route('**/*',route=>{
+       const origin=new URL(route.request().url()).origin;
+       return ['http://127.0.0.1:5000','http://127.0.0.1:9099'].includes(origin)?route.continue():route.abort();
+      });
+      const page=await context.newPage();
+      await page.goto('http://127.0.0.1:5000/book/'+newSlug);
+      await page.waitForFunction(()=>!document.querySelector('#service').disabled);
+      await page.locator('#service').selectOption('initial-service');
+      await page.locator('#staff').selectOption('initial-staff');
+      await page.locator('#date').fill(date);
+      await page.waitForFunction(()=>!document.querySelector('#time').disabled);
+      await page.locator('#time').selectOption('09:00');
+      await page.locator('#testEmail').fill(newCustomer.email);
+      await page.locator('#testPassword').fill('Synthetic-test-123!');
+      await page.locator('#testLogin').click();
+      await page.waitForFunction(()=>!document.querySelector('#testConfirm').disabled);
+      const pending=page.waitForResponse(r=>r.url().endsWith('/api/synthetic-booking')&&r.request().method()==='POST');
+      await page.locator('#testConfirm').click();
+      const response=await pending;
+      assert.equal(response.status(),201);
+      const submitted=response.request().postDataJSON();
+      assert.equal(submitted.slug,newSlug);
+      assert.equal(submitted.date,date);
+      assert.equal(submitted.start,'09:00');
+      payload.key=submitted.key;
+      newId=(await response.json()).id;
+      await page.waitForFunction(()=>document.querySelector('#testResult').textContent.includes('Test appointment confirmed'));
+     }finally{await browser.close();}
      assert.equal((await onboardPost('synthetic-booking',newCustomerToken,payload,200)).id,newId);
      await onboardPost('synthetic-booking',newCustomerToken,{...payload,key:'device-onboard-duplicate'},409);
      const records=await db.collection('previewBusinesses').doc(newSlug).collection('appointments').get();
