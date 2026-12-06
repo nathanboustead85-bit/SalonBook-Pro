@@ -15,6 +15,14 @@ test('real emulator transaction concurrency and replay',async()=>{
  const ref=db.collection('previewBusinesses').doc(slug);
  await ref.set({syntheticOwner:uid,syntheticBookingTest:true,business:{slug,acceptingBookings:false},services:[{id:'s',name:'Haircut',durationMinutes:30}],staff:[{id:'t',name:'Test staff'}],syntheticTestSlots:[{date:'2027-01-01',start:'10:00',staffId:'t',serviceId:'s'}]});
  const request=id=>({method:'POST',url:'/api/synthetic-booking',origin:'https://boustio-staging.web.app',authorization:'Bearer abc.def.ghi',body:{date:'2027-01-01',start:'10:00',serviceId:'s',staffId:'t',requestId:id}});
+ const {createSubmission}=require('../website/book/staging-submission.js');
+ const submit=id=>createSubmission({approved:true,origin:'https://boustio-staging.web.app',makeId:()=>id,fetcher:async(url,options)=>{
+ const result=await book({method:options.method,url,origin:'https://boustio-staging.web.app',authorization:options.headers.Authorization,body:JSON.parse(options.body)});
+ return {ok:result.status===200,json:async()=>result.body};
+ }});
+ const selection=request('a').body;
+ const browserResults=await Promise.allSettled([submit('a')(selection,'abc.def.ghi'),submit('b')(selection,'abc.def.ghi')]);
+ a.equal(browserResults.filter(r=>r.status==='fulfilled').length,1);
  const results=await Promise.all([book(request('a')),book(request('b'))]);
  a.deepEqual(results.map(r=>r.status).sort(),[200,409]);
  const winner=results[0].status===200?'a':'b';
@@ -22,5 +30,13 @@ test('real emulator transaction concurrency and replay',async()=>{
  a.equal((await ref.collection('appointments').get()).size,1);
  a.equal((await ref.collection('bookingRequests').get()).size,1);
  a.equal((await ref.collection('bookingLocks').get()).size,6);
+ const {createStore}=require('./staging-firestore-adapter.cjs');
+ const snapshot=await createStore(facade,auth.app).readOwnerSnapshot(uid,slug,501);
+ a.equal(snapshot.rows.length,1);
+ const {projectCalendar}=require('./staging-calendar-contract.cjs');
+ const calendar=projectCalendar({projectId:'boustio-staging',origin:'https://boustio-staging.web.app',method:'GET',path:'/api/business-setup?calendar=1'},{projectId:'boustio-staging',uid,verified:true,revoked:false,expiresAt:200,provider:'password',emailVerified:true},100,snapshot.setup,snapshot.catalogue,snapshot.rows);
+ a.equal(calendar.status,200);
+ a.equal(calendar.body.appointments[0].id,browserResults.find(r=>r.status==='fulfilled').value);
+ a.equal(calendar.body.appointments[0].service,'Haircut');
  }finally{await deleteApp(app);}
 });
