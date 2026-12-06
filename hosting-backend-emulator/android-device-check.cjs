@@ -192,6 +192,21 @@ const {getFirestore}=require('firebase-admin/firestore');
       assert.equal(record.status,moving?'confirmed':'cancelled');
       await page.locator('#refresh').click();
       await page.waitForFunction(expected=>document.querySelector('#history article')?.textContent.includes(expected),moving?'10:00':'cancelled');
+      // Independently authenticated customer sessions must converge on the same record.
+      const secondToken=await tokenFor(newCustomer.email);
+      const readHistory=async token=>{
+       const response=await fetch('http://127.0.0.1:5000/api/customer-history?slug='+encodeURIComponent(newSlug),{headers:{Authorization:'Bearer '+token,'X-Boustio-Synthetic':'emulator-test'}});
+       assert.equal(response.status,200);
+       const rows=(await response.json()).appointments;
+       assert.equal(rows.length,1);
+       assert.equal(rows[0].id,newId);
+       assert.equal(rows[0].revision,moving?1:2);
+       assert.equal(rows[0].start,'10:00');
+       assert.equal(rows[0].status,moving?'confirmed':'cancelled');
+       return rows;
+      };
+      const [first,second]=await Promise.all([readHistory(newCustomerToken),readHistory(secondToken)]);
+      assert.deepEqual(first,second);
       newStage=moving?2:3;
      }finally{await browser.close();}
     }
