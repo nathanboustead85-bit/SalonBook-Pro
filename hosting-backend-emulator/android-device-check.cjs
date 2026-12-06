@@ -107,7 +107,18 @@ const {getFirestore}=require('firebase-admin/firestore');
   const mode=req.url.slice(1);
   if(req.method==='POST'&&['new-create','new-move','new-cancel'].includes(mode)){
    try{
-    if(mode==='new-create'){newId=(await onboardPost('synthetic-booking',newCustomerToken,{slug:newSlug,service:'initial-service',staff:'initial-staff',date,start:'09:00',key:'device-onboard'},201)).id;newStage=1;}
+    if(mode==='new-create'){
+     assert.equal(newStage,0);
+     const payload={slug:newSlug,service:'initial-service',staff:'initial-staff',date,start:'09:00',key:'device-onboard'};
+     newId=(await onboardPost('synthetic-booking',newCustomerToken,payload,201)).id;
+     assert.equal((await onboardPost('synthetic-booking',newCustomerToken,payload,200)).id,newId);
+     await onboardPost('synthetic-booking',newCustomerToken,{...payload,key:'device-onboard-duplicate'},409);
+     const records=await db.collection('previewBusinesses').doc(newSlug).collection('appointments').get();
+     assert.equal(records.size,1);
+     assert.equal(records.docs[0].id,newId);
+     assert.equal(records.docs[0].data().revision,0);
+     newStage=1;
+    }
     if(mode==='new-move'){assert.equal(newStage,1);await onboardPost('synthetic-manage',newCustomerToken,{slug:newSlug,id:newId,action:'reschedule',revision:0,date,start:'10:00'},200);newStage=2;}
     if(mode==='new-cancel'){assert.equal(newStage,2);await onboardPost('synthetic-manage',newCustomerToken,{slug:newSlug,id:newId,action:'cancel',revision:1},200);newStage=3;}
     res.writeHead(200).end('{}');
