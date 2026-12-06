@@ -150,8 +150,50 @@ const {getFirestore}=require('firebase-admin/firestore');
      assert.equal(records.docs[0].data().revision,0);
      newStage=1;
     }
-    if(mode==='new-move'){assert.equal(newStage,1);await onboardPost('synthetic-manage',newCustomerToken,{slug:newSlug,id:newId,action:'reschedule',revision:0,date,start:'10:00'},200);newStage=2;}
-    if(mode==='new-cancel'){assert.equal(newStage,2);await onboardPost('synthetic-manage',newCustomerToken,{slug:newSlug,id:newId,action:'cancel',revision:1},200);newStage=3;}
+    if(mode==='new-move'||mode==='new-cancel'){
+     const moving=mode==='new-move';
+     assert.equal(newStage,moving?1:2);
+     const {chromium}=require('playwright');
+     const browser=await chromium.launch();
+     try{
+      const context=await browser.newContext({serviceWorkers:'block'});
+      await context.route('**/*',route=>{
+       const origin=new URL(route.request().url()).origin;
+       return ['http://127.0.0.1:5000','http://127.0.0.1:9099'].includes(origin)?route.continue():route.abort();
+      });
+      const page=await context.newPage();
+      await page.goto('http://127.0.0.1:5000/manage/');
+      await page.locator('#email').fill(newCustomer.email);
+      await page.locator('#password').fill('Synthetic-test-123!');
+      await page.locator('#login').click();
+      await page.waitForFunction(()=>document.querySelector('#history article'));
+      assert.equal(await page.locator('#history article').count(),1);
+      await page.getByRole('button',{name:moving?'Reschedule preview':'Cancel preview',exact:true}).click();
+      if(moving){
+       await page.waitForFunction(()=>!document.querySelector('#preview button').disabled);
+       await page.getByLabel('Proposed time').selectOption('10:00');
+      }
+      const pending=page.waitForResponse(r=>r.url().endsWith('/api/synthetic-manage')&&r.request().method()==='POST');
+      await page.getByRole('button',{name:moving?'Confirm reschedule test appointment':'Confirm cancel test appointment',exact:true}).click();
+      const response=await pending;
+      assert.equal(response.status(),200);
+      const submitted=response.request().postDataJSON();
+      assert.equal(submitted.id,newId);
+      assert.equal(submitted.slug,newSlug);
+      assert.equal(submitted.revision,moving?0:1);
+      assert.equal(submitted.action,moving?'reschedule':'cancel');
+      const records=await db.collection('previewBusinesses').doc(newSlug).collection('appointments').get();
+      assert.equal(records.size,1);
+      assert.equal(records.docs[0].id,newId);
+      const record=records.docs[0].data();
+      assert.equal(record.revision,moving?1:2);
+      assert.equal(record.start,'10:00');
+      assert.equal(record.status,moving?'confirmed':'cancelled');
+      await page.locator('#refresh').click();
+      await page.waitForFunction(expected=>document.querySelector('#history article')?.textContent.includes(expected),moving?'10:00':'cancelled');
+      newStage=moving?2:3;
+     }finally{await browser.close();}
+    }
     res.writeHead(200).end('{}');
    }catch(e){console.error(e);res.writeHead(500).end();}
    return;
