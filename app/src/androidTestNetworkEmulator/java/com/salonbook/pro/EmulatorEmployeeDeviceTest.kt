@@ -138,8 +138,17 @@ class EmulatorEmployeeDeviceTest {
             stage("new-create");waitLabel("09:00 · 09:30 · Haircut")
             stage("offline");waitLabel("Access unavailable")
             stage("online");waitLabel("09:00 · 09:30 · Haircut")
-            stage("new-move");waitLabel("10:00 · 10:30 · Haircut")
-            stage("new-cancel");waitLabel("cancelled")
+            stage("offline");waitLabel("Access unavailable")
+            stage("new-move")
+            waitLabel("Access unavailable")
+            stage("online");waitLabel("10:00 · 10:30 · Haircut")
+            instrumentation.runOnMainSync{
+                assertFalse(views().filterIsInstance<android.widget.TextView>().any{it.text.toString().contains("09:00 · 09:30 · Haircut")})
+            }
+            stage("offline");waitLabel("Access unavailable")
+            stage("new-cancel")
+            waitLabel("Access unavailable")
+            stage("online");waitLabel("cancelled")
             instrumentation.runOnMainSync{
                 views().filterIsInstance<android.widget.Button>().single{it.text.toString()=="Sign out"}.performClick()
                 assertFalse(views().filterIsInstance<android.widget.TextView>().any{it.text.toString().contains("Haircut")})
