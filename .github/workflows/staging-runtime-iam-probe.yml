@@ -42,3 +42,8 @@ jobs:
           gcloud iam service-accounts describe boustio-staging-calendar@boustio-staging.iam.gserviceaccount.com --project=boustio-staging --format='value(email,disabled)'
           gcloud projects get-iam-policy boustio-staging --flatten='bindings[].members' --filter='bindings.members:serviceAccount:boustio-staging-calendar@boustio-staging.iam.gserviceaccount.com' --format='table(bindings.role,bindings.condition.title)'
           echo 'Direct project grants inspected; inherited grants and effective runtime access require separate verification.'
+      - name: Inspect deployed calendar function without changes
+        run: |
+          set -euo pipefail
+          gcloud functions list --gen2 --project=boustio-staging --regions=europe-west2 --format='table(name,state,serviceConfig.serviceAccountEmail)'
+          echo 'Inventory only; no function or IAM changes performed.'
