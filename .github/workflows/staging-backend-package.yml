@@ -85,7 +85,7 @@ jobs:
         run: gradle --no-daemon :staging-android:testDebugUnitTest --tests '*StagingHttpsExchangeTest' --tests '*StagingSessionTest' --tests '*StagingIdentityAdapterTest'
       - name: Build and inspect disabled staging SDK preparation APK
         run: |
-          gradle --no-daemon :staging-android:testDebugUnitTest --tests 'uk.co.boustio.staging.StagingIdentityPolicyTest' --tests 'uk.co.boustio.staging.IdentityRefreshGuardTest' -PstagingSdkPreparation
+          gradle --no-daemon :staging-android:testDebugUnitTest --tests 'uk.co.boustio.staging.StagingIdentityPolicyTest' --tests 'uk.co.boustio.staging.IdentityRefreshGuardTest' --tests 'uk.co.boustio.staging.SignInLifecycleTest' -PstagingSdkPreparation
           gradle --no-daemon :staging-android:assembleDebug -PstagingSdkPreparation
           APK=$(find staging-android/build/outputs/apk/debug -name '*.apk' -print -quit)
           test -n "$APK"
