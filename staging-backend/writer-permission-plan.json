@@ -1,0 +1,25 @@
+{
+  "project": "boustio-staging",
+  "identity": "boustio-staging-booking@boustio-staging.iam.gserviceaccount.com",
+  "activationApproved": false,
+  "deploymentEnabled": false,
+  "proposedPermissions": [
+    "datastore.entities.get",
+    "datastore.entities.create",
+    "datastore.databases.get",
+    "firebaseauth.users.get"
+  ],
+  "deniedExpected": [
+    "datastore.entities.update",
+    "datastore.entities.delete",
+    "firebaseauth.users.update"
+  ],
+  "scopeWarning": "Firestore IAM permissions are database/project scoped, not collection scoped. Require isolated synthetic-only database and verified DEV denial before activation.",
+  "readerIdentityUnchanged": true,
+  "reviewRequired": [
+    "Validate transaction SDK permission requirements",
+    "Verify effective permissions and DEV isolation",
+    "Review fixture-only paths and existing appointment locks",
+    "Separate owner approval"
+  ]
+}
