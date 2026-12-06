@@ -385,7 +385,26 @@ const {getFirestore}=require('firebase-admin/firestore');
  await member.update({active:false,grants:[]});
  const denied=await Promise.all(employeeTokens.flatMap(token=>['calendar','customers'].map(resource=>readEmployee(token,'kody-blends',resource))));
  for(const response of denied)assert.equal(response.status,403);
+ // Final integrated negative checks: unauthenticated and unmarked requests fail closed.
+ const calendarUrl='http://127.0.0.1:5000/api/business-calendar?slug=kody-blends&date='+date;
+ const probes=[
+  [calendarUrl,{headers:{'X-Boustio-Synthetic':'emulator-test'}},401],
+  [calendarUrl,{headers:{Authorization:'Bearer invalid-token','X-Boustio-Synthetic':'emulator-test'}},401],
+  [calendarUrl,{headers:{Authorization:'Bearer '+employeeTokens[0]}},403],
+  [calendarUrl,{headers:{Authorization:'Bearer '+newCustomerToken,'X-Boustio-Synthetic':'emulator-test'}},403]
+ ];
+ for(const [url,options,status] of probes){
+  const response=await fetch(url,options);
+  assert.equal(response.status,status);
+  assert.deepEqual(await response.json(),{error:'Unavailable'});
+  assert.equal(response.headers.get('cache-control'),'no-store');
+ }
+ const finalRecord=(await db.collection('previewBusinesses').doc(newSlug).collection('appointments').doc(newId).get()).data();
+ assert.equal(finalRecord.revision,2);
+ assert.equal(finalRecord.status,'cancelled');
+ assert.equal(finalRecord.start,'10:00');
  await member.delete();
+ console.log('Integrated authentication denial, privacy and final record integrity verified');
  console.log('Concurrent stale employee sessions and cross-business isolation verified');
  }finally{for(const socket of sockets)socket.destroy();await new Promise(resolve=>proxy.close(resolve));}
 })().catch(e=>{console.error(e);process.exitCode=1});
