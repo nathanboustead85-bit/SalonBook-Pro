@@ -129,3 +129,10 @@ test('history projection is scoped and detached; database stays disabled',()=>{
  assert.equal(p.deployment,false);assert.equal(p.launchGates,'ALL_SEVEN_OPEN');
  assert.equal(validate(c,c.approval).ready,false);
  });
+
+test('real staging cannot be redirected even by matching approval metadata',()=>{
+ for(const origin of ['https://boustio-staging.firebaseapp.com','https://staging.example.test','https://boustio-staging.web.app.evil.test']){
+  const c={...config,projectId:'boustio-staging',origin};
+  assert.equal(validate(c,{...approval,projectId:c.projectId,origin}).ready,false);
+ }
+});
