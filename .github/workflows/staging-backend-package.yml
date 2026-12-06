@@ -25,7 +25,7 @@ jobs:
           for f in staging-auth-adapter staging-firestore-adapter staging-calendar-contract staging-calendar-service staging-http-boundary; do
             cmp staging-backend/$f.cjs hosting-backend-emulator/$f.cjs
           done
-      - run: node --test staging-backend/runtime-calendar.test.cjs staging-backend/internal-calendar.test.cjs staging-backend/staging-config-check.test.cjs
+      - run: node --test staging-backend/calendar-entry.test.cjs staging-backend/runtime-calendar.test.cjs staging-backend/internal-calendar.test.cjs staging-backend/staging-config-check.test.cjs
       - name: Report physical Samsung staging approval blockers
         run: node staging-backend/physical-test-preflight.cjs
       - name: Verify disabled handler and approval boundary
@@ -33,13 +33,14 @@ jobs:
           node <<'NODE'
           const a=require('node:assert/strict'),vm=require('node:vm'),fs=require('node:fs');
           const exports={};
-          vm.runInNewContext(fs.readFileSync('staging-backend/index.cjs','utf8'),{exports,require:n=>{a.equal(n,'firebase-functions/v2/https');return {onRequest:(opts,fn)=>{a.equal(opts.invoker,'private');a.equal(opts.serviceAccount,'boustio-staging-calendar@boustio-staging.iam.gserviceaccount.com');a.equal(opts.maxInstances,1);return fn;}}}});
+          vm.runInNewContext(fs.readFileSync('staging-backend/index.cjs','utf8'),{exports,require:n=>{if(n==='./calendar-entry.cjs')return require('./staging-backend/calendar-entry.cjs');a.equal(n,'firebase-functions/v2/https');return {onRequest:(opts,fn)=>{a.equal(opts.invoker,'private');a.equal(opts.serviceAccount,'boustio-staging-calendar@boustio-staging.iam.gserviceaccount.com');a.equal(opts.maxInstances,1);return fn;}}}});
           let status,body;
-          exports.stagingCalendar({}, {set:(k,v)=>{a.equal(k,'Cache-Control');a.equal(v,'no-store');},status:s=>{status=s;return {json:b=>{body=b;}}}});
+          (async()=>{await exports.stagingCalendar({}, {set:(k,v)=>{a.equal(k,'Cache-Control');a.equal(v,'no-store');},status:s=>{status=s;return {json:b=>{body=b;}}}});
           a.equal(status,503);a.equal(body.acceptingBookings,false);
           const p=require('./staging-backend/permission-plan.json'),g=require('./docs/shared-staging-environment.json');
           a.equal(p.activationApproved,false);a.equal(p.deploymentEnabled,false);a.equal(g.approval,null);
           for(const k of ['liveBookings','payments','messaging','deployment','devMigration'])a.equal(g[k],false);
+          })().catch(e=>{console.error(e);process.exitCode=1;});
           NODE
   sdk-emulator:
     runs-on: ubuntu-24.04
