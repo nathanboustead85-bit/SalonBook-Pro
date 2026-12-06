@@ -366,6 +366,20 @@ const {getFirestore}=require('firebase-admin/firestore');
   console.log('Concurrent backend booking and Android read verification passed');
   console.log('Android active screen permission lifecycle verified');
  }finally{await new Promise(resolve=>server.close(resolve));}
+ // Existing tokens must not retain access after membership withdrawal.
+ const employeeTokens=await Promise.all([tokenFor(employee.email),tokenFor(employee.email)]);
+ const readEmployee=(token,slug,resource)=>fetch('http://127.0.0.1:5000/api/business-'+resource+'?slug='+encodeURIComponent(slug)+(resource==='calendar'?'&date='+date:''),{headers:{Authorization:'Bearer '+token,'X-Boustio-Synthetic':'emulator-test'}});
+ await member.set({uid:employee.uid,business:'kody-blends',synthetic:true,role:'EMPLOYEE',active:true,grants:modes.both});
+ for(const token of employeeTokens){
+  for(const resource of ['calendar','customers']){
+   assert.equal((await readEmployee(token,'kody-blends',resource)).status,200);
+   assert.equal((await readEmployee(token,newSlug,resource)).status,403);
+  }
+ }
+ await member.update({active:false,grants:[]});
+ const denied=await Promise.all(employeeTokens.flatMap(token=>['calendar','customers'].map(resource=>readEmployee(token,'kody-blends',resource))));
+ for(const response of denied)assert.equal(response.status,403);
  await member.delete();
+ console.log('Concurrent stale employee sessions and cross-business isolation verified');
  }finally{for(const socket of sockets)socket.destroy();await new Promise(resolve=>proxy.close(resolve));}
 })().catch(e=>{console.error(e);process.exitCode=1});
