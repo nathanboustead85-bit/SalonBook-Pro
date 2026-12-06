@@ -6,7 +6,7 @@ function validate(config, approval){
  if(!/^boustio-staging(?:-fixture)?$/.test(config.projectId||'')||config.projectId!==approval.projectId)errors.push('Unapproved project');
  try{
   const u=new URL(config.origin);
-  if(u.protocol!=='https:'||u.username||u.password||u.port||u.pathname!=='/'||u.search||u.hash||u.origin!==config.origin||u.origin!==approval.origin)errors.push('Unapproved HTTPS origin');
+  if((config.projectId==='boustio-staging'&&u.origin!=='https://boustio-staging.web.app')||u.protocol!=='https:'||u.username||u.password||u.port||u.pathname!=='/'||u.search||u.hash||u.origin!==config.origin||u.origin!==approval.origin)errors.push('Unapproved HTTPS origin');
  }catch{errors.push('Invalid origin');}
  for(const k of ['liveBookings','payments','messaging','deployment','devMigration'])if(config[k]!==false)errors.push(k+' must be disabled');
  for(const k of ['environmentIsolation','sessionExpiry','sessionRevocation','tenantIsolation','atomicConflicts','offlineRecovery','customerHistory'])if(approval[k]!==true)errors.push(k+' evidence missing');
