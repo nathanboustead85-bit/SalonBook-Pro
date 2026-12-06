@@ -113,4 +113,6 @@ jobs:
           api-level: 35
           arch: x86_64
           target: google_apis
-          script: npx --no-install firebase emulators:exec --config firebase.phase73.json --only auth,firestore --project demo-boustio "node --test tests/android-auth-calendar.test.cjs"
+          script: |
+            npx --no-install firebase emulators:exec --config firebase.phase73.json --only auth,firestore --project demo-boustio "node --test tests/android-auth-calendar.test.cjs"
+            gradle --no-daemon :staging-android:connectedDebugAndroidTest -PstagingSdkPreparation -Pandroid.testInstrumentationRunnerArguments.class=uk.co.boustio.staging.AbandonedAuthTaskTest
