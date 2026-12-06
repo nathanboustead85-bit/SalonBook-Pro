@@ -95,3 +95,27 @@ test('real emulator identity and owner-scoped calendar transaction',async()=>{
  a.equal(await prepare(request,verify,issue,'synthetic-audience'),null);a.equal(issues,process.env.BOUSTIO_LOOPBACK_TEST==='1'?6:1);
  }finally{await deleteApp(app);}
 });
+
+test('real emulator refresh-token revocation rejects previously issued credentials',async()=>{
+ a.equal(process.env.FIREBASE_AUTH_EMULATOR_HOST,'127.0.0.1:9099');
+ a.equal(process.env.GCLOUD_PROJECT,'demo-boustio-sdk');
+ const app=initializeApp({projectId:'demo-boustio-sdk'},'revocation-integration');
+ try{
+  const auth=getAuth(app),email='revocation-owner@example.test',password='SyntheticOnly123!';
+  const user=await auth.createUser({email,password,emailVerified:true});
+  const signIn=async()=>{
+   const r=await fetch('http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=demo-key',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email,password,returnSecureToken:true})});
+   a.equal(r.status,200);return (await r.json()).idToken;
+  };
+  const token=await signIn(),claims=await auth.verifyIdToken(token,true);
+  a.equal(claims.uid,user.uid);
+  await new Promise(resolve=>setTimeout(resolve,2100));
+  await auth.revokeRefreshTokens(user.uid);
+  const record=await auth.getUser(user.uid);
+  a(Date.parse(record.tokensValidAfterTime)/1000>claims.auth_time);
+  await a.rejects(()=>auth.verifyIdToken(token,true),{code:'auth/id-token-revoked'});
+  const renewed=await signIn();
+  a.equal((await auth.verifyIdToken(renewed,true)).uid,user.uid);
+  await a.rejects(()=>auth.verifyIdToken(token,true),{code:'auth/id-token-revoked'});
+ }finally{await deleteApp(app);}
+});
