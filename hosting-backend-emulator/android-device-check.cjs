@@ -373,7 +373,13 @@ const {getFirestore}=require('firebase-admin/firestore');
  for(const token of employeeTokens){
   for(const resource of ['calendar','customers']){
    assert.equal((await readEmployee(token,'kody-blends',resource)).status,200);
-   assert.equal((await readEmployee(token,newSlug,resource)).status,403);
+   // Fixed catalogue endpoints reject unknown slugs before authorisation.
+   assert.equal((await readEmployee(token,'demo-boustio',resource)).status,403);
+   const unsupported=await readEmployee(token,newSlug,resource);
+   assert.equal(unsupported.status,400);
+   const deniedBody=await unsupported.json();
+   assert.equal(Object.hasOwn(deniedBody,'appointments'),false);
+   assert.equal(Object.hasOwn(deniedBody,'customers'),false);
   }
  }
  await member.update({active:false,grants:[]});
