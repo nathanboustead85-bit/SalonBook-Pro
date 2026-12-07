@@ -2,7 +2,21 @@
 set -euo pipefail
 node tests/start-unified-emulator-server.cjs > "${RUNNER_TEMP:-/tmp}/unified-calendar.log" 2>&1 &
 pid=$!
-trap 'kill "$pid" 2>/dev/null || true; cat "${RUNNER_TEMP:-/tmp}/unified-calendar.log"' EXIT
+cleanup(){
+  local code=$?
+  trap - EXIT
+  for child in "${watcher:-}" "${browser:-}" "${collector:-}" "$pid"; do
+    if [[ -n "$child" ]]; then
+      pkill -TERM -P "$child" 2>/dev/null || true
+      kill "$child" 2>/dev/null || true
+    fi
+  done
+  cat "${RUNNER_TEMP:-/tmp}/unified-calendar.log"
+  exit "$code"
+}
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 ready=0
 for i in $(seq 1 60); do
   kill -0 "$pid"
@@ -17,21 +31,22 @@ export BOUSTIO_WAIT_FOR_ANDROID=1
 export BOUSTIO_ANDROID_READY="$(mktemp -d)/ready"
 (
   for i in $(seq 1 180); do
-    if adb logcat -d -s BoustioSync:I | grep -q ANDROID_READY_FOR_BROWSER; then
+    if timeout 5s adb logcat -d -s BoustioSync:I | grep -q ANDROID_READY_FOR_BROWSER; then
       touch "$BOUSTIO_ANDROID_READY"
-      break
+      exit 0
     fi
     sleep 1
   done
+  exit 1
 ) &
 watcher=$!
 node tests/signature-browser-booking.cjs &
 browser=$!
 (
   for i in $(seq 1 1200); do
-    if adb logcat -d -s BoustioSync:I | grep -q BROWSER_BOOKING_VISIBLE; then
-      adb shell -T run-as uk.co.boustio.staging base64 cache/signature-calendar.png > "$BOUSTIO_EVIDENCE_DIR/android-calendar.b64"
-      adb shell -T run-as uk.co.boustio.staging rm cache/signature-calendar.png
+    if timeout 5s adb logcat -d -s BoustioSync:I | grep -q BROWSER_BOOKING_VISIBLE; then
+      timeout 15s adb shell -T run-as uk.co.boustio.staging base64 cache/signature-calendar.png > "$BOUSTIO_EVIDENCE_DIR/android-calendar.b64"
+      timeout 15s adb shell -T run-as uk.co.boustio.staging rm cache/signature-calendar.png
       exit 0
     fi
     sleep 0.2
@@ -42,7 +57,7 @@ collector=$!
 gradle --no-daemon :staging-android:connectedDebugAndroidTest -PfirebaseEmulatorInstrumentation -Pandroid.testInstrumentationRunnerArguments.class=uk.co.boustio.staging.UnifiedCalendarRefreshTest -Pandroid.testInstrumentationRunnerArguments.browserSync=true -Pandroid.testInstrumentationRunnerArguments.captureEvidence=true
 wait "$browser"
 wait "$watcher"
-adb logcat -d -s BoustioSync:I | grep BROWSER_BOOKING_VISIBLE
+timeout 5s adb logcat -d -s BoustioSync:I | grep BROWSER_BOOKING_VISIBLE
 wait "$collector"
 base64 --decode "$BOUSTIO_EVIDENCE_DIR/android-calendar.b64" > "$BOUSTIO_EVIDENCE_DIR/android-calendar.png"
 rm "$BOUSTIO_EVIDENCE_DIR/android-calendar.b64"
