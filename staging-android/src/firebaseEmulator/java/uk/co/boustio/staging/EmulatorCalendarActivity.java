@@ -34,11 +34,11 @@ public final class EmulatorCalendarActivity extends Activity {
   super.onCreate(state);
   connectivity=getSystemService(android.net.ConnectivityManager.class);
   auth=FirebaseAuth.getInstance(com.google.firebase.FirebaseApp.getInstance(getIntent().getStringExtra("testApp")));
-  LinearLayout panel=new LinearLayout(this);panel.setOrientation(1);panel.setPadding(32,64,32,32);
-  TextView title=new TextView(this);title.setText("Boustio | Emulator TEST");title.setTextSize(24);panel.addView(title);
+  LinearLayout panel=new LinearLayout(this);panel.setOrientation(1);panel.setPadding(32,64,32,32);panel.setBackgroundColor(0xfff4f9f8);
+  TextView title=new TextView(this);title.setText("Boustio | Emulator TEST");title.setTextSize(24);title.setTextColor(0xff087f80);title.setTypeface(null,android.graphics.Typeface.BOLD);panel.addView(title);
   Button refresh=new Button(this);refresh.setText("Refresh calendar");panel.addView(refresh);refresh.setOnClickListener(v->refresh());
-  Button logout=new Button(this);logout.setText("Sign out");panel.addView(logout);logout.setOnClickListener(v->{generation++;retryHandler.removeCallbacksAndMessages(null);auth.signOut();rows.setText("Signed out");});
-  rows=new TextView(this);rows.setTextSize(18);panel.addView(rows);setContentView(panel);
+  Button logout=new Button(this);logout.setText("Sign out");panel.addView(logout);logout.setOnClickListener(v->{generation++;inFlight=false;retryHandler.removeCallbacksAndMessages(null);auth.signOut();rows.setText("Signed out");});
+  rows=new TextView(this);rows.setTextSize(18);rows.setTextColor(0xff173c40);rows.setPadding(16,24,16,24);panel.addView(rows);setContentView(panel);
  }
  @Override protected void onStart(){super.onStart();active=true;connectivity.registerDefaultNetworkCallback(networkCallback);retryHandler.postDelayed(networkCheck,500);if(connectivity.getActiveNetwork()==null)rows.setText("Network disconnected");}
  @Override protected void onStop(){active=false;connectivity.unregisterNetworkCallback(networkCallback);generation++;retryHandler.removeCallbacksAndMessages(null);rows.setText("");super.onStop();}
