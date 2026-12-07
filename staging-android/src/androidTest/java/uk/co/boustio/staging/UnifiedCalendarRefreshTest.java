@@ -43,6 +43,14 @@ public class UnifiedCalendarRefreshTest {
     if("true".equals(androidx.test.platform.app.InstrumentationRegistry.getArguments().getString("browserSync"))){
      android.util.Log.i("BoustioSync","ANDROID_READY_FOR_BROWSER");
      awaitDisplay(scenario,date+" | 10:00 | confirmed | 1");
+     if("true".equals(androidx.test.platform.app.InstrumentationRegistry.getArguments().getString("captureEvidence"))){
+      var instrumentation=androidx.test.platform.app.InstrumentationRegistry.getInstrumentation();
+      instrumentation.waitForIdleSync();
+      var bitmap=instrumentation.getUiAutomation().takeScreenshot();
+      assertNotNull(bitmap);
+      var file=new java.io.File(instrumentation.getTargetContext().getCacheDir(),"signature-calendar.png");
+      try(var output=new java.io.FileOutputStream(file)){assertTrue(bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG,100,output));}finally{bitmap.recycle();}
+     }
      android.util.Log.i("BoustioSync","BROWSER_BOOKING_VISIBLE");
     }
    }
