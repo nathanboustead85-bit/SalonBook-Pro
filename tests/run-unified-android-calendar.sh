@@ -31,6 +31,7 @@ browser=$!
   for i in $(seq 1 1200); do
     if adb logcat -d -s BoustioSync:I | grep -q BROWSER_BOOKING_VISIBLE; then
       adb shell -T run-as uk.co.boustio.staging base64 cache/signature-calendar.png > "$BOUSTIO_EVIDENCE_DIR/android-calendar.b64"
+      adb shell -T run-as uk.co.boustio.staging rm cache/signature-calendar.png
       exit 0
     fi
     sleep 0.2
