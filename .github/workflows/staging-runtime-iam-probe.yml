@@ -43,5 +43,5 @@ jobs:
       - name: Inspect deployed calendar function without changes
         run: |
           set -euo pipefail
-          gcloud functions list --gen2 --project=boustio-staging --regions=europe-west2 --format='table(name,state,serviceConfig.serviceAccountEmail)'
+          gcloud functions list --v2 --project=boustio-staging --regions=europe-west2 --format='table(name,state,serviceConfig.serviceAccountEmail)'
           echo 'Inventory only; no function or IAM changes performed.'
