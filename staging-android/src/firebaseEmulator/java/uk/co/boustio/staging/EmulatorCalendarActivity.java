@@ -20,7 +20,7 @@ public final class EmulatorCalendarActivity extends Activity {
   public void run(){
    if(!active)return;
    boolean online=connectivity.getActiveNetwork()!=null;
-   if(!online){if(!rows.getText().toString().equals("Network disconnected")){generation++;inFlight=false;rows.setText("Network disconnected");}}
+   if(!online){if(!rows.getText().toString().equals("Network disconnected")){generation++;inFlight=false;showStatus("Network disconnected");}}
    else if(auth.getCurrentUser()!=null&&!inFlight&&(rows.getText().toString().equals("Network disconnected")||android.os.SystemClock.elapsedRealtime()-lastRefresh>=AUTO_REFRESH_MS))refresh();
    retryHandler.removeCallbacks(this);retryHandler.postDelayed(this,500);
   }
@@ -29,16 +29,19 @@ public final class EmulatorCalendarActivity extends Activity {
   @Override public void onAvailable(android.net.Network n){runOnUiThread(()->{if(active)refresh();});}
   @Override public void onLost(android.net.Network n){runOnUiThread(()->{if(active){generation++;inFlight=false;retryHandler.removeCallbacksAndMessages(null);rows.setText("Network disconnected");retryHandler.postDelayed(networkCheck,250);}});}
  };
- private TextView rows; private int generation; private boolean active; private FirebaseAuth auth;
+ private TextView rows; private LinearLayout cards; private int generation; private boolean active; private FirebaseAuth auth;
  @Override public void onCreate(Bundle state){
   super.onCreate(state);
+  if(getActionBar()!=null)getActionBar().hide();
   connectivity=getSystemService(android.net.ConnectivityManager.class);
   auth=FirebaseAuth.getInstance(com.google.firebase.FirebaseApp.getInstance(getIntent().getStringExtra("testApp")));
-  LinearLayout panel=new LinearLayout(this);panel.setOrientation(1);panel.setPadding(32,64,32,32);panel.setBackgroundColor(0xfff4f9f8);
-  TextView title=new TextView(this);title.setText("Boustio | Emulator TEST");title.setTextSize(24);title.setTextColor(0xff087f80);title.setTypeface(null,android.graphics.Typeface.BOLD);panel.addView(title);
-  Button refresh=new Button(this);refresh.setText("Refresh calendar");panel.addView(refresh);refresh.setOnClickListener(v->refresh());
-  Button logout=new Button(this);logout.setText("Sign out");panel.addView(logout);logout.setOnClickListener(v->{generation++;inFlight=false;retryHandler.removeCallbacksAndMessages(null);auth.signOut();rows.setText("Signed out");});
-  rows=new TextView(this);rows.setTextSize(18);rows.setTextColor(0xff173c40);rows.setPadding(16,24,16,24);panel.addView(rows);setContentView(panel);
+  LinearLayout panel=new LinearLayout(this);panel.setOrientation(1);panel.setPadding(dp(16),dp(24),dp(16),dp(16));
+  panel.setOnApplyWindowInsetsListener((v,insets)->{v.setPadding(dp(16)+insets.getSystemWindowInsetLeft(),dp(16)+insets.getSystemWindowInsetTop(),dp(16)+insets.getSystemWindowInsetRight(),dp(16)+insets.getSystemWindowInsetBottom());return insets;});panel.setBackgroundColor(0xfff4f9f8);
+  TextView title=new TextView(this);title.setText("boustio");title.setTextSize(24);title.setTextColor(0xff087f80);title.setTypeface(null,android.graphics.Typeface.BOLD);panel.addView(title);
+  TextView subtitle=new TextView(this);subtitle.setText("Your calendar · Emulator TEST");subtitle.setTextColor(0xff173c40);subtitle.setTextSize(16);panel.addView(subtitle);
+  Button refresh=new Button(this);refresh.setText("Refresh calendar");styleButton(refresh,true);panel.addView(refresh);refresh.setOnClickListener(v->refresh());
+  Button logout=new Button(this);logout.setText("Sign out");styleButton(logout,false);panel.addView(logout);logout.setOnClickListener(v->{generation++;inFlight=false;retryHandler.removeCallbacksAndMessages(null);auth.signOut();rows.setText("Signed out");});
+  rows=new TextView(this);rows.setTextSize(18);rows.setTextColor(0xff173c40);rows.setPadding(16,24,16,24);panel.addView(rows);rows.setVisibility(android.view.View.GONE);cards=new LinearLayout(this);cards.setOrientation(1);panel.addView(cards);ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);scroll.addView(panel);setContentView(scroll);panel.requestApplyInsets();
  }
  @Override protected void onStart(){super.onStart();active=true;connectivity.registerDefaultNetworkCallback(networkCallback);retryHandler.postDelayed(networkCheck,500);if(connectivity.getActiveNetwork()==null)rows.setText("Network disconnected");}
  @Override protected void onStop(){active=false;connectivity.unregisterNetworkCallback(networkCallback);generation++;retryHandler.removeCallbacksAndMessages(null);rows.setText("");super.onStop();}
@@ -52,7 +55,7 @@ public final class EmulatorCalendarActivity extends Activity {
   String uid=auth.getCurrentUser().getUid();
   inFlight=true;
   worker.execute(()->{
-   String result; boolean retryable=false;
+   String result; String validatedBody=null; boolean retryable=false;
    try{
     String token=Tasks.await(auth.getCurrentUser().getIdToken(false),30,TimeUnit.SECONDS).getToken();
     HttpURLConnection c=(HttpURLConnection)new URL(getIntent().getBooleanExtra("unifiedCalendarTest",false)?"http://10.0.2.2:8766/api/emulator/calendar?businessId="+URLEncoder.encode(uid,"UTF-8"):"http://10.0.2.2:8765/calendar").openConnection();
@@ -63,11 +66,17 @@ public final class EmulatorCalendarActivity extends Activity {
      String body=new String(bytes,java.nio.charset.StandardCharsets.UTF_8);if(!CalendarPayload.valid(body))throw new IOException("Invalid");
      JSONArray a=new JSONObject(body).getJSONArray("appointments");StringBuilder b=new StringBuilder();
      for(int i=0;i<a.length();i++){JSONObject r=a.getJSONObject(i);b.append(r.getString("id")).append(" | ").append(r.getString("date")).append(" | ").append(r.getString("start")).append(" | ").append(r.getString("status")).append(" | ").append(r.getInt("revision")).append("\n");}
-     result=b.length()==0?"No appointments":b.toString();
+     result=b.length()==0?"No appointments":b.toString();validatedBody=body;
     }finally{c.disconnect();}
    }catch(Exception e){if(e instanceof java.net.SocketException||e instanceof java.net.SocketTimeoutException)retryable=true;result="Calendar unavailable — refresh to retry";}
-   String display=result;boolean retry=retryable;runOnUiThread(()->{if(request==generation)inFlight=false;if(active&&request==generation&&auth.getCurrentUser()!=null&&uid.equals(auth.getCurrentUser().getUid())){rows.setText(display);if(retry&&retries<3){long delay=1000L<<retries++;retryHandler.postDelayed(()->{if(active&&request==generation)attempt();},delay);}}});
+   String display=result;String payload=validatedBody;boolean retry=retryable;runOnUiThread(()->{if(request==generation)inFlight=false;if(active&&request==generation&&auth.getCurrentUser()!=null&&uid.equals(auth.getCurrentUser().getUid())){rows.setText(display);if(retry&&retries<3){long delay=1000L<<retries++;retryHandler.postDelayed(()->{if(active&&request==generation)attempt();},delay);}}});
   });
  }
+ private int dp(int n){return Math.round(n*getResources().getDisplayMetrics().density);}
+ private android.graphics.drawable.GradientDrawable background(int color,int stroke){var d=new android.graphics.drawable.GradientDrawable();d.setColor(color);d.setCornerRadius(dp(14));d.setStroke(dp(1),stroke);return d;}
+ private void styleButton(Button b,boolean primary){b.setAllCaps(false);b.setTextColor(primary?0xffffffff:0xff087f80);b.setBackground(background(primary?0xff087f80:0xffffffff,0xff087f80));var lp=new LinearLayout.LayoutParams(-1,dp(48));lp.topMargin=dp(8);b.setLayoutParams(lp);}
+ private void showStatus(String value){rows.setText(value);if(cards!=null){cards.removeAllViews();if(!value.isEmpty())addCard(value,"",false);}}
+ private void addCard(String heading,String detail,boolean confirmed){LinearLayout card=new LinearLayout(this);card.setOrientation(1);card.setPadding(dp(14),dp(12),dp(14),dp(12));card.setBackground(background(0xffffffff,0xffcce5e2));var lp=new LinearLayout.LayoutParams(-1,-2);lp.topMargin=dp(12);cards.addView(card,lp);TextView h=new TextView(this);h.setText(heading);h.setTextColor(0xff173c40);h.setTextSize(18);h.setTypeface(null,android.graphics.Typeface.BOLD);card.addView(h);if(!detail.isEmpty()){TextView t=new TextView(this);t.setText(detail);t.setTextColor(confirmed?0xff087f80:0xff173c40);t.setTextSize(15);card.addView(t);}}
+ private void renderCards(String raw,String payload){try{JSONArray a=new JSONObject(payload).getJSONArray("appointments");rows.setText(raw);cards.removeAllViews();if(a.length()==0){addCard("No appointments","",false);return;}for(int i=0;i<a.length();i++){JSONObject r=a.getJSONObject(i);String status=r.getString("status");String date=r.getString("date");var input=new java.text.SimpleDateFormat("yyyy-MM-dd",java.util.Locale.UK);var output=new java.text.SimpleDateFormat("EEE, d MMM",java.util.Locale.UK);String day=output.format(input.parse(date));addCard(day+"  •  "+r.getString("start")+" – "+r.getString("end"),r.getString("service")+" · "+r.getString("staff")+"\\n"+("confirmed".equals(status)?"Confirmed":"Cancelled"),"confirmed".equals(status));}}catch(Exception e){showStatus("Calendar unavailable — refresh to retry");}}
  String displayed(){return rows.getText().toString();}
 }
