@@ -41,9 +41,30 @@ jobs:
           TOOLS=$(find "$ANDROID_HOME/build-tools" -name aapt -printf '%h\n' | sort -V | tail -1)
           "$TOOLS/aapt" dump badging "$APK" | grep "^package: name='uk.co.boustio.signaturedemo'"
           "$TOOLS/aapt" dump permissions "$APK" > "$RUNNER_TEMP/signature-permissions"
-          ! grep -F android.permission.INTERNET "$RUNNER_TEMP/signature-permissions"
+          if grep -F android.permission.INTERNET "$RUNNER_TEMP/signature-permissions"; then exit 1; fi
           "$TOOLS/apksigner" verify "$APK"
-          cp "$APK" "$RUNNER_TEMP/Boustio-Signature-Offline-TEST.apk"
+      - name: Sign with existing stable Boustio test identity
+        env:
+          STORE_B64: ${{ secrets.SIGNING_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          umask 077
+          for name in STORE_B64 STORE_PASSWORD KEY_ALIAS KEY_PASSWORD; do
+            if [[ -z "${!name}" ]]; then echo "::error::Missing stable signing configuration"; exit 1; fi
+          done
+          KEYFILE="$RUNNER_TEMP/signature-test.jks"
+          trap 'rm -f "$KEYFILE"' EXIT
+          printf '%s' "$STORE_B64" | base64 --decode > "$KEYFILE"
+          APK=$(find staging-android/build/outputs/apk/debug -name '*.apk' -print -quit)
+          TOOLS=$(find "$ANDROID_HOME/build-tools" -name apksigner -printf '%h\n' | sort -V | tail -1)
+          "$TOOLS/apksigner" sign --ks "$KEYFILE" --ks-key-alias "$KEY_ALIAS" --ks-pass env:STORE_PASSWORD --key-pass env:KEY_PASSWORD --out "$RUNNER_TEMP/Boustio-Signature-Offline-TEST.apk" "$APK"
+          "$TOOLS/apksigner" verify --print-certs "$RUNNER_TEMP/Boustio-Signature-Offline-TEST.apk"
+          "$TOOLS/aapt" dump badging "$RUNNER_TEMP/Boustio-Signature-Offline-TEST.apk" | grep "^package: name='uk.co.boustio.signaturedemo'"
+          "$TOOLS/aapt" dump permissions "$RUNNER_TEMP/Boustio-Signature-Offline-TEST.apk" > "$RUNNER_TEMP/signature-final-permissions"
+          if grep -F android.permission.INTERNET "$RUNNER_TEMP/signature-final-permissions"; then exit 1; fi
       - uses: actions/upload-artifact@v4
         with:
           name: Boustio-Signature-Offline-TEST
