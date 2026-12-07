@@ -1,13 +1,11 @@
 name: Staging runtime IAM read-only probe
 on:
   workflow_dispatch:
-  push:
-    branches: [boustio-release-integration]
-    paths: ['.github/workflows/staging-runtime-iam-probe.yml']
+
 permissions: {}
 jobs:
   probe:
-    if: github.ref == 'refs/heads/boustio-release-integration' && github.repository_id == '1438383994'
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/boustio-release-integration' && github.repository_id == '1438383994'
     environment: boustio-staging
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -28,7 +26,7 @@ jobs:
             const token = await core.getIDToken('https://iam.googleapis.com/projects/1035453677284/locations/global/workloadIdentityPools/boustio-github-staging/providers/github-actions');
             const c = JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString('utf8'));
             for (const k of ['sub','repository','repository_id','repository_owner_id','ref','environment','event_name','workflow_ref']) core.info(k+': '+JSON.stringify(c[k]));
-            const expected={repository_id:'1438383994',repository_owner_id:'346351662',ref:'refs/heads/boustio-release-integration',environment:'boustio-staging'};
+            const expected={repository_id:'1438383994',repository_owner_id:'346351662',ref:'refs/heads/boustio-release-integration',environment:'boustio-staging',event_name:'workflow_dispatch',workflow_ref:'nathanboustead85-bit/SalonBook-Pro/.github/workflows/staging-runtime-iam-probe.yml@refs/heads/boustio-release-integration'};
             for(const [k,v] of Object.entries(expected)) if(c[k]!==v) throw Error('Unexpected identity claim: '+k);
       - uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed
         with:
