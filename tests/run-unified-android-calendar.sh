@@ -11,3 +11,5 @@ for i in $(seq 1 60); do
 done
 test "$ready" = 1
 gradle --no-daemon :staging-android:connectedDebugAndroidTest -PfirebaseEmulatorInstrumentation -Pandroid.testInstrumentationRunnerArguments.class=uk.co.boustio.staging.UnifiedCalendarRefreshTest
+
+node tests/signature-browser-booking.cjs
