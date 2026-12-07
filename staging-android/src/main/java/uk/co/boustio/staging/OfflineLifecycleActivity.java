@@ -36,6 +36,34 @@ public final class OfflineLifecycleActivity extends Activity {
         label=new TextView(this);label.setTextSize(18);panel.addView(label);
         var retry=new android.widget.Button(this);retry.setText("Simulate recovery");retry.setOnClickListener(v->rehearseRetry());panel.addView(retry);
         var recreate=new android.widget.Button(this);recreate.setText("Recreate screen");recreate.setOnClickListener(v->recreate());panel.addView(recreate);
+        if(getPackageName().equals("uk.co.boustio.signaturedemo")){
+            panel.setBackgroundColor(0xfff4f9f8);
+            heading.setText("boustio");
+            heading.setTextColor(0xff087f80);
+            heading.setTypeface(null,android.graphics.Typeface.BOLD);
+            explanation.setText("Signature Design 1.0 • Offline preview");
+            explanation.setTextColor(0xff173c40);
+            var calendar=new TextView(this);
+            calendar.setText("Your calendar");
+            calendar.setTextSize(22);
+            calendar.setTextColor(0xff173c40);
+            calendar.setTypeface(null,android.graphics.Typeface.BOLD);
+            panel.addView(calendar,2);
+            var sample=new TextView(this);
+            sample.setText("SAMPLE APPOINTMENT • NOT A REAL BOOKING\n\n09:00 – 09:30\nHaircut · Demo professional\nConfirmed · £20.00");
+            sample.setTextColor(0xff173c40);
+            sample.setTextSize(16);
+            sample.setPadding(padding,padding,padding,padding);
+            var card=new android.graphics.drawable.GradientDrawable();
+            card.setColor(0xffffffff);
+            card.setCornerRadius(16*density);
+            card.setStroke((int)density,0xffcce5e2);
+            sample.setBackground(card);
+            panel.addView(sample,3);
+            label.setTextColor(0xff087f80);
+            retry.setAllCaps(false);
+            recreate.setAllCaps(false);
+        }
         setContentView(panel);panel.requestApplyInsets();
         var coordinator=new CalendarTransport.Coordinator(new CalendarTransport.Renderer(){
             public void clear(){label.setText("Offline rehearsal: cleared");}
