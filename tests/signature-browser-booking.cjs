@@ -18,6 +18,11 @@ const assert=require("node:assert/strict");
  await page.locator("#booking button").click();
  const result=await response;assert.equal(result.status(),200);
  await page.waitForFunction(()=>document.querySelector("#status").textContent==="Your appointment is confirmed.");
+ if(process.env.BOUSTIO_EVIDENCE_DIR){
+ const fs=require("node:fs/promises");const path=require("node:path");
+ await fs.mkdir(process.env.BOUSTIO_EVIDENCE_DIR,{recursive:true});
+ await page.screenshot({path:path.join(process.env.BOUSTIO_EVIDENCE_DIR,"website-confirmation.png"),fullPage:true,mask:[page.locator("#email"),page.locator("#password")]});
+ }
  const draft=result.request().postDataJSON();
  const token=result.request().headers().authorization;
  const calendar=await page.request.get("/api/emulator/calendar?businessId="+encodeURIComponent(draft.businessId),{headers:{authorization:token}}).catch(()=>page.request.get("http://127.0.0.1:8766/api/emulator/calendar?businessId="+encodeURIComponent(draft.businessId),{headers:{authorization:token}}));
