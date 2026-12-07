@@ -9,11 +9,14 @@ public final class OfflineLifecycleActivity extends Activity {
     private RecoveryLifecycle bridge;
     private TextView label;
     private int exchanges;
+    private int dayOffset;
+    @Override protected void onSaveInstanceState(Bundle out){super.onSaveInstanceState(out);out.putInt("signatureDayOffset",dayOffset);}
     private boolean failNext;
     private Runnable lastScheduled;
     private final Handler handler=new Handler(Looper.getMainLooper());
     @Override public void onCreate(Bundle state){
         super.onCreate(state);
+        if(state!=null)dayOffset=state.getInt("signatureDayOffset",0);
         var panel=new android.widget.LinearLayout(this);
         panel.setOrientation(android.widget.LinearLayout.VERTICAL);
         final float density=getResources().getDisplayMetrics().density;
@@ -59,12 +62,32 @@ public final class OfflineLifecycleActivity extends Activity {
             card.setCornerRadius(16*density);
             card.setStroke((int)density,0xffcce5e2);
             sample.setBackground(card);
-            panel.addView(sample,3);
+            var nav=new android.widget.LinearLayout(this);
+            nav.setGravity(android.view.Gravity.CENTER_VERTICAL);
+            var previous=new android.widget.Button(this);previous.setText("‹");previous.setContentDescription("Previous day");
+            var next=new android.widget.Button(this);next.setText("›");next.setContentDescription("Next day");
+            var date=new TextView(this);date.setTextColor(0xff173c40);date.setTextSize(17);date.setGravity(android.view.Gravity.CENTER);
+            nav.addView(previous);nav.addView(date,new android.widget.LinearLayout.LayoutParams(0,-2,1));nav.addView(next);
+            panel.addView(nav,3);
+            var totals=new TextView(this);totals.setTextColor(0xff087f80);totals.setTextSize(16);totals.setPadding(0,padding/2,0,padding/2);
+            panel.addView(totals,4);
+            panel.addView(sample,5);
+            Runnable renderDay=()->{
+                var day=java.util.Calendar.getInstance();day.add(java.util.Calendar.DAY_OF_YEAR,dayOffset);
+                date.setText(new java.text.SimpleDateFormat("EEE, d MMM",java.util.Locale.UK).format(day.getTime()));
+                totals.setText(dayOffset==0?"1 booking  •  £20.00":"0 bookings  •  £0.00");
+                sample.setText(dayOffset==0?"SAMPLE APPOINTMENT • NOT A REAL BOOKING\n\n09:00 – 09:30\nHaircut · Demo professional\nConfirmed · £20.00":"No sample appointments for this day.");
+                previous.setEnabled(dayOffset>-365);next.setEnabled(dayOffset<365);
+            };
+            previous.setOnClickListener(v->{dayOffset--;renderDay.run();});
+            next.setOnClickListener(v->{dayOffset++;renderDay.run();});
+            renderDay.run();
             label.setTextColor(0xff087f80);
             retry.setAllCaps(false);
             recreate.setAllCaps(false);
         }
-        setContentView(panel);panel.requestApplyInsets();
+        if(getPackageName().equals("uk.co.boustio.signaturedemo")){var scroll=new android.widget.ScrollView(this);scroll.setFillViewport(true);scroll.addView(panel);setContentView(scroll);}else setContentView(panel);
+        panel.requestApplyInsets();
         var coordinator=new CalendarTransport.Coordinator(new CalendarTransport.Renderer(){
             public void clear(){label.setText("Offline rehearsal: cleared");}
             public void render(String json){label.setText("Offline rehearsal: synthetic calendar");}
