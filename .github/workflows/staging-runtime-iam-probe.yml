@@ -45,18 +45,32 @@ jobs:
           set -euo pipefail
           gcloud functions list --v2 --project=boustio-staging --regions=europe-west2 --format='table(name,state,serviceConfig.serviceAccountEmail)'
           echo 'Inventory only; no function or IAM changes performed.'
+      - name: Inspect project ancestry independently
+        id: ancestry
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          gcloud projects get-ancestors boustio-staging --format='table(type,id)'
       - name: Verify effective calendar permissions using read-only Policy Troubleshooter
+        id: effective
+        if: always() && steps.ancestry.outcome != 'skipped' && steps.ancestry.outcome != 'cancelled'
         run: |
           set -euo pipefail
           principal=boustio-staging-calendar@boustio-staging.iam.gserviceaccount.com
           resource=//cloudresourcemanager.googleapis.com/projects/boustio-staging
+          failed=0
           check() {
             local permission="$1" expected="$2" actual
-            actual=$(gcloud policy-intelligence troubleshoot-policy iam "$resource" --principal-email="$principal" --permission="$permission" --format='value(access)')
-            printf '%s: %s (expected %s)\n' "$permission" "$actual" "$expected"
-            test "$actual" = "$expected"
+            if ! actual=$(gcloud policy-intelligence troubleshoot-policy iam "$resource" --principal-email="$principal" --permission="$permission" --format='value(access)'); then
+              echo "::error::$permission UNVERIFIED (inspection unavailable)"
+              failed=1
+            elif [[ "$actual" != "$expected" ]]; then
+              echo "::error::$permission UNVERIFIED or unexpected: $actual (expected $expected)"
+              failed=1
+            else
+              printf '%s: %s\n' "$permission" "$actual"
+            fi
           }
-          gcloud projects get-ancestors boustio-staging --format='table(type,id)'
           check datastore.entities.get GRANTED
           check datastore.entities.list GRANTED
           check firebaseauth.users.get GRANTED
@@ -65,3 +79,16 @@ jobs:
           check datastore.entities.delete NOT_GRANTED
           check firebaseauth.users.update NOT_GRANTED
           echo 'Project-level policy checks only; database-specific conditions require separate verification.'
+          exit "$failed"
+      - name: Enforce verification completeness
+        if: always()
+        env:
+          ANCESTRY: ${{ steps.ancestry.outcome }}
+          EFFECTIVE: ${{ steps.effective.outcome }}
+        run: |
+          set -euo pipefail
+          printf 'Ancestry: %s; effective permissions: %s\n' "$ANCESTRY" "$EFFECTIVE"
+          if [[ "$ANCESTRY" != success || "$EFFECTIVE" != success ]]; then
+            echo '::error::Runtime IAM verification incomplete; launch gates remain open.'
+            exit 1
+          fi
