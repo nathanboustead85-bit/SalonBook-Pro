@@ -26,7 +26,7 @@ if (project.hasProperty("firebaseEmulatorInstrumentation")) {
     android.sourceSets.getByName("debug").java.srcDir("src/firebaseEmulator/java")
     android.sourceSets.getByName("debug").manifest.srcFile("src/firebaseEmulator/AndroidManifest.xml")
 } else {
-    android.sourceSets.getByName("androidTest").java.exclude("**/FirebaseEmulatorIdentityTest.java")
+    android.sourceSets.getByName("androidTest").java.exclude("**/FirebaseEmulatorIdentityTest.java", "**/UnifiedCalendarRefreshTest.java")
 }
 
  // Separate SDK preparation build; no network permission or Firebase auto-init.
