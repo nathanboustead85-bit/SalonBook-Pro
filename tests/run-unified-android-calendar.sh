@@ -31,7 +31,38 @@ gradle --no-daemon :staging-android:connectedDebugAndroidTest -PfirebaseEmulator
 wait "$browser"
 wait "$watcher"
 adb logcat -d -s BoustioSync:I | grep BROWSER_BOOKING_VISIBLE
-adb exec-out run-as uk.co.boustio.staging cat cache/signature-calendar.png > "$BOUSTIO_EVIDENCE_DIR/android-calendar.png"
+adb shell -T run-as uk.co.boustio.staging base64 cache/signature-calendar.png > "$BOUSTIO_EVIDENCE_DIR/android-calendar.b64"
+base64 --decode "$BOUSTIO_EVIDENCE_DIR/android-calendar.b64" > "$BOUSTIO_EVIDENCE_DIR/android-calendar.png"
+rm "$BOUSTIO_EVIDENCE_DIR/android-calendar.b64"
 test -s "$BOUSTIO_EVIDENCE_DIR/android-calendar.png"
 test -s "$BOUSTIO_EVIDENCE_DIR/website-confirmation.png"
+python3 - <<'PY'
+import os, pathlib, struct, zlib
+root = pathlib.Path(os.environ["BOUSTIO_EVIDENCE_DIR"])
+for name in ("android-calendar.png", "website-confirmation.png"):
+    data = (root / name).read_bytes()
+    assert data[:8] == b"\x89PNG\r\n\x1a\n", name + ": invalid PNG signature"
+    pos = 8
+    chunks = []
+    pixels = bytearray()
+    while pos + 12 <= len(data):
+        size = struct.unpack_from(">I", data, pos)[0]
+        end = pos + 12 + size
+        assert end <= len(data), name + ": truncated chunk"
+        kind = data[pos+4:pos+8]
+        body = data[pos+8:pos+8+size]
+        assert zlib.crc32(kind + body) == struct.unpack_from(">I", data, pos+8+size)[0], name + ": CRC mismatch"
+        chunks.append(kind)
+        if kind == b"IHDR":
+            width, height = struct.unpack_from(">II", body)
+            assert width > 0 and height > 0
+        if kind == b"IDAT":
+            pixels.extend(body)
+        pos = end
+        if kind == b"IEND":
+            break
+    assert chunks[0] == b"IHDR" and chunks[-1] == b"IEND" and pos == len(data)
+    assert zlib.decompress(pixels), name + ": empty image data"
+    print(f"Validated PNG: {name} ({width}x{height}, {len(data)} bytes)")
+PY
 echo "Browser-to-open-Android calendar verification passed"
