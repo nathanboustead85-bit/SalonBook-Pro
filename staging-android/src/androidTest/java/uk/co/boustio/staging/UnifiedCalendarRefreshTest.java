@@ -1,0 +1,46 @@
+package uk.co.boustio.staging;
+import androidx.test.ext.junit.runners.AndroidJUnit4;
+import androidx.test.core.app.ActivityScenario;
+import androidx.test.core.app.ApplicationProvider;
+import com.google.firebase.FirebaseApp;
+import com.google.firebase.FirebaseOptions;
+import com.google.firebase.auth.FirebaseAuth;
+import com.google.android.gms.tasks.Tasks;
+import java.util.UUID;
+import java.util.concurrent.TimeUnit;
+import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.json.JSONObject;
+import static org.junit.Assert.*;
+@RunWith(AndroidJUnit4.class)
+public class UnifiedCalendarRefreshTest {
+ private void awaitDisplay(ActivityScenario<EmulatorCalendarActivity> scenario,String expected)throws Exception{
+  long deadline=System.nanoTime()+TimeUnit.SECONDS.toNanos(45);
+  while(System.nanoTime()<deadline){
+   java.util.concurrent.atomic.AtomicReference<String> value=new java.util.concurrent.atomic.AtomicReference<>();
+   scenario.onActivity(a->value.set(a.displayed()));
+   if(value.get().contains(expected))return;
+   Thread.sleep(200);
+  }
+  fail("Expected calendar display: "+expected);
+ }
+ @Test public void bookingAppearsWithoutManualRefresh()throws Exception{
+  FirebaseApp app=FirebaseApp.initializeApp(ApplicationProvider.getApplicationContext(),new FirebaseOptions.Builder().setProjectId("demo-boustio").setApplicationId("1:123456789:android:abcdef123456").setApiKey("fake-api-key").build(),"unified-"+UUID.randomUUID());
+  FirebaseAuth auth=FirebaseAuth.getInstance(app);auth.useEmulator("10.0.2.2",9099);
+  try{
+   Tasks.await(auth.signInWithEmailAndPassword("unified-android@example.test","SyntheticTest123!"),30,TimeUnit.SECONDS);
+   String uid=auth.getCurrentUser().getUid(),token=Tasks.await(auth.getCurrentUser().getIdToken(false),30,TimeUnit.SECONDS).getToken();
+   android.content.Intent intent=new android.content.Intent(ApplicationProvider.getApplicationContext(),EmulatorCalendarActivity.class);
+   intent.putExtra("testApp",app.getName());intent.putExtra("unifiedCalendarTest",true);
+   try(ActivityScenario<EmulatorCalendarActivity> scenario=ActivityScenario.launch(intent)){
+    awaitDisplay(scenario,"No appointments");
+    String id=UUID.randomUUID().toString();
+    String date=new java.text.SimpleDateFormat("yyyy-MM-dd",java.util.Locale.US){{setTimeZone(java.util.TimeZone.getTimeZone("UTC"));}}.format(new java.util.Date(System.currentTimeMillis()+3*86400000L));
+    JSONObject draft=new JSONObject().put("action","create").put("businessId",uid).put("actorId",uid).put("appointmentId",id).put("requestId",id).put("expectedRevision",0).put("serviceId","cut").put("staffId","staff").put("date",date).put("startTime","09:00");
+    java.net.HttpURLConnection c=(java.net.HttpURLConnection)new java.net.URL("http://10.0.2.2:8766/api/emulator/bookings").openConnection();
+    try{c.setInstanceFollowRedirects(false);c.setConnectTimeout(5000);c.setReadTimeout(30000);c.setRequestMethod("POST");c.setDoOutput(true);c.setRequestProperty("Authorization","Bearer "+token);c.setRequestProperty("Content-Type","application/json");try(java.io.OutputStream out=c.getOutputStream()){out.write(draft.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));}assertEquals(200,c.getResponseCode());}finally{c.disconnect();}
+    awaitDisplay(scenario,id+" | "+date+" | 09:00 | confirmed | 1");
+   }
+  }finally{auth.signOut();app.delete();}
+ }
+}
