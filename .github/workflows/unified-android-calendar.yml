@@ -48,3 +48,9 @@ jobs:
           api-level: 35
           arch: x86_64
           script: npx firebase emulators:exec --config firebase.phase73.json --only auth,firestore --project demo-boustio "bash tests/run-unified-android-calendar.sh"
+      - name: Upload verified Signature screenshots
+        uses: actions/upload-artifact@v4
+        with:
+          name: Boustio-Signature-Synchronisation-Evidence
+          path: ${{ runner.temp }}/boustio-signature-evidence/*.png
+          if-no-files-found: error
