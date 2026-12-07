@@ -11,6 +11,8 @@ for i in $(seq 1 60); do
 done
 test "$ready" = 1
 adb logcat -c
+export BOUSTIO_EVIDENCE_DIR="${RUNNER_TEMP:-/tmp}/boustio-signature-evidence"
+mkdir -p "$BOUSTIO_EVIDENCE_DIR"
 export BOUSTIO_WAIT_FOR_ANDROID=1
 export BOUSTIO_ANDROID_READY="$(mktemp -d)/ready"
 (
@@ -25,8 +27,11 @@ export BOUSTIO_ANDROID_READY="$(mktemp -d)/ready"
 watcher=$!
 node tests/signature-browser-booking.cjs &
 browser=$!
-gradle --no-daemon :staging-android:connectedDebugAndroidTest -PfirebaseEmulatorInstrumentation -Pandroid.testInstrumentationRunnerArguments.class=uk.co.boustio.staging.UnifiedCalendarRefreshTest -Pandroid.testInstrumentationRunnerArguments.browserSync=true
+gradle --no-daemon :staging-android:connectedDebugAndroidTest -PfirebaseEmulatorInstrumentation -Pandroid.testInstrumentationRunnerArguments.class=uk.co.boustio.staging.UnifiedCalendarRefreshTest -Pandroid.testInstrumentationRunnerArguments.browserSync=true -Pandroid.testInstrumentationRunnerArguments.captureEvidence=true
 wait "$browser"
 wait "$watcher"
 adb logcat -d -s BoustioSync:I | grep BROWSER_BOOKING_VISIBLE
+adb exec-out run-as uk.co.boustio.staging cat cache/signature-calendar.png > "$BOUSTIO_EVIDENCE_DIR/android-calendar.png"
+test -s "$BOUSTIO_EVIDENCE_DIR/android-calendar.png"
+test -s "$BOUSTIO_EVIDENCE_DIR/website-confirmation.png"
 echo "Browser-to-open-Android calendar verification passed"
