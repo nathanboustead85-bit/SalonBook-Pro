@@ -23,3 +23,5 @@ for(const key of ['project','identity','readerIdentityUnchanged']){
 for(const key of ['liveBookings','payments','messaging','devMigration']){
  test('unsafe '+key+' blocks activation',()=>assert.ok(blockers({...e,[key]:true},p,w).length>0));
 }
+
+test('writer verification cannot be replaced by reader verification',()=>assert.ok(blockers({...e,writerPermissions:'unverified'},p,w).some(x=>x.includes('writer permissions'))));
