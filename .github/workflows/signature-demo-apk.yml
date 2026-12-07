@@ -24,6 +24,14 @@ jobs:
           gradle-version: '8.9'
       - name: Verify launch gates
         run: python -c 'import json; g=json.load(open("security/phase51-consolidated-gates.json")); assert len(g["gates"])==7 and all(v["status"]=="OPEN" for v in g["gates"].values()); assert not any(g[k] for k in ["deployment","liveBookings","payments","messaging"])'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Generate required calendar lifecycle fixture
+        run: |
+          node hosting-backend-emulator/staging-calendar-integration.cjs > "$RUNNER_TEMP/boustio-calendar-fixture.json"
+          test -s "$RUNNER_TEMP/boustio-calendar-fixture.json"
+          echo "BOUSTIO_CALENDAR_FIXTURE=$RUNNER_TEMP/boustio-calendar-fixture.json" >> "$GITHUB_ENV"
       - run: gradle --no-daemon :staging-android:testDebugUnitTest :staging-android:assembleDebug -PsignatureDemoPackage
       - name: Verify package isolation and offline permissions
         run: |
