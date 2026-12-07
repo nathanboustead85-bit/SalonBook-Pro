@@ -8,6 +8,7 @@ on:
       - 'backend/emulator-*.cjs'
       - 'backend/restricted-emulator-booking-writer.cjs'
       - 'tests/start-unified-emulator-server.cjs'
+      - 'tests/run-unified-android-calendar.sh'
       - '.github/workflows/unified-android-calendar.yml'
 permissions:
   contents: read
