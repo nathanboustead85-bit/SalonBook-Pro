@@ -15,3 +15,25 @@ const req={method:'POST',url:'/api/synthetic-booking',origin:'https://boustio-st
 test('creates synthetic appointment and idempotent receipt',async()=>{const f=fixture(),r=await f.book(req);a.equal(r.status,200);const size=f.data.size;a.deepEqual(await f.book(req),r);a.equal(f.data.size,size);a.equal(f.data.get('previewBusinesses/'+slug+'/appointments/'+r.body.appointmentId).end,'10:30');});
 test('overlap and changed replay rejected without writes',async()=>{const f=fixture();await f.book(req);const size=f.data.size;for(const requestId of ['one','two'])a.equal((await f.book({...req,body:{...req.body,requestId,start:'10:15'}})).status,409);a.equal(f.data.size,size);});
 test('foreign owner and unapproved origin rejected',async()=>{const f=fixture();f.claims.uid=f.claims.sub='other';a.equal((await f.book(req)).status,401);a.equal((await f.book({...req,origin:'https://other.example'})).status,403);a.equal(f.data.size,2);});
+
+test('synthetic writer rejects non-synthetic catalogue and preserves all records',async()=>{
+ for(const mutate of [c=>c.syntheticBookingTest=false,c=>c.syntheticOwner='foreign',c=>c.business.acceptingBookings=true,c=>c.business.slug='foreign']){
+  const f=fixture(),c=f.data.get('previewBusinesses/'+slug);mutate(c);
+  f.data.set('previewBusinesses/foreign/appointments/dev',{synthetic:false});
+  const before=JSON.stringify([...f.data]);
+  a.equal((await f.book(req)).status,403);a.equal(JSON.stringify([...f.data]),before);
+ }
+});
+test('writer rejects injected database path and unapproved slot without writes',async()=>{
+ const f=fixture(),before=JSON.stringify([...f.data]);
+ for(const body of [{...req.body,staffId:'../foreign'},{...req.body,projectId:'production'},{...req.body,start:'12:00'}]){
+  a.ok([400,409].includes((await f.book({...req,body})).status));a.equal(JSON.stringify([...f.data]),before);
+ }
+});
+test('writer construction rejects production and emulator overrides',()=>{
+ const db={projectId:'boustio-staging'},auth={app:{options:{projectId:'boustio-staging'}}};
+ for(const environment of [{GCLOUD_PROJECT:'production'},{GCLOUD_PROJECT:'boustio-staging',FIRESTORE_EMULATOR_HOST:'localhost:8080'},{GCLOUD_PROJECT:'boustio-staging',FIREBASE_AUTH_EMULATOR_HOST:'localhost:9099'}]){
+  a.throws(()=>createSyntheticBooking({db,auth,clock:()=>100,environment}));
+ }
+ a.throws(()=>createSyntheticBooking({db:{projectId:'production'},auth,clock:()=>100,environment:{GCLOUD_PROJECT:'boustio-staging'}}));
+});
