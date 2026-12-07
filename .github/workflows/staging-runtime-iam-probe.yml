@@ -1,0 +1,9 @@
+name: Staging runtime IAM read-only probe
+on:
+  workflow_dispatch:
+permissions: {}
+jobs:
+  registration:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo 'Select boustio-release-integration to run the staging probe. No cloud access from main.'
