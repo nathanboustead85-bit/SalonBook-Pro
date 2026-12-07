@@ -1,10 +1,13 @@
 # Physical Samsung staging acceptance — 2026-12-02
 
-Status: blocked pending independently verified staging configuration and explicit activation approval. No cloud resources changed.
+Status: blocked pending independently verified staging configuration. On 2026-12-07 the owner gave conditional approval to prepare and activate isolated synthetic-only physical Samsung testing only after outstanding security checks pass. This is not evidence of completed independent review, permission verification, or deployment authorization flags. No cloud resources changed.
 
 Candidate project: boustio-staging; candidate HTTPS origin: https://boustio-staging.web.app. Neither is an approved runtime endpoint. The December 1 console observations are not independent evidence.
 
 ## Before activation
+
+Conditional approval does not override any preflight blocker. Keep activationApproved, deploymentEnabled and all live-service flags unchanged until evidence is verified. No production or DEV access is authorized.
+
 1. Verify project identity, effective IAM, published deny-all client database rules, Auth configuration, App Check policy and separate synthetic data namespace.
 2. Confirm billing requirements, budget alerts and owner approval before provisioning any paid resource.
 3. Prepare a separately installed staging package uk.co.boustio.staging with HTTPS-only transport and no DEV storage or production Firebase configuration. Existing disabled package stays offline until approval.
