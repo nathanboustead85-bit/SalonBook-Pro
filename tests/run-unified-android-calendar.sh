@@ -27,11 +27,22 @@ export BOUSTIO_ANDROID_READY="$(mktemp -d)/ready"
 watcher=$!
 node tests/signature-browser-booking.cjs &
 browser=$!
+(
+  for i in $(seq 1 1200); do
+    if adb logcat -d -s BoustioSync:I | grep -q BROWSER_BOOKING_VISIBLE; then
+      adb shell -T run-as uk.co.boustio.staging base64 cache/signature-calendar.png > "$BOUSTIO_EVIDENCE_DIR/android-calendar.b64"
+      exit 0
+    fi
+    sleep 0.2
+  done
+  exit 1
+) &
+collector=$!
 gradle --no-daemon :staging-android:connectedDebugAndroidTest -PfirebaseEmulatorInstrumentation -Pandroid.testInstrumentationRunnerArguments.class=uk.co.boustio.staging.UnifiedCalendarRefreshTest -Pandroid.testInstrumentationRunnerArguments.browserSync=true -Pandroid.testInstrumentationRunnerArguments.captureEvidence=true
 wait "$browser"
 wait "$watcher"
 adb logcat -d -s BoustioSync:I | grep BROWSER_BOOKING_VISIBLE
-adb shell -T run-as uk.co.boustio.staging base64 cache/signature-calendar.png > "$BOUSTIO_EVIDENCE_DIR/android-calendar.b64"
+wait "$collector"
 base64 --decode "$BOUSTIO_EVIDENCE_DIR/android-calendar.b64" > "$BOUSTIO_EVIDENCE_DIR/android-calendar.png"
 rm "$BOUSTIO_EVIDENCE_DIR/android-calendar.b64"
 test -s "$BOUSTIO_EVIDENCE_DIR/android-calendar.png"
