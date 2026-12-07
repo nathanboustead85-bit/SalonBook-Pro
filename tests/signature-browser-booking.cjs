@@ -5,7 +5,7 @@ const assert=require("node:assert/strict");
  if(process.env.BOUSTIO_WAIT_FOR_ANDROID==="1"){const fs=require("node:fs/promises");let ready=false;for(let i=0;i<180;i++){try{await fs.access(process.env.BOUSTIO_ANDROID_READY);ready=true;break;}catch{await new Promise(r=>setTimeout(r,1000));}}assert.ok(ready,"Android calendar readiness not observed");}
  const browser=await chromium.launch({headless:true});
  try{
- const page=await browser.newPage({viewport:{width:390,height:844}});
+ const page=await browser.newPage({viewport:{width:390,height:844},locale:"en-GB",timezoneId:"Europe/London"});
  await page.goto("http://127.0.0.1:8766/");
  await page.locator("#email").fill("unified-android@example.test");
  await page.locator("#password").fill("SyntheticTest123!");
