@@ -3,7 +3,7 @@ android {
     namespace = "uk.co.boustio.staging"
     compileSdk = 35
     defaultConfig {
-        applicationId = "uk.co.boustio.staging"
+        applicationId = if (project.hasProperty("signatureDemoPackage")) "uk.co.boustio.signaturedemo" else "uk.co.boustio.staging"
         minSdk = 26
         targetSdk = 35
         testInstrumentationRunner = if (project.hasProperty("platformLifecycle")) "uk.co.boustio.staging.PlatformLifecycleRunner" else "androidx.test.runner.AndroidJUnitRunner"
@@ -14,6 +14,10 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
+}
+if (project.hasProperty("signatureDemoPackage")) {
+    require(!project.hasProperty("firebaseEmulatorInstrumentation") && !project.hasProperty("stagingSdkPreparation"))
+    android.sourceSets.getByName("debug").manifest.srcFile("src/signatureDemo/AndroidManifest.xml")
 }
 if (project.hasProperty("platformLifecycle")) {
     android.sourceSets.getByName("androidTest").java.setSrcDirs(listOf("src/platformLifecycleTest/java"))
