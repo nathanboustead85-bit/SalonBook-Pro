@@ -1,0 +1,32 @@
+name: Restricted emulator booking writer
+on:
+  workflow_dispatch:
+  push:
+    branches: [boustio-release-integration]
+    paths:
+      - '.github/workflows/restricted-emulator-booking-writer.yml'
+      - 'backend/restricted-emulator-booking-writer.cjs'
+      - 'tests/restricted-emulator-booking-writer.test.cjs'
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Verify launch gates
+        run: node -e "const a=require('node:assert/strict'),p=require('./staging-backend/permission-plan.json'),g=require('./security/phase51-consolidated-gates.json');a.equal(p.activationApproved,false);a.equal(p.deploymentEnabled,false);a.equal(Object.keys(g.gates).length,7);a(Object.values(g.gates).every(x=>x.status==='OPEN'))"
+      - run: npm install --no-save --package-lock=false firebase-admin@13 firebase-tools@14
+      - run: npx firebase emulators:exec --config firebase.phase73.json --only auth,firestore --project demo-boustio "node --test tests/phase73-3-booking-handler.test.cjs tests/restricted-emulator-booking-writer.test.cjs"
+        env:
+          GCLOUD_PROJECT: demo-boustio
