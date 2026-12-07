@@ -52,6 +52,12 @@ public class UnifiedCalendarRefreshTest {
       try(var output=new java.io.FileOutputStream(file)){assertTrue(bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG,100,output));}finally{bitmap.recycle();}
      }
      android.util.Log.i("BoustioSync","BROWSER_BOOKING_VISIBLE");
+     if("true".equals(androidx.test.platform.app.InstrumentationRegistry.getArguments().getString("captureEvidence"))){
+      var file=new java.io.File(androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().getTargetContext().getCacheDir(),"signature-calendar.png");
+      long deadline=System.nanoTime()+TimeUnit.SECONDS.toNanos(30);
+      while(file.exists()&&System.nanoTime()<deadline)Thread.sleep(200);
+      assertFalse("Screenshot collector did not acknowledge export",file.exists());
+     }
     }
    }
   }finally{auth.signOut();app.delete();}
