@@ -12,19 +12,22 @@ public final class EmulatorCalendarActivity extends Activity {
  private final ExecutorService worker=Executors.newSingleThreadExecutor();
  private final android.os.Handler retryHandler=new android.os.Handler(android.os.Looper.getMainLooper());
  private int retries;
+ private boolean inFlight;
+ private long lastRefresh;
+ private static final long AUTO_REFRESH_MS=5000;
  private android.net.ConnectivityManager connectivity;
  private final Runnable networkCheck=new Runnable(){
   public void run(){
    if(!active)return;
    boolean online=connectivity.getActiveNetwork()!=null;
-   if(!online){if(!rows.getText().toString().equals("Network disconnected")){generation++;rows.setText("Network disconnected");}}
-   else if(rows.getText().toString().equals("Network disconnected"))refresh();
+   if(!online){if(!rows.getText().toString().equals("Network disconnected")){generation++;inFlight=false;rows.setText("Network disconnected");}}
+   else if(auth.getCurrentUser()!=null&&!inFlight&&(rows.getText().toString().equals("Network disconnected")||android.os.SystemClock.elapsedRealtime()-lastRefresh>=AUTO_REFRESH_MS))refresh();
    retryHandler.removeCallbacks(this);retryHandler.postDelayed(this,500);
   }
  };
  private final android.net.ConnectivityManager.NetworkCallback networkCallback=new android.net.ConnectivityManager.NetworkCallback(){
   @Override public void onAvailable(android.net.Network n){runOnUiThread(()->{if(active)refresh();});}
-  @Override public void onLost(android.net.Network n){runOnUiThread(()->{if(active){generation++;retryHandler.removeCallbacksAndMessages(null);rows.setText("Network disconnected");retryHandler.postDelayed(networkCheck,250);}});}
+  @Override public void onLost(android.net.Network n){runOnUiThread(()->{if(active){generation++;inFlight=false;retryHandler.removeCallbacksAndMessages(null);rows.setText("Network disconnected");retryHandler.postDelayed(networkCheck,250);}});}
  };
  private TextView rows; private int generation; private boolean active; private FirebaseAuth auth;
  @Override public void onCreate(Bundle state){
@@ -40,12 +43,14 @@ public final class EmulatorCalendarActivity extends Activity {
  @Override protected void onStart(){super.onStart();active=true;connectivity.registerDefaultNetworkCallback(networkCallback);retryHandler.postDelayed(networkCheck,500);if(connectivity.getActiveNetwork()==null)rows.setText("Network disconnected");}
  @Override protected void onStop(){active=false;connectivity.unregisterNetworkCallback(networkCallback);generation++;retryHandler.removeCallbacksAndMessages(null);rows.setText("");super.onStop();}
  @Override protected void onDestroy(){worker.shutdownNow();super.onDestroy();}
- void refresh(){retries=0;retryHandler.removeCallbacksAndMessages(null);retryHandler.postDelayed(networkCheck,500);attempt();}
+ void refresh(){if(!active||inFlight)return;retries=0;retryHandler.removeCallbacksAndMessages(null);retryHandler.postDelayed(networkCheck,500);attempt();}
  private void attempt(){
-  int request=++generation;rows.setText("Loading calendar");
+  int request=++generation;lastRefresh=android.os.SystemClock.elapsedRealtime();
+  if(rows.getText().length()==0)rows.setText("Loading calendar");
   if(connectivity.getActiveNetwork()==null){rows.setText("Network disconnected");return;}
   if(auth.getCurrentUser()==null){rows.setText("Signed out");return;}
   String uid=auth.getCurrentUser().getUid();
+  inFlight=true;
   worker.execute(()->{
    String result; boolean retryable=false;
    try{
@@ -61,7 +66,7 @@ public final class EmulatorCalendarActivity extends Activity {
      result=b.length()==0?"No appointments":b.toString();
     }finally{c.disconnect();}
    }catch(Exception e){if(e instanceof java.net.SocketException||e instanceof java.net.SocketTimeoutException)retryable=true;result="Calendar unavailable — refresh to retry";}
-   String display=result;boolean retry=retryable;runOnUiThread(()->{if(active&&request==generation&&auth.getCurrentUser()!=null&&uid.equals(auth.getCurrentUser().getUid())){rows.setText(display);if(retry&&retries<3){long delay=1000L<<retries++;retryHandler.postDelayed(()->{if(active&&request==generation)attempt();},delay);}}});
+   String display=result;boolean retry=retryable;runOnUiThread(()->{if(request==generation)inFlight=false;if(active&&request==generation&&auth.getCurrentUser()!=null&&uid.equals(auth.getCurrentUser().getUid())){rows.setText(display);if(retry&&retries<3){long delay=1000L<<retries++;retryHandler.postDelayed(()->{if(active&&request==generation)attempt();},delay);}}});
   });
  }
  String displayed(){return rows.getText().toString();}
