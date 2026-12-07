@@ -7,6 +7,7 @@ on:
       - 'hosting-backend-emulator/**'
       - 'staging-android/**'
       - 'staging-hosting/routing-candidate*'
+      - 'staging-backend/physical-test-preflight*'
       - 'staging-backend/index.cjs'
       - 'staging-backend/access-candidate*'
       - 'settings.gradle.kts'
@@ -24,6 +25,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - run: node --test staging-backend/physical-test-preflight.test.cjs
+      - run: node staging-backend/physical-test-preflight.cjs
       - run: node --test hosting-backend-emulator/staging-readiness.test.cjs
       - run: node --test hosting-backend-emulator/staging-calendar-contract.test.cjs
       - run: node --test hosting-backend-emulator/staging-auth-adapter.test.cjs
