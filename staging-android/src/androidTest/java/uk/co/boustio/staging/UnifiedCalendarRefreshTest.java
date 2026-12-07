@@ -43,6 +43,15 @@ public class UnifiedCalendarRefreshTest {
     if("true".equals(androidx.test.platform.app.InstrumentationRegistry.getArguments().getString("browserSync"))){
      android.util.Log.i("BoustioSync","ANDROID_READY_FOR_BROWSER");
      awaitDisplay(scenario,date+" | 10:00 | confirmed | 1");
+     long visibleDeadline=System.nanoTime()+TimeUnit.SECONDS.toNanos(10);
+     boolean visible=false;
+     while(System.nanoTime()<visibleDeadline){
+      var result=new java.util.concurrent.atomic.AtomicBoolean();
+      scenario.onActivity(a->result.set(a.visibleAppointment("09:00")&&a.visibleAppointment("10:00")));
+      if(result.get()){visible=true;break;}
+      Thread.sleep(200);
+     }
+     assertTrue("Both confirmed appointment cards must be visible on screen",visible);
      if("true".equals(androidx.test.platform.app.InstrumentationRegistry.getArguments().getString("captureEvidence"))){
       var instrumentation=androidx.test.platform.app.InstrumentationRegistry.getInstrumentation();
       instrumentation.waitForIdleSync();
