@@ -4,6 +4,10 @@ on:
   push:
     branches: [boustio-release-integration]
     paths:
+      - 'backend/emulator-calendar-reader.cjs'
+      - 'tests/emulator-calendar-reader.test.cjs'
+      - 'backend/emulator-calendar-projection.cjs'
+      - 'tests/emulator-calendar-projection.test.cjs'
       - '.github/workflows/restricted-emulator-booking-writer.yml'
       - 'backend/restricted-emulator-booking-writer.cjs'
       - 'tests/restricted-emulator-booking-writer.test.cjs'
@@ -35,6 +39,6 @@ jobs:
       - run: node --check web/emulator-booking-form.mjs
       - run: node --test tests/emulator-website-booking-client.test.mjs
       - run: npm install --no-save --package-lock=false firebase-admin@13 firebase-tools@14
-      - run: npx firebase emulators:exec --config firebase.phase73.json --only auth,firestore --project demo-boustio "node --test tests/phase73-3-booking-handler.test.cjs tests/restricted-emulator-booking-writer.test.cjs tests/emulator-website-booking-route.test.cjs"
+      - run: npx firebase emulators:exec --config firebase.phase73.json --only auth,firestore --project demo-boustio "node --test tests/phase73-3-booking-handler.test.cjs tests/restricted-emulator-booking-writer.test.cjs tests/emulator-website-booking-route.test.cjs tests/emulator-calendar-reader.test.cjs"
         env:
           GCLOUD_PROJECT: demo-boustio
