@@ -55,7 +55,7 @@ public final class EmulatorCalendarActivity extends Activity {
    String result; boolean retryable=false;
    try{
     String token=Tasks.await(auth.getCurrentUser().getIdToken(false),30,TimeUnit.SECONDS).getToken();
-    HttpURLConnection c=(HttpURLConnection)new URL("http://10.0.2.2:8765/calendar").openConnection();
+    HttpURLConnection c=(HttpURLConnection)new URL(getIntent().getBooleanExtra("unifiedCalendarTest",false)?"http://10.0.2.2:8766/api/emulator/calendar?businessId="+URLEncoder.encode(uid,"UTF-8"):"http://10.0.2.2:8765/calendar").openConnection();
     c.setInstanceFollowRedirects(false);c.setConnectTimeout(5000);c.setReadTimeout(60000);c.setRequestProperty("Authorization","Bearer "+token);
     try{
      int status=c.getResponseCode();if(status!=200){retryable=status==429||status>=500;throw new IOException("Rejected");}
