@@ -40,6 +40,11 @@ public class UnifiedCalendarRefreshTest {
     java.net.HttpURLConnection c=(java.net.HttpURLConnection)new java.net.URL("http://10.0.2.2:8766/api/emulator/bookings").openConnection();
     try{c.setInstanceFollowRedirects(false);c.setConnectTimeout(5000);c.setReadTimeout(30000);c.setRequestMethod("POST");c.setDoOutput(true);c.setRequestProperty("Authorization","Bearer "+token);c.setRequestProperty("Content-Type","application/json");try(java.io.OutputStream out=c.getOutputStream()){out.write(draft.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));}assertEquals(200,c.getResponseCode());}finally{c.disconnect();}
     awaitDisplay(scenario,id+" | "+date+" | 09:00 | confirmed | 1");
+    if("true".equals(androidx.test.platform.app.InstrumentationRegistry.getArguments().getString("browserSync"))){
+     android.util.Log.i("BoustioSync","ANDROID_READY_FOR_BROWSER");
+     awaitDisplay(scenario,date+" | 10:00 | confirmed | 1");
+     android.util.Log.i("BoustioSync","BROWSER_BOOKING_VISIBLE");
+    }
    }
   }finally{auth.signOut();app.delete();}
  }
