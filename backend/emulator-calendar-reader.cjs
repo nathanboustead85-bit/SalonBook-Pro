@@ -10,7 +10,7 @@ function createCalendarReader({db,auth}){
   const root=db.collection("businesses").doc(businessId);
   return db.runTransaction(async tx=>{
    const catalogue=(await tx.get(root.collection("catalogue").doc("current"))).data();
-   if(!catalogue||catalogue.business?.id!==businessId)throw Error("Unavailable");
+   if(!catalogue||catalogue.business?.ownerUid!==businessId)throw Error("Unavailable");
    const rows=await tx.get(root.collection("appointments").limit(501));
    return projectCalendar(businessId,rows.docs.map(d=>{const a=d.data();if(a.id!==d.id)throw Error("Invalid appointment");return a;}),catalogue);
   },{readOnly:true});
