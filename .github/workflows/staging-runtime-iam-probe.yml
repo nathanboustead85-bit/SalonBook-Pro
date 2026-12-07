@@ -45,3 +45,23 @@ jobs:
           set -euo pipefail
           gcloud functions list --v2 --project=boustio-staging --regions=europe-west2 --format='table(name,state,serviceConfig.serviceAccountEmail)'
           echo 'Inventory only; no function or IAM changes performed.'
+      - name: Verify effective calendar permissions using read-only Policy Troubleshooter
+        run: |
+          set -euo pipefail
+          principal=boustio-staging-calendar@boustio-staging.iam.gserviceaccount.com
+          resource=//cloudresourcemanager.googleapis.com/projects/boustio-staging
+          check() {
+            local permission="$1" expected="$2" actual
+            actual=$(gcloud policy-intelligence troubleshoot-policy iam "$resource" --principal-email="$principal" --permission="$permission" --format='value(access)')
+            printf '%s: %s (expected %s)\n' "$permission" "$actual" "$expected"
+            test "$actual" = "$expected"
+          }
+          gcloud projects get-ancestors boustio-staging --format='table(type,id)'
+          check datastore.entities.get GRANTED
+          check datastore.entities.list GRANTED
+          check firebaseauth.users.get GRANTED
+          check datastore.entities.create NOT_GRANTED
+          check datastore.entities.update NOT_GRANTED
+          check datastore.entities.delete NOT_GRANTED
+          check firebaseauth.users.update NOT_GRANTED
+          echo 'Project-level policy checks only; database-specific conditions require separate verification.'
