@@ -61,23 +61,23 @@ jobs:
           failed=0
           check() {
             local permission="$1" expected="$2" actual
-            if ! actual=$(gcloud policy-intelligence troubleshoot-policy iam "$resource" --principal-email="$principal" --permission="$permission" --format='value(access)'); then
+            if ! actual=$(gcloud policy-intelligence troubleshoot-policy iam "$resource" --principal-email="$principal" --permission="$permission" --format='value(overallAccessState)'); then
               echo "::error::$permission UNVERIFIED (inspection unavailable)"
               failed=1
             elif [[ "$actual" != "$expected" ]]; then
-              echo "::error::$permission UNVERIFIED or unexpected: $actual (expected $expected)"
+              echo "::error::$permission UNVERIFIED or unexpected: ${actual:-MISSING_RESPONSE_STATE} (expected $expected)"
               failed=1
             else
               printf '%s: %s\n' "$permission" "$actual"
             fi
           }
-          check datastore.entities.get GRANTED
-          check datastore.entities.list GRANTED
-          check firebaseauth.users.get GRANTED
-          check datastore.entities.create NOT_GRANTED
-          check datastore.entities.update NOT_GRANTED
-          check datastore.entities.delete NOT_GRANTED
-          check firebaseauth.users.update NOT_GRANTED
+          check datastore.entities.get CAN_ACCESS
+          check datastore.entities.list CAN_ACCESS
+          check firebaseauth.users.get CAN_ACCESS
+          check datastore.entities.create CANNOT_ACCESS
+          check datastore.entities.update CANNOT_ACCESS
+          check datastore.entities.delete CANNOT_ACCESS
+          check firebaseauth.users.update CANNOT_ACCESS
           echo 'Project-level policy checks only; database-specific conditions require separate verification.'
           exit "$failed"
       - name: Enforce verification completeness
