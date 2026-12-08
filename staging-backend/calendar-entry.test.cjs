@@ -15,7 +15,7 @@ test('approved test entry returns synthetic empty calendar through full chain',a
 test('runtime loader selects the named Firestore database',()=>{
  const fs=require('node:fs'),vm=require('node:vm');
  const app={options:{projectId:'boustio-staging'}},auth={app},db={};
- let loadRuntime,calls=0;
+ let loadRuntime,loadVerifier,calls=0;
  const imports={
   'firebase-functions/v2/https':{onRequest:(_options,handler)=>handler},
   './calendar-entry.cjs':{createCalendarEntry(options){
@@ -23,9 +23,10 @@ test('runtime loader selects the named Firestore database',()=>{
    loadRuntime=options.loadRuntime;
    return ()=>{};
   }},
+  './booking-verifier-entry.cjs':{createVerifierEntry(options){a.equal(options.approved,false);loadVerifier=options.loadRuntime;return ()=>{};}},
   'firebase-admin/app':{getApps:()=>[],initializeApp(options,name){
    a.equal(options.projectId,'boustio-staging');
-   a.equal(name,'boustio-calendar');
+   a.ok(['boustio-calendar','boustio-booking-verifier'].includes(name));
    return app;
   }},
   'firebase-admin/auth':{getAuth(selectedApp){a.equal(selectedApp,app);return auth;}},
@@ -43,6 +44,8 @@ test('runtime loader selects the named Firestore database',()=>{
  a.equal(calls,0);
  a.equal(loadRuntime().db,db);
  a.equal(calls,1);
+ a.equal(loadVerifier().auth,auth);
+ a.equal(calls,1,'Verifier must not initialize Firestore');
 });
 
 test('calendar entry rejects default, missing and other database IDs before Firestore access',async()=>{
