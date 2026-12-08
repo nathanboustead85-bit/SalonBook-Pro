@@ -1,0 +1,112 @@
+const assert = require('node:assert/strict');
+const { test } = require('node:test');
+const { initializeApp, deleteApp } = require('firebase-admin/app');
+const { getAuth } = require('firebase-admin/auth');
+const { getFirestore } = require('firebase-admin/firestore');
+
+test('customer booking and employee calendar enforce independent identities and current access', async () => {
+  assert.equal(process.env.GCLOUD_PROJECT, 'demo-boustio-backend');
+  assert.equal(process.env.FIREBASE_AUTH_EMULATOR_HOST, '127.0.0.1:9099');
+  assert.equal(process.env.FIRESTORE_EMULATOR_HOST, '127.0.0.1:8080');
+  const app = initializeApp({ projectId: 'demo-boustio-backend' });
+  const auth = getAuth(app);
+  const db = getFirestore(app);
+  const slug = 'kody-blends';
+  const business = db.collection('previewBusinesses').doc(slug);
+  const password = 'Synthetic-test-123!';
+  const day = new Date();
+  day.setUTCDate(day.getUTCDate() + 14 + (8 - day.getUTCDay()) % 7);
+  const date = day.toISOString().slice(0, 10);
+
+  async function createIdentity(role, previewBusiness) {
+    const email = role + '-access-regression@example.test';
+    const user = await auth.createUser({ email, password, emailVerified: true });
+    if (previewBusiness) await auth.setCustomUserClaims(user.uid, { previewBusiness });
+    const response = await fetch('http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=demo-key', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email, password, returnSecureToken: true })
+    });
+    assert.equal(response.status, 200);
+    const { idToken } = await response.json();
+    const claims = await auth.verifyIdToken(idToken, true);
+    assert.equal(claims.uid, user.uid);
+    assert.equal(claims.previewBusiness, previewBusiness);
+    return { uid: user.uid, token: idToken, authTime: claims.auth_time };
+  }
+
+  async function request(path, token, status, body) {
+    const response = await fetch('http://127.0.0.1:5000/api/' + path, {
+      method: body ? 'POST' : 'GET',
+      headers: {
+        Authorization: 'Bearer ' + token,
+        'Content-Type': 'application/json',
+        'X-Boustio-Synthetic': 'emulator-test'
+      },
+      body: body && JSON.stringify(body)
+    });
+    assert.equal(response.status, status, path);
+    assert.equal(response.headers.get('cache-control'), 'no-store');
+    const data = await response.json();
+    if (status >= 400) assert.deepEqual(data, { error: 'Unavailable' });
+    return data;
+  }
+
+  try {
+    const customer = await createIdentity('customer');
+    const employee = await createIdentity('employee', slug);
+    const foreign = await createIdentity('foreign-employee', 'demo-boustio');
+    assert.equal(new Set([customer.uid, employee.uid, foreign.uid]).size, 3);
+
+    const input = { slug, date, service: 'kb-service-001', staff: 'kb-staff-001', start: '09:00', key: 'employee-access-regression' };
+    const booking = await request('synthetic-booking', customer.token, 201, input);
+    const appointment = business.collection('appointments').doc(booking.id);
+    const original = (await appointment.get()).data();
+    assert.equal(original.owner, customer.uid);
+
+    const calendar = 'business-calendar?slug=' + slug + '&date=' + date;
+    const history = 'customer-history?slug=' + slug;
+    assert.deepEqual((await request(history, customer.token, 200)).appointments.map(row => row.id), [booking.id]);
+    assert.deepEqual((await request(history, employee.token, 200)).appointments, []);
+    await request(calendar, customer.token, 403);
+    await request(calendar, employee.token, 403);
+
+    const membership = business.collection('memberships').doc(employee.uid);
+    const grant = { uid: employee.uid, business: slug, synthetic: true, active: true, role: 'EMPLOYEE', grants: ['READ_CALENDAR'] };
+    for (const invalid of [
+      { ...grant, business: 'demo-boustio' },
+      { ...grant, uid: foreign.uid },
+      { ...grant, synthetic: false },
+      { ...grant, active: false },
+      { ...grant, grants: ['READ_CUSTOMERS'] }
+    ]) {
+      await membership.set(invalid);
+      await request(calendar, employee.token, 403);
+    }
+
+    await membership.set(grant);
+    const visible = await request(calendar, employee.token, 200);
+    assert.deepEqual(visible.appointments.map(row => row.id), [booking.id]);
+    assert.equal(visible.appointments[0].start, '09:00');
+    assert.equal(visible.appointments[0].revision, 0);
+    await business.collection('memberships').doc(foreign.uid).set({ ...grant, uid: foreign.uid });
+    await request(calendar, foreign.token, 403);
+
+    await membership.delete();
+    await request(calendar, employee.token, 403);
+    await membership.set(grant);
+    await request(calendar, employee.token, 200);
+
+    // Firebase compares revocation timestamps with the token's whole-second auth_time.
+    const delay = (employee.authTime + 2) * 1000 - Date.now();
+    if (delay > 0) await new Promise(resolve => setTimeout(resolve, delay));
+    await auth.revokeRefreshTokens(employee.uid);
+    await assert.rejects(() => auth.verifyIdToken(employee.token, true), { code: 'auth/id-token-revoked' });
+    await request(calendar, employee.token, 401);
+    await request(history, customer.token, 200);
+    assert.deepEqual((await appointment.get()).data(), original);
+  } finally {
+    await db.terminate();
+    await deleteApp(app);
+  }
+});

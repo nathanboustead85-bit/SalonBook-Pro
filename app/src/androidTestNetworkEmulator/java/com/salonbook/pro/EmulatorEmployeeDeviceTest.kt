@@ -34,7 +34,7 @@ class EmulatorEmployeeDeviceTest {
             fun walk(v:android.view.View){result.add(v);if(v is android.view.ViewGroup)for(i in 0 until v.childCount)walk(v.getChildAt(i))}
             walk(activity.window.decorView);return result
         }
-        fun waitFor(calendar:Boolean,customers:Boolean){
+        fun waitFor(calendar:Boolean,customers:Boolean,populated:Boolean=false){
             val deadline=android.os.SystemClock.elapsedRealtime()+25000
             while(android.os.SystemClock.elapsedRealtime()<deadline){
                 var matches=false
@@ -42,6 +42,7 @@ class EmulatorEmployeeDeviceTest {
                     val labels=views().filterIsInstance<android.widget.TextView>().map{it.text.toString()}
                     matches=labels.any{it.startsWith("Calendar appointments:")}==calendar &&
                         labels.any{it.startsWith("Customer records:")}==customers &&
+                        (!populated || labels.any{it.matches(Regex("Calendar appointments: [1-9][0-9]*"))}) &&
                         (if(!calendar&&!customers) labels.any{it=="Access unavailable"||it=="Signed out"} else labels.any{it=="Emulator read verified"})
                 }
                 if(matches)return
@@ -69,6 +70,10 @@ class EmulatorEmployeeDeviceTest {
             stage("offline");waitFor(false,false)
             stage("calendar");stage("online");waitFor(true,false)
             stage("both");waitFor(true,true)
+            waitFor(true,true,populated=true)
+            stage("offline");waitFor(false,false)
+            stage("customers");stage("online");waitFor(false,true)
+            stage("both");waitFor(true,true,populated=true)
             stage("offline");waitFor(false,false)
             stage("online");waitFor(true,true)
             val transport=EmulatorEmployeeTransport()

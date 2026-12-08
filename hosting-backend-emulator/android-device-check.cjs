@@ -71,6 +71,11 @@ const {getFirestore}=require('firebase-admin/firestore');
  // Establish a legitimate synthetic customer history on a separate date.
  const historyDay=new Date(day);historyDay.setUTCDate(historyDay.getUTCDate()-7);
  await business.collection('appointments').doc('synthetic-device-sync-history').create({synthetic:true,owner:customer.uid,serviceId:service.id,staffId:staff.id,date:historyDay.toISOString().slice(0,10),start:'09:00',end:'09:30',status:'cancelled',revision:1});
+ // Give the screen a populated calendar before access is withdrawn.
+ await business.collection('appointments').doc('synthetic-device-withdrawal').create({
+  synthetic:true,owner:customer.uid,serviceId:service.id,staffId:staff.id,
+  date:'2027-01-04',start:'08:00',end:'08:30',status:'confirmed',revision:0
+ });
  const id='synthetic-device-sync';
  async function webPost(route,body,status){
   const r=await fetch('http://127.0.0.1:5000/api/'+route,{method:'POST',headers,body:JSON.stringify(body)});

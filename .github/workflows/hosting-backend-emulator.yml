@@ -29,6 +29,9 @@ jobs:
           npm install --prefix hosting-backend-emulator --no-package-lock
           npx playwright --version
           test -d /ms-playwright
+      - name: Verify isolated customer and employee access
+        run: |
+          npx firebase emulators:exec --config firebase.backend-emulator.json --only hosting,functions,firestore,auth --project demo-boustio-backend "node hosting-backend-emulator/seed.cjs && node --test hosting-backend-emulator/employee-access-emulator.test.cjs"
       - name: Browser backend verification
         env:
           HOME: /root
