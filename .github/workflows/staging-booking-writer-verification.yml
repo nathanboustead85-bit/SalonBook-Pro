@@ -33,7 +33,7 @@ jobs:
         run: |
           python3 - <<'PY'
           import os, urllib.request, urllib.error, uuid
-          probe = '__boustio_iam_probe__/' + uuid.uuid4().hex
+          probe = 'boustio-iam-probe/' + uuid.uuid4().hex
           for database, expected in [('boustio-synthetic', 404), ('(default)', 403)]:
               url = 'https://firestore.googleapis.com/v1/projects/boustio-staging/databases/'+database+'/documents/'+probe
               req = urllib.request.Request(url, headers={'Authorization':'Bearer '+os.environ['TOKEN']})
@@ -42,6 +42,9 @@ jobs:
                       status = response.status
               except urllib.error.HTTPError as error:
                   status = error.code
+                  import json
+                  detail = json.loads(error.read()).get('error', {})
+                  print(database+': '+str(detail.get('status',''))+' '+str(detail.get('message',''))[:500])
               if status != expected:
                   raise SystemExit(database+': unexpected HTTP status '+str(status))
               print(database+': expected HTTP '+str(status))
