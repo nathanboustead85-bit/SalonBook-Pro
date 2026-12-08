@@ -105,3 +105,14 @@ test('restricted writer needs no Firebase Auth client when separate verifier is 
  const verified=createSyntheticBooking({...options,verify:async(_authorization,auth)=>{a.equal(auth,undefined);return {uid,projectId:'boustio-staging',verified:true,revoked:false,emailVerified:true,provider:'password',expiresAt:200};}});
  a.equal((await verified(req)).status,200);
 });
+
+test('revocation lookup failure, disabled user and unverified email cannot reach writer transaction',async()=>{
+ const {createVerifier,createVerifierClient}=require('./booking-verifier.cjs');
+ for(const failure of ['auth/id-token-revoked','auth/user-disabled','auth/user-not-found','auth/insufficient-permission','unverified']){
+  const f=fixture(),before=JSON.stringify([...f.data]);let checks=0;
+  const auth={app:{options:{projectId:'boustio-staging'}},verifyIdToken:async(token,check)=>{a.equal(check,true);checks++;if(failure==='unverified')return {...f.claims,email_verified:false};throw Object.assign(Error('lookup rejected'),{code:failure});}};
+  const verify=createVerifierClient({transport:createVerifier({auth,clock:()=>100})});
+  const book=createSyntheticBooking({db:{...f.db,runTransaction(){a.fail('Denied identity reached transaction');}},clock:()=>100,environment:{GCLOUD_PROJECT:'boustio-staging'},verify:(authorization,_auth,now)=>verify(authorization,now)});
+  a.equal((await book(req)).status,401);a.equal(checks,1);a.equal(JSON.stringify([...f.data]),before);
+ }
+});
