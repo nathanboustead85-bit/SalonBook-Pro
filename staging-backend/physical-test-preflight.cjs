@@ -10,7 +10,7 @@ function blockers(e=env,p=plan,w=writer){
  if(e.databasePermissions!=='verified')missing.push('Verified database isolation and effective IAM');
  if(p.activationApproved!==true||!e.approval)missing.push('Independent review and explicit staging approval');
  if(p.deploymentEnabled!==true||e.deployment!==true)missing.push('Separate staging deployment authorization');
- if(w.project!=='boustio-staging'||w.identity!=='boustio-staging-booking@boustio-staging.iam.gserviceaccount.com'||w.readerIdentityUnchanged!==true)missing.push('Separate restricted writer identity');
+ if(w.project!=='boustio-staging'||w.identity!=='boustio-staging-booking-writer@boustio-staging.iam.gserviceaccount.com'||w.databaseId!=='boustio-synthetic'||w.readerIdentityUnchanged!==true)missing.push('Separate restricted writer identity');
  if(w.activationApproved!==true||w.deploymentEnabled!==true)missing.push('Restricted writer independent verification and authorization');
  if(e.writerPermissions!=='verified')missing.push('Verified effective writer permissions and synthetic database isolation');
  for(const k of ['liveBookings','payments','messaging','devMigration'])if(e[k]!==false)missing.push('Unsafe flag: '+k);

@@ -17,7 +17,7 @@ for(const key of ['activationApproved','deploymentEnabled']){
  test('reader '+key+' required',()=>assert.ok(blockers(e,{...p,[key]:false},w).length>0));
  test('writer '+key+' required',()=>assert.ok(blockers(e,p,{...w,[key]:false}).length>0));
 }
-for(const key of ['project','identity','readerIdentityUnchanged']){
+for(const key of ['project','identity','databaseId','readerIdentityUnchanged']){
  test('invalid writer '+key+' blocks activation',()=>assert.ok(blockers(e,p,{...w,[key]:null}).length>0));
 }
 for(const key of ['liveBookings','payments','messaging','devMigration']){

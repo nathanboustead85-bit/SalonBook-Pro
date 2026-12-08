@@ -1,16 +1,15 @@
 {
   "project": "boustio-staging",
-  "identity": "boustio-staging-booking@boustio-staging.iam.gserviceaccount.com",
+  "identity": "boustio-staging-booking-writer@boustio-staging.iam.gserviceaccount.com",
   "activationApproved": false,
   "deploymentEnabled": false,
   "proposedPermissions": [
     "datastore.entities.get",
     "datastore.entities.create",
-    "datastore.databases.get",
-    "firebaseauth.users.get"
+    "datastore.entities.update",
+    "datastore.databases.get"
   ],
   "deniedExpected": [
-    "datastore.entities.update",
     "datastore.entities.delete",
     "firebaseauth.users.update"
   ],
@@ -21,5 +20,12 @@
     "Verify effective permissions and DEV isolation",
     "Review fixture-only paths and existing appointment locks",
     "Separate owner approval"
+  ],
+  "databaseId": "boustio-synthetic",
+  "outstanding": [
+    "Default database create denial",
+    "Inherited permission review",
+    "Revocation-aware Firebase authentication via separate authorized verifier",
+    "Independent approval and deployment authorization"
   ]
 }
