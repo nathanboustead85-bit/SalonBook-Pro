@@ -49,3 +49,14 @@ test('separate verifier failure and incomplete claims fail closed without writes
   a.ok([401,503].includes((await f.book(req)).status));a.equal(JSON.stringify([...f.data]),before);
  }
 });
+
+test('HTTP entry requires separate verifier before loading writer',async()=>{
+ const {createBookingEntry}=require('./booking-http-entry.cjs');
+ for(const approved of [false,true]){
+  let loaded=false,status;
+  const entry=createBookingEntry({approved,loadWriter:()=>{loaded=true;throw Error('must not load');}});
+  const res={set(){},status(s){status=s;return this;},json(){}};
+  await entry({method:'POST',originalUrl:'/api/synthetic-booking',headers:{origin:'https://boustio-staging.web.app','content-type':'application/json'},rawBody:Buffer.from('{}'),body:{}},res);
+  a.equal(status,503);a.equal(loaded,false);
+ }
+});
