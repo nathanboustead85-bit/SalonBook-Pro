@@ -11,3 +11,10 @@ function createDisabledIdentityRuntime({readRuntimeIdentity,verifyGoogleToken,cl
  };
 }
 module.exports={createDisabledIdentityRuntime};
+
+const {createGoogleIdentityAdapter}=require('./google-identity-adapter.cjs');
+function createDisabledGoogleRuntime({oauthClient,readProject,readEmail,identityClient,clock,loadWriter,loadVerifier,fetcher}){
+ const adapter=createGoogleIdentityAdapter({oauthClient,readProject,readEmail,identityClient});
+ return createDisabledIdentityRuntime({...adapter,clock,loadWriter,loadVerifier,fetcher});
+}
+module.exports.createDisabledGoogleRuntime=createDisabledGoogleRuntime;
