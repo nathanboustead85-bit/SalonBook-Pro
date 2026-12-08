@@ -20,6 +20,36 @@ test('real emulator transaction concurrency and replay',async()=>{
  const result=await book({method:options.method,url,origin:'https://boustio-staging.web.app',authorization:options.headers.Authorization,body:JSON.parse(options.body)});
  return {ok:result.status===200,json:async()=>result.body};
  }});
+ const {createBookingComposition}=require('./booking-composition.cjs');
+ const {createVerifier}=require('./booking-verifier.cjs');
+ const verify=createVerifier({auth,clock:()=>100});
+ const endpoint='https://europe-west2-boustio-staging.cloudfunctions.net/stagingBookingVerifier';
+ const handler=createBookingComposition({approved:true,endpoint,loadWriter:()=>({db:facade,auth,clock:()=>100,environment:{GCLOUD_PROJECT:'boustio-staging'}}),getServiceToken:async audience=>{a.equal(audience,endpoint);return 'service.test.token';},fetcher:async(url,options)=>{
+ a.equal(url,endpoint);a.equal(options.headers.Authorization,'Bearer service.test.token');
+ const session=await verify(JSON.parse(options.body).authorization);
+ return {status:session?200:401,headers:{get:()=> 'application/json'},json:async()=>session};
+ }});
+ let lost=true,generated=0;
+ const integratedSubmit=createSubmission({approved:true,origin:'https://boustio-staging.web.app',makeId:()=>{generated++;return 'integrated';},fetcher:async(url,options)=>{
+ let status,body;
+ await handler({method:options.method,originalUrl:url,headers:{origin:'https://boustio-staging.web.app',authorization:options.headers.Authorization,'content-type':options.headers['Content-Type']},rawBody:Buffer.from(options.body),body:JSON.parse(options.body)},{set(){},status(code){status=code;return this;},json(value){body=value;return this;}});
+ a.equal(status,200);
+ if(lost){lost=false;throw Error('Simulated lost response');}
+ return {ok:status===200,json:async()=>body};
+ }});
+ const {bindForm}=require('../website/book/staging-form.js');
+ const elements={booking:{addEventListener(_name,fn){this.submit=fn;}},status:{},submit:{},service:{value:'s'},staff:{value:'t'},date:{value:'2027-01-01'},start:{value:'11:00'}};
+ await ref.update({syntheticTestSlots:[{date:'2027-01-01',start:'10:00',staffId:'t',serviceId:'s'},{date:'2027-01-01',start:'11:00',staffId:'t',serviceId:'s'}]});
+ bindForm({document:{getElementById:id=>elements[id]},approved:true,identity:{currentUser:{uid,emailVerified:true,getIdToken:async refresh=>{a.equal(refresh,true);return 'abc.def.ghi';}}},submit:integratedSubmit});
+ await elements.booking.submit({preventDefault(){}});
+ a.match(elements.status.textContent,/Retry the same selection/);
+ a.equal((await ref.collection('appointments').get()).size,1);
+ await elements.booking.submit({preventDefault(){}});
+ a.match(elements.status.textContent,/Test booking confirmed/);
+ a.equal(generated,1);a.equal(elements.submit.disabled,true);
+ a.equal((await ref.collection('appointments').get()).size,1);
+ const integratedId=createHash('sha256').update(uid+':integrated').digest('hex');
+ a.ok(elements.status.textContent.includes(integratedId));
  const selection=request('a').body;
  const browserResults=await Promise.allSettled([submit('a')(selection,'abc.def.ghi'),submit('b')(selection,'abc.def.ghi')]);
  a.equal(browserResults.filter(r=>r.status==='fulfilled').length,1);
@@ -27,16 +57,16 @@ test('real emulator transaction concurrency and replay',async()=>{
  a.deepEqual(results.map(r=>r.status).sort(),[200,409]);
  const winner=results[0].status===200?'a':'b';
  a.deepEqual(await book(request(winner)),results.find(r=>r.status===200));
- a.equal((await ref.collection('appointments').get()).size,1);
- a.equal((await ref.collection('bookingRequests').get()).size,1);
- a.equal((await ref.collection('bookingLocks').get()).size,6);
+ a.equal((await ref.collection('appointments').get()).size,2);
+ a.equal((await ref.collection('bookingRequests').get()).size,2);
+ a.equal((await ref.collection('bookingLocks').get()).size,12);
  const {createStore}=require('./staging-firestore-adapter.cjs');
  const snapshot=await createStore(facade,auth.app).readOwnerSnapshot(uid,slug,501);
- a.equal(snapshot.rows.length,1);
+ a.equal(snapshot.rows.length,2);
  const {projectCalendar}=require('./staging-calendar-contract.cjs');
  const calendar=projectCalendar({projectId:'boustio-staging',origin:'https://boustio-staging.web.app',method:'GET',path:'/api/business-setup?calendar=1'},{projectId:'boustio-staging',uid,verified:true,revoked:false,expiresAt:200,provider:'password',emailVerified:true},100,snapshot.setup,snapshot.catalogue,snapshot.rows);
  a.equal(calendar.status,200);
- a.equal(calendar.body.appointments[0].id,browserResults.find(r=>r.status==='fulfilled').value);
- a.equal(calendar.body.appointments[0].service,'Haircut');
+ a.ok(calendar.body.appointments.some(x=>x.id===browserResults.find(r=>r.status==='fulfilled').value&&x.service==='Haircut'));
+ a.ok(calendar.body.appointments.some(x=>x.id===integratedId&&x.service==='Haircut'));
  }finally{await deleteApp(app);}
 });
