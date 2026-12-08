@@ -116,3 +116,17 @@ test('revocation lookup failure, disabled user and unverified email cannot reach
   a.equal((await book(req)).status,401);a.equal(checks,1);a.equal(JSON.stringify([...f.data]),before);
  }
 });
+
+test('private verifier candidate is disabled by default and validates request before loading auth',async()=>{
+ const {createVerifierEntry}=require('./booking-verifier-entry.cjs');
+ let loads=0,status,body;
+ const loadRuntime=()=>{loads++;return {auth:{app:{options:{projectId:'boustio-staging'}},verifyIdToken:async(token,check)=>{a.equal(check,true);return fixture().claims;}},clock:()=>100};};
+ const res={set(){},status(s){status=s;return this;},json(b){body=b;}};
+ const request={method:'POST',headers:{'content-type':'application/json'},rawBody:Buffer.from(JSON.stringify({authorization:req.authorization}))};
+ await createVerifierEntry({loadRuntime})(request,res);a.equal(status,503);a.equal(loads,0);
+ const entry=createVerifierEntry({approved:true,loadRuntime});
+ for(const bad of [{...request,method:'GET'},{...request,rawBody:Buffer.from('{}')},{...request,rawBody:Buffer.alloc(17001)},{...request,rawBody:Buffer.from(JSON.stringify({authorization:req.authorization,uid}))}]){
+  await entry(bad,res);a.equal(status,400);a.equal(loads,0);
+ }
+ await entry(request,res);a.equal(status,200);a.equal(body.uid,uid);a.equal(body.revoked,false);a.equal(loads,1);
+});
