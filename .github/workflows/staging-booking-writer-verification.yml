@@ -1,0 +1,9 @@
+name: Staging booking writer verification
+on:
+  workflow_dispatch:
+permissions: {}
+jobs:
+  disabled:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo 'Default branch registration only. No cloud access. Select the integration branch for verification.'
