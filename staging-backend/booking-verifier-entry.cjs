@@ -20,3 +20,18 @@ function createVerifierEntry({approved,loadRuntime}){
  };
 }
 module.exports={createVerifierEntry};
+
+function createIdentityBoundVerifier({identityPolicy,...options}){
+ if(typeof identityPolicy?.requireWriterToken!=='function')throw Error('Service identity policy required');
+ const entry=createVerifierEntry(options);
+ return async(req,res)=>{
+  if(options.approved!==true)return entry(req,res);
+  try{
+   const header=req.headers?.authorization;
+   if(typeof header!=='string'||!header.startsWith('Bearer '))throw Error('Missing identity');
+   await identityPolicy.requireWriterToken(header.slice(7));
+  }catch{res.set('Cache-Control','no-store');return res.status(403).json({error:'Unavailable'});}
+  return entry(req,res);
+ };
+}
+module.exports.createIdentityBoundVerifier=createIdentityBoundVerifier;
