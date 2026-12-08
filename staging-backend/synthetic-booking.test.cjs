@@ -184,3 +184,15 @@ test('identity-bound handlers reject before loading any SDK or writer',async()=>
  }
  a.equal(calls,2);
 });
+
+test('disabled identity runtime composition never invokes external dependencies',async()=>{
+ const {createDisabledIdentityRuntime}=require('./identity-runtime.cjs');
+ const never=()=>a.fail('Disabled runtime accessed external dependency');
+ const runtime=createDisabledIdentityRuntime({readRuntimeIdentity:never,verifyGoogleToken:never,clock:never,getServiceToken:never,loadWriter:never,loadVerifier:never,fetcher:never});
+ for(const handler of [runtime.writer,runtime.verifier]){
+  const res={set(){},status(code){this.code=code;return this;},json(body){this.body=body;}};
+  await handler({},res);
+  a.equal(res.code,503);
+  a.equal(res.body.error,'Unavailable');
+ }
+});
