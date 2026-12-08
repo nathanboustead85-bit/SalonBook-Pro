@@ -130,3 +130,24 @@ test('private verifier candidate is disabled by default and validates request be
  }
  await entry(request,res);a.equal(status,200);a.equal(body.uid,uid);a.equal(body.revoked,false);a.equal(loads,1);
 });
+
+test('private verifier HTTP transport to writer: success, revoked replay and service denial',async()=>{
+ const {createBookingComposition}=require('./booking-composition.cjs');
+ const {createVerifierEntry}=require('./booking-verifier-entry.cjs');
+ const f=fixture();let revoked=false,denied=false,checks=0;
+ const verifier=createVerifierEntry({approved:true,loadRuntime:()=>({clock:()=>100,auth:{app:f.auth.app,verifyIdToken:async(token,check)=>{a.equal(check,true);checks++;if(revoked)throw Error('revoked');return f.claims;}}})});
+ const endpoint='https://europe-west2-boustio-staging.cloudfunctions.net/stagingBookingVerifier';
+ function response(){return {set(){},status(s){this.code=s;return this;},json(b){this.body=b;return this;}};}
+ const entry=createBookingComposition({approved:true,endpoint,getServiceToken:async audience=>{a.equal(audience,endpoint);return 'service.token.sig';},fetcher:async(url,opts)=>{
+  a.equal(url,endpoint);a.equal(opts.headers.Authorization,'Bearer service.token.sig');
+  if(denied)return {status:403};
+  const r=response();await verifier({method:opts.method,headers:{'content-type':opts.headers['Content-Type']},rawBody:Buffer.from(opts.body)},r);
+  return {status:r.code,headers:{get:()=> 'application/json'},json:async()=>r.body};
+ },loadWriter:()=>({db:f.db,clock:()=>100,environment:{GCLOUD_PROJECT:'boustio-staging'}})});
+ const request={method:'POST',originalUrl:req.url,headers:{origin:req.origin,'content-type':'application/json',authorization:req.authorization},rawBody:Buffer.from(JSON.stringify(req.body)),body:req.body};
+ const first=response();await entry(request,first);a.equal(first.code,200);
+ const before=JSON.stringify([...f.data]);
+ revoked=true;const second=response();await entry(request,second);a.equal(second.code,401);
+ revoked=false;denied=true;const third=response();await entry(request,third);a.equal(third.code,401);
+ a.equal(checks,2);a.equal(JSON.stringify([...f.data]),before);
+});
