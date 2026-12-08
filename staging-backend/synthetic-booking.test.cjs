@@ -82,3 +82,15 @@ test('verifier transport is disabled by default and pins service destination',as
  for(const bad of [endpoint+'?x=1',endpoint.replace('boustio-staging','production'),endpoint+'/other'])a.throws(()=>createTransport({...options,approved:true,endpoint:bad}));
  a.equal(await createTransport({...options,approved:true})(req.authorization),null);a.equal(calls,1);
 });
+
+test('composed booking entry remains disabled without approval and rejects verifier denial',async()=>{
+ const {createBookingComposition}=require('./booking-composition.cjs');
+ const endpoint='https://europe-west2-boustio-staging.cloudfunctions.net/stagingBookingVerifier';
+ for(const approved of [false,true]){
+  let calls=0,loaded=0,status;
+  const entry=createBookingComposition({approved,endpoint,getServiceToken:async()=> 'service.token.sig',fetcher:async()=>{calls++;return {status:403};},loadWriter:()=>{loaded++;return {db:{projectId:'boustio-staging',databaseId:'boustio-synthetic',collection(){throw Error('unexpected database access');}},auth:{app:{options:{projectId:'boustio-staging'}}},clock:()=>100,environment:{GCLOUD_PROJECT:'boustio-staging'}};}});
+  const res={set(){},status(s){status=s;return this;},json(){}};
+  await entry({method:'POST',originalUrl:'/api/synthetic-booking',headers:{origin:'https://boustio-staging.web.app','content-type':'application/json',authorization:req.authorization},rawBody:Buffer.from(JSON.stringify(req.body)),body:req.body},res);
+  a.equal(status,approved?401:503);a.equal(calls,approved?1:0);a.equal(loaded,approved?1:0);
+ }
+});
