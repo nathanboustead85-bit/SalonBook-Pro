@@ -32,11 +32,14 @@ jobs:
         run: |
           node <<'NODE'
           const a=require('node:assert/strict'),vm=require('node:vm'),fs=require('node:fs');
-          const exports={};
-          vm.runInNewContext(fs.readFileSync('staging-backend/index.cjs','utf8'),{exports,require:n=>{if(n==='./calendar-entry.cjs')return require('./staging-backend/calendar-entry.cjs');a.equal(n,'firebase-functions/v2/https');return {onRequest:(opts,fn)=>{a.equal(opts.invoker,'private');a.equal(opts.serviceAccount,'boustio-staging-calendar@boustio-staging.iam.gserviceaccount.com');a.equal(opts.maxInstances,1);return fn;}}}});
+          const exports={},identities=[];
+          vm.runInNewContext(fs.readFileSync('staging-backend/index.cjs','utf8'),{exports,require:n=>{if(n==='./calendar-entry.cjs'||n==='./booking-verifier-entry.cjs')return require('./staging-backend/'+n.slice(2));a.equal(n,'firebase-functions/v2/https');return {onRequest:(opts,fn)=>{a.equal(opts.invoker,'private');identities.push(opts.serviceAccount);a.equal(opts.maxInstances,1);return fn;}}}});
+          a.deepEqual(identities,['boustio-staging-calendar@boustio-staging.iam.gserviceaccount.com','boustio-staging-auth-verifier@boustio-staging.iam.gserviceaccount.com']);
           let status,body;
           (async()=>{await exports.stagingCalendar({}, {set:(k,v)=>{a.equal(k,'Cache-Control');a.equal(v,'no-store');},status:s=>{status=s;return {json:b=>{body=b;}}}});
           a.equal(status,503);a.equal(body.acceptingBookings,false);
+          await exports.stagingBookingVerifier({}, {set(){},status:s=>{status=s;return {json:b=>{body=b;}}}});
+          a.equal(status,503);a.equal(body.error,'Unavailable');
           const p=require('./staging-backend/permission-plan.json'),g=require('./docs/shared-staging-environment.json');
           a.equal(p.activationApproved,false);a.equal(p.deploymentEnabled,false);a.equal(g.approval,null);
           for(const k of ['liveBookings','payments','messaging','deployment','devMigration'])a.equal(g[k],false);
