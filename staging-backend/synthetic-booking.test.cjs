@@ -72,3 +72,13 @@ test('separate verifier composition checks revocation and rejects expired sessio
  a.equal((await f.book(req)).status,401);a.equal(JSON.stringify([...f.data]),before);a.equal(calls,2);
  revoked=false;a.equal(await verify(req.authorization,200),null);
 });
+
+test('verifier transport is disabled by default and pins service destination',async()=>{
+ const {createTransport}=require('./booking-verifier-transport.cjs');
+ const endpoint='https://europe-west2-boustio-staging.cloudfunctions.net/stagingBookingVerifier';
+ let calls=0;
+ const options={endpoint,getServiceToken:async audience=>{a.equal(audience,endpoint);return 'service.token.sig';},fetcher:async(url,opts)=>{calls++;a.equal(url,endpoint);a.equal(opts.redirect,'error');a.equal(opts.headers.Authorization,'Bearer service.token.sig');a.equal(JSON.parse(opts.body).authorization,req.authorization);return {status:403};}};
+ await a.rejects(createTransport(options)(req.authorization));a.equal(calls,0);
+ for(const bad of [endpoint+'?x=1',endpoint.replace('boustio-staging','production'),endpoint+'/other'])a.throws(()=>createTransport({...options,approved:true,endpoint:bad}));
+ a.equal(await createTransport({...options,approved:true})(req.authorization),null);a.equal(calls,1);
+});
