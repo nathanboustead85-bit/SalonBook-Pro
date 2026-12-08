@@ -196,3 +196,25 @@ test('disabled identity runtime composition never invokes external dependencies'
   a.equal(res.body.error,'Unavailable');
  }
 });
+
+test('Google identity adapter delegates cryptographic verification and rejects unsafe tokens',async()=>{
+ const {createGoogleIdentityAdapter}=require('./google-identity-adapter.cjs');
+ const {audience,writer}=require('./service-identity.cjs');
+ let verified=0,issued=0,token='abc.def.ghi',payload={email:writer};
+ const adapter=createGoogleIdentityAdapter({
+  oauthClient:{async verifyIdToken(options){verified++;a.deepEqual(options,{idToken:'abc.def.ghi',audience});return {getPayload:()=>payload};}},
+  readProject:async()=> 'boustio-staging',readEmail:async()=>writer,
+  identityClient:{async fetchIdToken(target){issued++;a.equal(target,audience);return token;}}
+ });
+ a.deepEqual(await adapter.readRuntimeIdentity(),{projectId:'boustio-staging',email:writer});
+ a.deepEqual(await adapter.verifyGoogleToken(token,audience),payload);
+ a.equal(await adapter.getServiceToken(audience),token);
+ await a.rejects(adapter.verifyGoogleToken(token,'https://wrong.example'));
+ await a.rejects(adapter.getServiceToken('https://wrong.example'));
+ a.equal(verified,1);a.equal(issued,1);
+ payload=null;await a.rejects(adapter.verifyGoogleToken(token,audience));
+ for(const invalid of ['',null,'not-a-token','a'.repeat(16401)+'.b.c']){
+  token=invalid;await a.rejects(adapter.getServiceToken(audience));
+ }
+ a.throws(()=>createGoogleIdentityAdapter({}));
+});
