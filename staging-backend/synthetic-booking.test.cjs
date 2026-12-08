@@ -7,7 +7,7 @@ function fixture(){
  const ref=p=>({path:p,collection:n=>({doc:id=>ref(p+'/'+n+'/'+id)})});
  data.set('syntheticBusinessSetup/'+uid,{details:{}});
  data.set('previewBusinesses/'+slug,{syntheticOwner:uid,syntheticBookingTest:true,business:{slug,acceptingBookings:false},services:[{id:'haircut',durationMinutes:30}],staff:[{id:'staff'}],syntheticTestSlots:['10:00','10:15'].map(start=>({date:'2027-01-01',start,staffId:'staff',serviceId:'haircut'}))});
- const db={projectId:'boustio-staging',collection:n=>({doc:id=>ref(n+'/'+id)}),runTransaction:async fn=>{const writes=new Map();const result=await fn({get:async r=>({exists:data.has(r.path),data:()=>data.get(r.path)}),create:(r,v)=>{a(!data.has(r.path));writes.set(r.path,v);}});for(const [k,v] of writes)data.set(k,v);return result;}};
+ const db={databaseId:'boustio-synthetic',projectId:'boustio-staging',collection:n=>({doc:id=>ref(n+'/'+id)}),runTransaction:async fn=>{const writes=new Map();const result=await fn({get:async r=>({exists:data.has(r.path),data:()=>data.get(r.path)}),create:(r,v)=>{a(!data.has(r.path));writes.set(r.path,v);}});for(const [k,v] of writes)data.set(k,v);return result;}};
  const auth={app,verifyIdToken:async(t,revoke)=>{a.equal(revoke,true);return claims;}};
  return {data,claims,book:createSyntheticBooking({db,auth,clock:()=>100,environment:{GCLOUD_PROJECT:'boustio-staging'}})};
 }
@@ -31,9 +31,14 @@ test('writer rejects injected database path and unapproved slot without writes',
  }
 });
 test('writer construction rejects production and emulator overrides',()=>{
- const db={projectId:'boustio-staging'},auth={app:{options:{projectId:'boustio-staging'}}};
+ const db={databaseId:'boustio-synthetic',projectId:'boustio-staging'},auth={app:{options:{projectId:'boustio-staging'}}};
  for(const environment of [{GCLOUD_PROJECT:'production'},{GCLOUD_PROJECT:'boustio-staging',FIRESTORE_EMULATOR_HOST:'localhost:8080'},{GCLOUD_PROJECT:'boustio-staging',FIREBASE_AUTH_EMULATOR_HOST:'localhost:9099'}]){
   a.throws(()=>createSyntheticBooking({db,auth,clock:()=>100,environment}));
  }
  a.throws(()=>createSyntheticBooking({db:{projectId:'production'},auth,clock:()=>100,environment:{GCLOUD_PROJECT:'boustio-staging'}}));
+});
+
+test('writer rejects default and unspecified database IDs',()=>{
+ const auth={app:{options:{projectId:'boustio-staging'}}};
+ for(const databaseId of [undefined,'(default)','other']) a.throws(()=>createSyntheticBooking({db:{projectId:'boustio-staging',databaseId},auth,clock:()=>100,environment:{GCLOUD_PROJECT:'boustio-staging'}}));
 });

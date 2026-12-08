@@ -3,13 +3,13 @@ test('real emulator transaction concurrency and replay',async()=>{
  a.equal(process.env.GCLOUD_PROJECT,'demo-boustio-sdk');a.equal(process.env.FIRESTORE_EMULATOR_HOST,'127.0.0.1:8080');
  const app=initializeApp({projectId:'demo-boustio-sdk'},'booking-test');
  try{
- const db=getFirestore(app),uid='E5sYhpGqSbbUERwRm72GGP8LA0o2',slug='test-'+createHash('sha256').update(uid).digest('hex').slice(0,32);
+ const db=getFirestore(app,'boustio-synthetic'),uid='E5sYhpGqSbbUERwRm72GGP8LA0o2',slug='test-'+createHash('sha256').update(uid).digest('hex').slice(0,32);
  const claims={uid,sub:uid,aud:'boustio-staging',iss:'https://securetoken.google.com/boustio-staging',exp:200,iat:50,email_verified:true,firebase:{sign_in_provider:'password'}};
  const auth={app:{options:{projectId:'boustio-staging'}},verifyIdToken:async(t,revoke)=>{a.equal(revoke,true);return claims;}};
  // Test-only facade retains real Firestore transactions; production factory rejects demo project.
  const production=require('./synthetic-booking.cjs').createSyntheticBooking;
  a.throws(()=>production({db,auth,clock:()=>100,environment:process.env}));
- const facade={projectId:'boustio-staging',collection:db.collection.bind(db),runTransaction:db.runTransaction.bind(db)};
+ const facade={databaseId:db.databaseId,projectId:'boustio-staging',collection:db.collection.bind(db),runTransaction:db.runTransaction.bind(db)};
  const book=production({db:facade,auth,clock:()=>100,environment:{GCLOUD_PROJECT:'boustio-staging'}});
  await db.collection('syntheticBusinessSetup').doc(uid).set({details:{synthetic:true}});
  const ref=db.collection('previewBusinesses').doc(slug);
