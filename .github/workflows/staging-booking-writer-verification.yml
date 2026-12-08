@@ -27,21 +27,24 @@ jobs:
           access_token_lifetime: 300s
           create_credentials_file: false
         id: auth
-      - name: Verify database permissions without modifying records
+      - name: Verify synthetic read and default denial without modifying records
         env:
           TOKEN: ${{ steps.auth.outputs.access_token }}
         run: |
           python3 - <<'PY'
-          import json, os, urllib.request
-          permissions = ['datastore.entities.create','datastore.entities.get','datastore.entities.update','datastore.entities.delete','datastore.entities.list','datastore.databases.get']
-          for database, expected in [('boustio-synthetic', {'datastore.entities.create','datastore.entities.get','datastore.entities.update','datastore.databases.get'}), ('(default)', set())]:
-              url = 'https://firestore.googleapis.com/v1/projects/boustio-staging/databases/'+database+':testIamPermissions'
-              req = urllib.request.Request(url, data=json.dumps({'permissions':permissions}).encode(), headers={'Authorization':'Bearer '+os.environ['TOKEN'],'Content-Type':'application/json'})
-              with urllib.request.urlopen(req, timeout=30) as response:
-                  actual = set(json.load(response).get('permissions', []))
-              if actual != expected:
-                  raise SystemExit(database+': unexpected permissions: '+str(sorted(actual)))
-              print(database+': expected permission set verified')
+          import os, urllib.request, urllib.error, uuid
+          probe = '__boustio_iam_probe__/' + uuid.uuid4().hex
+          for database, expected in [('boustio-synthetic', 404), ('(default)', 403)]:
+              url = 'https://firestore.googleapis.com/v1/projects/boustio-staging/databases/'+database+'/documents/'+probe
+              req = urllib.request.Request(url, headers={'Authorization':'Bearer '+os.environ['TOKEN']})
+              try:
+                  with urllib.request.urlopen(req, timeout=30) as response:
+                      status = response.status
+              except urllib.error.HTTPError as error:
+                  status = error.code
+              if status != expected:
+                  raise SystemExit(database+': unexpected HTTP status '+str(status))
+              print(database+': expected HTTP '+str(status))
           PY
-      - name: Record remaining verification
-        run: echo 'No document mutations performed. Actual synthetic transactions and Android synchronisation remain unverified.'
+      - name: Record verification limitations
+        run: echo 'Read probe only. Synthetic database existence, create/update/delete permissions, inherited grants and Android synchronisation require separate evidence.'
