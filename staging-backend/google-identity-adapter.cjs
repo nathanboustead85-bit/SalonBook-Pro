@@ -15,7 +15,7 @@ function createGoogleIdentityAdapter({oauthClient,readProject,readEmail,identity
   async getServiceToken(target){
    if(target!==audience)throw Error('Wrong audience');
    const token=await identityClient.fetchIdToken(audience);
-   if(typeof token!=='string'||token.length>16400||!/^[-\\w]+\\.[-\\w]+\\.[-\\w]+$/.test(token))throw Error('Invalid identity token');
+   if(typeof token!=='string'||token.length>16400||!/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(token))throw Error('Invalid identity token');
    return token;
   }
  };
