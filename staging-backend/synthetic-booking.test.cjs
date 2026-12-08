@@ -151,3 +151,36 @@ test('private verifier HTTP transport to writer: success, revoked replay and ser
  revoked=false;denied=true;const third=response();await entry(request,third);a.equal(third.code,401);
  a.equal(checks,2);a.equal(JSON.stringify([...f.data]),before);
 });
+
+test('service identity policy rejects wrong runtime and untrusted writer claims',async()=>{
+ const {createIdentityPolicy,audience,writer,verifier}=require('./service-identity.cjs');
+ let identity={projectId:'boustio-staging',email:verifier};
+ const good={iss:'https://accounts.google.com',aud:audience,email:writer,email_verified:true,exp:200,iat:50};
+ let claims=good;
+ const policy=createIdentityPolicy({readRuntimeIdentity:async()=>identity,verifyGoogleToken:async(token,target)=>{a.equal(token,'abc.def.ghi');a.equal(target,audience);return claims;},clock:()=>100});
+ await policy.requireWriterToken('abc.def.ghi');
+ await a.rejects(policy.requireRuntime('writer'));
+ for(const change of [{aud:'other'},{email:verifier},{email_verified:false},{exp:100},{iat:101},{iss:'other'}]){
+  claims={...good,...change};await a.rejects(policy.requireWriterToken('abc.def.ghi'));
+ }
+ claims=good;identity={projectId:'production',email:verifier};await a.rejects(policy.requireWriterToken('abc.def.ghi'));
+ identity={projectId:'boustio-staging',email:writer};await policy.requireRuntime('writer');
+ await a.rejects(policy.requireWriterToken('abc.def.ghi'));
+});
+test('identity-bound handlers reject before loading any SDK or writer',async()=>{
+ const {createIdentityBoundBooking}=require('./booking-composition.cjs');
+ const {createIdentityBoundVerifier}=require('./booking-verifier-entry.cjs');
+ const {audience}=require('./service-identity.cjs');
+ let calls=0;
+ const identityPolicy={requireRuntime:async()=>{calls++;throw Error('wrong identity');},requireWriterToken:async()=>{calls++;throw Error('wrong caller');}};
+ const never=()=>a.fail('Unexpected runtime access');
+ for(const approved of [false,true]){
+  const writer=createIdentityBoundBooking({approved,identityPolicy,endpoint:audience,getServiceToken:never,fetcher:never,loadWriter:never});
+  const verifier=createIdentityBoundVerifier({approved,identityPolicy,loadRuntime:never});
+  const response=()=>({set(){},status(s){this.code=s;return this;},json(){}});
+  const w=response(),v=response();
+  await writer({},w);await verifier({headers:{authorization:'Bearer abc.def.ghi'}},v);
+  a.equal(w.code,503);a.equal(v.code,approved?403:503);
+ }
+ a.equal(calls,2);
+});
