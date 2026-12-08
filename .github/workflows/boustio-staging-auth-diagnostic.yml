@@ -51,3 +51,5 @@ jobs:
 # Repeat protected diagnostic after owner-confirmed synthetic password rotation.
 
 # Recheck protected credentials after successful Cloud Shell rotation and secret synchronization.
+
+# Repeat staging-only verified-email diagnostic after console UID confirmation.
