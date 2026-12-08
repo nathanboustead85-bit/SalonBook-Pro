@@ -1,11 +1,18 @@
 'use strict';
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
-const {blockers}=require('./physical-test-preflight.cjs');
+const {blockers,iamChecks}=require('./physical-test-preflight.cjs');
 const env=require('../docs/shared-staging-environment.json');
 const plan=require('./permission-plan.json');
 const writer=require('./writer-permission-plan.json');
-const e={...env,projectId:'boustio-staging',origin:'https://boustio-staging.web.app',authentication:'verified',databasePermissions:'verified',writerPermissions:'verified',approval:'synthetic-unit-test-only',deployment:true};
+const evidence={
+ projectId:'boustio-staging',databaseId:'boustio-synthetic',
+ readerIdentity:plan.proposedRuntimeIdentity,writerIdentity:writer.identity,
+ reviewer:'synthetic-independent-reviewer',observedAt:'2026-12-08T10:00:00Z',reviewReference:'fixture-review',
+ checks:Object.fromEntries(Object.keys(iamChecks).map(key=>[key,{status:'verified',reference:'fixture-'+key}]))
+};
+const approval={projectId:'boustio-staging',scope:'synthetic-physical-demo',owner:'synthetic-owner',reference:'fixture-approval',iamReviewReference:evidence.reviewReference};
+const e={...env,projectId:'boustio-staging',origin:'https://boustio-staging.web.app',authentication:'verified',databasePermissions:'verified',writerPermissions:'verified',iamEvidence:evidence,approval,deployment:true};
 const p={...plan,activationApproved:true,deploymentEnabled:true};
 const w={...writer,activationApproved:true,deploymentEnabled:true};
 test('repository remains blocked',()=>assert.ok(blockers().length>0));
@@ -25,3 +32,41 @@ for(const key of ['liveBookings','payments','messaging','devMigration']){
 }
 
 test('writer verification cannot be replaced by reader verification',()=>assert.ok(blockers({...e,writerPermissions:'unverified'},p,w).some(x=>x.includes('writer permissions'))));
+
+test('status flags cannot substitute for independent IAM evidence',()=>{
+ const missing=blockers({...e,iamEvidence:null},p,w);
+ assert.ok(missing.includes('Scoped independent IAM review reference and timestamp'));
+ for(const label of Object.values(iamChecks))assert.ok(missing.includes('IAM evidence: '+label));
+});
+
+for(const [key,label] of Object.entries(iamChecks)){
+ test('missing, partial or unreferenced IAM finding blocks '+key,()=>{
+  for(const finding of [null,{status:'partial',reference:'historical-run'},{status:'verified',reference:' '}]) {
+   const review={...evidence,checks:{...evidence.checks,[key]:finding}};
+   assert.ok(blockers({...e,iamEvidence:review},p,w).includes('IAM evidence: '+label));
+  }
+ });
+}
+
+test('independent review must match the staging resources and record who reviewed them and when',()=>{
+ for(const fields of [
+  {projectId:'demo-boustio'},{databaseId:'(default)'},{readerIdentity:writer.identity},
+  {writerIdentity:plan.proposedRuntimeIdentity},{reviewer:' '},{reviewReference:''},
+  {observedAt:'2026-02-30T10:00:00Z'},{observedAt:'2026-12-08'}
+ ]){
+  assert.ok(blockers({...e,iamEvidence:{...evidence,...fields}},p,w)
+   .includes('Scoped independent IAM review reference and timestamp'));
+ }
+ assert.ok(blockers(e,{...p,proposedRuntimeIdentity:writer.identity},w)
+  .includes('Dedicated staging calendar reader identity'));
+});
+
+test('independent review needs separate, scoped owner approval tied to the same review',()=>{
+ for(const candidate of [
+  true,'approved',{...approval,scope:'static-staging-hosting'},{...approval,projectId:'demo-boustio'},
+  {...approval,owner:evidence.reviewer},{...approval,reference:evidence.reviewReference},
+  {...approval,iamReviewReference:'superseded-review'},{...approval,reference:' '}
+ ]){
+  assert.ok(blockers({...e,approval:candidate},p,w).includes('Independent review and explicit staging approval'));
+ }
+});
