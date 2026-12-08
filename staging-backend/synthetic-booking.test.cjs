@@ -218,3 +218,13 @@ test('Google identity adapter delegates cryptographic verification and rejects u
  }
  a.throws(()=>createGoogleIdentityAdapter({}));
 });
+
+test('combined Google runtime remains disabled without touching SDK dependencies',async()=>{
+ const {createDisabledGoogleRuntime}=require('./identity-runtime.cjs');
+ const never=()=>a.fail('Unexpected Google SDK or database access');
+ const runtime=createDisabledGoogleRuntime({oauthClient:{verifyIdToken:never},readProject:never,readEmail:never,identityClient:{fetchIdToken:never},clock:never,loadWriter:never,loadVerifier:never,fetcher:never});
+ for(const handler of [runtime.writer,runtime.verifier]){
+  const res={set(){},status(code){this.code=code;return this;},json(body){this.body=body;}};
+  await handler({},res);a.equal(res.code,503);a.equal(res.body.error,'Unavailable');
+ }
+});
