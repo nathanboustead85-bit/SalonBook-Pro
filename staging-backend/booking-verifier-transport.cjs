@@ -8,11 +8,14 @@ function createTransport({approved,endpoint,getServiceToken,fetcher=globalThis.f
  return async authorization=>{
   if(typeof authorization!=='string'||authorization.length>16400||!/^Bearer [A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(authorization))return null;
   const token=await getServiceToken(url.href);
+  if(typeof token!=='string'||token.length>16400)throw Error('Invalid service identity');
   if(typeof token!=='string'||!/^ [A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(' '+token))throw Error('Missing service identity');
   const response=await fetcher(url.href,{method:'POST',redirect:'error',cache:'no-store',signal:AbortSignal.timeout(5000),headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({authorization})});
   if(response.status===401||response.status===403)return null;
   if(response.status!==200||!/^application\/json(?:;|$)/i.test(response.headers.get('content-type')||''))throw Error('Verifier unavailable');
-  return response.json();
+  const session=await response.json();
+  if(!session||typeof session!=='object'||Array.isArray(session)||Object.keys(session).sort().join(',')!=='emailVerified,expiresAt,projectId,provider,revoked,uid,verified')throw Error('Invalid verifier response');
+  return session;
  };
 }
 module.exports={createTransport};
