@@ -68,5 +68,6 @@ test('real emulator transaction concurrency and replay',async()=>{
  a.equal(calendar.status,200);
  a.ok(calendar.body.appointments.some(x=>x.id===browserResults.find(r=>r.status==='fulfilled').value&&x.service==='Haircut'));
  a.ok(calendar.body.appointments.some(x=>x.id===integratedId&&x.service==='Haircut'));
+ if(process.env.BOUSTIO_BOOKING_DELIVERY_FIXTURE)fs.writeFileSync(process.env.BOUSTIO_BOOKING_DELIVERY_FIXTURE,JSON.stringify({calendar:calendar.body,confirmedId:integratedId}));
  }finally{await deleteApp(app);}
 });
