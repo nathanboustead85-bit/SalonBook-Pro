@@ -60,3 +60,15 @@ test('HTTP entry requires separate verifier before loading writer',async()=>{
   a.equal(status,503);a.equal(loaded,false);
  }
 });
+
+test('separate verifier composition checks revocation and rejects expired sessions',async()=>{
+ const {createVerifier,createVerifierClient}=require('./booking-verifier.cjs');
+ let revoked=false,calls=0;
+ const auth={app:{options:{projectId:'boustio-staging'}},verifyIdToken:async(token,check)=>{a.equal(check,true);calls++;if(revoked)throw Error('revoked');return {uid,sub:uid,aud:'boustio-staging',iss:'https://securetoken.google.com/boustio-staging',exp:200,iat:50,email_verified:true,firebase:{sign_in_provider:'password'}};}};
+ const verify=createVerifierClient({transport:createVerifier({auth,clock:()=>100})});
+ const f=fixture((authorization,_auth,now)=>verify(authorization,now));
+ a.equal((await f.book(req)).status,200);
+ const before=JSON.stringify([...f.data]);revoked=true;
+ a.equal((await f.book(req)).status,401);a.equal(JSON.stringify([...f.data]),before);a.equal(calls,2);
+ revoked=false;a.equal(await verify(req.authorization,200),null);
+});
