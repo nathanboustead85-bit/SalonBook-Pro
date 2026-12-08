@@ -70,3 +70,17 @@ test('independent review needs separate, scoped owner approval tied to the same 
   assert.ok(blockers({...e,approval:candidate},p,w).includes('Independent review and explicit staging approval'));
  }
 });
+
+test('recorded static Hosting approval does not authorise the physical demo',()=>{
+ const staticApproval=require('../staging-hosting/STATIC-RELEASE-APPROVAL.json');
+ assert.equal(staticApproval.ownerApproval,true);
+ assert.ok(blockers({...e,approval:staticApproval},p,w)
+  .includes('Independent review and explicit staging approval'));
+});
+
+test('repository preflight reports the outstanding cloud review and default database evidence',()=>{
+ const missing=blockers();
+ assert.ok(missing.includes('Scoped independent IAM review reference and timestamp'));
+ assert.ok(missing.includes('IAM evidence: '+iamChecks.defaultDatabase));
+ assert.ok(missing.includes('IAM evidence: '+iamChecks.runtimeIdentities));
+});
