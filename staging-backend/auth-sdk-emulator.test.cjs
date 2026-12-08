@@ -5,7 +5,7 @@ test('real emulator identity and owner-scoped calendar transaction',async()=>{
  a.equal(process.env.FIREBASE_AUTH_EMULATOR_HOST,'127.0.0.1:9099');a.equal(process.env.FIRESTORE_EMULATOR_HOST,'127.0.0.1:8080');a.equal(process.env.GCLOUD_PROJECT,'demo-boustio-sdk');
  const app=initializeApp({projectId:'demo-boustio-sdk'},'auth-integration');
  try{
- const auth=getAuth(app),db=getFirestore(app),email='calendar-owner@example.test',password='SyntheticOnly123!';
+ const auth=getAuth(app),db=getFirestore(app,'boustio-synthetic'),email='calendar-owner@example.test',password='SyntheticOnly123!';
  const user=await auth.createUser({email,password,emailVerified:true});
  const r=await fetch('http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=demo-key',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email,password,returnSecureToken:true})});
  a.equal(r.status,200);const {idToken}=await r.json();const claims=await auth.verifyIdToken(idToken,true);a.equal(claims.uid,user.uid);a.equal(claims.email_verified,true);

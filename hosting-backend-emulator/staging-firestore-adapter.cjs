@@ -2,6 +2,7 @@
 const {createHash}=require('node:crypto');
 function createStore(db,app){
  if(app?.options?.projectId!=='boustio-staging'||db?.projectId!=='boustio-staging')throw Error('Wrong staging project');
+ if(db.databaseId!=='boustio-synthetic')throw Error('Wrong staging database');
  return {projectId:'boustio-staging',async readOwnerSnapshot(uid,slug,limit){
   if(typeof uid!=='string'||!uid||uid.length>128||uid.includes('/')||slug!=='test-'+createHash('sha256').update(uid).digest('hex').slice(0,32)||limit!==501)throw Error('Invalid scope');
   const setupRef=db.collection('syntheticBusinessSetup').doc(uid);

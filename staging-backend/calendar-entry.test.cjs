@@ -7,7 +7,58 @@ test('approved test entry returns synthetic empty calendar through full chain',a
  const uid='E5sYhpGqSbbUERwRm72GGP8LA0o2',slug='test-'+createHash('sha256').update(uid).digest('hex').slice(0,32),app={options:{projectId:'boustio-staging'}};
  const auth={app,verifyIdToken:async(t,revoke)=>{a.equal(revoke,true);return {uid,sub:uid,email:'owner-test@example.com',email_verified:true,aud:'boustio-staging',iss:'https://securetoken.google.com/boustio-staging',exp:200,iat:50,firebase:{sign_in_provider:'password'}};}};
  const catalogue={syntheticOwner:uid,business:{slug,acceptingBookings:false},services:[],staff:[]};
- const db={projectId:'boustio-staging',collection:n=>({doc:id=>({n,id,collection:c=>({limit:l=>({n:c,l})})})}),runTransaction:async(fn,opts)=>{a.equal(opts.readOnly,true);return fn({get:async r=>r.n==='syntheticBusinessSetup'?{data:()=>({details:{}})}:r.n==='previewBusinesses'?{data:()=>catalogue}:{size:0,docs:[]}});}};
+ const db={projectId:'boustio-staging',databaseId:'boustio-synthetic',collection:n=>({doc:id=>({n,id,collection:c=>({limit:l=>({n:c,l})})})}),runTransaction:async(fn,opts)=>{a.equal(opts.readOnly,true);return fn({get:async r=>r.n==='syntheticBusinessSetup'?{data:()=>({details:{}})}:r.n==='previewBusinesses'?{data:()=>catalogue}:{size:0,docs:[]}});}};
  const r=response();await createCalendarEntry({approved:true,loadRuntime:()=>({app,auth,db,clock:()=>100,environment:{GCLOUD_PROJECT:'boustio-staging'}})})({method:'GET',url:'/api/business-setup?calendar=1',headers:{authorization:'Bearer abc.def.ghi'}},r);
  a.equal(r.code,200);a.deepEqual(r.body,{synthetic:true,acceptingBookings:false,appointments:[]});
+});
+
+test('runtime loader selects the named Firestore database',()=>{
+ const fs=require('node:fs'),vm=require('node:vm');
+ const app={options:{projectId:'boustio-staging'}},auth={app},db={};
+ let loadRuntime,calls=0;
+ const imports={
+  'firebase-functions/v2/https':{onRequest:(_options,handler)=>handler},
+  './calendar-entry.cjs':{createCalendarEntry(options){
+   a.equal(options.approved,false);
+   loadRuntime=options.loadRuntime;
+   return ()=>{};
+  }},
+  'firebase-admin/app':{getApps:()=>[],initializeApp(options,name){
+   a.equal(options.projectId,'boustio-staging');
+   a.equal(name,'boustio-calendar');
+   return app;
+  }},
+  'firebase-admin/auth':{getAuth(selectedApp){a.equal(selectedApp,app);return auth;}},
+  'firebase-admin/firestore':{getFirestore(selectedApp,databaseId){
+   a.equal(selectedApp,app);
+   a.equal(databaseId,'boustio-synthetic');
+   calls++;
+   return db;
+  }}
+ };
+ vm.runInNewContext(fs.readFileSync(require.resolve('./index.cjs'),'utf8'),{
+  exports:{},process:{env:{GCLOUD_PROJECT:'boustio-staging'}},
+  require(name){a.ok(Object.hasOwn(imports,name));return imports[name];}
+ });
+ a.equal(calls,0);
+ a.equal(loadRuntime().db,db);
+ a.equal(calls,1);
+});
+
+test('calendar entry rejects default, missing and other database IDs before Firestore access',async()=>{
+ const app={options:{projectId:'boustio-staging'}},auth={app};
+ let accesses=0;
+ const fail=()=>{accesses++;a.fail('Unexpected Firestore access');};
+ for(const databaseId of ['(default)',undefined,'other']){
+  const db={projectId:'boustio-staging',databaseId,collection:fail,runTransaction:fail};
+  const r=response();
+  const entry=createCalendarEntry({
+   approved:true,
+   loadRuntime:()=>({app,auth,db,clock:()=>100,environment:{GCLOUD_PROJECT:'boustio-staging'}})
+  });
+  await entry({method:'GET',url:'/api/business-setup?calendar=1',headers:{authorization:'Bearer abc.def.ghi'}},r);
+  a.equal(r.code,503);
+  a.equal(r.body.acceptingBookings,false);
+ }
+ a.equal(accesses,0);
 });

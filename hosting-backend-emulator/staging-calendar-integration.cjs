@@ -11,7 +11,7 @@ const auth={app,async verifyIdToken(){if(revoked)throw Error('revoked');return c
 const catalogue={syntheticOwner:uid,business:{slug,acceptingBookings:false},services:[{id:'s',name:'Haircut'}],staff:[{id:'p',name:'Professional'}]};
 const rows=[];
 const ref=path=>({path,doc:id=>ref(path+'/'+id),collection:id=>ref(path+'/'+id),limit:n=>{assert.equal(n,501);return ref(path)}});
-const db={projectId,collection:ref,async runTransaction(fn,options){assert.equal(options.readOnly,true);if(offline)throw Error('offline');return fn({async get(r){if(r.path==='syntheticBusinessSetup/'+uid)return {data:()=>({details:{service:'Haircut'}})};if(r.path==='previewBusinesses/'+slug)return {data:()=>catalogue};assert.equal(r.path,'previewBusinesses/'+slug+'/appointments');return {size:rows.length,docs:rows.map(a=>({id:a.id,data:()=>a}))};}})}};
+const db={projectId,databaseId:'boustio-synthetic',collection:ref,async runTransaction(fn,options){assert.equal(options.readOnly,true);if(offline)throw Error('offline');return fn({async get(r){if(r.path==='syntheticBusinessSetup/'+uid)return {data:()=>({details:{service:'Haircut'}})};if(r.path==='previewBusinesses/'+slug)return {data:()=>catalogue};assert.equal(r.path,'previewBusinesses/'+slug+'/appointments');return {size:rows.length,docs:rows.map(a=>({id:a.id,data:()=>a}))};}})}};
 const request={projectId,origin:'https://boustio-staging.web.app',method:'GET',path:'/api/business-setup?calendar=1'};
 const read=()=>readCalendar(request,'Bearer a.b.c',{auth,store:createStore(db,app),clock:()=>100});
 (async()=>{

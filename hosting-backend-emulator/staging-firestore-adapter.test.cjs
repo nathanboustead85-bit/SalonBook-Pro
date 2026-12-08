@@ -6,7 +6,7 @@ function fixture(){
  const data={['syntheticBusinessSetup/'+uid]:{details:{service:'Haircut'}},['previewBusinesses/'+slug]:{syntheticOwner:uid,business:{slug,acceptingBookings:false},services:[{id:'s',name:'Haircut'}],staff:[{id:'p',name:'Professional'}]}};
  const rows=[{id:'a',data:()=>({synthetic:true,date:'2027-01-04',start:'09:00',end:'09:30',status:'confirmed',revision:0,serviceId:'s',staffId:'p',privateNote:'hidden'})}];
  const ref=p=>({path:p,doc:id=>ref(p+'/'+id),collection:id=>ref(p+'/'+id),limit:n=>{assert.equal(n,501);return ref(p)}});
- const db={projectId:'boustio-staging',collection:ref,async runTransaction(fn,options){assert.equal(options.readOnly,true);return fn({async get(r){paths.push(r.path);return r.path.endsWith('/appointments')?{size:rows.length,docs:rows}:{data:()=>data[r.path]};}})}};
+ const db={projectId:'boustio-staging',databaseId:'boustio-synthetic',collection:ref,async runTransaction(fn,options){assert.equal(options.readOnly,true);return fn({async get(r){paths.push(r.path);return r.path.endsWith('/appointments')?{size:rows.length,docs:rows}:{data:()=>data[r.path]};}})}};
  return {app,db,data,rows,paths};
 }
 test('one read-only owner snapshot, minimal fields',async()=>{const f=fixture(),s=createStore(f.db,f.app);const r=await s.readOwnerSnapshot(uid,slug,501);assert.equal(r.rows[0].service,'Haircut');assert.equal(r.rows[0].privateNote,undefined);assert.deepEqual(f.paths,['syntheticBusinessSetup/'+uid,'previewBusinesses/'+slug,'previewBusinesses/'+slug+'/appointments'])});

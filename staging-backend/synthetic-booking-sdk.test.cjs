@@ -68,6 +68,10 @@ test('real emulator transaction concurrency and replay',async()=>{
  a.equal(calendar.status,200);
  a.ok(calendar.body.appointments.some(x=>x.id===browserResults.find(r=>r.status==='fulfilled').value&&x.service==='Haircut'));
  a.ok(calendar.body.appointments.some(x=>x.id===integratedId&&x.service==='Haircut'));
+ a.deepEqual(calendar.body.appointments.find(x=>x.id===integratedId),{
+  id:integratedId,date:'2027-01-01',start:'11:00',end:'11:30',service:'Haircut',
+  staff:'Test staff',status:'confirmed',revision:1
+ });
  if(process.env.BOUSTIO_BOOKING_DELIVERY_FIXTURE)fs.writeFileSync(process.env.BOUSTIO_BOOKING_DELIVERY_FIXTURE,JSON.stringify({calendar:calendar.body,confirmedId:integratedId}));
  }finally{await deleteApp(app);}
 });
