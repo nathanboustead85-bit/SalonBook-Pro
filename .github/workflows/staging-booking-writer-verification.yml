@@ -1,0 +1,47 @@
+name: Staging booking writer verification
+on:
+  workflow_dispatch:
+permissions: {}
+jobs:
+  verify:
+    if: github.ref == 'refs/heads/boustio-release-integration' && github.repository_id == '1438383994'
+    environment: boustio-staging
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Verify launch protections
+        run: |
+          node -e "const a=require('node:assert/strict'),p=require('./staging-backend/permission-plan.json'),g=require('./security/phase51-consolidated-gates.json');a.equal(p.activationApproved,false);a.equal(p.deploymentEnabled,false);a.equal(g.liveBookings,false);a.equal(g.deployment,false);a.equal(g.originalAndroidAppointments,'DO_NOT_TOUCH');a.equal(Object.keys(g.gates).length,7);a(Object.values(g.gates).every(x=>x.status==='OPEN'))"
+      - uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed
+        with:
+          workload_identity_provider: projects/1035453677284/locations/global/workloadIdentityPools/boustio-github-writer-staging/providers/github-booking-writer
+          service_account: boustio-staging-booking-writer@boustio-staging.iam.gserviceaccount.com
+          project_id: boustio-staging
+          token_format: access_token
+          access_token_lifetime: 300s
+          create_credentials_file: false
+        id: auth
+      - name: Verify database permissions without modifying records
+        env:
+          TOKEN: ${{ steps.auth.outputs.access_token }}
+        run: |
+          python3 - <<'PY'
+          import json, os, urllib.request
+          permissions = ['datastore.entities.create','datastore.entities.get','datastore.entities.update','datastore.entities.delete','datastore.entities.list','datastore.databases.get']
+          for database, expected in [('boustio-synthetic', {'datastore.entities.create','datastore.entities.get','datastore.entities.update','datastore.databases.get'}), ('(default)', set())]:
+              url = 'https://firestore.googleapis.com/v1/projects/boustio-staging/databases/'+database+':testIamPermissions'
+              req = urllib.request.Request(url, data=json.dumps({'permissions':permissions}).encode(), headers={'Authorization':'Bearer '+os.environ['TOKEN'],'Content-Type':'application/json'})
+              with urllib.request.urlopen(req, timeout=30) as response:
+                  actual = set(json.load(response).get('permissions', []))
+              if actual != expected:
+                  raise SystemExit(database+': unexpected permissions: '+str(sorted(actual)))
+              print(database+': expected permission set verified')
+          PY
+      - name: Record remaining verification
+        run: echo 'No document mutations performed. Actual synthetic transactions and Android synchronisation remain unverified.'
