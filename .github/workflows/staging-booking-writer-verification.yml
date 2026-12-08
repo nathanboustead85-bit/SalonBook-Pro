@@ -49,5 +49,37 @@ jobs:
                   raise SystemExit(database+': unexpected HTTP status '+str(status))
               print(database+': expected HTTP '+str(status))
           PY
+      - name: Verify isolated synthetic document transaction
+        env:
+          TOKEN: ${{ steps.auth.outputs.access_token }}
+        run: |
+          python3 - <<'PY'
+          import json, os, urllib.request, urllib.error, uuid
+          base = 'https://firestore.googleapis.com/v1/projects/boustio-staging/databases/boustio-synthetic/documents'
+          key = 'probe-'+uuid.uuid4().hex
+          url = base+'/boustio-iam-probe/'+key
+          def request(method, target, expected, body=None):
+              req = urllib.request.Request(target, method=method, data=None if body is None else json.dumps(body).encode(), headers={'Authorization':'Bearer '+os.environ['TOKEN'],'Content-Type':'application/json'})
+              try:
+                  with urllib.request.urlopen(req, timeout=30) as response:
+                      status, data = response.status, json.load(response)
+              except urllib.error.HTTPError as error:
+                  status, data = error.code, json.loads(error.read())
+              if status != expected:
+                  raise SystemExit(method+': unexpected HTTP '+str(status))
+              print(method+': expected HTTP '+str(status))
+              return data
+          def fields(state):
+              return {'fields':{'synthetic':{'booleanValue':True},'state':{'stringValue':state}}}
+          created = request('POST',base+'/boustio-iam-probe?documentId='+key,200,fields('created'))
+          assert created['fields']['state']['stringValue']=='created'
+          from urllib.parse import urlencode
+          updated = request('PATCH',url+'?'+urlencode({'currentDocument.updateTime':created['updateTime']}),200,fields('updated'))
+          assert updated['fields']['state']['stringValue']=='updated'
+          assert request('GET',url,200)['fields']['state']['stringValue']=='updated'
+          request('DELETE',url+'?currentDocument.exists=true',403)
+          assert request('GET',url,200)['fields']['state']['stringValue']=='updated'
+          print('Synthetic fixture retained for audit: '+key)
+          PY
       - name: Record verification limitations
-        run: echo 'Read probe only. Synthetic database existence, create/update/delete permissions, inherited grants and Android synchronisation require separate evidence.'
+        run: echo 'Synthetic document CRUD subset only. Default write denial, booking handler integration and Android synchronisation remain unverified.'
