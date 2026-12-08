@@ -81,5 +81,22 @@ jobs:
           assert request('GET',url,200)['fields']['state']['stringValue']=='updated'
           print('Synthetic fixture retained for audit: '+key)
           PY
+      - name: Verify default database conditional write denial
+        env:
+          TOKEN: ${{ steps.auth.outputs.access_token }}
+        run: |
+          python3 - <<'PY'
+          import json, os, urllib.request, urllib.error, uuid
+          url = 'https://firestore.googleapis.com/v1/projects/boustio-staging/databases/(default)/documents/boustio-iam-probe/probe-'+uuid.uuid4().hex+'?currentDocument.exists=true'
+          req = urllib.request.Request(url, method='PATCH', data=json.dumps({'fields':{'synthetic':{'booleanValue':True}}}).encode(), headers={'Authorization':'Bearer '+os.environ['TOKEN'],'Content-Type':'application/json'})
+          try:
+              with urllib.request.urlopen(req, timeout=30) as response:
+                  raise SystemExit('Unexpected success: '+str(response.status))
+          except urllib.error.HTTPError as error:
+              detail = json.loads(error.read()).get('error', {})
+              if error.code != 403 or detail.get('status') != 'PERMISSION_DENIED':
+                  raise SystemExit('Default conditional update denial unverified: '+str(error.code)+' '+str(detail.get('status')))
+              print('Default conditional update denied: HTTP 403 PERMISSION_DENIED')
+          PY
       - name: Record verification limitations
-        run: echo 'Synthetic document CRUD subset only. Default write denial, booking handler integration and Android synchronisation remain unverified.'
+        run: echo 'Default conditional update denial tested; default create denial, booking handler integration and Android synchronisation remain unverified.'
