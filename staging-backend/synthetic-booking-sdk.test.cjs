@@ -24,7 +24,7 @@ test('real emulator transaction concurrency and replay',async()=>{
  const {createVerifier}=require('./booking-verifier.cjs');
  const verify=createVerifier({auth,clock:()=>100});
  const endpoint='https://europe-west2-boustio-staging.cloudfunctions.net/stagingBookingVerifier';
- const handler=createBookingComposition({approved:true,endpoint,loadWriter:()=>({db:facade,auth,clock:()=>100,environment:{GCLOUD_PROJECT:'boustio-staging'}}),getServiceToken:async audience=>{a.equal(audience,endpoint);return 'service.test.token';},fetcher:async(url,options)=>{
+ const handler=createBookingComposition({approved:true,endpoint,loadWriter:()=>({db:facade,clock:()=>100,environment:{GCLOUD_PROJECT:'boustio-staging'}}),getServiceToken:async audience=>{a.equal(audience,endpoint);return 'service.test.token';},fetcher:async(url,options)=>{
  a.equal(url,endpoint);a.equal(options.headers.Authorization,'Bearer service.test.token');
  const session=await verify(JSON.parse(options.body).authorization);
  return {status:session?200:401,headers:{get:()=> 'application/json'},json:async()=>session};

@@ -6,7 +6,7 @@ const slug='test-'+hash(OWNER).slice(0,32);
 const project='boustio-staging';
 const validId=s=>typeof s==='string'&&/^[A-Za-z0-9_-]{1,80}$/.test(s);
 function createSyntheticBooking({db,auth,clock,environment,verify=verifySession}){
- if(db?.databaseId!=='boustio-synthetic'||db?.projectId!==project||auth?.app?.options?.projectId!==project||environment?.GCLOUD_PROJECT!==project||environment.FIRESTORE_EMULATOR_HOST||environment.FIREBASE_AUTH_EMULATOR_HOST)throw Error('Wrong project');
+ if(db?.databaseId!=='boustio-synthetic'||db?.projectId!==project||(verify===verifySession&&auth?.app?.options?.projectId!==project)||typeof verify!=='function'||typeof clock!=='function'||environment?.GCLOUD_PROJECT!==project||environment.FIRESTORE_EMULATOR_HOST||environment.FIREBASE_AUTH_EMULATOR_HOST)throw Error('Wrong project');
  return async req=>{
   if(req.method!=='POST'||req.url!=='/api/synthetic-booking'||req.origin!=='https://boustio-staging.web.app')return {status:403};
   let session;

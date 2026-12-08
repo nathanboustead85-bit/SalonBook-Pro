@@ -9,7 +9,7 @@ function fixture(verify){
  data.set('previewBusinesses/'+slug,{syntheticOwner:uid,syntheticBookingTest:true,business:{slug,acceptingBookings:false},services:[{id:'haircut',durationMinutes:30}],staff:[{id:'staff'}],syntheticTestSlots:['10:00','10:15'].map(start=>({date:'2027-01-01',start,staffId:'staff',serviceId:'haircut'}))});
  const db={databaseId:'boustio-synthetic',projectId:'boustio-staging',collection:n=>({doc:id=>ref(n+'/'+id)}),runTransaction:async fn=>{const writes=new Map();const result=await fn({get:async r=>({exists:data.has(r.path),data:()=>data.get(r.path)}),create:(r,v)=>{a(!data.has(r.path));writes.set(r.path,v);}});for(const [k,v] of writes)data.set(k,v);return result;}};
  const auth={app,verifyIdToken:async(t,revoke)=>{a.equal(revoke,true);return claims;}};
- return {data,claims,book:createSyntheticBooking({db,auth,verify,clock:()=>100,environment:{GCLOUD_PROJECT:'boustio-staging'}})};
+ return {data,claims,db,auth,book:createSyntheticBooking({db,auth,verify,clock:()=>100,environment:{GCLOUD_PROJECT:'boustio-staging'}})};
 }
 const req={method:'POST',url:'/api/synthetic-booking',origin:'https://boustio-staging.web.app',authorization:'Bearer abc.def.ghi',body:{date:'2027-01-01',start:'10:00',serviceId:'haircut',staffId:'staff',requestId:'one'}};
 test('creates synthetic appointment and idempotent receipt',async()=>{const f=fixture(),r=await f.book(req);a.equal(r.status,200);const size=f.data.size;a.deepEqual(await f.book(req),r);a.equal(f.data.size,size);a.equal(f.data.get('previewBusinesses/'+slug+'/appointments/'+r.body.appointmentId).end,'10:30');});
@@ -93,4 +93,15 @@ test('composed booking entry remains disabled without approval and rejects verif
   await entry({method:'POST',originalUrl:'/api/synthetic-booking',headers:{origin:'https://boustio-staging.web.app','content-type':'application/json',authorization:req.authorization},rawBody:Buffer.from(JSON.stringify(req.body)),body:req.body},res);
   a.equal(status,approved?401:503);a.equal(calls,approved?1:0);a.equal(loaded,approved?1:0);
  }
+});
+
+test('restricted writer needs no Firebase Auth client when separate verifier is supplied',async()=>{
+ const f=fixture();const before=JSON.stringify([...f.data]);
+ const options={db:f.db,clock:()=>100,environment:{GCLOUD_PROJECT:'boustio-staging'}};
+ a.throws(()=>createSyntheticBooking(options));
+ a.throws(()=>createSyntheticBooking({...options,verify:null}));
+ const book=createSyntheticBooking({...options,verify:async()=>null});
+ a.equal((await book(req)).status,401);a.equal(JSON.stringify([...f.data]),before);
+ const verified=createSyntheticBooking({...options,verify:async(_authorization,auth)=>{a.equal(auth,undefined);return {uid,projectId:'boustio-staging',verified:true,revoked:false,emailVerified:true,provider:'password',expiresAt:200};}});
+ a.equal((await verified(req)).status,200);
 });
