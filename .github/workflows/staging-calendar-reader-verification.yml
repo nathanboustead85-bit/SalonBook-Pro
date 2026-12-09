@@ -1,0 +1,9 @@
+name: Staging calendar reader verification preparation
+on:
+  workflow_dispatch:
+permissions: {}
+jobs:
+  registration-only:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo 'Registration only. No cloud access. Select the integration branch for verification.'
