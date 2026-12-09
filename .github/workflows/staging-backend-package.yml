@@ -32,6 +32,8 @@ jobs:
         run: node --test tests/phase66-8-employee-backend.test.cjs
       - name: Verify offline Google SDK dependency boundary
         run: node --test staging-backend/google-sdk-dependencies.test.cjs
+      - name: Verify release-bound owner approval evidence
+        run: node --test staging-backend/owner-approval-evidence.test.cjs
       - name: Report physical Samsung staging approval blockers
         run: node staging-backend/physical-test-preflight.cjs
       - name: Verify disabled handler and approval boundary
