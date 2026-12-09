@@ -72,3 +72,33 @@ test('unchanged verified session displays successful booking reference',async()=
  a.ok(f.elements.status.textContent.includes(appointmentId));
  a.equal(f.elements.submit.disabled,true);
 });
+
+test('invalid website inputs never reach booking transport',async()=>{
+ const submit=client(async()=>a.fail('Unexpected transport'));
+ for(const invalid of [null,[],{...selection,date:'2027-02-30'},{...selection,start:'24:00'},{...selection,serviceId:'../other'},{...selection,staffId:'x'.repeat(81)},{...selection,serviceId:{id:'s'}}]){
+  await a.rejects(submit(invalid,token),/Invalid selection/);
+ }
+ await a.rejects(submit(selection,'a'.repeat(16400)+'.b.c'),/Sign in required/);
+});
+test('malformed confirmation preserves request identity for recovery',async()=>{
+ const requests=[];
+ let result=null;
+ const submit=client(async(url,options)=>{requests.push(JSON.parse(options.body));a.equal(options.credentials,'omit');a.equal(options.redirect,'error');a.equal(options.cache,'no-store');return {ok:true,json:async()=>result};});
+ for(const invalid of [null,[],{synthetic:true,acceptingBookings:true,appointmentId},{synthetic:true,acceptingBookings:false,appointmentId:'<script>'},{synthetic:true,acceptingBookings:false,appointmentId,extra:true}]){
+  result=invalid;await a.rejects(submit(selection,token),/Invalid confirmation/);
+ }
+ result={synthetic:true,acceptingBookings:false,appointmentId};
+ a.equal(await submit(selection,token),appointmentId);
+ a.ok(requests.every(r=>r.requestId===requests[0].requestId));
+});
+test('unapproved account and unverified account cannot submit form',async()=>{
+ for(const patch of [{uid:'other-user'},{emailVerified:false}]){
+  const f=formFixture();Object.assign(f.user,patch);
+  bindForm({...f,approved:true,submit:async()=>a.fail('Unexpected submission')});
+  await f.run();a.match(f.elements.status.textContent,/sign-in required/);
+ }
+});
+test('wrong website origin cannot send booking request',async()=>{
+ const submit=createSubmission({approved:true,origin:'https://example.invalid',fetcher:async()=>a.fail('Unexpected transport'),makeId:()=> 'request-1'});
+ await a.rejects(submit(selection,token),/Staging unavailable/);
+});
