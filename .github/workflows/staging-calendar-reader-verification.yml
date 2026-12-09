@@ -1,0 +1,27 @@
+name: Staging calendar reader verification preparation
+on:
+  push:
+    branches: [boustio-release-integration]
+    paths:
+      - '.github/workflows/staging-calendar-reader-verification.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  preparation:
+    if: github.repository_id == '1438383994' && github.ref == 'refs/heads/boustio-release-integration'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Verify disabled staging and launch gates
+        run: |
+          node -e "const a=require('node:assert/strict'),p=require('./staging-backend/permission-plan.json'),w=require('./staging-backend/writer-permission-plan.json'),g=require('./security/phase51-consolidated-gates.json');for(const x of [p,w]){a.equal(x.activationApproved,false);a.equal(x.deploymentEnabled,false)}a.equal(p.project,'boustio-staging');a.equal(p.proposedRuntimeIdentity,'boustio-staging-calendar@boustio-staging.iam.gserviceaccount.com');a.equal(Object.keys(g.gates).length,7);a(Object.values(g.gates).every(x=>x.status==='OPEN'))"
+      - name: Verify calendar identity guard offline
+        run: node --test staging-backend/calendar-entry.test.cjs
+      - name: Report cloud verification blocked
+        run: |
+          echo 'Preparation only: no OIDC token, cloud authentication, data access or deployment.'
+          echo 'Effective reader permissions remain unverified. Separate reviewed authorization required.'
