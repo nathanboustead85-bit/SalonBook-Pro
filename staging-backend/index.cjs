@@ -11,7 +11,7 @@ function loadRuntime(){
 }
 exports.stagingCalendar=onRequest({region:'europe-west2',maxInstances:1,timeoutSeconds:15,memory:'256MiB',invoker:'private',serviceAccount:'boustio-staging-calendar@boustio-staging.iam.gserviceaccount.com'},createCalendarEntry({approved:APPROVED,loadRuntime}));
 
-const {createDisabledIdentityRuntime}=require('./identity-runtime.cjs');
+const {createDisabledSdkRuntime}=require('./identity-runtime.cjs');
 function loadVerifierRuntime(){
  if(process.env.GCLOUD_PROJECT!=='boustio-staging'||process.env.FIRESTORE_EMULATOR_HOST||process.env.FIREBASE_AUTH_EMULATOR_HOST)throw Error('Wrong verifier runtime');
  const {initializeApp,getApps}=require('firebase-admin/app');
@@ -21,7 +21,7 @@ function loadVerifierRuntime(){
 }
 // No external identity or writer dependency is enabled in this package.
 const unavailable=()=>{throw Error('Runtime approval required');};
-const identityRuntime=createDisabledIdentityRuntime({readRuntimeIdentity:unavailable,verifyGoogleToken:unavailable,clock:unavailable,getServiceToken:unavailable,loadWriter:unavailable,loadVerifier:loadVerifierRuntime,fetcher:unavailable});
+const identityRuntime=createDisabledSdkRuntime({clock:()=>Math.floor(Date.now()/1000),loadWriter:unavailable,loadVerifier:loadVerifierRuntime,fetcher:unavailable});
 exports.stagingBookingVerifier=onRequest({region:'europe-west2',maxInstances:1,timeoutSeconds:15,memory:'256MiB',invoker:'private',serviceAccount:'boustio-staging-auth-verifier@boustio-staging.iam.gserviceaccount.com'},identityRuntime.verifier);
 
 exports.stagingBookingWriter=onRequest({region:'europe-west2',maxInstances:1,timeoutSeconds:15,memory:'256MiB',invoker:'private',serviceAccount:'boustio-staging-booking-writer@boustio-staging.iam.gserviceaccount.com'},identityRuntime.writer);
