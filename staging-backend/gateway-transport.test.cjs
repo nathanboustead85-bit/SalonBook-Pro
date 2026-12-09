@@ -8,11 +8,12 @@ test('disabled gateway never accesses dependencies',async()=>{
  await assert.rejects(send(request),/disabled/);
 });
 test('fixed destination and distinct credentials',async()=>{
- const response={status:200};
+ const body={synthetic:true,appointmentId:'a'.repeat(64),acceptingBookings:false};
+ const response=new Response(JSON.stringify(body),{headers:{'Content-Type':'application/json'}});
  const send=createGatewayTransport({approved:true,getServiceToken:async a=>{assert.equal(a,audience);return 'server.token.signature';},fetcher:async(url,o)=>{
  assert.equal(url,audience+'/api/synthetic-booking');assert.equal(o.method,'POST');assert.equal(o.redirect,'error');assert.equal(o.cache,'no-store');assert.equal(o.headers.Authorization,request.authorization);assert.equal(o.headers['X-Serverless-Authorization'],'Bearer server.token.signature');assert.equal(o.headers.Origin,'https://boustio-staging.web.app');assert.equal(o.body,request.rawBody);assert.ok(o.signal);return response;
  }});
- assert.equal(await send(request),response);
+ assert.deepEqual(await send(request),{status:200,body});
 });
 test('invalid requests never obtain credentials',async()=>{
  const send=createGatewayTransport({approved:true,getServiceToken:()=>assert.fail('token'),fetcher:()=>assert.fail('fetch')});
