@@ -19,9 +19,17 @@ function loadVerifierRuntime(){
  const app=getApps().find(a=>a.name==='boustio-booking-verifier')||initializeApp({projectId:'boustio-staging'},'boustio-booking-verifier');
  return {auth:getAuth(app),clock:()=>Math.floor(Date.now()/1000)};
 }
-// No external identity or writer dependency is enabled in this package.
+// Candidate loader remains unreachable while identity runtime approval is false.
+function loadWriterRuntime(){
+ if(process.env.GCLOUD_PROJECT!=='boustio-staging'||process.env.FIRESTORE_EMULATOR_HOST||process.env.FIREBASE_AUTH_EMULATOR_HOST)throw Error('Wrong writer runtime');
+ const {initializeApp,getApps}=require('firebase-admin/app');
+ const {getFirestore}=require('firebase-admin/firestore');
+ const app=getApps().find(a=>a.name==='boustio-booking-writer')||initializeApp({projectId:'boustio-staging'},'boustio-booking-writer');
+ return {db:getFirestore(app,'boustio-synthetic'),clock:()=>Math.floor(Date.now()/1000),environment:process.env};
+}
+// Network transport remains unavailable; approval remains hard-disabled.
 const unavailable=()=>{throw Error('Runtime approval required');};
-const identityRuntime=createDisabledSdkRuntime({clock:()=>Math.floor(Date.now()/1000),loadWriter:unavailable,loadVerifier:loadVerifierRuntime,fetcher:unavailable});
+const identityRuntime=createDisabledSdkRuntime({clock:()=>Math.floor(Date.now()/1000),loadWriter:loadWriterRuntime,loadVerifier:loadVerifierRuntime,fetcher:unavailable});
 exports.stagingBookingVerifier=onRequest({region:'europe-west2',maxInstances:1,timeoutSeconds:15,memory:'256MiB',invoker:'private',serviceAccount:'boustio-staging-auth-verifier@boustio-staging.iam.gserviceaccount.com'},identityRuntime.verifier);
 
 exports.stagingBookingWriter=onRequest({region:'europe-west2',maxInstances:1,timeoutSeconds:15,memory:'256MiB',invoker:'private',serviceAccount:'boustio-staging-booking-writer@boustio-staging.iam.gserviceaccount.com'},identityRuntime.writer);
