@@ -1,0 +1,14 @@
+# Second AI-assisted architecture review — 2026-12-09
+Scope: fresh source inspection of index.cjs, service-identity.cjs, physical-test-preflight.cjs, calendar-entry.cjs, runtime-calendar.cjs, booking-composition.cjs, booking-verifier-entry.cjs, booking-http-entry.cjs, synthetic-booking.cjs, staging-auth-adapter.cjs, google-sdk-dependencies.cjs, writer-permission-plan.json and docs/shared-staging-environment.json; prior audit report used as historical context. Not an independent human review, live penetration test or certification. No tests rerun in this pass.
+
+## Findings
+- Positive: three private disabled exports, named staging database, separated writer/verifier, verified service-token audience/issuer/email/expiry, revocation-aware Firebase verification, transactional locks and idempotent replay checks. Current environment and writer plan remain disabled.
+- High activation blocker: actual effective cloud permissions and deployment identities remain unverified. Historical writer REST evidence is limited; latest policy probe failed. No current exploitable high-severity vulnerability established by this source review.
+- Medium, latent: calendar runtime checks project and synthetic customer identity but lacks the explicit runtime service-account identity check used by writer/verifier. Add equivalent reader check and offline regression before activation.
+- Medium, latent: preflight validates nonempty evidence references and distinct reviewer/owner strings, not their authenticity, freshness or binding to a reviewed release. Treat as checklist only; require independently verified evidence and release-bound approval before any activation.
+- Medium integration uncertainty: private writer/calendar invoker configuration must be reconciled with the actual authorized gateway and customer token forwarding. No public invoker grant recommended. Verify isolated gateway end-to-end and reject unauthorized callers before connected staging.
+- Medium residual integrity: new booking checks requested locks, not all existing appointments. A corrupted unrelated appointment with missing locks could evade overlap protection. Require fixture consistency and exclusive writer paths; add regression for corrupted overlapping appointment.
+- Review limitation: Google SDK metadata identity and actual revocation permissions not exercised in this pass. Website, Android and employee evidence from earlier report not independently re-audited here.
+
+## Decision
+NO GO connected staging or production. GO isolated emulator development. Prioritize reader identity parity, gateway verification and fixture integrity tests. Do not relax independent evidence requirement, change IAM, deploy or access DEV/customer records. All seven launch gates remain open. Explore an isolated physical Samsung demonstration separately; feasibility not established.
