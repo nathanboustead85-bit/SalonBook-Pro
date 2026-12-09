@@ -7,6 +7,7 @@
   },
   "dependencies": {
     "firebase-functions": "6.4.0",
-    "firebase-admin": "13.4.0"
+    "firebase-admin": "13.4.0",
+    "google-auth-library": "9.15.1"
   }
 }
