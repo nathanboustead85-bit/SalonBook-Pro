@@ -5,6 +5,8 @@ on:
     paths:
       - 'settings.gradle.kts'
       - 'staging-backend/**'
+      - 'security/employee-backend-preview.cjs'
+      - 'tests/phase66-8-employee-backend.test.cjs'
       - 'staging-android/**'
       - 'tests/web-android-gateway.test.cjs'
       - 'tests/android-auth-calendar.test.cjs'
@@ -26,6 +28,8 @@ jobs:
             cmp staging-backend/$f.cjs hosting-backend-emulator/$f.cjs
           done
       - run: node --test staging-backend/synthetic-booking.test.cjs staging-backend/staging-submission-recovery.test.cjs staging-backend/calendar-entry.test.cjs staging-backend/runtime-calendar.test.cjs staging-backend/internal-calendar.test.cjs staging-backend/staging-config-check.test.cjs
+      - name: Verify employee authorization and business isolation
+        run: node --test tests/phase66-8-employee-backend.test.cjs
       - name: Verify offline Google SDK dependency boundary
         run: node --test staging-backend/google-sdk-dependencies.test.cjs
       - name: Report physical Samsung staging approval blockers
