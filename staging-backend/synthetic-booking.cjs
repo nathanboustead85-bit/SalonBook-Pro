@@ -28,7 +28,7 @@ function createSyntheticBooking({db,auth,clock,environment,verify=verifySession}
     if(previous.synthetic!==true||previous.fingerprint!==fingerprint)return {status:409};
     const saved=(await tx.get(appointment)).data();
     if(!saved||saved.synthetic!==true||saved.status!=='confirmed'||saved.date!==b.date||saved.start!==b.start||saved.staffId!==b.staffId||saved.serviceId!==b.serviceId)return {status:503};
-    if(typeof saved.end!=='string'||!/^([01]\\d|2[0-3]):[0-5]\\d$/.test(saved.end))return {status:503};
+    if(typeof saved.end!=='string'||!/^([01][0-9]|2[0-3]):[0-5][0-9]$/.test(saved.end))return {status:503};
     const minute=value=>Number(value.slice(0,2))*60+Number(value.slice(3));
     const from=minute(saved.start),to=minute(saved.end);
     if(from%5||to%5||to<=from||to-from>180)return {status:503};
