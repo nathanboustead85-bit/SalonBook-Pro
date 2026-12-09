@@ -1,4 +1,4 @@
-name: Staging calendar reader verification preparation
+name: Staging calendar reader verification
 on:
   push:
     branches: [boustio-release-integration]
@@ -21,7 +21,142 @@ jobs:
           node -e "const a=require('node:assert/strict'),p=require('./staging-backend/permission-plan.json'),w=require('./staging-backend/writer-permission-plan.json'),g=require('./security/phase51-consolidated-gates.json');for(const x of [p,w]){a.equal(x.activationApproved,false);a.equal(x.deploymentEnabled,false)}a.equal(p.project,'boustio-staging');a.equal(p.proposedRuntimeIdentity,'boustio-staging-calendar@boustio-staging.iam.gserviceaccount.com');a.equal(Object.keys(g.gates).length,7);a(Object.values(g.gates).every(x=>x.status==='OPEN'))"
       - name: Verify calendar identity guard offline
         run: node --test staging-backend/calendar-entry.test.cjs
-      - name: Report cloud verification blocked
+      - name: Report offline preparation result
+        run: echo 'Offline preparation passed. Cloud verification requires manual dispatch and staging environment approval.'
+
+  verify:
+    name: Verify staging calendar reader
+    needs: preparation
+    if: >-
+      github.event_name == 'workflow_dispatch' &&
+      github.repository == 'nathanboustead85-bit/SalonBook-Pro' &&
+      github.repository_id == '1438383994' &&
+      github.repository_owner_id == '346351662' &&
+      github.ref == 'refs/heads/boustio-release-integration'
+    environment: boustio-staging
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      id-token: write
+    steps:
+      - name: Authenticate dedicated calendar reader
+        id: auth
+        uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed # v2
+        with:
+          project_id: boustio-staging
+          workload_identity_provider: projects/1035453677284/locations/global/workloadIdentityPools/boustio-github-calendar-staging/providers/github-calendar-reader
+          service_account: boustio-staging-calendar@boustio-staging.iam.gserviceaccount.com
+          token_format: access_token
+          access_token_lifetime: 300s
+          access_token_scopes: https://www.googleapis.com/auth/datastore,https://www.googleapis.com/auth/userinfo.email
+          create_credentials_file: false
+          export_environment_variables: false
+      - name: Verify token identity and Firestore read isolation
+        env:
+          CALENDAR_ACCESS_TOKEN: ${{ steps.auth.outputs.access_token }}
         run: |
-          echo 'Preparation only: no OIDC token, cloud authentication, data access or deployment.'
-          echo 'Effective reader permissions remain unverified. Separate reviewed authorization required.'
+          python3 - <<'PY'
+          import json
+          import os
+          import urllib.error
+          import urllib.request
+          import uuid
+
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self, req, fp, code, msg, headers, newurl):
+                  return None
+
+          opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
+          token = os.environ.pop('CALENDAR_ACCESS_TOKEN', '')
+          summary = os.environ['GITHUB_STEP_SUMMARY']
+          expected_email = 'boustio-staging-calendar@boustio-staging.iam.gserviceaccount.com'
+
+          def report(message):
+              print(message, flush=True)
+              with open(summary, 'a', encoding='utf-8') as output:
+                  output.write(message + '\n\n')
+
+          def fail(check, reason):
+              report(f'FAIL | {check} | {reason}')
+              raise SystemExit(1)
+
+          def request(check, url, body=None):
+              headers = {'Authorization': 'Bearer ' + token}
+              if body is not None:
+                  headers['Content-Type'] = 'application/json'
+                  body = json.dumps(body).encode()
+              try:
+                  try:
+                      req = urllib.request.Request(url, data=body, headers=headers)
+                      with opener.open(req, timeout=20) as response:
+                          return response.status, read_json(response)
+                  except urllib.error.HTTPError as error:
+                      with error:
+                          return error.code, read_json(error) if error.code == 403 else None
+              except Exception:
+                  fail(check, 'API request or response validation failed')
+
+          def read_json(response):
+              body = response.read(65537)
+              if len(body) > 65536:
+                  return None
+              try:
+                  return json.loads(body)
+              except ValueError:
+                  return None
+
+          def verify_denied(check, status, payload):
+              error = payload.get('error') if isinstance(payload, dict) else None
+              if (status != 403 or not isinstance(error, dict)
+                      or error.get('code') != 403 or error.get('status') != 'PERMISSION_DENIED'
+                      or error.get('details')):
+                  fail(check, f'Expected an unqualified Firestore PERMISSION_DENIED, HTTP {status}')
+              report(f'PASS | {check} | HTTP 403 PERMISSION_DENIED')
+
+          if not token:
+              fail('Calendar authentication', 'Access token unavailable')
+          status, identity = request('Calendar token identity', 'https://www.googleapis.com/oauth2/v2/userinfo')
+          if (status != 200 or not isinstance(identity, dict)
+                  or identity.get('email') != expected_email or identity.get('verified_email') is not True):
+              fail('Calendar token identity', f'Expected verified calendar service account, HTTP {status}')
+          report(f'PASS | Calendar token identity | {expected_email}')
+
+          probe = 'boustio-iam-probe/' + uuid.uuid4().hex
+          mask_field = 'verification_probe_' + uuid.uuid4().hex
+          for database in ('boustio-synthetic', '(default)'):
+              documents = f'projects/boustio-staging/databases/{database}/documents'
+              url = 'https://firestore.googleapis.com/v1/' + documents
+              document = f'{documents}/{probe}'
+              check = f'{database} single-document read'
+              status, payload = request(check, url + ':batchGet', {
+                  'documents': [document],
+                  'mask': {'fieldPaths': [mask_field]},
+              })
+              if database == '(default)':
+                  verify_denied(check, status, payload)
+              elif (status == 200 and isinstance(payload, list) and len(payload) == 1
+                    and isinstance(payload[0], dict) and payload[0].get('missing') == document
+                    and isinstance(payload[0].get('readTime'), str)):
+                  report(f'PASS | {check} | HTTP 200, expected missing probe')
+              else:
+                  fail(check, f'Expected an authorised read of the missing probe, HTTP {status}')
+
+              check = f'{database} scoped query'
+              status, payload = request(check, f'{url}/{probe}:runQuery', {
+                  'structuredQuery': {
+                      'select': {'fields': [{'fieldPath': mask_field}]},
+                      'from': [{'collectionId': 'verification-probe'}],
+                      'limit': 1,
+                  },
+              })
+              if database == '(default)':
+                  verify_denied(check, status, payload)
+              elif (status == 200 and isinstance(payload, list) and len(payload) == 1
+                    and isinstance(payload[0], dict) and 'document' not in payload[0]
+                    and isinstance(payload[0].get('readTime'), str)):
+                  report(f'PASS | {check} | HTTP 200, expected empty query')
+              else:
+                  fail(check, f'Expected an authorised empty query, HTTP {status}')
+
+          report('Verification used read-only operations. Effective write grants require separate IAM evidence; all seven launch gates remain OPEN.')
+          PY
