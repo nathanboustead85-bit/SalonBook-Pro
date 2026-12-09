@@ -110,7 +110,22 @@ jobs:
               if (status != 403 or not isinstance(error, dict)
                       or error.get('code') != 403 or error.get('status') != 'PERMISSION_DENIED'
                       or error.get('details')):
-                  fail(check, f'Expected an unqualified Firestore PERMISSION_DENIED, HTTP {status}')
+                  valid = isinstance(error, dict)
+                  code_ok = valid and error.get('code') == 403
+                  status_ok = valid and error.get('status') == 'PERMISSION_DENIED'
+                  details = error.get('details') if valid else None
+                  known_reasons = {'IAM_PERMISSION_DENIED', 'ACCESS_TOKEN_SCOPE_INSUFFICIENT',
+                                   'SERVICE_DISABLED', 'API_DISABLED', 'CONSUMER_INVALID',
+                                   'BILLING_DISABLED', 'ACCESS_TOKEN_EXPIRED'}
+                  reasons = []
+                  if isinstance(details, list):
+                      for item in details:
+                          if isinstance(item, dict):
+                              reason = item.get('reason')
+                              reasons.append(reason if isinstance(reason, str) and reason in known_reasons else 'OTHER')
+                  fail(check, f'Expected unqualified Firestore denial; HTTP {status}; '
+                       f'error_object={valid}; code_matches={code_ok}; status_matches={status_ok}; '
+                       f'details_present={bool(details)}; classified_reasons={reasons}')
               report(f'PASS | {check} | HTTP 403 PERMISSION_DENIED')
 
           if not token:
