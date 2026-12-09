@@ -1,0 +1,10 @@
+'use strict';
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const {verifyOwnerReview}=require('./owner-review-history.cjs');
+const context={ownerId:123,environmentId:456};
+const approved={state:'approved',user:{id:123},environments:[{id:456,name:'boustio-staging'}]};
+test('accepts exact owner and environment',()=>assert.equal(verifyOwnerReview([approved],context),true));
+test('rejects missing or conflicting decisions',()=>{for(const history of [null,[],[approved,approved],[{...approved,state:'rejected'}],[approved,{...approved,state:'rejected'}]])assert.equal(verifyOwnerReview(history,context),false);});
+test('rejects wrong owner or environment',()=>{for(const row of [{...approved,user:{id:124}},{...approved,environments:[{id:457,name:'boustio-staging'}]},{...approved,environments:[{id:456,name:'production'}]}])assert.equal(verifyOwnerReview([row],context),false);});
+test('rejects untrusted identity context',()=>{for(const c of [{},{ownerId:'123',environmentId:456},{ownerId:123,environmentId:0}])assert.equal(verifyOwnerReview([approved],c),false);});
