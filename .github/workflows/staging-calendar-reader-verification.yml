@@ -106,6 +106,10 @@ jobs:
                   return None
 
           def verify_denied(check, status, payload):
+              shape = 'object' if isinstance(payload, dict) else 'other'
+              if isinstance(payload, list):
+                  shape = 'single-element array' if len(payload) == 1 else 'unexpected array'
+                  payload = payload[0] if len(payload) == 1 else None
               error = payload.get('error') if isinstance(payload, dict) else None
               if (status != 403 or not isinstance(error, dict)
                       or error.get('code') != 403 or error.get('status') != 'PERMISSION_DENIED'
@@ -124,7 +128,7 @@ jobs:
                               reason = item.get('reason')
                               reasons.append(reason if isinstance(reason, str) and reason in known_reasons else 'OTHER')
                   fail(check, f'Expected unqualified Firestore denial; HTTP {status}; '
-                       f'error_object={valid}; code_matches={code_ok}; status_matches={status_ok}; '
+                       f'response_shape={shape}; error_object={valid}; code_matches={code_ok}; status_matches={status_ok}; '
                        f'details_present={bool(details)}; classified_reasons={reasons}')
               report(f'PASS | {check} | HTTP 403 PERMISSION_DENIED')
 
