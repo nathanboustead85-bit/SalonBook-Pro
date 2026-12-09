@@ -30,3 +30,31 @@ test("mutation freshness and fail closed",async()=>{
  assert.equal(await authorize({...request,action:"edit",expectedRevision:1},{...t,booking:async()=>({...await fixture().booking(),historical:true})}),false);
  assert.equal(await authorize(request,{...fixture(),policy:async()=>{throw Error("unavailable")}}),false);
 });
+
+test("employee access is re-evaluated after withdrawal or grant changes",async()=>{
+ const t=fixture();
+ let active=true,grants=["OWN_APPOINTMENTS","CUSTOMER_CONTACT","CANCEL_BOOKINGS"];
+ t.membership=async()=>({...await fixture().membership(),active});
+ t.policy=async()=>({...await fixture().policy(),grants});
+ assert.equal(await authorize({...request,action:"contact"},t),true);
+ assert.equal(await authorize({...request,action:"cancel",expectedRevision:1},t),true);
+ grants=["OWN_APPOINTMENTS"];
+ assert.equal(await authorize({...request,action:"contact"},t),false);
+ assert.equal(await authorize({...request,action:"cancel",expectedRevision:1},t),false);
+ active=false;
+ assert.equal(await authorize(request,t),false);
+});
+test("foreign membership and policy records cannot authorize even a manager",async()=>{
+ for(const [key,patch] of [["membership",{businessId:"foreign",role:"MANAGER"}],["membership",{userId:"foreign",role:"MANAGER"}],["policy",{businessId:"foreign"}],["policy",{userId:"foreign"}],["booking",{businessId:"foreign"}]]){
+  const t=fixture(),original=t[key];
+  t[key]=async()=>({...await original(),...patch});
+  assert.equal(await authorize(request,t),false);
+ }
+});
+test("all appointment access does not imply contact or mutation permission",async()=>{
+ const t=fixture();
+ t.policy=async()=>({...await fixture().policy(),grants:["ALL_APPOINTMENTS"]});
+ t.booking=async()=>({...await fixture().booking(),staffUserId:"colleague"});
+ assert.equal(await authorize(request,t),true);
+ for(const action of ["contact","edit","cancel"])assert.equal(await authorize({...request,action,expectedRevision:1},t),false);
+});
