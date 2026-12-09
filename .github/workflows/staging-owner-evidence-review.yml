@@ -1,0 +1,35 @@
+name: Staging owner evidence review
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: Completed backend verification run ID
+        required: true
+        type: string
+permissions:
+  contents: read
+  actions: read
+jobs:
+  review:
+    if: github.ref == 'refs/heads/boustio-release-integration'
+    environment: boustio-staging
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Verify release evidence after environment review
+        env:
+          GH_EVIDENCE_TOKEN: ${{ github.token }}
+          EVIDENCE_RUN_ID: ${{ inputs.run_id }}
+          RELEASE_SHA: ${{ github.sha }}
+        run: |
+          node <<'NODE'
+          const {readWorkflowEvidence}=require('./staging-backend/workflow-evidence-reader.cjs');
+          const id=process.env.EVIDENCE_RUN_ID;
+          if(!/^[1-9][0-9]*$/.test(id))throw Error('Invalid run ID');
+          readWorkflowEvidence({runId:Number(id),release:process.env.RELEASE_SHA,token:process.env.GH_EVIDENCE_TOKEN}).then(result=>{
+            console.log('Authenticated release evidence:',result);
+            console.log('Diagnostic only: environment passage does not establish reviewer identity or activation approval.');
+          }).catch(e=>{console.error(e.message);process.exitCode=1;});
+          NODE
