@@ -92,6 +92,25 @@ test('customer booking and employee calendar enforce independent identities and 
     await business.collection('memberships').doc(foreign.uid).set({ ...grant, uid: foreign.uid });
     await request(calendar, foreign.token, 403);
 
+    const directory = 'business-customers?slug=' + slug;
+    await request(directory, employee.token, 403);
+    await membership.update({grants:['READ_CALENDAR','READ_CUSTOMERS']});
+    assert.ok((await request(directory, employee.token, 200)).customers.some(row=>row.id===customer.uid));
+    await request(directory, foreign.token, 403);
+    await membership.update({grants:['READ_CALENDAR']});
+    await request(directory, employee.token, 403);
+    for (const action of ['cancel','reschedule']) {
+      const body={slug,id:booking.id,action,revision:0,...(action==='reschedule'?{date,start:'11:00'}:{})};
+      const response=await fetch('http://127.0.0.1:5000/api/business-manage',{
+        method:'POST',headers:{Authorization:'Bearer '+employee.token,'Content-Type':'application/json','X-Boustio-Synthetic':'emulator-test'},body:JSON.stringify(body)
+      });
+      assert.equal(response.status,403);
+      assert.deepEqual((await appointment.get()).data(),original);
+    }
+    await membership.update({active:false});
+    await request(calendar, employee.token, 403);
+    await request(directory, employee.token, 403);
+
     await membership.delete();
     await request(calendar, employee.token, 403);
     await membership.set(grant);
