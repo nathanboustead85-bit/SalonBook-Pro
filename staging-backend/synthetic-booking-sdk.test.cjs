@@ -64,6 +64,13 @@ test('real emulator transaction concurrency and replay',async()=>{
  const appointments=(await ref.collection('appointments').get()).docs;
  const receipts=(await ref.collection('bookingRequests').get()).docs;
  const locks=(await ref.collection('bookingLocks').get()).docs;
+ const {verifyAppointmentInventory}=require('./appointment-integrity.cjs');
+ const rows=docs=>docs.map(doc=>({...doc.data(),id:doc.id}));
+ const inventory={appointments:rows(appointments),receipts:rows(receipts),locks:rows(locks)};
+ a.deepEqual(verifyAppointmentInventory(inventory),{appointments:2,receipts:2,locks:12});
+ // Simulate a missing lock in the audit input only; never mutate the database.
+ a.throws(()=>verifyAppointmentInventory({...inventory,locks:inventory.locks.slice(1)}),/Inventory count mismatch/);
+ a.equal((await ref.collection('bookingLocks').get()).size,12);
  const expected=new Map();
  const digest=value=>createHash('sha256').update(value).digest('hex');
  const minute=value=>Number(value.slice(0,2))*60+Number(value.slice(3));
