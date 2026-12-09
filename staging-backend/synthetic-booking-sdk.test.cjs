@@ -60,6 +60,35 @@ test('real emulator transaction concurrency and replay',async()=>{
  a.equal((await ref.collection('appointments').get()).size,2);
  a.equal((await ref.collection('bookingRequests').get()).size,2);
  a.equal((await ref.collection('bookingLocks').get()).size,12);
+ // Read-only integrity audit in the isolated emulator, not in the restricted writer.
+ const appointments=(await ref.collection('appointments').get()).docs;
+ const receipts=(await ref.collection('bookingRequests').get()).docs;
+ const locks=(await ref.collection('bookingLocks').get()).docs;
+ const expected=new Map();
+ const digest=value=>createHash('sha256').update(value).digest('hex');
+ const minute=value=>Number(value.slice(0,2))*60+Number(value.slice(3));
+ for(const doc of appointments){
+  const row=doc.data();
+  a.equal(row.synthetic,true);a.equal(row.status,'confirmed');
+  const start=minute(row.start),end=minute(row.end);
+  a.ok(Number.isInteger(start)&&Number.isInteger(end)&&start>=0&&end<1440&&start<end&&start%5===0&&end%5===0);
+  const receipt=receipts.find(r=>r.id===doc.id);
+  a.ok(receipt);a.equal(receipt.data().synthetic,true);
+  a.equal(receipt.data().fingerprint,digest(JSON.stringify([row.date,row.start,row.serviceId,row.staffId])));
+  for(let t=start;t<end;t+=5){
+   const key=digest(row.date+':'+row.staffId+':'+t);
+   a.equal(expected.has(key),false,'Overlapping appointments');
+   expected.set(key,doc.id);
+  }
+ }
+ a.equal(receipts.length,appointments.length,'Orphaned receipt');
+ a.equal(locks.length,expected.size,'Missing or extra lock');
+ for(const lock of locks){
+  a.ok(expected.has(lock.id),'Orphaned lock');
+  a.equal(lock.data().synthetic,true);
+  a.equal(lock.data().appointmentId,expected.get(lock.id),'Incorrect lock owner');
+ }
+
  const {createStore}=require('./staging-firestore-adapter.cjs');
  const snapshot=await createStore(facade,auth.app).readOwnerSnapshot(uid,slug,501);
  a.equal(snapshot.rows.length,2);
