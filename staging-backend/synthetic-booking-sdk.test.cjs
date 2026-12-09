@@ -27,7 +27,7 @@ test('real emulator transaction concurrency and replay',async()=>{
  const handler=createBookingComposition({approved:true,endpoint,loadWriter:()=>({db:facade,clock:()=>100,environment:{GCLOUD_PROJECT:'boustio-staging'}}),getServiceToken:async audience=>{a.equal(audience,endpoint);return 'service.test.token';},fetcher:async(url,options)=>{
  a.equal(url,endpoint);a.equal(options.headers.Authorization,'Bearer service.test.token');
  const session=await verify(JSON.parse(options.body).authorization);
- return {status:session?200:401,headers:{get:()=> 'application/json'},json:async()=>session};
+ return new Response(JSON.stringify(session),{status:session?200:401,headers:{'content-type':'application/json'}});
  }});
  let lost=true,generated=0;
  const integratedSubmit=createSubmission({approved:true,origin:'https://boustio-staging.web.app',makeId:()=>{generated++;return 'integrated';},fetcher:async(url,options)=>{
