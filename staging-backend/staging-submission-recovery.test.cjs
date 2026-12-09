@@ -32,3 +32,43 @@ test('disabled and unauthenticated clients never invoke transport',async()=>{
  await a.rejects(client(transport,false)(selection,token),/Staging unavailable/);
  await a.rejects(client(transport)(selection,'invalid'),/Sign in required/);
 });
+
+const {bindForm}=require('../website/book/staging-form.js');
+function formFixture(){
+ const user={uid:'E5sYhpGqSbbUERwRm72GGP8LA0o2',emailVerified:true,getIdToken:async refresh=>{a.equal(refresh,true);return token;}};
+ const identity={currentUser:user};
+ const elements={booking:{addEventListener(name,fn){a.equal(name,'submit');this.submit=fn;}},status:{},submit:{},service:{value:'s'},staff:{value:'t'},date:{value:selection.date},start:{value:selection.start}};
+ return {user,identity,elements,document:{getElementById:id=>elements[id]},run:()=>elements.booking.submit({preventDefault(){}})};
+}
+test('session loss during token refresh prevents booking submission',async()=>{
+ const f=formFixture();
+ f.user.getIdToken=async()=>{f.identity.currentUser=null;return token;};
+ bindForm({...f,approved:true,submit:async()=>a.fail('Unexpected submission')});
+ await f.run();
+ a.match(f.elements.status.textContent,/sign-in required/);
+});
+test('verification withdrawal during token refresh prevents submission',async()=>{
+ const f=formFixture();
+ f.user.getIdToken=async()=>{f.user.emailVerified=false;return token;};
+ bindForm({...f,approved:true,submit:async()=>a.fail('Unexpected submission')});
+ await f.run();
+ a.match(f.elements.status.textContent,/sign-in required/);
+});
+test('session change during successful booking hides reference and prevents repeat',async()=>{
+ const f=formFixture();let calls=0;
+ bindForm({...f,approved:true,submit:async()=>{calls++;f.identity.currentUser=null;return appointmentId;}});
+ await f.run();
+ a.match(f.elements.status.textContent,/Session changed/);
+ a.ok(!f.elements.status.textContent.includes(appointmentId));
+ a.equal(f.elements.submit.disabled,true);
+ f.identity.currentUser=f.user;
+ await f.run();
+ a.equal(calls,1);
+});
+test('unchanged verified session displays successful booking reference',async()=>{
+ const f=formFixture();
+ bindForm({...f,approved:true,submit:async(s,t)=>{a.deepEqual(s,selection);a.equal(t,token);return appointmentId;}});
+ await f.run();
+ a.ok(f.elements.status.textContent.includes(appointmentId));
+ a.equal(f.elements.submit.disabled,true);
+});
