@@ -18,7 +18,7 @@ test('runtime loader selects the named Firestore database',()=>{
  let loadRuntime,loadVerifier,loadWriter,calls=0;
  const imports={
   'firebase-functions/v2/https':{onRequest:(_options,handler)=>handler},
-  './calendar-entry.cjs':{createCalendarEntry(options){
+  './calendar-entry.cjs':{createIdentityBoundCalendar(options){
    a.equal(options.approved,false);
    loadRuntime=options.loadRuntime;
    return ()=>{};
@@ -76,7 +76,7 @@ test('all three runtime loaders reject wrong project and emulator environments b
   vm.runInNewContext(fs.readFileSync(require.resolve('./index.cjs'),'utf8'),{
    exports:{},process:{env},require(name){
     if(name==='firebase-functions/v2/https')return {onRequest:(_,handler)=>handler};
-    if(name==='./calendar-entry.cjs')return {createCalendarEntry(o){loaders.push(o.loadRuntime);return ()=>{};}};
+    if(name==='./calendar-entry.cjs')return {createIdentityBoundCalendar(o){loaders.push(o.loadRuntime);return ()=>{};}};
     if(name==='./identity-runtime.cjs')return {createDisabledSdkRuntime(o){loaders.push(o.loadWriter,o.loadVerifier);return {writer:()=>{},verifier:()=>{}};}};
     a.fail('Unexpected SDK initialization: '+name);
    }
@@ -84,4 +84,18 @@ test('all three runtime loaders reject wrong project and emulator environments b
   a.equal(loaders.length,3);
   for(const load of loaders)a.throws(load,/Wrong .*runtime|Wrong runtime/);
  }
+});
+
+test('identity-bound calendar fails closed before SDK load and skips identity when disabled',async()=>{
+ const {createIdentityBoundCalendar}=require('./calendar-entry.cjs');
+ let reads=0,loads=0;
+ for(const identity of [null,{projectId:'wrong',email:'boustio-staging-calendar@boustio-staging.iam.gserviceaccount.com'},{projectId:'boustio-staging',email:'boustio-staging-booking-writer@boustio-staging.iam.gserviceaccount.com'}]){
+  const r=response();await createIdentityBoundCalendar({approved:true,readRuntimeIdentity:async()=>{reads++;return identity;},loadRuntime(){loads++;throw Error('Unexpected load');}})({},r);a.equal(r.code,503);
+ }
+ const r=response();await createIdentityBoundCalendar({approved:false,readRuntimeIdentity:async()=>{reads++;},loadRuntime(){loads++;}})({},r);a.equal(r.code,503);a.equal(reads,3);a.equal(loads,0);
+});
+test('correct calendar identity reaches runtime loader; unavailable identity does not',async()=>{
+ const {createIdentityBoundCalendar}=require('./calendar-entry.cjs');let loads=0;
+ for(const valid of [false,true]){const r=response();await createIdentityBoundCalendar({approved:true,readRuntimeIdentity:async()=>{if(!valid)throw Error('Unavailable');return {projectId:'boustio-staging',email:'boustio-staging-calendar@boustio-staging.iam.gserviceaccount.com'};},loadRuntime(){loads++;throw Error('Test stop');}})({},r);a.equal(r.code,503);}
+ a.equal(loads,1);
 });
