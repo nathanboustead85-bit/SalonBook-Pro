@@ -46,6 +46,8 @@ jobs:
         run: node --test staging-backend/owner-review-reader.test.cjs
       - name: Verify restricted gateway transport
         run: node --test staging-backend/gateway-transport.test.cjs staging-backend/gateway-response.test.cjs
+      - name: Verify synthetic appointment inventory integrity
+        run: node --test staging-backend/appointment-integrity.test.cjs
       - name: Report physical Samsung staging approval blockers
         run: node staging-backend/physical-test-preflight.cjs
       - name: Verify disabled handler and approval boundary
