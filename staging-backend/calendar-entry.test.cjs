@@ -23,7 +23,7 @@ test('runtime loader selects the named Firestore database',()=>{
    loadRuntime=options.loadRuntime;
    return ()=>{};
   }},
-  './identity-runtime.cjs':{createDisabledIdentityRuntime(options){loadVerifier=options.loadVerifier;return {writer:()=>{},verifier:()=>{}};}},
+  './identity-runtime.cjs':{createDisabledSdkRuntime(options){loadVerifier=options.loadVerifier;return {writer:()=>{},verifier:()=>{}};}},
   'firebase-admin/app':{getApps:()=>[],initializeApp(options,name){
    a.equal(options.projectId,'boustio-staging');
    a.ok(['boustio-calendar','boustio-booking-verifier'].includes(name));
