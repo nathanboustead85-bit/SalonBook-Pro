@@ -34,6 +34,8 @@ jobs:
         run: node --test staging-backend/google-sdk-dependencies.test.cjs
       - name: Verify release-bound owner approval evidence
         run: node --test staging-backend/owner-approval-evidence.test.cjs
+      - name: Verify workflow evidence provenance
+        run: node --test staging-backend/workflow-evidence.test.cjs
       - name: Report physical Samsung staging approval blockers
         run: node staging-backend/physical-test-preflight.cjs
       - name: Verify disabled handler and approval boundary
