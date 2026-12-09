@@ -1,7 +1,9 @@
 package uk.co.boustio.staging;
 /** Identity provider boundary; no production Firebase configuration or network access. */
 final class StagingIdentityAdapter {
- record Identity(String project,String uid,boolean verified,String token,long expiry){}
+ record Identity(String project,String uid,boolean verified,String token,long expiry){
+  @Override public String toString(){return "StagingIdentity[redacted]";}
+ }
  interface Provider { Identity refresh() throws Exception; void signOut(); }
  private final Provider provider;
  private final StagingSession session;
