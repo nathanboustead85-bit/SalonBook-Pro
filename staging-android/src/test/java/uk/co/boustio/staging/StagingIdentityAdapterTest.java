@@ -13,4 +13,15 @@ public class StagingIdentityAdapterTest {
   assertEquals(0,calls[0]);assertNull(session.current(1));
   adapter.signOut();assertEquals(1,calls[1]);assertNull(session.current(1));
  }
+ @Test public void diagnosticsNeverExposeCredentialsOrIdentity() {
+  String token="secret.token.fixture",uid="private-user";
+  var identity=new StagingIdentityAdapter.Identity("boustio-staging",uid,true,token,100);
+  var request=new CalendarTransport.Request(java.net.URI.create("https://example.invalid"),"Bearer "+token,5000,1048576,false);
+  var response=new CalendarTransport.Response(200,"application/json",uid.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+  assertEquals("StagingIdentity[redacted]",identity.toString());
+  assertEquals("CalendarRequest[redacted]",request.toString());
+  assertEquals("CalendarResponse[status=200]",response.toString());
+  assertEquals(token,identity.token());
+  assertEquals("Bearer "+token,request.authorization());
+ }
 }
