@@ -6,8 +6,12 @@ import java.util.function.BooleanSupplier;
 /** Offline transport contract. No socket or enabled network implementation. */
 public final class CalendarTransport {
     private CalendarTransport() {}
-    public record Request(URI uri, String authorization, int timeoutMillis, int maxBytes, boolean followRedirects) {}
-    public record Response(int status, String contentType, byte[] body) {}
+    public record Request(URI uri, String authorization, int timeoutMillis, int maxBytes, boolean followRedirects) {
+        @Override public String toString(){return "CalendarRequest[redacted]";}
+    }
+    public record Response(int status, String contentType, byte[] body) {
+        @Override public String toString(){return "CalendarResponse[status="+status+"]";}
+    }
     interface Exchange { Response execute(Request request) throws Exception; }
     interface Renderer { void clear(); void render(String json); }
     static void refresh(Supplier<String> token, BooleanSupplier online, Exchange exchange, Renderer renderer) {
