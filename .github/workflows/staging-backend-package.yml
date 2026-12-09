@@ -114,81 +114,9 @@ jobs:
           "$AAPT" dump badging "$APK" | grep "^package: name='uk.co.boustio.staging'"
           "$AAPT" dump xmltree "$APK" AndroidManifest.xml > "$RUNNER_TEMP/staging-sdk-manifest"
           ! grep -E 'android.permission.INTERNET|FirebaseInitProvider' "$RUNNER_TEMP/staging-sdk-manifest"
-          grep -E 'android:allowBackup.*0x0
-      - name: Verify customer booking transaction to Android calendar
-        env:
-          GCLOUD_PROJECT: demo-boustio
-        run: |
-          npm install --no-save --package-lock=false firebase-admin@13.4.0 firebase-tools@14.22.0 playwright@1.51.1
-          npx --no-install playwright install --with-deps chromium
-          npx --no-install firebase emulators:exec --config firebase.phase73.json --only auth,firestore --project demo-boustio "node --test tests/web-android-gateway.test.cjs"
-      - name: Enable KVM for isolated Android emulator
-        run: |
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
-          sudo udevadm control --reload-rules
-          sudo udevadm trigger --name-match=kvm
-      - name: Run real Android Firebase Auth SDK against local emulator
-        uses: reactivecircus/android-emulator-runner@v2
-        env:
-          GCLOUD_PROJECT: demo-boustio
-        with:
-          api-level: 35
-          arch: x86_64
-          target: google_apis
-          script: |
-            npx --no-install firebase emulators:exec --config firebase.phase73.json --only auth,firestore --project demo-boustio "node --test tests/android-auth-calendar.test.cjs"
-            gradle --no-daemon :staging-android:connectedDebugAndroidTest -PstagingSdkPreparation -Pandroid.testInstrumentationRunnerArguments.class=uk.co.boustio.staging.AbandonedAuthTaskTest
- "$RUNNER_TEMP/staging-sdk-manifest"
-          grep -E 'android:usesCleartextTraffic.*0x0
-      - name: Verify customer booking transaction to Android calendar
-        env:
-          GCLOUD_PROJECT: demo-boustio
-        run: |
-          npm install --no-save --package-lock=false firebase-admin@13.4.0 firebase-tools@14.22.0 playwright@1.51.1
-          npx --no-install playwright install --with-deps chromium
-          npx --no-install firebase emulators:exec --config firebase.phase73.json --only auth,firestore --project demo-boustio "node --test tests/web-android-gateway.test.cjs"
-      - name: Enable KVM for isolated Android emulator
-        run: |
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
-          sudo udevadm control --reload-rules
-          sudo udevadm trigger --name-match=kvm
-      - name: Run real Android Firebase Auth SDK against local emulator
-        uses: reactivecircus/android-emulator-runner@v2
-        env:
-          GCLOUD_PROJECT: demo-boustio
-        with:
-          api-level: 35
-          arch: x86_64
-          target: google_apis
-          script: |
-            npx --no-install firebase emulators:exec --config firebase.phase73.json --only auth,firestore --project demo-boustio "node --test tests/android-auth-calendar.test.cjs"
-            gradle --no-daemon :staging-android:connectedDebugAndroidTest -PstagingSdkPreparation -Pandroid.testInstrumentationRunnerArguments.class=uk.co.boustio.staging.AbandonedAuthTaskTest
- "$RUNNER_TEMP/staging-sdk-manifest"
-          grep -E 'android:fullBackupContent.*0x0
-      - name: Verify customer booking transaction to Android calendar
-        env:
-          GCLOUD_PROJECT: demo-boustio
-        run: |
-          npm install --no-save --package-lock=false firebase-admin@13.4.0 firebase-tools@14.22.0 playwright@1.51.1
-          npx --no-install playwright install --with-deps chromium
-          npx --no-install firebase emulators:exec --config firebase.phase73.json --only auth,firestore --project demo-boustio "node --test tests/web-android-gateway.test.cjs"
-      - name: Enable KVM for isolated Android emulator
-        run: |
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
-          sudo udevadm control --reload-rules
-          sudo udevadm trigger --name-match=kvm
-      - name: Run real Android Firebase Auth SDK against local emulator
-        uses: reactivecircus/android-emulator-runner@v2
-        env:
-          GCLOUD_PROJECT: demo-boustio
-        with:
-          api-level: 35
-          arch: x86_64
-          target: google_apis
-          script: |
-            npx --no-install firebase emulators:exec --config firebase.phase73.json --only auth,firestore --project demo-boustio "node --test tests/android-auth-calendar.test.cjs"
-            gradle --no-daemon :staging-android:connectedDebugAndroidTest -PstagingSdkPreparation -Pandroid.testInstrumentationRunnerArguments.class=uk.co.boustio.staging.AbandonedAuthTaskTest
- "$RUNNER_TEMP/staging-sdk-manifest"
+          grep -E 'android:allowBackup.*0x0$' "$RUNNER_TEMP/staging-sdk-manifest"
+          grep -E 'android:usesCleartextTraffic.*0x0$' "$RUNNER_TEMP/staging-sdk-manifest"
+          grep -E 'android:fullBackupContent.*0x0$' "$RUNNER_TEMP/staging-sdk-manifest"
           grep 'android:dataExtractionRules' "$RUNNER_TEMP/staging-sdk-manifest"
           "$AAPT" dump xmltree "$APK" res/xml/staging_data_extraction_rules.xml > "$RUNNER_TEMP/staging-extraction-rules"
           grep 'E: cloud-backup' "$RUNNER_TEMP/staging-extraction-rules"
