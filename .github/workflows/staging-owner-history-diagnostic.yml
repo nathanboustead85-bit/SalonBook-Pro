@@ -24,6 +24,15 @@ jobs:
             console.log('Staging review count:',relevant.length);
             console.log('Explicit approval present:',relevant.some(r=>r.state==='approved'&&Number.isSafeInteger(r.user?.id)));
             if(relevant.length!==1||relevant[0].state!=='approved'||!Number.isSafeInteger(relevant[0].user?.id))throw Error('Explicit review evidence missing or ambiguous');
-            console.log('Historical review metadata available; trusted owner identity still unverified.');
+            const repoResponse=await fetch('https://api.github.com/repos/nathanboustead85-bit/SalonBook-Pro',{headers:{Authorization:'Bearer '+process.env.GH_TOKEN,Accept:'application/vnd.github+json'},redirect:'error',signal:AbortSignal.timeout(10000)});
+            if(repoResponse.status!==200)throw Error('Repository identity unavailable');
+            const repo=await repoResponse.json();
+            if(repo.full_name!=='nathanboustead85-bit/SalonBook-Pro'||repo.id!==1438383994||repo.owner?.type!=='User'||!Number.isSafeInteger(repo.owner.id))throw Error('Repository owner identity mismatch');
+            const environment=relevant[0].environments.filter(e=>e.name==='boustio-staging');
+            if(environment.length!==1||!Number.isSafeInteger(environment[0].id)||environment[0].id<=0)throw Error('Environment identity missing');
+            if(relevant[0].user.id!==repo.owner.id)throw Error('Reviewer is not repository owner');
+            console.log('Historical reviewer matches authenticated repository owner: true');
+            console.log('Recorded staging environment ID:',environment[0].id);
+            console.log('Diagnostic only: current environment configuration and release activation remain unverified.');
           })().catch(e=>{console.error(e.message);process.exitCode=1});
           NODE
