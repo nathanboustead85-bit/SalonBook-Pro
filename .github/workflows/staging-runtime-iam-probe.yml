@@ -71,14 +71,20 @@ jobs:
               printf '%s: %s\n' "$permission" "$actual"
             fi
           }
-          check datastore.entities.get CAN_ACCESS
-          check datastore.entities.list CAN_ACCESS
           check firebaseauth.users.get CAN_ACCESS
-          check datastore.entities.create CANNOT_ACCESS
-          check datastore.entities.update CANNOT_ACCESS
-          check datastore.entities.delete CANNOT_ACCESS
           check firebaseauth.users.update CANNOT_ACCESS
-          echo 'Project-level policy checks only; database-specific conditions require separate verification.'
+          for database in boustio-synthetic '(default)'; do
+            resource="//firestore.googleapis.com/projects/boustio-staging/databases/$database"
+            echo "Evaluating database resource: $resource"
+            expected=CANNOT_ACCESS
+            if [[ "$database" == boustio-synthetic ]]; then expected=CAN_ACCESS; fi
+            check datastore.entities.get "$expected"
+            check datastore.entities.list "$expected"
+            check datastore.entities.create CANNOT_ACCESS
+            check datastore.entities.update CANNOT_ACCESS
+            check datastore.entities.delete CANNOT_ACCESS
+          done
+          echo 'Policy evaluation only. Unsupported resources or incomplete visibility remain unverified; no data operations performed.'
           exit "$failed"
       - name: Enforce verification completeness
         if: always()
