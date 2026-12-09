@@ -18,3 +18,9 @@ function createDisabledGoogleRuntime({oauthClient,readProject,readEmail,identity
  return createDisabledIdentityRuntime({...adapter,clock,loadWriter,loadVerifier,fetcher});
 }
 module.exports.createDisabledGoogleRuntime=createDisabledGoogleRuntime;
+
+const {createGoogleSdkDependencies}=require('./google-sdk-dependencies.cjs');
+function createDisabledSdkRuntime({environment=process.env,loadSdk=()=>require('google-auth-library'),...options}){
+ return createDisabledGoogleRuntime({...options,...createGoogleSdkDependencies({environment,loadSdk})});
+}
+module.exports.createDisabledSdkRuntime=createDisabledSdkRuntime;
