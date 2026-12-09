@@ -1,0 +1,33 @@
+name: Staging evidence compatibility
+on:
+  push:
+    branches: [boustio-release-integration]
+    paths: ['.github/workflows/staging-evidence-compatibility.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  compatibility:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Check authenticated evidence metadata
+        env:
+          GH_EVIDENCE_TOKEN: ${{ github.token }}
+        run: |
+          node <<'NODE'
+          const {readWorkflowEvidence}=require('./staging-backend/workflow-evidence-reader.cjs');
+          const token=process.env.GH_EVIDENCE_TOKEN;
+          const fetcher=async(url,options)=>{
+            const r=await fetch(url,options);
+            console.log('HTTP status:',r.status);
+            if(r.status===200){
+              const data=await r.clone().json();
+              if(Array.isArray(data.jobs))console.log('Job metadata:',data.jobs.map(j=>({name:j.name,hasAttempt:Number.isSafeInteger(j.run_attempt),hasSha:typeof j.head_sha==='string'})));
+            }
+            return r;
+          };
+          readWorkflowEvidence({runId:48378043271,release:'6bb489fcb720cd50dbbe3832e510e0d76a40d7f2',token,fetcher}).then(r=>console.log('Verified historical workflow:',r)).catch(e=>{console.error(e.message);process.exitCode=1;});
+          NODE
