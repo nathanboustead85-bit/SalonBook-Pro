@@ -267,3 +267,21 @@ test('verifier response is bounded and malformed payloads fail closed',async()=>
  await a.rejects(streamed(req.authorization),/too large/);
  a.equal(cancelled,true);
 });
+
+test('recovery never confirms missing or inconsistent appointment and lock records',async()=>{
+ for(const damage of ['missing-appointment','foreign-appointment','changed-start','missing-lock','foreign-lock','invalid-end','foreign-receipt']){
+  const f=fixture(),first=await f.book(req),id=first.body.appointmentId,base='previewBusinesses/'+slug;
+  const appointment=base+'/appointments/'+id,receipt=base+'/bookingRequests/'+id;
+  const lock=[...f.data.keys()].find(k=>k.startsWith(base+'/bookingLocks/'));
+  if(damage==='missing-appointment')f.data.delete(appointment);
+  if(damage==='foreign-appointment')f.data.get(appointment).synthetic=false;
+  if(damage==='changed-start')f.data.get(appointment).start='10:15';
+  if(damage==='missing-lock')f.data.delete(lock);
+  if(damage==='foreign-lock')f.data.get(lock).appointmentId='foreign';
+  if(damage==='invalid-end')f.data.get(appointment).end='09:00';
+  if(damage==='foreign-receipt')f.data.get(receipt).synthetic=false;
+  const before=JSON.stringify([...f.data]);
+  a.equal((await f.book(req)).status,damage==='foreign-receipt'?409:503,damage);
+  a.equal(JSON.stringify([...f.data]),before);
+ }
+});
