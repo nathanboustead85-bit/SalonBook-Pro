@@ -228,3 +228,24 @@ test('combined Google runtime remains disabled without touching SDK dependencies
   await handler({},res);a.equal(res.code,503);a.equal(res.body.error,'Unavailable');
  }
 });
+
+test('booking HTTP rejects malformed and oversized raw bodies before loading writer',async()=>{
+ const {createBookingEntry}=require('./booking-http-entry.cjs');
+ let loads=0;
+ const entry=createBookingEntry({approved:true,loadWriter:()=>{loads++;throw Error('unexpected');},verifyRemoteSession:async()=>null});
+ for(const rawBody of [undefined,'{}',Buffer.alloc(4097),Buffer.from('{'),Buffer.from('null'),Buffer.from('[]'),Buffer.from('1')]){
+  const res={set(){},status(s){this.code=s;return this;},json(){}};
+  await entry({method:'POST',originalUrl:req.url,headers:{origin:req.origin,'content-type':'application/json'},rawBody,body:req.body},res);
+  a.equal(res.code,400);
+ }
+ a.equal(loads,0);
+});
+test('booking HTTP uses validated raw JSON rather than a conflicting parsed body',async()=>{
+ const {createBookingEntry}=require('./booking-http-entry.cjs');
+ const f=fixture();
+ const entry=createBookingEntry({approved:true,loadWriter:()=>({db:f.db,clock:()=>100,environment:{GCLOUD_PROJECT:'boustio-staging'}}),verifyRemoteSession:async()=>({uid,projectId:'boustio-staging',verified:true,revoked:false,emailVerified:true,provider:'password',expiresAt:200})});
+ const res={set(){},status(s){this.code=s;return this;},json(b){this.body=b;}};
+ await entry({method:'POST',originalUrl:req.url,headers:{origin:req.origin,'content-type':'application/json',authorization:req.authorization},rawBody:Buffer.from(JSON.stringify(req.body)),body:{...req.body,start:'12:00'}},res);
+ a.equal(res.code,200);
+ a.equal(f.data.get('previewBusinesses/'+slug+'/appointments/'+res.body.appointmentId).start,'10:00');
+});
