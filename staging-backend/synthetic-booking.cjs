@@ -24,7 +24,20 @@ function createSyntheticBooking({db,auth,clock,environment,verify=verifySession}
    const s=(await tx.get(setup)).data(),c=(await tx.get(business)).data();
    if(!s?.details||c?.syntheticOwner!==OWNER||c.business?.slug!==slug||c.business?.acceptingBookings!==false||c.syntheticBookingTest!==true)return {status:403};
    const previous=(await tx.get(receipt)).data();
-   if(previous)return previous.fingerprint===fingerprint?{status:200,body:{synthetic:true,appointmentId:id,acceptingBookings:false}}:{status:409};
+   if(previous){
+    if(previous.synthetic!==true||previous.fingerprint!==fingerprint)return {status:409};
+    const saved=(await tx.get(appointment)).data();
+    if(!saved||saved.synthetic!==true||saved.status!=='confirmed'||saved.date!==b.date||saved.start!==b.start||saved.staffId!==b.staffId||saved.serviceId!==b.serviceId)return {status:503};
+    if(typeof saved.end!=='string'||!/^([01]\\d|2[0-3]):[0-5]\\d$/.test(saved.end))return {status:503};
+    const minute=value=>Number(value.slice(0,2))*60+Number(value.slice(3));
+    const from=minute(saved.start),to=minute(saved.end);
+    if(from%5||to%5||to<=from||to-from>180)return {status:503};
+    for(let t=from;t<to;t+=5){
+     const lock=(await tx.get(business.collection('bookingLocks').doc(hash(b.date+':'+b.staffId+':'+t)))).data();
+     if(lock?.synthetic!==true||lock.appointmentId!==id)return {status:503};
+    }
+    return {status:200,body:{synthetic:true,appointmentId:id,acceptingBookings:false}};
+   }
    const service=c.services?.find(x=>x.id===b.serviceId),staff=c.staff?.find(x=>x.id===b.staffId);
    if(!service||!staff||!Number.isInteger(service.durationMinutes)||service.durationMinutes<5||service.durationMinutes>180)return {status:400};
    const slot=c.syntheticTestSlots?.find(x=>x.date===b.date&&x.start===b.start&&x.staffId===b.staffId&&x.serviceId===b.serviceId);
