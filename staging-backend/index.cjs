@@ -27,9 +27,9 @@ function loadWriterRuntime(){
  const app=getApps().find(a=>a.name==='boustio-booking-writer')||initializeApp({projectId:'boustio-staging'},'boustio-booking-writer');
  return {db:getFirestore(app,'boustio-synthetic'),clock:()=>Math.floor(Date.now()/1000),environment:process.env};
 }
-// Network transport remains unavailable; approval remains hard-disabled.
-const unavailable=()=>{throw Error('Runtime approval required');};
-const identityRuntime=createDisabledSdkRuntime({clock:()=>Math.floor(Date.now()/1000),loadWriter:loadWriterRuntime,loadVerifier:loadVerifierRuntime,fetcher:unavailable});
+// Transport is lazy and remains unreachable while runtime approval is false.
+const fetchVerifier=(...args)=>globalThis.fetch(...args);
+const identityRuntime=createDisabledSdkRuntime({clock:()=>Math.floor(Date.now()/1000),loadWriter:loadWriterRuntime,loadVerifier:loadVerifierRuntime,fetcher:fetchVerifier});
 exports.stagingBookingVerifier=onRequest({region:'europe-west2',maxInstances:1,timeoutSeconds:15,memory:'256MiB',invoker:'private',serviceAccount:'boustio-staging-auth-verifier@boustio-staging.iam.gserviceaccount.com'},identityRuntime.verifier);
 
 exports.stagingBookingWriter=onRequest({region:'europe-west2',maxInstances:1,timeoutSeconds:15,memory:'256MiB',invoker:'private',serviceAccount:'boustio-staging-booking-writer@boustio-staging.iam.gserviceaccount.com'},identityRuntime.writer);
