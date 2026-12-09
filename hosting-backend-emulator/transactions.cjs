@@ -10,6 +10,16 @@ async function allowed(tx,ref,actor,action){
  const m=(await tx.get(ref.collection('memberships').doc(actor.uid))).data();
  return !!m&&m.synthetic===true&&m.active===true&&m.uid===actor.uid&&m.business===ref.id&&(m.role==='OWNER'||(m.role==='EMPLOYEE'&&Array.isArray(m.grants)&&m.grants.includes(action)));
 }
+// Retry only explicitly aborted transactions, never an unknown commit outcome.
+async function runWithContentionRecovery(db,work){
+ for(let attempt=0;;attempt++){
+  try{return await db.runTransaction(work);}
+  catch(error){
+   if(attempt>=2||!(error?.code===10||error?.code==='ABORTED'||error?.code==='aborted'))throw error;
+   await new Promise(resolve=>setTimeout(resolve,100*(attempt+1)));
+  }
+ }
+}
 async function book(input,uid,actor=null){
  if(process.env.FIRESTORE_EMULATOR_HOST!=='127.0.0.1:8080')throw Error('Emulator required');
  const {slug,service,staff,date,start,key}=input;
@@ -17,7 +27,7 @@ async function book(input,uid,actor=null){
  const d=new Date(date+'T00:00:00Z');
  if(!Number.isFinite(+d)||d.toISOString().slice(0,10)!==date||date<=new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/London',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date()))return {status:400};
  const db=getFirestore(),ref=db.collection('previewBusinesses').doc(slug),id=ref.collection('appointments').doc('synthetic-'+key),lock=ref.collection('bookingLocks').doc(staff+'_'+date);
- return db.runTransaction(async tx=>{
+ return runWithContentionRecovery(db,async tx=>{
  const [business,existing,guard]=await Promise.all([tx.get(ref),tx.get(id),tx.get(lock)]);
  if(actor!==null&&!(await allowed(tx,ref,actor,'CREATE')))return {status:403};
  const c=business.data();
@@ -41,7 +51,7 @@ async function manage(input,uid,businessScope=null){
  const owner=uid;
  if(!valid(slug)||!/^synthetic-[a-zA-Z0-9-]{1,80}$/.test(id)||typeof owner!=='string'||!owner||!['cancel','reschedule'].includes(action)||!Number.isInteger(revision)||revision<0)return {status:400};
  const db=getFirestore(),ref=db.collection('previewBusinesses').doc(slug),doc=ref.collection('appointments').doc(id);
- return db.runTransaction(async tx=>{
+ return runWithContentionRecovery(db,async tx=>{
  const [business,snap]=await Promise.all([tx.get(ref),tx.get(doc)]);
  if(businessScope!==null&&!(await allowed(tx,ref,businessScope,action==='cancel'?'CANCEL':'AMEND')))return {status:403};
  const c=business.data(),a=snap.data();
