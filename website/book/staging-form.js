@@ -18,8 +18,8 @@ function bindForm({document,approved,identity,submit}){
    const [serviceId,staffId,date,start]=fields.map(f=>f.value);
    pending=true;fields.forEach(f=>f.disabled=true);
    const id=await submit({serviceId,staffId,date,start},token);
-   if(identity.currentUser!==user||user.uid!==OWNER||user.emailVerified!==true)throw Error("identity changed");
    confirmed=true;pending=false;
+   if(identity.currentUser!==user||user.uid!==OWNER||user.emailVerified!==true){status.textContent="Session changed. Sign in again to check booking status.";return;}
    status.textContent="Test booking confirmed. Reference: "+id;
   }catch{
    status.textContent=pending?"Booking not confirmed. Retry the same selection.":"Verified staging sign-in required.";
