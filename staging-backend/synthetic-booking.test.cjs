@@ -142,7 +142,7 @@ test('private verifier HTTP transport to writer: success, revoked replay and ser
   a.equal(url,endpoint);a.equal(opts.headers.Authorization,'Bearer service.token.sig');
   if(denied)return {status:403};
   const r=response();await verifier({method:opts.method,headers:{'content-type':opts.headers['Content-Type']},rawBody:Buffer.from(opts.body)},r);
-  return {status:r.code,headers:{get:()=> 'application/json'},json:async()=>r.body};
+  return new Response(JSON.stringify(r.body),{status:r.code,headers:{'content-type':'application/json'}});
  },loadWriter:()=>({db:f.db,clock:()=>100,environment:{GCLOUD_PROJECT:'boustio-staging'}})});
  const request={method:'POST',originalUrl:req.url,headers:{origin:req.origin,'content-type':'application/json',authorization:req.authorization},rawBody:Buffer.from(JSON.stringify(req.body)),body:req.body};
  const first=response();await entry(request,first);a.equal(first.code,200);
