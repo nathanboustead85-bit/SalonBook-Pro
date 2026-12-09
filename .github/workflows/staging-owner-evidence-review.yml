@@ -1,5 +1,8 @@
 name: Staging owner evidence review
 on:
+  push:
+    branches: [boustio-release-integration]
+    paths: ['.github/workflows/staging-owner-evidence-review.yml']
   workflow_dispatch:
     inputs:
       run_id:
@@ -10,8 +13,13 @@ permissions:
   contents: read
   actions: read
 jobs:
+  registration:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo 'Workflow registered; no environment approval or deployment requested.'
   review:
-    if: github.ref == 'refs/heads/boustio-release-integration'
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/boustio-release-integration'
     environment: boustio-staging
     runs-on: ubuntu-latest
     steps:
