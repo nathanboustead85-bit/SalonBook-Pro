@@ -68,3 +68,20 @@ test('calendar entry rejects default, missing and other database IDs before Fire
  }
  a.equal(accesses,0);
 });
+
+test('all three runtime loaders reject wrong project and emulator environments before SDK initialization',()=>{
+ const vm=require('node:vm'),fs=require('node:fs');
+ for(const env of [{},{GCLOUD_PROJECT:'demo-boustio-sdk'},{GCLOUD_PROJECT:'boustio-staging',FIRESTORE_EMULATOR_HOST:'127.0.0.1:8080'},{GCLOUD_PROJECT:'boustio-staging',FIREBASE_AUTH_EMULATOR_HOST:'127.0.0.1:9099'}]){
+  const loaders=[];
+  vm.runInNewContext(fs.readFileSync(require.resolve('./index.cjs'),'utf8'),{
+   exports:{},process:{env},require(name){
+    if(name==='firebase-functions/v2/https')return {onRequest:(_,handler)=>handler};
+    if(name==='./calendar-entry.cjs')return {createCalendarEntry(o){loaders.push(o.loadRuntime);return ()=>{};}};
+    if(name==='./identity-runtime.cjs')return {createDisabledSdkRuntime(o){loaders.push(o.loadWriter,o.loadVerifier);return {writer:()=>{},verifier:()=>{}};}};
+    a.fail('Unexpected SDK initialization: '+name);
+   }
+  });
+  a.equal(loaders.length,3);
+  for(const load of loaders)a.throws(load,/Wrong .*runtime|Wrong runtime/);
+ }
+});
