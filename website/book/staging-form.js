@@ -14,10 +14,11 @@ function bindForm({document,approved,identity,submit}){
    const user=identity.currentUser;
    if(!user||user.uid!==OWNER||user.emailVerified!==true)throw Error("identity");
    const token=await user.getIdToken(true);
-   if(identity.currentUser!==user)throw Error("identity changed");
+   if(identity.currentUser!==user||user.uid!==OWNER||user.emailVerified!==true)throw Error("identity changed");
    const [serviceId,staffId,date,start]=fields.map(f=>f.value);
    pending=true;fields.forEach(f=>f.disabled=true);
    const id=await submit({serviceId,staffId,date,start},token);
+   if(identity.currentUser!==user||user.uid!==OWNER||user.emailVerified!==true)throw Error("identity changed");
    confirmed=true;pending=false;
    status.textContent="Test booking confirmed. Reference: "+id;
   }catch{
