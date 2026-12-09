@@ -249,3 +249,21 @@ test('booking HTTP uses validated raw JSON rather than a conflicting parsed body
  a.equal(res.code,200);
  a.equal(f.data.get('previewBusinesses/'+slug+'/appointments/'+res.body.appointmentId).start,'10:00');
 });
+
+test('verifier response is bounded and malformed payloads fail closed',async()=>{
+ const {createTransport}=require('./booking-verifier-transport.cjs');
+ const {audience}=require('./service-identity.cjs');
+ const session={uid,projectId:'boustio-staging',verified:true,revoked:false,emailVerified:true,provider:'password',expiresAt:200};
+ const headers={'content-type':'application/json'};
+ let payload=JSON.stringify(session);
+ const transport=createTransport({approved:true,endpoint:audience,getServiceToken:async()=> 'service.token.sig',fetcher:async()=>new Response(payload,{headers})});
+ a.deepEqual(await transport(req.authorization),session);
+ for(const invalid of [' '.repeat(4097),'{',JSON.stringify({...session,extra:true}),new Uint8Array([255])]){
+  payload=invalid;await a.rejects(transport(req.authorization));
+ }
+ let cancelled=false;
+ const stream=new ReadableStream({start(controller){controller.enqueue(new Uint8Array(3000));controller.enqueue(new Uint8Array(2000));},cancel(){cancelled=true;}});
+ const streamed=createTransport({approved:true,endpoint:audience,getServiceToken:async()=> 'service.token.sig',fetcher:async()=>new Response(stream,{headers})});
+ await a.rejects(streamed(req.authorization),/too large/);
+ a.equal(cancelled,true);
+});
