@@ -64,3 +64,28 @@ test('cached SDK clients reject a changed runtime before invoking SDK methods', 
   await assert.rejects(deps.identityClient.fetchIdToken(audience), /Wrong runtime/);
   assert.equal(calls, 2);
 });
+
+test('disabled Google identity composition rejects requests without SDK or runtime access', async () => {
+  const {createDisabledGoogleRuntime} = require('./identity-runtime.cjs');
+  let calls = 0;
+  const forbidden = () => { calls++; throw Error('Unexpected dependency access'); };
+  const deps = createGoogleSdkDependencies({
+    environment: {GCLOUD_PROJECT: 'demo-boustio'},
+    loadSdk: forbidden
+  });
+  const runtime = createDisabledGoogleRuntime({
+    ...deps, clock: forbidden, loadWriter: forbidden,
+    loadVerifier: forbidden, fetcher: forbidden
+  });
+  for (const handler of [runtime.writer, runtime.verifier]) {
+    let status, body;
+    const response = {set() {}, status(value) {
+      status = value;
+      return {json(value) { body = value; }};
+    }};
+    await handler({}, response);
+    assert.equal(status, 503);
+    assert.equal(body.error, 'Unavailable');
+  }
+  assert.equal(calls, 0);
+});
