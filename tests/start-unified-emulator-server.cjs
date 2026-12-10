@@ -10,15 +10,15 @@ async function main(){
  const schedule=Object.fromEntries(["monday","tuesday","wednesday","thursday","friday","saturday","sunday"].map(d=>[d,{open:"09:00",close:"17:00"}]));
  await db.collection("businesses").doc(user.uid).collection("catalogue").doc("current").set({schemaVersion:1,business:{ownerUid:user.uid,published:true,acceptingBookings:true},services:[{id:"cut",name:"Cut",active:true,durationMinutes:30,price:20}],staff:[{id:"staff",name:"Staff",active:true,serviceIds:["cut"],weeklySchedule:schedule}]});
  const server=createIntegrationServer({db,auth,serverTimestamp:FieldValue.serverTimestamp});
- // Inject exactly one conflict on a continuation, only in this isolated test server.
+ // Inject four conflicts on successive continuations, only in this isolated test server.
  const listener=server.listeners("request")[0];
  server.removeListener("request",listener);
- let injected=false;
+ let injected=0;
  server.on("request",(req,res)=>{
   const url=new URL(req.url,"http://127.0.0.1");
-  if(!injected&&req.method==="GET"&&url.pathname==="/api/emulator/calendar"&&url.searchParams.has("snapshot")&&url.searchParams.has("afterId")&&/^Bearer [^\s]+$/.test(req.headers.authorization||"")){
-   injected=true;
-   console.log("ANDROID_CALENDAR_CONFLICT_INJECTED");
+  if(injected<4&&req.method==="GET"&&url.pathname==="/api/emulator/calendar"&&url.searchParams.has("snapshot")&&url.searchParams.has("afterId")&&/^Bearer [^\s]+$/.test(req.headers.authorization||"")){
+   injected++;
+   console.log("ANDROID_CALENDAR_CONFLICT_INJECTED "+injected);
    res.writeHead(409,{"Content-Type":"application/json","Cache-Control":"no-store"});
    return res.end(JSON.stringify({error:"Calendar changed; restart refresh"}));
   }
