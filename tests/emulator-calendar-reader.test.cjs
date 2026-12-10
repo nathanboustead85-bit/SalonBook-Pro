@@ -36,3 +36,34 @@ test("restricted writer rejects invalid identity and non-create actions; retry p
  a.deepEqual(payload,{synthetic:true,acceptingBookings:false,appointments:[{id:"booking",date,start:"09:00",end:"09:30",service:"Cut",staff:"Staff",status:"confirmed",revision:1}]});
  a.equal((await root.collection("appointments").get()).size,1);
 });
+
+test("large synthetic calendar supports bounded date reads without leaking historical or foreign records",async()=>{
+ const {performance}=require("node:perf_hooks");
+ const password="TestOnly123!",email="large-calendar@example.test";
+ const user=await auth.createUser({email,password,emailVerified:true});
+ const response=await fetch("http://"+host+"/identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=fake-api-key",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({email,password,returnSecureToken:true})});
+ a.ok(response.ok);const header="Bearer "+(await response.json()).idToken;
+ const b=user.uid,root=db.collection("businesses").doc(b);
+ await root.collection("catalogue").doc("current").set({business:{ownerUid:b},services:[{id:"cut",name:"Cut"}],staff:[{id:"staff",name:"Staff"}]});
+ for(let offset=0;offset<3000;offset+=400){
+  const batch=db.batch();
+  for(let i=offset;i<Math.min(offset+400,3000);i++){
+   const id="large-"+i,date=new Date(Date.UTC(2027,0,1+Math.floor(i/10))).toISOString().slice(0,10);
+   batch.set(root.collection("appointments").doc(id),{id,businessId:b,historical:false,status:"confirmed",revision:1,staffId:"staff",serviceId:"cut",date,startMinute:540+(i%10)*30,endMinute:570+(i%10)*30,customerUid:"synthetic-private"});
+  }
+  await batch.commit();
+ }
+ const read=createCalendarReader({db,auth});
+ await a.rejects(read(header,b),/Invalid calendar/);
+ await a.rejects(read(header,"other",{from:"2027-01-01",to:"2027-01-07"}),/Denied/);
+ await a.rejects(read(header,b,{from:"2027-02-30",to:"2027-03-07"}),/Invalid calendar range/);
+ await a.rejects(read(header,b,{from:"2027-01-01",to:"2027-03-01"}),/Invalid calendar range/);
+ for(const [from,to,count] of [["2027-01-01","2027-01-01",10],["2027-01-01","2027-01-07",70],["2027-01-01","2027-01-31",310]]){
+  const start=performance.now(),result=await read(header,b,{from,to});
+  console.log(JSON.stringify({scenario:"large-calendar-range",total:3000,count,elapsedMs:Math.round(performance.now()-start)}));
+  a.equal(result.appointments.length,count);
+  a.ok(result.appointments.every(v=>v.date>=from&&v.date<=to&&!Object.hasOwn(v,"customerUid")));
+  a.equal(new Set(result.appointments.map(v=>v.id)).size,count);
+ }
+ a.equal((await root.collection("appointments").count().get()).data().count,3000);
+});
