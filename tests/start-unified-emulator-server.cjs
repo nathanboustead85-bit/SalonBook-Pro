@@ -11,13 +11,26 @@ async function main(){
  await db.collection("businesses").doc(user.uid).collection("catalogue").doc("current").set({schemaVersion:1,business:{ownerUid:user.uid,published:true,acceptingBookings:true},services:[{id:"cut",name:"Cut",active:true,durationMinutes:30,price:20}],staff:[{id:"staff",name:"Staff",active:true,serviceIds:["cut"],weeklySchedule:schedule}]});
  const server=createIntegrationServer({db,auth,serverTimestamp:FieldValue.serverTimestamp});
  // Inject four conflicts on successive continuations, only in this isolated test server.
+ const ownerCommand=require("../backend/integration-booking-handler.cjs").createHandler({db,auth,serverTimestamp:FieldValue.serverTimestamp,strictActor:true});
  const listener=server.listeners("request")[0];
  server.removeListener("request",listener);
  let injected=0;
  let lastConflict=0n;
  let restarted=false;
- server.on("request",(req,res)=>{
+ server.on("request",async(req,res)=>{
   const url=new URL(req.url,"http://127.0.0.1");
+  if(req.method==="POST"&&url.pathname==="/test/owner-command"){
+   res.setHeader("Cache-Control","no-store");res.setHeader("Content-Type","application/json");
+   try{
+    if(req.socket.remoteAddress!=="127.0.0.1")throw Error("Denied");
+    let raw="";for await(const chunk of req){raw+=chunk;if(raw.length>16384)throw Error("Invalid request");}
+    const body=JSON.parse(raw);
+    if(body.businessId!==user.uid||body.actorId!==user.uid||!["cancel","reschedule"].includes(body.action))throw Error("Denied");
+    const receipt=await ownerCommand(req.headers.authorization,body);
+    res.end(JSON.stringify({receipt}));
+   }catch{res.statusCode=403;res.end(JSON.stringify({error:"Command rejected"}));}
+   return;
+  }
   if(injected>0&&req.method==="GET"&&url.pathname==="/api/emulator/calendar"&&url.searchParams.get("consistent")==="1"&&!url.searchParams.has("afterId")){
    const elapsed=Number(process.hrtime.bigint()-lastConflict)/1e6;
    console.log("ANDROID_CALENDAR_RESTART "+injected+" "+Math.round(elapsed));
