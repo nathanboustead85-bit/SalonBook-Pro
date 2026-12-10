@@ -26,4 +26,24 @@ public class RecoveryLifecycleTest {
         bridge.close();pending.run();assertNull(view.value);assertEquals(2,count.get());
         bridge.session(true);assertNull(queue.pending);
     }
+
+    @Test public void networkSwitchAndSignOutInvalidateQueuedRefresh(){
+        var view=new CalendarTransportTest.View();var queue=new Queue();
+        var count=new java.util.concurrent.atomic.AtomicInteger();
+        var bridge=new RecoveryLifecycle(new RecoveryPolicy(new CalendarTransport.Coordinator(view)),queue,()->"a.b.c",()->true,r->{
+            count.incrementAndGet();return CalendarTransportTest.ok();
+        });
+        bridge.foreground(true);bridge.session(true);bridge.network(1,true,false);
+        Runnable beforeSwitch=queue.pending;
+        bridge.network(2,true,true);
+        Runnable afterSwitch=queue.pending;
+        beforeSwitch.run();assertEquals(0,count.get());assertSame(afterSwitch,queue.pending);
+        queue.run();assertEquals(1,count.get());assertNotNull(view.value);
+        bridge.network(3,false,false);assertNull(view.value);
+        bridge.network(4,true,false);Runnable beforeSignOut=queue.pending;
+        bridge.session(false);assertNull(queue.pending);assertNull(view.value);
+        beforeSignOut.run();assertEquals(1,count.get());
+        bridge.session(true);queue.run();assertEquals(2,count.get());assertNotNull(view.value);
+        bridge.close();assertNull(view.value);
+    }
 }
