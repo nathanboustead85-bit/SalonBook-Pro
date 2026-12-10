@@ -67,13 +67,19 @@ public final class EmulatorCalendarActivity extends Activity {
      String from=today.toString(),to=today.plusDays(31).toString();
      int size=1; // Force pagination in the isolated integration test.
      CalendarPageAccumulator pages=new CalendarPageAccumulator(from,to,size);
-     String base="http://10.0.2.2:8766/api/emulator/calendar?businessId="+URLEncoder.encode(uid,"UTF-8")+"&from="+from+"&to="+to+"&pageSize="+size;
+     String base="http://10.0.2.2:8766/api/emulator/calendar?businessId="+URLEncoder.encode(uid,"UTF-8")+"&from="+from+"&to="+to+"&pageSize="+size+"&consistent=1";
      JSONObject cursor=null;
+     String snapshot=null;
      int count=0;
      do{
       if(++count>5001||auth.getCurrentUser()==null||!uid.equals(auth.getCurrentUser().getUid())||connectivity.getActiveNetwork()==null)throw new IOException("Interrupted");
-      String url=base+(cursor==null?"":"&afterDate="+URLEncoder.encode(cursor.getString("date"),"UTF-8")+"&afterId="+URLEncoder.encode(cursor.getString("id"),"UTF-8"));
-      cursor=pages.append(readCalendarPage(url,token));
+      String url=base+(cursor==null?"":"&afterDate="+URLEncoder.encode(cursor.getString("date"),"UTF-8")+"&afterId="+URLEncoder.encode(cursor.getString("id"),"UTF-8")+"&snapshot="+snapshot);
+      JSONObject page=new JSONObject(readCalendarPage(url,token));
+      Object fingerprint=page.remove("snapshot");
+      if(!(fingerprint instanceof String hash)||!hash.matches("[a-f0-9]{64}"))throw new IOException("Invalid snapshot");
+      if(snapshot!=null&&!snapshot.equals(hash))throw new RetryableCalendarException();
+      snapshot=hash;
+      cursor=pages.append(page.toString());
      }while(cursor!=null);
      body=pages.finish();
     }else{
@@ -93,7 +99,7 @@ public final class EmulatorCalendarActivity extends Activity {
   c.setInstanceFollowRedirects(false);c.setConnectTimeout(5000);c.setReadTimeout(60000);c.setRequestProperty("Authorization","Bearer "+token);
   try{
    int status=c.getResponseCode();
-   if(status==429||status>=500)throw new RetryableCalendarException();
+   if(status==409||status==429||status>=500)throw new RetryableCalendarException();
    if(status!=200)throw new IOException("Rejected");
    byte[] bytes=c.getInputStream().readNBytes(1048577);
    if(bytes.length>1048576)throw new IOException("Oversize");
