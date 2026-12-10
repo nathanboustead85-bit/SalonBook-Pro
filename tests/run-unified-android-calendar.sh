@@ -76,6 +76,9 @@ PY
 echo "Four forced Android calendar conflicts exercised"
 wait "$watcher"
 timeout 5s adb logcat -d -s BoustioSync:I | grep CALENDAR_RECOVERY_DISPLAY_VERIFIED
+for cycle in 1 2 3; do
+  timeout 5s adb logcat -d -s BoustioSync:I | grep -E "NETWORK_RECOVERY_VERIFIED $cycle$"
+done
 timeout 5s adb logcat -d -s BoustioSync:I | grep BROWSER_BOOKING_VISIBLE
 wait "$collector"
 base64 --decode "$BOUSTIO_EVIDENCE_DIR/android-calendar.b64" > "$BOUSTIO_EVIDENCE_DIR/android-calendar.png"
