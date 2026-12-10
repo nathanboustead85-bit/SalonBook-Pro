@@ -75,5 +75,32 @@ test("large synthetic calendar supports bounded date reads without leaking histo
  a.equal(pages,9);a.equal(seen.size,310);
  await a.rejects(read(header,b,{from:"2027-01-01",to:"2027-01-31",pageSize:201}),/Invalid calendar page/);
  await a.rejects(read(header,b,{from:"2027-01-01",to:"2027-01-31",pageSize:37,after:{date:"2027-02-01",id:"large-1"}}),/Invalid calendar cursor/);
+ const range={from:"2027-01-01",to:"2027-01-31",pageSize:37,consistent:true};
+ const first=await read(header,b,range);
+ a.match(first.snapshot,/^[a-f0-9]{64}$/);
+ const continuation={...range,after:first.nextCursor,snapshot:first.snapshot};
+ const second=await read(header,b,continuation);
+ a.equal(second.snapshot,first.snapshot);
+ const appointments=root.collection("appointments");
+ const target=appointments.doc("large-100");
+ const original=(await target.get()).data();
+ for(const change of [{status:"cancelled",revision:2},{date:"2027-01-02",revision:2},{startMinute:600,endMinute:630,revision:2}]){
+  await target.update(change);
+  await a.rejects(read(header,b,continuation),/Calendar changed/);
+  await target.set(original);
+  a.equal((await read(header,b,continuation)).snapshot,first.snapshot);
+ }
+ const added=appointments.doc("snapshot-new");
+ await added.set({...original,id:"snapshot-new"});
+ await a.rejects(read(header,b,continuation),/Calendar changed/);
+ await added.delete();
+ const catalogue=root.collection("catalogue").doc("current");
+ const originalCatalogue=(await catalogue.get()).data();
+ await catalogue.update({services:[{id:"cut",name:"Updated cut"}]});
+ await a.rejects(read(header,b,continuation),/Calendar changed/);
+ await catalogue.set(originalCatalogue);
+ a.equal((await read(header,b,continuation)).snapshot,first.snapshot);
+ await a.rejects(read(header,b,{...continuation,snapshot:"invalid"}),/Invalid snapshot/);
+ await a.rejects(read(header,"other",continuation),/Denied/);
  a.equal((await root.collection("appointments").count().get()).data().count,3000);
 });
