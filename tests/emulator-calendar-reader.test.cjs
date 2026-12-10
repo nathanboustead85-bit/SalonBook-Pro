@@ -65,5 +65,15 @@ test("large synthetic calendar supports bounded date reads without leaking histo
   a.ok(result.appointments.every(v=>v.date>=from&&v.date<=to&&!Object.hasOwn(v,"customerUid")));
   a.equal(new Set(result.appointments.map(v=>v.id)).size,count);
  }
+ const seen=new Set();let after;let pages=0;
+ do{
+  const page=await read(header,b,{from:"2027-01-01",to:"2027-01-31",pageSize:37,after});
+  pages++;a.ok(pages<=9);a.ok(page.appointments.length<=37);
+  for(const item of page.appointments){a.ok(!seen.has(item.id));seen.add(item.id);}
+  after=page.nextCursor||undefined;
+ }while(after);
+ a.equal(pages,9);a.equal(seen.size,310);
+ await a.rejects(read(header,b,{from:"2027-01-01",to:"2027-01-31",pageSize:201}),/Invalid calendar page/);
+ await a.rejects(read(header,b,{from:"2027-01-01",to:"2027-01-31",pageSize:37,after:{date:"2027-02-01",id:"large-1"}}),/Invalid calendar cursor/);
  a.equal((await root.collection("appointments").count().get()).data().count,3000);
 });
