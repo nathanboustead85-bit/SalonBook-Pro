@@ -17,7 +17,7 @@ export function createEmulatorBookingClient({getIdentity,fetchImpl=globalThis.fe
  function run(){if(!active)active=send().finally(()=>{active=null;});return active;}
  return {
   async submit(draft){
-   if(active)return active;
+   if(active)throw Error("Booking already pending");
    if(pending)throw Error("Resolve pending booking before starting another");
    const identity=await getIdentity();
    if(!identity?.uid||!identity?.token)throw Error("Authentication required");
