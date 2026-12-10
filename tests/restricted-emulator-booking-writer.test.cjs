@@ -62,7 +62,7 @@ test("concurrent customers contend for one slot while separate staff remain book
  a.equal(appointments.docs.filter(d=>d.data().staffId==="other").length,1);
 });
 
-test("25, 50 and 100 concurrent requests across independent businesses preserve tenant isolation",async()=>{
+test("25, 50, 100 and 250 concurrent requests across independent businesses preserve tenant isolation",async()=>{
  const {performance}=require("node:perf_hooks");
  const password="TestOnly123!";
  const login=async email=>{
@@ -74,11 +74,11 @@ test("25, 50 and 100 concurrent requests across independent businesses preserve 
  const day=["sunday","monday","tuesday","wednesday","thursday","friday","saturday"][new Date(date+"T12:00:00Z").getUTCDay()];
  const write=createRestrictedWriter({db,auth,serverTimestamp:FieldValue.serverTimestamp});
  const customers=[];
- for(let i=0;i<100;i+=5)customers.push(...await Promise.all(Array.from({length:5},(_,j)=>login("load-customer-"+(i+j)+"@example.test"))));
+ for(let i=0;i<250;i+=5)customers.push(...await Promise.all(Array.from({length:5},(_,j)=>login("load-customer-"+(i+j)+"@example.test"))));
  const owners=await Promise.all(Array.from({length:5},(_,i)=>login("load-owner-"+i+"@example.test")));
  const roots=owners.map(u=>db.collection("businesses").doc(u.uid));
  await Promise.all(roots.map((root,i)=>root.collection("catalogue").doc("current").set({schemaVersion:1,business:{ownerUid:owners[i].uid,published:true,acceptingBookings:true},services:[{id:"cut",name:"Cut",active:true,durationMinutes:30,price:20}],staff:[{id:"staff",name:"Staff",active:true,serviceIds:["cut"],weeklySchedule:{[day]:{open:"09:00",close:"17:00"}}}]})));
- for(const [count,startTime,round] of [[25,"09:00","a"],[50,"10:00","b"],[100,"11:00","c"]]){
+ for(const [count,startTime,round] of [[25,"09:00","a"],[50,"10:00","b"],[100,"11:00","c"],[250,"12:00","d"]]){
   const times=[];
   const drafts=customers.slice(0,count).map((u,i)=>({action:"create",businessId:owners[i%5].uid,appointmentId:"load-"+round+"-"+Math.floor(i/5),requestId:"load-"+round+"-"+Math.floor(i/5),expectedRevision:0,serviceId:"cut",staffId:"staff",date,startTime,actorId:u.uid}));
   const start=performance.now();
@@ -92,7 +92,7 @@ test("25, 50 and 100 concurrent requests across independent businesses preserve 
    a.equal(receipt.businessId,owners[tenant].uid);a.equal(receipt.actorId,customers[i].uid);
    const record=(await roots[tenant].collection("appointments").doc(drafts[i].appointmentId).get()).data();
    a.equal(record.businessId,owners[tenant].uid);a.equal(record.customerUid,customers[i].uid);
-   const expected=round==="a"?1:round==="b"?2:3;
+   const expected=round==="a"?1:round==="b"?2:round==="c"?3:4;
    a.equal((await roots[tenant].collection("appointments").get()).size,expected);
    a.equal((await roots[tenant].collection("bookingRequests").get()).size,expected);
   }
