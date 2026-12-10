@@ -30,5 +30,31 @@ const assert=require("node:assert/strict");
  const payload=await calendar.json();
  console.log("Browser booking confirmed:",draft.appointmentId);
  assert.equal(payload.appointments.filter(a=>a.id===draft.appointmentId&&a.start==="10:00"&&a.status==="confirmed").length,1);
+ if(process.env.BOUSTIO_WAIT_FOR_ANDROID==="1"){
+ const {execFileSync}=require("node:child_process");
+ let offline=false;
+ for(let i=0;i<90;i++){
+  if(execFileSync("adb",["logcat","-d","-s","BoustioSync:I"],{encoding:"utf8",timeout:5000}).includes("ANDROID_OFFLINE_FOR_BOOKING")){offline=true;break;}
+  await new Promise(r=>setTimeout(r,500));
+ }
+ assert.ok(offline,"Android offline readiness not observed");
+ await page.reload();
+ await page.locator("#email").fill("unified-android@example.test");
+ await page.locator("#password").fill("SyntheticTest123!");
+ await page.locator("#signin button").click();
+ await page.locator("#bookingPanel").waitFor({state:"visible"});
+ await page.locator("#date").fill(date);
+ await page.locator("#time").selectOption("11:00");
+ const pending=page.waitForResponse(r=>r.url().endsWith("/api/emulator/bookings")&&r.request().method()==="POST");
+ await page.locator("#booking button").click();
+ const offlineResult=await pending;assert.equal(offlineResult.status(),200);
+ await page.waitForFunction(()=>document.querySelector("#status").textContent==="Your appointment is confirmed.");
+ const offlineDraft=offlineResult.request().postDataJSON();
+ const check=await page.request.get("http://127.0.0.1:8766/api/emulator/calendar?businessId="+encodeURIComponent(offlineDraft.businessId),{headers:{authorization:offlineResult.request().headers().authorization}});
+ assert.equal(check.status(),200);
+ assert.equal((await check.json()).appointments.filter(a=>a.id===offlineDraft.appointmentId&&a.start==="11:00"&&a.status==="confirmed").length,1);
+ execFileSync("adb",["shell","run-as","uk.co.boustio.staging","touch","cache/offline-booking-confirmed"],{timeout:5000});
+ console.log("OFFLINE_BROWSER_BOOKING_CONFIRMED");
+ }
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});
