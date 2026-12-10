@@ -132,7 +132,7 @@ jobs:
           status, identity = request('Writer token identity', 'https://www.googleapis.com/oauth2/v2/userinfo')
           if (status != 200 or not isinstance(identity, dict)
                   or identity.get('email') != expected_email or identity.get('verified_email') is not True):
-              fail('Writer token identity', f'Expected verified calendar service account, HTTP {status}')
+              fail('Writer token identity', f'Expected verified writer service account, HTTP {status}')
           report(f'PASS | Writer token identity | {expected_email}')
 
           probe = 'boustio-iam-probe/' + uuid.uuid4().hex
@@ -155,5 +155,24 @@ jobs:
               else:
                   fail(check, f'Expected an authorised read of the missing probe, HTTP {status}')
 
+          # testIamPermissions is non-mutating. Unsupported or ambiguous responses fail closed.
+          required = {'datastore.entities.get', 'datastore.entities.create',
+                      'datastore.entities.update', 'datastore.databases.get'}
+          forbidden = {'datastore.entities.delete', 'datastore.entities.list'}
+          requested = required | forbidden
+          for database in ('boustio-synthetic', '(default)'):
+              check = f'{database} effective IAM permission probe'
+              endpoint = f'https://firestore.googleapis.com/v1/projects/boustio-staging/databases/{database}:testIamPermissions'
+              status, payload = request(check, endpoint, {'permissions': sorted(requested)})
+              if status != 200 or not isinstance(payload, dict):
+                  fail(check, f'Permission introspection unavailable (HTTP {status}); independent IAM review required')
+              granted = payload.get('permissions', [])
+              if not isinstance(granted, list) or any(not isinstance(x, str) or x not in requested for x in granted):
+                  fail(check, 'Unexpected permission response')
+              expected = required if database == 'boustio-synthetic' else set()
+              if set(granted) != expected:
+                  fail(check, 'Effective permission mismatch; independent IAM review required')
+              report(f'PASS | {check} | returned permissions match proposed contract')
+          report('Permission probe does not replace independent inherited policy review or transaction verification.')
           report('Verification used read-only operations. Effective write grants require separate IAM evidence; all seven launch gates remain OPEN.')
           PY
