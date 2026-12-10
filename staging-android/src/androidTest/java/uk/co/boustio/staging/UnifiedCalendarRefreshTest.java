@@ -81,19 +81,22 @@ public class UnifiedCalendarRefreshTest {
        awaitDisplay(scenario,"Network disconnected");
        scenario.onActivity(a->{assertFalse(a.visibleAppointment("09:00"));assertFalse(a.visibleAppointment("10:00"));});
        if(cycle==1){
+        long offlineStart=System.nanoTime();
         android.util.Log.i("BoustioSync","ANDROID_OFFLINE_FOR_BOOKING");
         long deadline=System.nanoTime()+TimeUnit.SECONDS.toNanos(90);
         while(!ack.exists()&&System.nanoTime()<deadline)Thread.sleep(200);
         assertTrue("Browser booking must be confirmed before reconnect",ack.exists());
         assertTrue(ack.delete());
-        scenario.onActivity(a->{assertEquals("Network disconnected",a.displayed());assertFalse(a.visibleAppointment("11:00"));});
+        assertTrue("Minimum 30-second outage",System.nanoTime()-offlineStart>=TimeUnit.SECONDS.toNanos(30));
+        scenario.onActivity(a->{assertEquals("Network disconnected",a.displayed());assertFalse(a.visibleAppointment("11:00"));assertFalse(a.visibleAppointment("12:00"));assertFalse(a.visibleAppointment("13:00"));});
        }
        try(var fd=automation.executeShellCommand("svc wifi enable");var input=new android.os.ParcelFileDescriptor.AutoCloseInputStream(fd)){input.readAllBytes();}
-       awaitDisplay(scenario,date+" | 11:00 | confirmed | 1");
+       awaitDisplay(scenario,date+" | 13:00 | confirmed | 1");
        scenario.onActivity(a->{
         String display=a.displayed();
-        assertEquals("Exactly three recovered appointments",3,display.trim().split("\\n").length);
+        assertEquals("Exactly five recovered appointments",5,display.trim().split("\\n").length);
         assertTrue(display.contains(id+" | "+date+" | 09:00 | confirmed | 1"));
+        for(String time:new String[]{"09:00","10:00","11:00","12:00","13:00"})assertEquals("Exactly one confirmed appointment at "+time,1,display.lines().filter(line->line.contains(date+" | "+time+" | confirmed | 1")).count());
         assertTrue(a.visibleAppointment("09:00")&&a.visibleAppointment("10:00"));
        });
        if(cycle==1)android.util.Log.i("BoustioSync","OFFLINE_BOOKING_RECOVERED");
