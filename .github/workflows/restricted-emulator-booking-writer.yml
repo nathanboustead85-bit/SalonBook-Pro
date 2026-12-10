@@ -38,7 +38,9 @@ jobs:
           distribution: temurin
           java-version: '21'
       - name: Verify launch gates
-        run: node -e "const a=require('node:assert/strict'),p=require('./staging-backend/permission-plan.json'),g=require('./security/phase51-consolidated-gates.json');a.equal(p.activationApproved,false);a.equal(p.deploymentEnabled,false);a.equal(Object.keys(g.gates).length,7);a(Object.values(g.gates).every(x=>x.status==='OPEN'))"
+        run: node -e "const a=require('node:assert/strict'),p=require('./staging-backend/permission-plan.json'),g=require('./security/phase51-consolidated-gates.json');const w=require('./staging-backend/writer-permission-plan.json');a.equal(w.activationApproved,false);a.equal(w.deploymentEnabled,false);a.equal(p.activationApproved,false);a.equal(p.deploymentEnabled,false);a.equal(Object.keys(g.gates).length,7);a(Object.values(g.gates).every(x=>x.status==='OPEN'))"
+      - name: Verify physical activation remains blocked
+        run: node --test staging-backend/physical-test-preflight.test.cjs
       - run: node --test tests/emulator-calendar-projection.test.cjs
       - run: node --check web/emulator-booking-form.mjs
       - run: node --test tests/emulator-website-booking-client.test.mjs
