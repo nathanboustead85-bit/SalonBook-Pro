@@ -78,6 +78,39 @@ jobs:
             console.log('Writer and verifier identity boundaries passed (mocked offline evidence).');
           })().catch(e => { console.error(e); process.exitCode=1; });
           JS
+      - name: Verify disabled writer and verifier never access dependencies
+        run: |
+          node <<'JS'
+          const a = require('node:assert/strict');
+          const {createDisabledIdentityRuntime} = require('./staging-backend/identity-runtime.cjs');
+          let calls = 0;
+          const forbidden = () => { calls++; throw Error('Unexpected dependency access'); };
+          const runtime = createDisabledIdentityRuntime({
+            readRuntimeIdentity: forbidden, verifyGoogleToken: forbidden,
+            clock: forbidden, getServiceToken: forbidden, loadWriter: forbidden,
+            loadVerifier: forbidden, fetcher: forbidden
+          });
+          function response() {
+            return {headers:{},set(k,v){this.headers[k]=v;return this;},
+              status(s){this.code=s;return this;},json(b){this.body=b;return this;}};
+          }
+          (async () => {
+            for (const req of [{}, {method:'POST',originalUrl:'/api/synthetic-booking',
+              headers:{origin:'https://boustio-staging.web.app','content-type':'application/json',
+                authorization:'Bearer abc.def.ghi'},
+              rawBody:Buffer.from(JSON.stringify({authorization:'Bearer abc.def.ghi'}))}]) {
+              const w = response(), v = response();
+              await runtime.writer(req,w);
+              await runtime.verifier(req,v);
+              a.equal(w.code,503); a.equal(v.code,503);
+              a.equal(w.body.acceptingBookings,false);
+              a.equal(w.headers['Cache-Control'],'no-store');
+              a.equal(v.headers['Cache-Control'],'no-store');
+              a.equal(calls,0);
+            }
+            console.log('Disabled writer and verifier rejected requests without dependency access.');
+          })().catch(e=>{console.error(e);process.exitCode=1;});
+          JS
       - name: Report preparation scope
         run: |
           echo 'Offline permission contract and runtime guard checks only.'
