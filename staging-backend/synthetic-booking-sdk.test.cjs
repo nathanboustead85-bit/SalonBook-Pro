@@ -71,6 +71,12 @@ test('real emulator transaction concurrency and replay',async()=>{
  // Simulate a missing lock in the audit input only; never mutate the database.
  a.throws(()=>verifyAppointmentInventory({...inventory,locks:inventory.locks.slice(1)}),/Inventory count mismatch/);
  a.equal((await ref.collection('bookingLocks').get()).size,12);
+ // Reusing a confirmed request ID with a different selection must not create or alter records.
+ const beforeReplay=JSON.stringify(inventory);
+ const changed=await book({...request(winner),body:{...request(winner).body,start:'11:00'}});
+ a.equal(changed.status,409);
+ const afterReplay={appointments:rows((await ref.collection('appointments').get()).docs),receipts:rows((await ref.collection('bookingRequests').get()).docs),locks:rows((await ref.collection('bookingLocks').get()).docs)};
+ a.equal(JSON.stringify(afterReplay),beforeReplay,'Conflicting replay changed persisted inventory');
  const expected=new Map();
  const digest=value=>createHash('sha256').update(value).digest('hex');
  const minute=value=>Number(value.slice(0,2))*60+Number(value.slice(3));
