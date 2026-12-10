@@ -84,7 +84,7 @@ test("25, 50, 100 and 250 concurrent requests across independent businesses pres
   const start=performance.now();
   const results=await Promise.allSettled(drafts.map(async(d,i)=>{const t=performance.now();try{return await write(customers[i].header,d);}finally{times.push(performance.now()-t);}}));
   times.sort((a,b)=>a-b);
-  console.log(JSON.stringify({scenario:"isolated-booking-contention",count,elapsedMs:Math.round(performance.now()-start),p50Ms:Math.round(times[Math.ceil(count*.5)-1]),p95Ms:Math.round(times[Math.ceil(count*.95)-1]),accepted:results.filter(r=>r.status==="fulfilled").length}));
+  console.log(JSON.stringify({scenario:"isolated-booking-contention",count,elapsedMs:Math.round(performance.now()-start),p50Ms:Math.round(times[Math.ceil(count*.5)-1]),p95Ms:Math.round(times[Math.ceil(count*.95)-1]),accepted:results.filter(r=>r.status==="fulfilled").length,rejections:results.reduce((counts,r)=>{if(r.status==="rejected"){const k=String(r.reason?.code||r.reason?.message||"unknown");counts[k]=(counts[k]||0)+1;}return counts;},{})}));
   for(let tenant=0;tenant<5;tenant++){
    const winners=results.map((r,i)=>r.status==="fulfilled"&&i%5===tenant?i:-1).filter(i=>i>=0);
    a.equal(winners.length,1);
@@ -97,4 +97,17 @@ test("25, 50, 100 and 250 concurrent requests across independent businesses pres
    a.equal((await roots[tenant].collection("bookingRequests").get()).size,expected);
   }
  }
+ // Same request volume, but 50 distinct staff per business instead of one contested slot.
+ await Promise.all(roots.map((root,i)=>root.collection("catalogue").doc("current").update({staff:Array.from({length:50},(_,j)=>({id:"staff-"+j,name:"Staff "+j,active:true,serviceIds:["cut"],weeklySchedule:{[day]:{open:"09:00",close:"17:00"}}}))})));
+ const start=performance.now(),times=[];
+ const distributed=await Promise.allSettled(customers.map(async(u,i)=>{
+  const t=performance.now();
+  try{return await write(u.header,{action:"create",businessId:owners[i%5].uid,appointmentId:"distributed-"+i,requestId:"distributed-"+i,expectedRevision:0,serviceId:"cut",staffId:"staff-"+Math.floor(i/5),date,startTime:"14:00",actorId:u.uid});}
+  finally{times.push(performance.now()-t);}
+ }));
+ times.sort((a,b)=>a-b);
+ console.log(JSON.stringify({scenario:"isolated-booking-distributed",count:250,elapsedMs:Math.round(performance.now()-start),p50Ms:Math.round(times[124]),p95Ms:Math.round(times[237]),accepted:distributed.filter(r=>r.status==="fulfilled").length,rejections:distributed.reduce((counts,r)=>{if(r.status==="rejected"){const k=String(r.reason?.code||r.reason?.message||"unknown");counts[k]=(counts[k]||0)+1;}return counts;},{})}));
+ a.equal(distributed.filter(r=>r.status==="fulfilled").length,250);
+ for(const root of roots){a.equal((await root.collection("appointments").get()).size,54);a.equal((await root.collection("bookingRequests").get()).size,54);}
+
 });
