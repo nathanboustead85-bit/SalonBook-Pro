@@ -61,3 +61,40 @@ test("concurrent customers contend for one slot while separate staff remain book
  a.equal(appointments.docs.filter(d=>d.data().staffId==="staff").length,2);
  a.equal(appointments.docs.filter(d=>d.data().staffId==="other").length,1);
 });
+
+test("25 and 50 concurrent requests across independent businesses preserve tenant isolation",async()=>{
+ const {performance}=require("node:perf_hooks");
+ const password="TestOnly123!";
+ const login=async email=>{
+  const u=await auth.createUser({email,password,emailVerified:true});
+  const res=await fetch("http://"+host+"/identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=fake-api-key",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({email,password,returnSecureToken:true})});
+  a.ok(res.ok);return {uid:u.uid,header:"Bearer "+(await res.json()).idToken};
+ };
+ const date=new Date(Date.now()+3*86400000).toISOString().slice(0,10);
+ const day=["sunday","monday","tuesday","wednesday","thursday","friday","saturday"][new Date(date+"T12:00:00Z").getUTCDay()];
+ const write=createRestrictedWriter({db,auth,serverTimestamp:FieldValue.serverTimestamp});
+ const customers=[];
+ for(let i=0;i<50;i+=5)customers.push(...await Promise.all(Array.from({length:5},(_,j)=>login("load-customer-"+(i+j)+"@example.test"))));
+ const owners=await Promise.all(Array.from({length:5},(_,i)=>login("load-owner-"+i+"@example.test")));
+ const roots=owners.map(u=>db.collection("businesses").doc(u.uid));
+ await Promise.all(roots.map((root,i)=>root.collection("catalogue").doc("current").set({schemaVersion:1,business:{ownerUid:owners[i].uid,published:true,acceptingBookings:true},services:[{id:"cut",name:"Cut",active:true,durationMinutes:30,price:20}],staff:[{id:"staff",name:"Staff",active:true,serviceIds:["cut"],weeklySchedule:{[day]:{open:"09:00",close:"17:00"}}}]})));
+ for(const [count,startTime,round] of [[25,"09:00","a"],[50,"10:00","b"]]){
+  const times=[];
+  const drafts=customers.slice(0,count).map((u,i)=>({action:"create",businessId:owners[i%5].uid,appointmentId:"load-"+round+"-"+Math.floor(i/5),requestId:"load-"+round+"-"+Math.floor(i/5),expectedRevision:0,serviceId:"cut",staffId:"staff",date,startTime,actorId:u.uid}));
+  const start=performance.now();
+  const results=await Promise.allSettled(drafts.map(async(d,i)=>{const t=performance.now();try{return await write(customers[i].header,d);}finally{times.push(performance.now()-t);}}));
+  times.sort((a,b)=>a-b);
+  console.log(JSON.stringify({scenario:"isolated-booking-contention",count,elapsedMs:Math.round(performance.now()-start),p50Ms:Math.round(times[Math.ceil(count*.5)-1]),p95Ms:Math.round(times[Math.ceil(count*.95)-1]),accepted:results.filter(r=>r.status==="fulfilled").length}));
+  for(let tenant=0;tenant<5;tenant++){
+   const winners=results.map((r,i)=>r.status==="fulfilled"&&i%5===tenant?i:-1).filter(i=>i>=0);
+   a.equal(winners.length,1);
+   const i=winners[0],receipt=results[i].value;
+   a.equal(receipt.businessId,owners[tenant].uid);a.equal(receipt.actorId,customers[i].uid);
+   const record=(await roots[tenant].collection("appointments").doc(drafts[i].appointmentId).get()).data();
+   a.equal(record.businessId,owners[tenant].uid);a.equal(record.customerUid,customers[i].uid);
+   const expected=round==="a"?1:2;
+   a.equal((await roots[tenant].collection("appointments").get()).size,expected);
+   a.equal((await roots[tenant].collection("bookingRequests").get()).size,expected);
+  }
+ }
+});
