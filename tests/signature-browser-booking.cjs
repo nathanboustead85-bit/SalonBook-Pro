@@ -58,7 +58,7 @@ const assert=require("node:assert/strict");
  expected.push({id:offlineDraft.appointmentId,time});
  }
  assert.equal(new Set(expected.map(a=>a.id)).size,3);
- await new Promise(r=>setTimeout(r,Math.max(0,30000-(Date.now()-offlineStart))));
+ await new Promise(r=>setTimeout(r,Math.max(0,120000-(Date.now()-offlineStart))));
  execFileSync("adb",["shell","run-as","uk.co.boustio.staging","touch","cache/offline-booking-confirmed"],{timeout:5000});
  console.log("OFFLINE_BROWSER_BOOKING_CONFIRMED");
  }
