@@ -1,0 +1,26 @@
+"use strict";
+const assert=require("node:assert/strict");
+const {randomUUID}=require("node:crypto");
+(async()=>{
+ const base="http://127.0.0.1:8766";
+ const login=await fetch(base+"/api/emulator/signin",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({email:"unified-android@example.test",password:"SyntheticTest123!"})});
+ assert.equal(login.status,200);
+ const {uid,token}=await login.json();assert.ok(uid&&token);
+ const headers={authorization:"Bearer "+token,"Content-Type":"application/json"};
+ const calendar=async()=>{const r=await fetch(base+"/api/emulator/calendar?businessId="+encodeURIComponent(uid),{headers});assert.equal(r.status,200);return (await r.json()).appointments;};
+ const before=await calendar();assert.equal(before.length,5);
+ const at=time=>{const rows=before.filter(a=>a.start===time&&a.status==="confirmed");assert.equal(rows.length,1);return rows[0];};
+ const cancel=at("13:00"),move=at("14:00"),keep=at("09:00");
+ const send=async(path,body)=>{const r=await fetch(base+path,{method:"POST",headers,body:JSON.stringify({businessId:uid,actorId:uid,requestId:randomUUID(),...body})});assert.equal(r.status,200);};
+ await send("/test/owner-command",{action:"cancel",appointmentId:cancel.id,expectedRevision:cancel.revision});
+ await send("/test/owner-command",{action:"reschedule",appointmentId:move.id,expectedRevision:move.revision,serviceId:"cut",staffId:"staff",date:move.date,startTime:"15:00"});
+ const id=randomUUID();
+ await send("/api/emulator/bookings",{action:"create",appointmentId:id,expectedRevision:0,serviceId:"cut",staffId:"staff",date:keep.date,startTime:"16:00"});
+ const after=await calendar();assert.equal(after.length,6);
+ assert.ok(after.some(a=>a.id===cancel.id&&a.status==="cancelled"&&a.revision===2));
+ assert.ok(after.some(a=>a.id===move.id&&a.start==="15:00"&&a.revision===3));
+ assert.ok(after.some(a=>a.id===id&&a.start==="16:00"&&a.revision===1));
+ assert.ok(after.some(a=>JSON.stringify(a)===JSON.stringify(keep)));
+ assert.ok(!after.some(a=>a.start==="14:00"));
+ console.log("FORCE_STOP_OWNER_CHANGES_VERIFIED");
+})().catch(e=>{console.error(e);process.exitCode=1;});
