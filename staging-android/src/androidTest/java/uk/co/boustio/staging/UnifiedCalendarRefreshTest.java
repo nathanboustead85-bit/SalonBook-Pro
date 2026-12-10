@@ -83,11 +83,11 @@ public class UnifiedCalendarRefreshTest {
        if(cycle==1){
         long offlineStart=System.nanoTime();
         android.util.Log.i("BoustioSync","ANDROID_OFFLINE_FOR_BOOKING");
-        long deadline=System.nanoTime()+TimeUnit.SECONDS.toNanos(90);
+        long deadline=System.nanoTime()+TimeUnit.SECONDS.toNanos(180);
         while(!ack.exists()&&System.nanoTime()<deadline)Thread.sleep(200);
         assertTrue("Browser booking must be confirmed before reconnect",ack.exists());
         assertTrue(ack.delete());
-        assertTrue("Minimum 30-second outage",System.nanoTime()-offlineStart>=TimeUnit.SECONDS.toNanos(30));
+        assertTrue("Minimum 120-second outage",System.nanoTime()-offlineStart>=TimeUnit.SECONDS.toNanos(120));
         scenario.onActivity(a->{assertEquals("Network disconnected",a.displayed());assertFalse(a.visibleAppointment("11:00"));assertFalse(a.visibleAppointment("12:00"));assertFalse(a.visibleAppointment("13:00"));});
        }
        try(var fd=automation.executeShellCommand("svc wifi enable");var input=new android.os.ParcelFileDescriptor.AutoCloseInputStream(fd)){input.readAllBytes();}
