@@ -37,7 +37,7 @@ jobs:
       - name: Verify launch gates
         run: python -c 'import json; g=json.load(open("security/phase51-consolidated-gates.json")); assert len(g["gates"])==7 and all(v["status"]=="OPEN" for v in g["gates"].values()); assert not any(g[k] for k in ["deployment","liveBookings","payments","messaging"])'
       - name: Verify offline Android calendar recovery and session isolation
-        run: gradle --no-daemon :staging-android:testDebugUnitTest --tests 'uk.co.boustio.staging.Recovery*Test' --tests 'uk.co.boustio.staging.IdentityRefreshGuardTest'
+        run: gradle --no-daemon :staging-android:testDebugUnitTest --tests 'uk.co.boustio.staging.Recovery*Test' --tests 'uk.co.boustio.staging.IdentityRefreshGuardTest' --tests 'uk.co.boustio.staging.CalendarPageAccumulatorTest'
       - run: npm install --no-save --package-lock=false firebase-admin@13 firebase-tools@14 playwright@1.56.1
       - run: npx playwright install --with-deps chromium
       - name: Enable KVM
