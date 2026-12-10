@@ -71,6 +71,27 @@ public class UnifiedCalendarRefreshTest {
       Thread.sleep(200);
      }
      assertTrue("Both confirmed appointment cards must be visible on screen",visible);
+     var automation=androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().getUiAutomation();
+     try{
+      for(int cycle=1;cycle<=3;cycle++){
+       try(var fd=automation.executeShellCommand("svc wifi disable");var input=new android.os.ParcelFileDescriptor.AutoCloseInputStream(fd)){input.readAllBytes();}
+       try(var fd=automation.executeShellCommand("svc data disable");var input=new android.os.ParcelFileDescriptor.AutoCloseInputStream(fd)){input.readAllBytes();}
+       awaitDisplay(scenario,"Network disconnected");
+       scenario.onActivity(a->{assertFalse(a.visibleAppointment("09:00"));assertFalse(a.visibleAppointment("10:00"));});
+       try(var fd=automation.executeShellCommand("svc wifi enable");var input=new android.os.ParcelFileDescriptor.AutoCloseInputStream(fd)){input.readAllBytes();}
+       awaitDisplay(scenario,date+" | 10:00 | confirmed | 1");
+       scenario.onActivity(a->{
+        String display=a.displayed();
+        assertEquals("Exactly two recovered appointments",2,display.trim().split("\\n").length);
+        assertTrue(display.contains(id+" | "+date+" | 09:00 | confirmed | 1"));
+        assertTrue(a.visibleAppointment("09:00")&&a.visibleAppointment("10:00"));
+       });
+       android.util.Log.i("BoustioSync","NETWORK_RECOVERY_VERIFIED "+cycle);
+      }
+     }finally{
+      try(var fd=automation.executeShellCommand("svc wifi enable");var input=new android.os.ParcelFileDescriptor.AutoCloseInputStream(fd)){input.readAllBytes();}
+      try(var fd=automation.executeShellCommand("svc data enable");var input=new android.os.ParcelFileDescriptor.AutoCloseInputStream(fd)){input.readAllBytes();}
+     }
      if("true".equals(androidx.test.platform.app.InstrumentationRegistry.getArguments().getString("captureEvidence"))){
       var instrumentation=androidx.test.platform.app.InstrumentationRegistry.getInstrumentation();
       instrumentation.waitForIdleSync();
