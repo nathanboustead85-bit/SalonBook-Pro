@@ -116,4 +116,15 @@ test("25, 50, 100, 250, 500 and 1000 concurrent requests across independent busi
  for(const root of roots){a.equal((await root.collection("appointments").get()).size,count===250?56:count===500?156:356);a.equal((await root.collection("bookingRequests").get()).size,count===250?56:count===500?156:356);}
 
  }
+ // Sustained sequence: repeated bursts using distinct dates and the same authenticated users.
+ for(let wave=0;wave<10;wave++){
+  const waveDate=new Date(Date.now()+(10+wave*7)*86400000).toISOString().slice(0,10);
+  const started=performance.now();
+  const results=await Promise.allSettled(customers.slice(0,100).map((u,i)=>write(u.header,{action:"create",businessId:owners[i%5].uid,appointmentId:"sustained-"+wave+"-"+i,requestId:"sustained-"+wave+"-"+i,expectedRevision:0,serviceId:"cut",staffId:"staff-"+Math.floor(i/5),date:waveDate,startTime:"10:00",actorId:u.uid})));
+  console.log(JSON.stringify({scenario:"isolated-booking-sustained",wave:wave+1,count:100,elapsedMs:Math.round(performance.now()-started),accepted:results.filter(r=>r.status==="fulfilled").length}));
+  a.equal(results.filter(r=>r.status==="fulfilled").length,100);
+  for(let i=0;i<100;i++){a.equal(results[i].value.actorId,customers[i].uid);a.equal(results[i].value.businessId,owners[i%5].uid);}
+  for(const root of roots){a.equal((await root.collection("appointments").get()).size,356+(wave+1)*20);a.equal((await root.collection("bookingRequests").get()).size,356+(wave+1)*20);}
+ }
+
 });
