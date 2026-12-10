@@ -111,6 +111,33 @@ jobs:
             console.log('Disabled writer and verifier rejected requests without dependency access.');
           })().catch(e=>{console.error(e);process.exitCode=1;});
           JS
+      - name: Prepare non-mutating effective IAM verification matrix
+        run: |
+          node <<'JS'
+          const a = require('node:assert/strict');
+          const w = require('./staging-backend/writer-permission-plan.json');
+          const reader = require('./staging-backend/permission-plan.json');
+          const permissions = [...w.proposedPermissions, 'datastore.entities.delete', 'datastore.entities.list'];
+          const matrix = ['boustio-synthetic','(default)'].map(database => ({
+            resource: '//firestore.googleapis.com/projects/boustio-staging/databases/' + database,
+            principal: w.identity,
+            checks: permissions.map(permission => ({
+              permission,
+              expected: database === '(default)' ? 'DENIED' :
+                w.proposedPermissions.includes(permission) ? 'GRANTED' : 'DENIED'
+            }))
+          }));
+          a.equal(matrix.length,2);
+          a(matrix.every(row=>row.principal!==reader.proposedRuntimeIdentity));
+          a(matrix[1].checks.every(check=>check.expected==='DENIED'));
+          a(matrix[0].checks.some(check=>check.permission==='datastore.entities.create'&&check.expected==='GRANTED'));
+          a(matrix[0].checks.some(check=>check.permission==='datastore.entities.delete'&&check.expected==='DENIED'));
+          const fs = require('node:fs');
+          fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,
+            '### Proposed IAM evidence matrix (not live results)\n\n' +
+            matrix.flatMap(row=>row.checks.map(check=>'- '+row.resource+' | '+check.permission+' | expected '+check.expected)).join('\n')+
+            '\n\nUse an independently authorised IAM policy review or troubleshooter; unknown results must block activation. No write probes against the default database.\n');
+          JS
       - name: Report preparation scope
         run: |
           echo 'Offline permission contract and runtime guard checks only.'
