@@ -23,3 +23,23 @@ Conditional approval does not override any preflight blocker. Keep activationApp
 - Stop staging access and verify app fails closed. Keep original DEV app and records untouched.
 
 All seven launch gates remain open. Public bookings, payments, messaging, deployment and DEV migration remain disabled. Emulator browser and Android runtime results support the test design but are not cloud or physical-device evidence.
+
+## December 10 readiness checkpoint
+
+GitHub Actions run 48516931521, job 149049340831, passed all 15 workflow steps, including restricted writer, authenticated emulator booking, calendar projection and route, integration server, website client and physical activation guards. This is emulator evidence only. Owner Cloud Shell evidence is recorded in staging-backend/writer-iam-review-2026-12-10.md. Cloud Functions inventory returned zero items; Cloud Run API was disabled, so its inventory was not verified. Project-level Firebase token creator grant remains an alternative impersonation concern. No permission change is authorized.
+
+### Physical test evidence checklist (not yet executed)
+
+| Check | Required evidence | Status |
+|---|---|---|
+| Independent IAM review | Reviewer, UTC timestamp, references and all ten preflight findings | BLOCKED |
+| Staging activation | Explicit separate approval linked to review and verified endpoint | BLOCKED |
+| Device isolation | Staging package identity and unchanged DEV appointment IDs/count before and after | PENDING |
+| Website booking | Synthetic booking confirmation ID, slot, status and revision | PENDING |
+| Android delivery | Same ID, slot, status and revision on Samsung, observed delivery latency | PENDING |
+| Retry and conflict | Same request produces one booking; conflicting slot rejected | PENDING |
+| Reschedule and cancel | Matching revisions on both surfaces; released slot and no duplicate | PENDING |
+| Offline and revocation | Reconnect clears unauthorized data; no stale privileged access | PENDING |
+| Rollback | Disable staging connectivity and confirm fail-closed behavior | PENDING |
+
+Use synthetic records only. Record UTC timestamps and redacted screenshots, never tokens or customer details. Stop on any unexpected identity, endpoint, DEV change or permission failure. Do not run cloud mutations or install a network-enabled staging build until preflight blockers are resolved and separately authorized. All seven launch gates remain OPEN.
