@@ -67,3 +67,23 @@ test("expired authentication cannot send pending booking until identity is resto
  assert.equal(calls[0].body,calls[1].body);
  assert.equal(calls[1].headers.Authorization,"Bearer refreshed");
 });
+
+test("competing submissions cannot receive the active booking confirmation",async()=>{
+ let calls=[],n=0,release,started;
+ const entered=new Promise(resolve=>{started=resolve;});
+ const client=createEmulatorBookingClient({origin:"http://localhost:8080",getIdentity:async()=>({uid:"customer",token:"token"}),makeId:()=>String(++n),fetchImpl:async(url,options)=>{
+  calls.push(JSON.parse(options.body));
+  await new Promise(resolve=>{release=resolve;started();});
+  return {ok:true,json:async()=>({receipt:{confirmed:true}})};
+ }});
+ const first=client.submit(draft);
+ await entered;
+ try{
+  await assert.rejects(client.submit({...draft,startTime:"10:00"}),/Booking already pending/);
+  await assert.rejects(client.submit(draft),/Booking already pending/);
+  assert.equal(calls.length,1);
+  assert.equal(calls[0].startTime,"09:00");
+ }finally{release();}
+ await first;
+ assert.equal(client.hasPending(),false);
+});
