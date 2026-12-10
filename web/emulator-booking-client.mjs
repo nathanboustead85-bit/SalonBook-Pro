@@ -10,7 +10,12 @@ export function createEmulatorBookingClient({getIdentity,fetchImpl=globalThis.fe
   const response=await fetchImpl(new URL("/api/emulator/bookings",url),{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+identity.token},body:JSON.stringify(pending),cache:"no-store",redirect:"error"});
   if(!response.ok)throw Error("Booking not confirmed ("+response.status+")");
   const result=await response.json();
-  if(!result.receipt)throw Error("Missing booking receipt");
+  if(!result?.receipt)throw Error("Missing booking receipt");
+  const receipt=result.receipt;
+  if(receipt.receiptVersion!==1||receipt.accepted!==true||receipt.status!=="accepted"||
+     receipt.appointmentId!==pending.appointmentId||receipt.businessId!==pending.businessId||
+     receipt.actorId!==pending.actorId||receipt.requestId!==pending.requestId||
+     receipt.revision!==pending.expectedRevision+1)throw Error("Invalid booking receipt");
   pending=null;
   return result.receipt;
  }
