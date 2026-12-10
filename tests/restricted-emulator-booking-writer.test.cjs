@@ -29,3 +29,35 @@ test("restricted writer rejects invalid identity and non-create actions; retry p
  a.equal((await root.collection("appointments").get()).size,1);
  a.equal((await root.collection("bookingRequests").get()).size,1);
 });
+
+test("concurrent customers contend for one slot while separate staff remain bookable",async()=>{
+ const password="TestOnly123!";
+ const login=async email=>{
+  const u=await auth.createUser({email,password,emailVerified:true});
+  const res=await fetch("http://"+host+"/identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=fake-api-key",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({email,password,returnSecureToken:true})});
+  a.ok(res.ok);return {uid:u.uid,header:"Bearer "+(await res.json()).idToken};
+ };
+ const owner=await login("stress-owner@example.test");
+ const customers=await Promise.all(Array.from({length:8},(_,i)=>login("stress-customer-"+i+"@example.test")));
+ const b=owner.uid,root=db.collection("businesses").doc(b);
+ const date=new Date(Date.now()+3*86400000).toISOString().slice(0,10);
+ const day=["sunday","monday","tuesday","wednesday","thursday","friday","saturday"][new Date(date+"T12:00:00Z").getUTCDay()];
+ await root.collection("catalogue").doc("current").set({schemaVersion:1,business:{ownerUid:b,published:true,acceptingBookings:true},services:[{id:"cut",name:"Cut",active:true,durationMinutes:30,price:20}],staff:["staff","other"].map(id=>({id,name:id,active:true,serviceIds:["cut"],weeklySchedule:{[day]:{open:"09:00",close:"17:00"}}}))});
+ const write=createRestrictedWriter({db,auth,serverTimestamp:FieldValue.serverTimestamp});
+ const draft=(i,staffId="staff",startTime="09:00",suffix="")=>({action:"create",businessId:b,appointmentId:"booking-"+i+suffix,requestId:"request-"+i+suffix,expectedRevision:0,serviceId:"cut",staffId,date,startTime,actorId:customers[i].uid});
+ const results=await Promise.allSettled(customers.map((u,i)=>write(u.header,draft(i))));
+ const winners=results.map((v,i)=>v.status==="fulfilled"?i:-1).filter(i=>i>=0);
+ a.equal(winners.length,1);
+ const winner=winners[0];
+ a.equal((await root.collection("appointments").get()).size,1);
+ a.equal((await root.collection("bookingRequests").get()).size,1);
+ const replay=await write(customers[winner].header,draft(winner));
+ a.deepEqual(replay,results[winner].value);
+ const parallel=await Promise.allSettled([write(customers[0].header,draft(0,"other","09:00","-other")),write(customers[1].header,draft(1,"staff","09:15","-overlap")),write(customers[2].header,draft(2,"staff","09:30","-adjacent"))]);
+ a.equal(parallel[0].status,"fulfilled");a.equal(parallel[1].status,"rejected");a.equal(parallel[2].status,"fulfilled");
+ const appointments=await root.collection("appointments").get();
+ a.equal(appointments.size,3);
+ a.equal((await root.collection("bookingRequests").get()).size,3);
+ a.equal(appointments.docs.filter(d=>d.data().staffId==="staff").length,2);
+ a.equal(appointments.docs.filter(d=>d.data().staffId==="other").length,1);
+});
