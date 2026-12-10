@@ -60,6 +60,19 @@ test "$(grep -c '^ANDROID_CALENDAR_CONFLICT_INJECTED ' "${RUNNER_TEMP:-/tmp}/uni
 for attempt in 1 2 3 4; do
   grep -qx "ANDROID_CALENDAR_CONFLICT_INJECTED $attempt" "${RUNNER_TEMP:-/tmp}/unified-calendar.log"
 done
+python3 - "${RUNNER_TEMP:-/tmp}/unified-calendar.log" <<'PY'
+import sys
+first = {}
+for line in open(sys.argv[1]):
+    if line.startswith("ANDROID_CALENDAR_RESTART "):
+        _, attempt, elapsed = line.split()
+        first.setdefault(int(attempt), int(elapsed))
+for attempt, minimum in enumerate((1000, 2000, 4000), 1):
+    assert attempt in first, f"Missing restart {attempt}"
+    assert minimum <= first[attempt] <= minimum + 10000, (attempt, first[attempt])
+assert 4 in first, "No fresh refresh after retry exhaustion"
+print("Verified calendar restart intervals (ms):", first)
+PY
 echo "Four forced Android calendar conflicts exercised"
 wait "$watcher"
 timeout 5s adb logcat -d -s BoustioSync:I | grep BROWSER_BOOKING_VISIBLE
