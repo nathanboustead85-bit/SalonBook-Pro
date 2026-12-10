@@ -9,9 +9,20 @@ function createRestrictedWriter({db,auth,serverTimestamp}){
  db?.projectId!=="demo-boustio" || auth?.app?.options?.projectId!=="demo-boustio")
  throw Error("Isolated emulators required");
  const handle=createHandler({db,auth,serverTimestamp,strictActor:true});
+ const queues=new Map();
  return async(authorization,body)=>{
   if(!body || body.action!=="create")throw Error("Create only");
-  return handle(authorization,body);
+  // Emulator-local admission control only; database transactions remain authoritative.
+  const fields=[body.businessId,body.staffId,body.date];
+  if(!fields.every(v=>typeof v==="string"&&/^[A-Za-z0-9_-]{1,128}$/.test(v)))return handle(authorization,body);
+  const key=JSON.stringify(fields);
+  let q=queues.get(key);
+  if(!q){q={tail:Promise.resolve(),count:0};queues.set(key,q);}
+  if(q.count>=128){const e=Error("Booking temporarily busy");e.code="BOOKING_BUSY";throw e;}
+  q.count++;
+  const task=q.tail.then(()=>handle(authorization,body));
+  q.tail=task.catch(()=>{});
+  try{return await task;}finally{if(--q.count===0)queues.delete(key);}
  };
 }
 module.exports={createRestrictedWriter};
