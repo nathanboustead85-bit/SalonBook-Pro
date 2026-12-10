@@ -41,6 +41,43 @@ jobs:
           JS
       - name: Verify existing offline calendar and runtime guards
         run: node --test staging-backend/calendar-entry.test.cjs
+      - name: Verify writer and verifier identity boundaries offline
+        run: |
+          node <<'JS'
+          const a = require('node:assert/strict');
+          const {createIdentityPolicy,writer,verifier,audience} = require('./staging-backend/service-identity.cjs');
+          const calendar = require('./staging-backend/permission-plan.json').proposedRuntimeIdentity;
+          (async () => {
+            let identity, claims, calls = 0;
+            const policy = createIdentityPolicy({
+              readRuntimeIdentity: async () => identity,
+              verifyGoogleToken: async (_, aud) => { a.equal(aud,audience); calls++; return claims; },
+              clock: () => 100
+            });
+            for (const role of ['writer','verifier']) {
+              const expected = role === 'writer' ? writer : verifier;
+              for (const email of [writer,verifier,calendar]) {
+                identity = {projectId:'boustio-staging',email};
+                if (email === expected) await policy.requireRuntime(role);
+                else await a.rejects(policy.requireRuntime(role),/Wrong runtime identity/);
+              }
+              identity = {projectId:'wrong',email:expected};
+              await a.rejects(policy.requireRuntime(role),/Wrong runtime identity/);
+            }
+            identity = {projectId:'boustio-staging',email:calendar};
+            await a.rejects(policy.requireWriterToken('abc.def.ghi'));
+            a.equal(calls,0);
+            identity = {projectId:'boustio-staging',email:verifier};
+            const good = {iss:'https://accounts.google.com',aud:audience,email:writer,email_verified:true,exp:200,iat:50};
+            claims = good;
+            await policy.requireWriterToken('abc.def.ghi');
+            for (const change of [{email:calendar},{email:verifier},{aud:'wrong'},{exp:100},{iat:101},{email_verified:false},{iss:'wrong'}]) {
+              claims = {...good,...change};
+              await a.rejects(policy.requireWriterToken('abc.def.ghi'),/Service identity denied/);
+            }
+            console.log('Writer and verifier identity boundaries passed (mocked offline evidence).');
+          })().catch(e => { console.error(e); process.exitCode=1; });
+          JS
       - name: Report preparation scope
         run: |
           echo 'Offline permission contract and runtime guard checks only.'
