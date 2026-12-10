@@ -1,0 +1,48 @@
+name: Staging booking writer preparation
+on:
+  push:
+    branches: [boustio-release-integration]
+    paths:
+      - '.github/workflows/staging-booking-writer-preparation.yml'
+      - 'staging-backend/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  offline:
+    if: github.repository_id == '1438383994' && github.repository_owner_id == '346351662' && github.ref == 'refs/heads/boustio-release-integration'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Verify writer permission contract and launch gates
+        run: |
+          node <<'JS'
+          const a = require('node:assert/strict');
+          const w = require('./staging-backend/writer-permission-plan.json');
+          const p = require('./staging-backend/permission-plan.json');
+          const g = require('./security/phase51-consolidated-gates.json');
+          for (const plan of [w,p]) {
+            a.equal(plan.project,'boustio-staging');
+            a.equal(plan.activationApproved,false);
+            a.equal(plan.deploymentEnabled,false);
+          }
+          a.equal(w.databaseId,'boustio-synthetic');
+          a.equal(w.identity,'boustio-staging-booking-writer@boustio-staging.iam.gserviceaccount.com');
+          a.equal(p.proposedRuntimeIdentity,'boustio-staging-calendar@boustio-staging.iam.gserviceaccount.com');
+          a.notEqual(w.identity,p.proposedRuntimeIdentity);
+          a.equal(w.readerIdentityUnchanged,true);
+          a.deepEqual([...w.proposedPermissions].sort(),['datastore.entities.get','datastore.entities.create','datastore.entities.update','datastore.databases.get'].sort());
+          a.deepEqual([...w.deniedExpected].sort(),['datastore.entities.delete','firebaseauth.users.update'].sort());
+          a.equal(Object.keys(g.gates).length,7);
+          a(Object.values(g.gates).every(x=>x.status==='OPEN'));
+          JS
+      - name: Verify existing offline calendar and runtime guards
+        run: node --test staging-backend/calendar-entry.test.cjs
+      - name: Report preparation scope
+        run: |
+          echo 'Offline permission contract and runtime guard checks only.'
+          echo 'Effective IAM permissions, inherited grants and default database write denial remain unverified.'
+          echo 'No cloud authentication, record modifications or deployment authorised.'
