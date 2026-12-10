@@ -60,6 +60,33 @@ test("restricted writer rejects invalid identity and non-create actions; retry p
  const next=await fetch(url+b+range+"&afterDate="+date+"&afterId=booking",options);
  a.equal(next.status,200);
  a.deepEqual(await next.json(),{synthetic:true,acceptingBookings:false,appointments:[],nextCursor:null});
+ const consistent=range+"&consistent=1";
+ const initial=await fetch(url+b+consistent,options);
+ a.equal(initial.status,200);
+ const first=await initial.json();
+ a.match(first.snapshot,/^[a-f0-9]{64}$/);
+ const continuation=consistent+"&afterDate="+date+"&afterId=booking&snapshot="+first.snapshot;
+ const stable=await fetch(url+b+continuation,options);
+ a.equal(stable.status,200);
+ a.equal((await stable.json()).snapshot,first.snapshot);
+ const target=root.collection("appointments").doc("booking");
+ const original=(await target.get()).data();
+ try{
+  await target.update({status:"cancelled",revision:2});
+  const conflict=await fetch(url+b+continuation,options);
+  a.equal(conflict.status,409);
+  a.equal(conflict.headers.get("cache-control"),"no-store");
+  a.deepEqual(await conflict.json(),{error:"Calendar changed; restart refresh"});
+  const restarted=await fetch(url+b+consistent,options);
+  a.equal(restarted.status,200);
+  const fresh=await restarted.json();
+  a.notEqual(fresh.snapshot,first.snapshot);
+  a.equal(fresh.appointments[0].status,"cancelled");
+  a.equal((await fetch(url+"other"+continuation,options)).status,403);
+  a.equal((await fetch(url+b+continuation)).status,401);
+ }finally{await target.set(original);}
+ a.equal((await fetch(url+b+continuation.replace(first.snapshot,"invalid"),options)).status,400);
+ a.equal((await fetch(url+b+consistent+"&consistent=1",options)).status,400);
  }finally{await new Promise(resolve=>server.close(resolve));}
  a.deepEqual(payload,{synthetic:true,acceptingBookings:false,appointments:[{id:"booking",date,start:"09:00",end:"09:30",service:"Cut",staff:"Staff",status:"confirmed",revision:1}]});
  a.equal((await root.collection("appointments").get()).size,1);
