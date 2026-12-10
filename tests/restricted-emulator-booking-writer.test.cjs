@@ -62,7 +62,7 @@ test("concurrent customers contend for one slot while separate staff remain book
  a.equal(appointments.docs.filter(d=>d.data().staffId==="other").length,1);
 });
 
-test("25, 50, 100, 250 and 500 concurrent requests across independent businesses preserve tenant isolation",async()=>{
+test("25, 50, 100, 250, 500 and 1000 concurrent requests across independent businesses preserve tenant isolation",async()=>{
  const {performance}=require("node:perf_hooks");
  const password="TestOnly123!";
  const login=async email=>{
@@ -74,17 +74,21 @@ test("25, 50, 100, 250 and 500 concurrent requests across independent businesses
  const day=["sunday","monday","tuesday","wednesday","thursday","friday","saturday"][new Date(date+"T12:00:00Z").getUTCDay()];
  const write=createRestrictedWriter({db,auth,serverTimestamp:FieldValue.serverTimestamp});
  const customers=[];
- for(let i=0;i<500;i+=5)customers.push(...await Promise.all(Array.from({length:5},(_,j)=>login("load-customer-"+(i+j)+"@example.test"))));
+ for(let i=0;i<1000;i+=5)customers.push(...await Promise.all(Array.from({length:5},(_,j)=>login("load-customer-"+(i+j)+"@example.test"))));
  const owners=await Promise.all(Array.from({length:5},(_,i)=>login("load-owner-"+i+"@example.test")));
  const roots=owners.map(u=>db.collection("businesses").doc(u.uid));
  await Promise.all(roots.map((root,i)=>root.collection("catalogue").doc("current").set({schemaVersion:1,business:{ownerUid:owners[i].uid,published:true,acceptingBookings:true},services:[{id:"cut",name:"Cut",active:true,durationMinutes:30,price:20}],staff:[{id:"staff",name:"Staff",active:true,serviceIds:["cut"],weeklySchedule:{[day]:{open:"09:00",close:"17:00"}}}]})));
- for(const [count,startTime,round] of [[25,"09:00","a"],[50,"10:00","b"],[100,"11:00","c"],[250,"12:00","d"],[500,"13:00","e"]]){
+ for(const [count,startTime,round] of [[25,"09:00","a"],[50,"10:00","b"],[100,"11:00","c"],[250,"12:00","d"],[500,"13:00","e"],[1000,"13:30","f"]]){
   const times=[];
   const drafts=customers.slice(0,count).map((u,i)=>({action:"create",businessId:owners[i%5].uid,appointmentId:"load-"+round+"-"+Math.floor(i/5),requestId:"load-"+round+"-"+Math.floor(i/5),expectedRevision:0,serviceId:"cut",staffId:"staff",date,startTime,actorId:u.uid}));
   const start=performance.now();
   const results=await Promise.allSettled(drafts.map(async(d,i)=>{const t=performance.now();try{return await write(customers[i].header,d);}finally{times.push(performance.now()-t);}}));
   times.sort((a,b)=>a-b);
   console.log(JSON.stringify({scenario:"isolated-booking-contention",count,elapsedMs:Math.round(performance.now()-start),p50Ms:Math.round(times[Math.ceil(count*.5)-1]),p95Ms:Math.round(times[Math.ceil(count*.95)-1]),accepted:results.filter(r=>r.status==="fulfilled").length,rejections:results.reduce((counts,r)=>{if(r.status==="rejected"){const k=String(r.reason?.code||r.reason?.message||"unknown");counts[k]=(counts[k]||0)+1;}return counts;},{})}));
+  const rejected=results.filter(r=>r.status==="rejected");
+  a.equal(rejected.length,count-5);
+  a.ok(rejected.every(r=>r.reason?.message==="Occupied"||r.reason?.code==="BOOKING_BUSY"));
+  a.equal(rejected.filter(r=>r.reason?.code==="BOOKING_BUSY").length,count===1000?360:0);
   for(let tenant=0;tenant<5;tenant++){
    const winners=results.map((r,i)=>r.status==="fulfilled"&&i%5===tenant?i:-1).filter(i=>i>=0);
    a.equal(winners.length,1);
@@ -92,24 +96,24 @@ test("25, 50, 100, 250 and 500 concurrent requests across independent businesses
    a.equal(receipt.businessId,owners[tenant].uid);a.equal(receipt.actorId,customers[i].uid);
    const record=(await roots[tenant].collection("appointments").doc(drafts[i].appointmentId).get()).data();
    a.equal(record.businessId,owners[tenant].uid);a.equal(record.customerUid,customers[i].uid);
-   const expected=round==="a"?1:round==="b"?2:round==="c"?3:round==="d"?4:5;
+   const expected=round==="a"?1:round==="b"?2:round==="c"?3:round==="d"?4:round==="e"?5:6;
    a.equal((await roots[tenant].collection("appointments").get()).size,expected);
    a.equal((await roots[tenant].collection("bookingRequests").get()).size,expected);
   }
  }
  // Same request volume, but distinct staff per business instead of one contested slot.
- for(const count of [250,500]){
+ for(const count of [250,500,1000]){
  await Promise.all(roots.map((root,i)=>root.collection("catalogue").doc("current").update({staff:Array.from({length:count/5},(_,j)=>({id:"staff-"+j,name:"Staff "+j,active:true,serviceIds:["cut"],weeklySchedule:{[day]:{open:"09:00",close:"17:00"}}}))})));
  const start=performance.now(),times=[];
  const distributed=await Promise.allSettled(customers.slice(0,count).map(async(u,i)=>{
   const t=performance.now();
-  try{return await write(u.header,{action:"create",businessId:owners[i%5].uid,appointmentId:"distributed-"+count+"-"+i,requestId:"distributed-"+count+"-"+i,expectedRevision:0,serviceId:"cut",staffId:"staff-"+Math.floor(i/5),date,startTime:count===250?"14:00":"15:00",actorId:u.uid});}
+  try{return await write(u.header,{action:"create",businessId:owners[i%5].uid,appointmentId:"distributed-"+count+"-"+i,requestId:"distributed-"+count+"-"+i,expectedRevision:0,serviceId:"cut",staffId:"staff-"+Math.floor(i/5),date,startTime:count===250?"14:00":count===500?"15:00":"16:00",actorId:u.uid});}
   finally{times.push(performance.now()-t);}
  }));
  times.sort((a,b)=>a-b);
  console.log(JSON.stringify({scenario:"isolated-booking-distributed",count,elapsedMs:Math.round(performance.now()-start),p50Ms:Math.round(times[Math.ceil(count*.5)-1]),p95Ms:Math.round(times[Math.ceil(count*.95)-1]),accepted:distributed.filter(r=>r.status==="fulfilled").length,rejections:distributed.reduce((counts,r)=>{if(r.status==="rejected"){const k=String(r.reason?.code||r.reason?.message||"unknown");counts[k]=(counts[k]||0)+1;}return counts;},{})}));
  a.equal(distributed.filter(r=>r.status==="fulfilled").length,count);
- for(const root of roots){a.equal((await root.collection("appointments").get()).size,count===250?55:155);a.equal((await root.collection("bookingRequests").get()).size,count===250?55:155);}
+ for(const root of roots){a.equal((await root.collection("appointments").get()).size,count===250?56:count===500?156:356);a.equal((await root.collection("bookingRequests").get()).size,count===250?56:count===500?156:356);}
 
  }
 });
