@@ -14,9 +14,19 @@ async function main(){
  const listener=server.listeners("request")[0];
  server.removeListener("request",listener);
  let injected=0;
+ let lastConflict=0n;
+ let restarted=false;
  server.on("request",(req,res)=>{
   const url=new URL(req.url,"http://127.0.0.1");
+  if(injected>0&&req.method==="GET"&&url.pathname==="/api/emulator/calendar"&&url.searchParams.get("consistent")==="1"&&!url.searchParams.has("afterId")){
+   const elapsed=Number(process.hrtime.bigint()-lastConflict)/1e6;
+   console.log("ANDROID_CALENDAR_RESTART "+injected+" "+Math.round(elapsed));
+   restarted=true;
+  }
   if(injected<4&&req.method==="GET"&&url.pathname==="/api/emulator/calendar"&&url.searchParams.has("snapshot")&&url.searchParams.has("afterId")&&/^Bearer [^\s]+$/.test(req.headers.authorization||"")){
+   if(injected>0&&!restarted)throw Error("Continuation retried without restarting calendar");
+   restarted=false;
+   lastConflict=process.hrtime.bigint();
    injected++;
    console.log("ANDROID_CALENDAR_CONFLICT_INJECTED "+injected);
    res.writeHead(409,{"Content-Type":"application/json","Cache-Control":"no-store"});
