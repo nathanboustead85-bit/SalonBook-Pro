@@ -42,7 +42,26 @@ public class UnifiedCalendarRefreshTest {
     awaitDisplay(scenario,id+" | "+date+" | 09:00 | confirmed | 1");
     if("true".equals(androidx.test.platform.app.InstrumentationRegistry.getArguments().getString("browserSync"))){
      android.util.Log.i("BoustioSync","ANDROID_READY_FOR_BROWSER");
-     awaitDisplay(scenario,date+" | 10:00 | confirmed | 1");
+     long recoveryDeadline=System.nanoTime()+TimeUnit.SECONDS.toNanos(45);
+     boolean recovered=false, unavailable=false;
+     while(System.nanoTime()<recoveryDeadline){
+      var state=new java.util.concurrent.atomic.AtomicReference<String>();
+      scenario.onActivity(a->{
+       String display=a.displayed();
+       if(display.contains(date+" | 10:00 | confirmed | 1"))assertTrue("Complete calendar must retain original appointment",display.contains(id+" | "+date+" | 09:00 | confirmed | 1"));
+       if(display.startsWith("Calendar unavailable")){
+        assertFalse("Unavailable calendar must not expose first appointment",a.visibleAppointment("09:00"));
+        assertFalse("Unavailable calendar must not expose second appointment",a.visibleAppointment("10:00"));
+       }
+       state.set(display);
+      });
+      if(state.get().startsWith("Calendar unavailable"))unavailable=true;
+      if(state.get().contains(date+" | 10:00 | confirmed | 1")){recovered=true;break;}
+      Thread.sleep(50);
+     }
+     assertTrue("Expected observable recovery status during injected conflicts",unavailable);
+     assertTrue("Expected complete recovered calendar",recovered);
+     android.util.Log.i("BoustioSync","CALENDAR_RECOVERY_DISPLAY_VERIFIED");
      long visibleDeadline=System.nanoTime()+TimeUnit.SECONDS.toNanos(10);
      boolean visible=false;
      while(System.nanoTime()<visibleDeadline){
