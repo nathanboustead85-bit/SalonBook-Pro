@@ -73,19 +73,30 @@ public class UnifiedCalendarRefreshTest {
      assertTrue("Both confirmed appointment cards must be visible on screen",visible);
      var automation=androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().getUiAutomation();
      try{
+      var ack=new java.io.File(androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().getTargetContext().getCacheDir(),"offline-booking-confirmed");
+      assertFalse("Stale offline acknowledgement",ack.exists());
       for(int cycle=1;cycle<=3;cycle++){
        try(var fd=automation.executeShellCommand("svc wifi disable");var input=new android.os.ParcelFileDescriptor.AutoCloseInputStream(fd)){input.readAllBytes();}
        try(var fd=automation.executeShellCommand("svc data disable");var input=new android.os.ParcelFileDescriptor.AutoCloseInputStream(fd)){input.readAllBytes();}
        awaitDisplay(scenario,"Network disconnected");
        scenario.onActivity(a->{assertFalse(a.visibleAppointment("09:00"));assertFalse(a.visibleAppointment("10:00"));});
+       if(cycle==1){
+        android.util.Log.i("BoustioSync","ANDROID_OFFLINE_FOR_BOOKING");
+        long deadline=System.nanoTime()+TimeUnit.SECONDS.toNanos(90);
+        while(!ack.exists()&&System.nanoTime()<deadline)Thread.sleep(200);
+        assertTrue("Browser booking must be confirmed before reconnect",ack.exists());
+        assertTrue(ack.delete());
+        scenario.onActivity(a->{assertEquals("Network disconnected",a.displayed());assertFalse(a.visibleAppointment("11:00"));});
+       }
        try(var fd=automation.executeShellCommand("svc wifi enable");var input=new android.os.ParcelFileDescriptor.AutoCloseInputStream(fd)){input.readAllBytes();}
-       awaitDisplay(scenario,date+" | 10:00 | confirmed | 1");
+       awaitDisplay(scenario,date+" | 11:00 | confirmed | 1");
        scenario.onActivity(a->{
         String display=a.displayed();
-        assertEquals("Exactly two recovered appointments",2,display.trim().split("\\n").length);
+        assertEquals("Exactly three recovered appointments",3,display.trim().split("\\n").length);
         assertTrue(display.contains(id+" | "+date+" | 09:00 | confirmed | 1"));
         assertTrue(a.visibleAppointment("09:00")&&a.visibleAppointment("10:00"));
        });
+       if(cycle==1)android.util.Log.i("BoustioSync","OFFLINE_BOOKING_RECOVERED");
        android.util.Log.i("BoustioSync","NETWORK_RECOVERY_VERIFIED "+cycle);
       }
      }finally{
