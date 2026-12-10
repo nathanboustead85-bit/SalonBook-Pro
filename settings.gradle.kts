@@ -22,6 +22,7 @@ dependencyResolutionManagement {
                     includeGroup("org.jetbrains")
                     includeModule("com.google.guava", "listenablefuture")
                     includeModule("com.google.guava", "guava-parent")
+                    includeModule("org.sonatype.oss", "oss-parent")
                 }
             }
         }
