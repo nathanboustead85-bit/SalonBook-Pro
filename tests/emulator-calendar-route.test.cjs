@@ -47,6 +47,19 @@ test("restricted writer rejects invalid identity and non-create actions; retry p
  a.equal(response.status,200);
  a.equal(response.headers.get("cache-control"),"no-store");
  payload=await response.json();
+ const range="&from="+date+"&to="+date+"&pageSize=1";
+ const options={headers:{Authorization:header}};
+ const page=await fetch(url+b+range,options);
+ a.equal(page.status,200);
+ a.deepEqual(await page.json(),{...payload,nextCursor:null});
+ a.equal((await fetch(url+b+range+"&pageSize=2",options)).status,400);
+ a.equal((await fetch(url+b+range+"&afterDate="+date,options)).status,400);
+ a.equal((await fetch(url+b+range+"&unknown=1",options)).status,400);
+ a.equal((await fetch(url+"other"+range,options)).status,403);
+ a.equal((await fetch(url+b+range)).status,401);
+ const next=await fetch(url+b+range+"&afterDate="+date+"&afterId=booking",options);
+ a.equal(next.status,200);
+ a.deepEqual(await next.json(),{synthetic:true,acceptingBookings:false,appointments:[],nextCursor:null});
  }finally{await new Promise(resolve=>server.close(resolve));}
  a.deepEqual(payload,{synthetic:true,acceptingBookings:false,appointments:[{id:"booking",date,start:"09:00",end:"09:30",service:"Cut",staff:"Staff",status:"confirmed",revision:1}]});
  a.equal((await root.collection("appointments").get()).size,1);
