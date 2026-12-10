@@ -91,12 +91,16 @@ public class UnifiedCalendarRefreshTest {
         scenario.onActivity(a->{assertEquals("Network disconnected",a.displayed());assertFalse(a.visibleAppointment("11:00"));assertFalse(a.visibleAppointment("12:00"));assertFalse(a.visibleAppointment("13:00"));});
        }
        try(var fd=automation.executeShellCommand("svc wifi enable");var input=new android.os.ParcelFileDescriptor.AutoCloseInputStream(fd)){input.readAllBytes();}
-       awaitDisplay(scenario,date+" | 13:00 | confirmed | 1");
+       awaitDisplay(scenario,date+" | 14:00 | confirmed | 2");
        scenario.onActivity(a->{
         String display=a.displayed();
         assertEquals("Exactly five recovered appointments",5,display.trim().split("\\n").length);
         assertTrue(display.contains(id+" | "+date+" | 09:00 | confirmed | 1"));
-        for(String time:new String[]{"09:00","10:00","11:00","12:00","13:00"})assertEquals("Exactly one confirmed appointment at "+time,1,display.lines().filter(line->line.contains(date+" | "+time+" | confirmed | 1")).count());
+        for(String time:new String[]{"09:00","10:00","13:00"})assertEquals("Exactly one confirmed appointment at "+time,1,display.lines().filter(line->line.contains(date+" | "+time+" | confirmed | 1")).count());
+        assertEquals(1,display.lines().filter(line->line.contains(date+" | 11:00 | cancelled | 2")).count());
+        assertEquals(1,display.lines().filter(line->line.contains(date+" | 14:00 | confirmed | 2")).count());
+        assertFalse(display.contains(date+" | 12:00 |"));
+        assertFalse(a.visibleAppointment("11:00"));
         assertTrue(a.visibleAppointment("09:00")&&a.visibleAppointment("10:00"));
        });
        if(cycle==1)android.util.Log.i("BoustioSync","OFFLINE_BOOKING_RECOVERED");
