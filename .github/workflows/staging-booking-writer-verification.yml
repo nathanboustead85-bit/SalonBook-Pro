@@ -160,10 +160,15 @@ jobs:
                       'datastore.entities.update', 'datastore.databases.get'}
           forbidden = {'datastore.entities.delete', 'datastore.entities.list'}
           requested = required | forbidden
+          unresolved = []
           for database in ('boustio-synthetic', '(default)'):
               check = f'{database} effective IAM permission probe'
               endpoint = f'https://firestore.googleapis.com/v1/projects/boustio-staging/databases/{database}:testIamPermissions'
               status, payload = request(check, endpoint, {'permissions': sorted(requested)})
+              if status == 501:
+                  report(f'BLOCKED | {check} | HTTP 501; independent IAM review required')
+                  unresolved.append(database)
+                  continue
               if status != 200 or not isinstance(payload, dict):
                   fail(check, f'Permission introspection unavailable (HTTP {status}); independent IAM review required')
               granted = payload.get('permissions', [])
@@ -173,6 +178,8 @@ jobs:
               if set(granted) != expected:
                   fail(check, 'Effective permission mismatch; independent IAM review required')
               report(f'PASS | {check} | returned permissions match proposed contract')
+          if unresolved:
+              fail('Effective IAM verification', 'Unsupported introspection for: ' + ', '.join(unresolved))
           report('Permission probe does not replace independent inherited policy review or transaction verification.')
           report('Verification used read-only operations. Effective write grants require separate IAM evidence; all seven launch gates remain OPEN.')
           PY
