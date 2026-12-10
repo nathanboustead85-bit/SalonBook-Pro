@@ -60,19 +60,45 @@ public final class EmulatorCalendarActivity extends Activity {
    String result; String validatedBody=null; boolean retryable=false;
    try{
     String token=Tasks.await(auth.getCurrentUser().getIdToken(false),30,TimeUnit.SECONDS).getToken();
-    HttpURLConnection c=(HttpURLConnection)new URL(getIntent().getBooleanExtra("unifiedCalendarTest",false)?"http://10.0.2.2:8766/api/emulator/calendar?businessId="+URLEncoder.encode(uid,"UTF-8"):"http://10.0.2.2:8765/calendar").openConnection();
-    c.setInstanceFollowRedirects(false);c.setConnectTimeout(5000);c.setReadTimeout(60000);c.setRequestProperty("Authorization","Bearer "+token);
-    try{
-     int status=c.getResponseCode();if(status!=200){retryable=status==429||status>=500;throw new IOException("Rejected");}
-     byte[] bytes=c.getInputStream().readNBytes(1048577);if(bytes.length>1048576)throw new IOException("Oversize");
-     String body=new String(bytes,java.nio.charset.StandardCharsets.UTF_8);if(!CalendarPayload.valid(body))throw new IOException("Invalid");
+    boolean unified=getIntent().getBooleanExtra("unifiedCalendarTest",false);
+    String body;
+    if(unified){
+     java.time.LocalDate today=java.time.LocalDate.now(java.time.ZoneOffset.UTC);
+     String from=today.toString(),to=today.plusDays(31).toString();
+     int size=1; // Force pagination in the isolated integration test.
+     CalendarPageAccumulator pages=new CalendarPageAccumulator(from,to,size);
+     String base="http://10.0.2.2:8766/api/emulator/calendar?businessId="+URLEncoder.encode(uid,"UTF-8")+"&from="+from+"&to="+to+"&pageSize="+size;
+     JSONObject cursor=null;
+     int count=0;
+     do{
+      if(++count>5001||auth.getCurrentUser()==null||!uid.equals(auth.getCurrentUser().getUid())||connectivity.getActiveNetwork()==null)throw new IOException("Interrupted");
+      String url=base+(cursor==null?"":"&afterDate="+URLEncoder.encode(cursor.getString("date"),"UTF-8")+"&afterId="+URLEncoder.encode(cursor.getString("id"),"UTF-8"));
+      cursor=pages.append(readCalendarPage(url,token));
+     }while(cursor!=null);
+     body=pages.finish();
+    }else{
+     body=readCalendarPage("http://10.0.2.2:8765/calendar",token);
+     if(!CalendarPayload.valid(body))throw new IOException("Invalid");
+    }
      JSONArray a=new JSONObject(body).getJSONArray("appointments");StringBuilder b=new StringBuilder();
      for(int i=0;i<a.length();i++){JSONObject r=a.getJSONObject(i);b.append(r.getString("id")).append(" | ").append(r.getString("date")).append(" | ").append(r.getString("start")).append(" | ").append(r.getString("status")).append(" | ").append(r.getInt("revision")).append("\n");}
      result=b.length()==0?"No appointments":b.toString();validatedBody=body;
-    }finally{c.disconnect();}
-   }catch(Exception e){if(e instanceof java.net.SocketException||e instanceof java.net.SocketTimeoutException)retryable=true;result="Calendar unavailable — refresh to retry";}
+   }catch(Exception e){if(e instanceof java.net.SocketException||e instanceof java.net.SocketTimeoutException||e instanceof RetryableCalendarException)retryable=true;result="Calendar unavailable — refresh to retry";}
    String display=result;String payload=validatedBody;boolean retry=retryable;runOnUiThread(()->{if(request==generation)inFlight=false;if(active&&request==generation&&auth.getCurrentUser()!=null&&uid.equals(auth.getCurrentUser().getUid())){if(payload==null)showStatus(display);else renderCards(display,payload);if(retry&&retries<3){long delay=1000L<<retries++;retryHandler.postDelayed(()->{if(active&&request==generation)attempt();},delay);}}});
   });
+ }
+ private static final class RetryableCalendarException extends IOException {}
+ private String readCalendarPage(String url,String token)throws Exception{
+  HttpURLConnection c=(HttpURLConnection)new URL(url).openConnection();
+  c.setInstanceFollowRedirects(false);c.setConnectTimeout(5000);c.setReadTimeout(60000);c.setRequestProperty("Authorization","Bearer "+token);
+  try{
+   int status=c.getResponseCode();
+   if(status==429||status>=500)throw new RetryableCalendarException();
+   if(status!=200)throw new IOException("Rejected");
+   byte[] bytes=c.getInputStream().readNBytes(1048577);
+   if(bytes.length>1048576)throw new IOException("Oversize");
+   return java.nio.charset.StandardCharsets.UTF_8.newDecoder().decode(java.nio.ByteBuffer.wrap(bytes)).toString();
+  }finally{c.disconnect();}
  }
  private int dp(int n){return Math.round(n*getResources().getDisplayMetrics().density);}
  private android.graphics.drawable.GradientDrawable background(int color,int stroke){var d=new android.graphics.drawable.GradientDrawable();d.setColor(color);d.setCornerRadius(dp(14));d.setStroke(dp(1),stroke);return d;}
