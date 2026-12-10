@@ -46,4 +46,17 @@ public class RecoveryLifecycleTest {
         bridge.session(true);queue.run();assertEquals(2,count.get());assertNotNull(view.value);
         bridge.close();assertNull(view.value);
     }
+
+    @Test public void calendarConflictRetriesAreBounded(){
+        assertTrue(CalendarRetryPolicy.retryableStatus(409));
+        assertTrue(CalendarRetryPolicy.retryableStatus(429));
+        for(int status=500;status<=599;status++)assertTrue(CalendarRetryPolicy.retryableStatus(status));
+        for(int status:new int[]{200,400,401,403,404,600})assertFalse(CalendarRetryPolicy.retryableStatus(status));
+        assertEquals(1000,CalendarRetryPolicy.delay(0));
+        assertEquals(2000,CalendarRetryPolicy.delay(1));
+        assertEquals(4000,CalendarRetryPolicy.delay(2));
+        assertEquals(-1,CalendarRetryPolicy.delay(3));
+        assertEquals(-1,CalendarRetryPolicy.delay(4));
+        assertEquals(-1,CalendarRetryPolicy.delay(-1));
+    }
 }
