@@ -16,7 +16,7 @@ async function main(){
  let injected=false;
  server.on("request",(req,res)=>{
   const url=new URL(req.url,"http://127.0.0.1");
-  if(!injected&&req.method==="GET"&&url.pathname==="/api/emulator/calendar"&&url.searchParams.has("snapshot")&&url.searchParams.has("afterId")&&/^Bearer [^\\s]+$/.test(req.headers.authorization||"")){
+  if(!injected&&req.method==="GET"&&url.pathname==="/api/emulator/calendar"&&url.searchParams.has("snapshot")&&url.searchParams.has("afterId")&&/^Bearer [^\s]+$/.test(req.headers.authorization||"")){
    injected=true;
    console.log("ANDROID_CALENDAR_CONFLICT_INJECTED");
    res.writeHead(409,{"Content-Type":"application/json","Cache-Control":"no-store"});
