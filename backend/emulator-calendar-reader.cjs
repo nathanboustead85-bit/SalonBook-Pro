@@ -11,12 +11,23 @@ function createCalendarReader({db,auth}){
    const valid=d=>typeof d==="string"&&/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(d)&&Number.isFinite(Date.parse(d))&&new Date(d).toISOString().slice(0,10)===d;
    if(!range||!valid(range.from)||!valid(range.to)||range.from>range.to||Date.parse(range.to)-Date.parse(range.from)>31*86400000)throw Error("Invalid calendar range");
   }
+  if(range?.pageSize!==undefined&&(!Number.isInteger(range.pageSize)||range.pageSize<1||range.pageSize>200))throw Error("Invalid calendar page");
+  if(range?.after!==undefined&&(!range.pageSize||typeof range.after.id!=="string"||!/^[A-Za-z0-9_-]{1,128}$/.test(range.after.id)||typeof range.after.date!=="string"||range.after.date<range.from||range.after.date>range.to||!/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(range.after.date)||!Number.isFinite(Date.parse(range.after.date))||new Date(range.after.date).toISOString().slice(0,10)!==range.after.date))throw Error("Invalid calendar cursor");
   const root=db.collection("businesses").doc(businessId);
   return db.runTransaction(async tx=>{
    const catalogue=(await tx.get(root.collection("catalogue").doc("current"))).data();
    if(!catalogue||catalogue.business?.ownerUid!==businessId)throw Error("Unavailable");
    const collection=root.collection("appointments");
    const query=range===undefined?collection:collection.where("date",">=",range.from).where("date","<=",range.to);
+   if(range?.pageSize){
+    let ordered=query.orderBy("date").orderBy("__name__");
+    if(range.after)ordered=ordered.startAfter(range.after.date,range.after.id);
+    const rows=await tx.get(ordered.limit(range.pageSize+1));
+    const docs=rows.docs.slice(0,range.pageSize);
+    const payload=projectCalendar(businessId,docs.map(d=>{const a=d.data();if(a.id!==d.id)throw Error("Invalid appointment");return a;}),catalogue);
+    const last=docs[docs.length-1];
+    return {...payload,nextCursor:rows.size>range.pageSize?{date:last.data().date,id:last.id}:null};
+   }
    const rows=await tx.get(query.limit(501));
    return projectCalendar(businessId,rows.docs.map(d=>{const a=d.data();if(a.id!==d.id)throw Error("Invalid appointment");return a;}),catalogue);
   },{readOnly:true});
