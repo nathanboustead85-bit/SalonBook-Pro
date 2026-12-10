@@ -19,7 +19,7 @@ function createWebsiteBookingRoute(dependencies){
   }catch{return reply(400,{error:"Invalid request"});}
   if(!body||body.action!=="create"||!body.requestId||!body.appointmentId)return reply(400,{error:"Invalid booking"});
   try{return reply(200,{receipt:await write(req.headers.authorization,body)});}
-  catch(e){const m=String(e.message);return reply(/Unauthenticated/i.test(m)?401:/Denied/i.test(m)?403:409,{error:"Booking not confirmed"});}
+  catch(e){if(e.code===10||e.code==="ABORTED"||e.code==="BOOKING_BUSY"){res.setHeader("Retry-After","2");return reply(503,{error:"Booking temporarily busy. Retry the same request."});}const m=String(e.message);return reply(/Unauthenticated/i.test(m)?401:/Denied/i.test(m)?403:409,{error:"Booking not confirmed"});}
  };
 }
 module.exports={createWebsiteBookingRoute};
