@@ -20,101 +20,140 @@ jobs:
         run: |
           node -e "const a=require('node:assert/strict'),w=require('./staging-backend/writer-permission-plan.json'),p=require('./staging-backend/permission-plan.json'),i=require('./staging-backend/service-identity.cjs'),g=require('./security/phase51-consolidated-gates.json');a.equal(w.identity,i.writer);a.equal(new Set([w.identity,p.proposedRuntimeIdentity,i.verifier]).size,3);a.equal(w.databaseId,'boustio-synthetic');for(const x of [w,p]){a.equal(x.activationApproved,false);a.equal(x.deploymentEnabled,false)}a.equal(Object.keys(g.gates).length,7);a(Object.values(g.gates).every(x=>x.status==='OPEN'))"
   verify:
-    # Retained for review only: contains cloud mutations requiring separate approval.
-    if: ${{ false }}
+    name: Verify staging booking writer
     needs: prerequisites
+    if: >-
+      github.event_name == 'workflow_dispatch' &&
+      github.repository == 'nathanboustead85-bit/SalonBook-Pro' &&
+      github.repository_id == '1438383994' &&
+      github.repository_owner_id == '346351662' &&
+      github.ref == 'refs/heads/boustio-release-integration'
     environment: boustio-staging
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
-      contents: read
       id-token: write
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - name: Authenticate dedicated booking writer
+        id: auth
+        uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed # v2
         with:
-          persist-credentials: false
-      - name: Verify launch protections
-        run: |
-          node -e "const a=require('node:assert/strict'),p=require('./staging-backend/permission-plan.json'),g=require('./security/phase51-consolidated-gates.json');a.equal(p.activationApproved,false);a.equal(p.deploymentEnabled,false);a.equal(g.liveBookings,false);a.equal(g.deployment,false);a.equal(g.originalAndroidAppointments,'DO_NOT_TOUCH');a.equal(Object.keys(g.gates).length,7);a(Object.values(g.gates).every(x=>x.status==='OPEN'))"
-      - uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed
-        with:
+          project_id: boustio-staging
           workload_identity_provider: projects/1035453677284/locations/global/workloadIdentityPools/boustio-github-writer-staging/providers/github-booking-writer
           service_account: boustio-staging-booking-writer@boustio-staging.iam.gserviceaccount.com
-          project_id: boustio-staging
           token_format: access_token
           access_token_lifetime: 300s
+          access_token_scopes: https://www.googleapis.com/auth/datastore,https://www.googleapis.com/auth/userinfo.email
           create_credentials_file: false
-        id: auth
-      - name: Verify synthetic read and default denial without modifying records
+          export_environment_variables: false
+      - name: Verify token identity and Firestore read isolation
         env:
-          TOKEN: ${{ steps.auth.outputs.access_token }}
+          WRITER_ACCESS_TOKEN: ${{ steps.auth.outputs.access_token }}
         run: |
           python3 - <<'PY'
-          import os, urllib.request, urllib.error, uuid
+          import json
+          import os
+          import urllib.error
+          import urllib.request
+          import uuid
+
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self, req, fp, code, msg, headers, newurl):
+                  return None
+
+          opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
+          token = os.environ.pop('WRITER_ACCESS_TOKEN', '')
+          summary = os.environ['GITHUB_STEP_SUMMARY']
+          expected_email = 'boustio-staging-booking-writer@boustio-staging.iam.gserviceaccount.com'
+
+          def report(message):
+              print(message, flush=True)
+              with open(summary, 'a', encoding='utf-8') as output:
+                  output.write(message + '\n\n')
+
+          def fail(check, reason):
+              report(f'FAIL | {check} | {reason}')
+              raise SystemExit(1)
+
+          def request(check, url, body=None):
+              headers = {'Authorization': 'Bearer ' + token}
+              if body is not None:
+                  headers['Content-Type'] = 'application/json'
+                  body = json.dumps(body).encode()
+              try:
+                  try:
+                      req = urllib.request.Request(url, data=body, headers=headers)
+                      with opener.open(req, timeout=20) as response:
+                          return response.status, read_json(response)
+                  except urllib.error.HTTPError as error:
+                      with error:
+                          return error.code, read_json(error) if error.code == 403 else None
+              except Exception:
+                  fail(check, 'API request or response validation failed')
+
+          def read_json(response):
+              body = response.read(65537)
+              if len(body) > 65536:
+                  return None
+              try:
+                  return json.loads(body)
+              except ValueError:
+                  return None
+
+          def verify_denied(check, status, payload):
+              shape = 'object' if isinstance(payload, dict) else 'other'
+              if isinstance(payload, list):
+                  shape = 'single-element array' if len(payload) == 1 else 'unexpected array'
+                  payload = payload[0] if len(payload) == 1 else None
+              error = payload.get('error') if isinstance(payload, dict) else None
+              if (status != 403 or not isinstance(error, dict)
+                      or error.get('code') != 403 or error.get('status') != 'PERMISSION_DENIED'
+                      or error.get('details')):
+                  valid = isinstance(error, dict)
+                  code_ok = valid and error.get('code') == 403
+                  status_ok = valid and error.get('status') == 'PERMISSION_DENIED'
+                  details = error.get('details') if valid else None
+                  known_reasons = {'IAM_PERMISSION_DENIED', 'ACCESS_TOKEN_SCOPE_INSUFFICIENT',
+                                   'SERVICE_DISABLED', 'API_DISABLED', 'CONSUMER_INVALID',
+                                   'BILLING_DISABLED', 'ACCESS_TOKEN_EXPIRED'}
+                  reasons = []
+                  if isinstance(details, list):
+                      for item in details:
+                          if isinstance(item, dict):
+                              reason = item.get('reason')
+                              reasons.append(reason if isinstance(reason, str) and reason in known_reasons else 'OTHER')
+                  fail(check, f'Expected unqualified Firestore denial; HTTP {status}; '
+                       f'response_shape={shape}; error_object={valid}; code_matches={code_ok}; status_matches={status_ok}; '
+                       f'details_present={bool(details)}; classified_reasons={reasons}')
+              report(f'PASS | {check} | HTTP 403 PERMISSION_DENIED')
+
+          if not token:
+              fail('Writer authentication', 'Access token unavailable')
+          status, identity = request('Writer token identity', 'https://www.googleapis.com/oauth2/v2/userinfo')
+          if (status != 200 or not isinstance(identity, dict)
+                  or identity.get('email') != expected_email or identity.get('verified_email') is not True):
+              fail('Writer token identity', f'Expected verified calendar service account, HTTP {status}')
+          report(f'PASS | Writer token identity | {expected_email}')
+
           probe = 'boustio-iam-probe/' + uuid.uuid4().hex
-          for database, expected in [('boustio-synthetic', 404), ('(default)', 403)]:
-              url = 'https://firestore.googleapis.com/v1/projects/boustio-staging/databases/'+database+'/documents/'+probe
-              req = urllib.request.Request(url, headers={'Authorization':'Bearer '+os.environ['TOKEN']})
-              try:
-                  with urllib.request.urlopen(req, timeout=30) as response:
-                      status = response.status
-              except urllib.error.HTTPError as error:
-                  status = error.code
-                  import json
-                  detail = json.loads(error.read()).get('error', {})
-                  print(database+': '+str(detail.get('status',''))+' '+str(detail.get('message',''))[:500])
-              if status != expected:
-                  raise SystemExit(database+': unexpected HTTP status '+str(status))
-              print(database+': expected HTTP '+str(status))
+          mask_field = 'verification_probe_' + uuid.uuid4().hex
+          for database in ('boustio-synthetic', '(default)'):
+              documents = f'projects/boustio-staging/databases/{database}/documents'
+              url = 'https://firestore.googleapis.com/v1/' + documents
+              document = f'{documents}/{probe}'
+              check = f'{database} single-document read'
+              status, payload = request(check, url + ':batchGet', {
+                  'documents': [document],
+                  'mask': {'fieldPaths': [mask_field]},
+              })
+              if database == '(default)':
+                  verify_denied(check, status, payload)
+              elif (status == 200 and isinstance(payload, list) and len(payload) == 1
+                    and isinstance(payload[0], dict) and payload[0].get('missing') == document
+                    and isinstance(payload[0].get('readTime'), str)):
+                  report(f'PASS | {check} | HTTP 200, expected missing probe')
+              else:
+                  fail(check, f'Expected an authorised read of the missing probe, HTTP {status}')
+
+          report('Verification used read-only operations. Effective write grants require separate IAM evidence; all seven launch gates remain OPEN.')
           PY
-      - name: Verify isolated synthetic document transaction
-        env:
-          TOKEN: ${{ steps.auth.outputs.access_token }}
-        run: |
-          python3 - <<'PY'
-          import json, os, urllib.request, urllib.error, uuid
-          base = 'https://firestore.googleapis.com/v1/projects/boustio-staging/databases/boustio-synthetic/documents'
-          key = 'probe-'+uuid.uuid4().hex
-          url = base+'/boustio-iam-probe/'+key
-          def request(method, target, expected, body=None):
-              req = urllib.request.Request(target, method=method, data=None if body is None else json.dumps(body).encode(), headers={'Authorization':'Bearer '+os.environ['TOKEN'],'Content-Type':'application/json'})
-              try:
-                  with urllib.request.urlopen(req, timeout=30) as response:
-                      status, data = response.status, json.load(response)
-              except urllib.error.HTTPError as error:
-                  status, data = error.code, json.loads(error.read())
-              if status != expected:
-                  raise SystemExit(method+': unexpected HTTP '+str(status))
-              print(method+': expected HTTP '+str(status))
-              return data
-          def fields(state):
-              return {'fields':{'synthetic':{'booleanValue':True},'state':{'stringValue':state}}}
-          created = request('POST',base+'/boustio-iam-probe?documentId='+key,200,fields('created'))
-          assert created['fields']['state']['stringValue']=='created'
-          from urllib.parse import urlencode
-          updated = request('PATCH',url+'?'+urlencode({'currentDocument.updateTime':created['updateTime']}),200,fields('updated'))
-          assert updated['fields']['state']['stringValue']=='updated'
-          assert request('GET',url,200)['fields']['state']['stringValue']=='updated'
-          request('DELETE',url+'?currentDocument.exists=true',403)
-          assert request('GET',url,200)['fields']['state']['stringValue']=='updated'
-          print('Synthetic fixture retained for audit: '+key)
-          PY
-      - name: Verify default database conditional write denial
-        env:
-          TOKEN: ${{ steps.auth.outputs.access_token }}
-        run: |
-          python3 - <<'PY'
-          import json, os, urllib.request, urllib.error, uuid
-          url = 'https://firestore.googleapis.com/v1/projects/boustio-staging/databases/(default)/documents/boustio-iam-probe/probe-'+uuid.uuid4().hex+'?currentDocument.exists=true'
-          req = urllib.request.Request(url, method='PATCH', data=json.dumps({'fields':{'synthetic':{'booleanValue':True}}}).encode(), headers={'Authorization':'Bearer '+os.environ['TOKEN'],'Content-Type':'application/json'})
-          try:
-              with urllib.request.urlopen(req, timeout=30) as response:
-                  raise SystemExit('Unexpected success: '+str(response.status))
-          except urllib.error.HTTPError as error:
-              detail = json.loads(error.read()).get('error', {})
-              if error.code != 403 or detail.get('status') != 'PERMISSION_DENIED':
-                  raise SystemExit('Default conditional update denial unverified: '+str(error.code)+' '+str(detail.get('status')))
-              print('Default conditional update denied: HTTP 403 PERMISSION_DENIED')
-          PY
-      - name: Record verification limitations
-        run: echo 'Default conditional update denial tested; default create denial, booking handler integration and Android synchronisation remain unverified.'
