@@ -90,7 +90,7 @@ public final class EmulatorCalendarActivity extends Activity {
      for(int i=0;i<a.length();i++){JSONObject r=a.getJSONObject(i);b.append(r.getString("id")).append(" | ").append(r.getString("date")).append(" | ").append(r.getString("start")).append(" | ").append(r.getString("status")).append(" | ").append(r.getInt("revision")).append("\n");}
      result=b.length()==0?"No appointments":b.toString();validatedBody=body;
    }catch(Exception e){if(e instanceof java.net.SocketException||e instanceof java.net.SocketTimeoutException||e instanceof RetryableCalendarException)retryable=true;result="Calendar unavailable — refresh to retry";}
-   String display=result;String payload=validatedBody;boolean retry=retryable;runOnUiThread(()->{if(request==generation)inFlight=false;if(active&&request==generation&&auth.getCurrentUser()!=null&&uid.equals(auth.getCurrentUser().getUid())){if(payload==null)showStatus(display);else renderCards(display,payload);if(retry&&retries<3){long delay=1000L<<retries++;retryHandler.postDelayed(()->{if(active&&request==generation)attempt();},delay);}}});
+   String display=result;String payload=validatedBody;boolean retry=retryable;runOnUiThread(()->{if(request==generation)inFlight=false;if(active&&request==generation&&auth.getCurrentUser()!=null&&uid.equals(auth.getCurrentUser().getUid())){if(payload==null)showStatus(display);else renderCards(display,payload);if(retry&&CalendarRetryPolicy.delay(retries)>=0){long delay=CalendarRetryPolicy.delay(retries++);inFlight=true;retryHandler.postDelayed(()->{if(active&&request==generation){inFlight=false;attempt();}},delay);}}});
   });
  }
  private static final class RetryableCalendarException extends IOException {}
@@ -99,7 +99,7 @@ public final class EmulatorCalendarActivity extends Activity {
   c.setInstanceFollowRedirects(false);c.setConnectTimeout(5000);c.setReadTimeout(60000);c.setRequestProperty("Authorization","Bearer "+token);
   try{
    int status=c.getResponseCode();
-   if(status==409||status==429||status>=500)throw new RetryableCalendarException();
+   if(CalendarRetryPolicy.retryableStatus(status))throw new RetryableCalendarException();
    if(status!=200)throw new IOException("Rejected");
    byte[] bytes=c.getInputStream().readNBytes(1048577);
    if(bytes.length>1048576)throw new IOException("Oversize");
