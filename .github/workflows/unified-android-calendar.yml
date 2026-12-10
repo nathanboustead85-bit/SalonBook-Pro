@@ -5,6 +5,7 @@ on:
     branches: [boustio-release-integration]
     paths:
       - 'staging-android/**'
+      - 'settings.gradle.kts'
       - 'backend/emulator-*.cjs'
       - 'backend/restricted-emulator-booking-writer.cjs'
       - 'tests/start-unified-emulator-server.cjs'
@@ -34,6 +35,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
+          cache-read-only: false
       - name: Verify launch gates
         run: python -c 'import json; g=json.load(open("security/phase51-consolidated-gates.json")); assert len(g["gates"])==7 and all(v["status"]=="OPEN" for v in g["gates"].values()); assert not any(g[k] for k in ["deployment","liveBookings","payments","messaging"])'
       - name: Verify offline Android calendar recovery and session isolation
