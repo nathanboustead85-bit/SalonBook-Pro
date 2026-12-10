@@ -117,3 +117,14 @@ for name in ("android-calendar.png", "website-confirmation.png"):
     print(f"Validated PNG: {name} ({width}x{height}, {len(data)} bytes)")
 PY
 echo "Browser-to-open-Android calendar verification passed"
+
+# The first instrumentation session has exited; force-stop from the host.
+adb shell am force-stop uk.co.boustio.staging
+if adb shell pidof uk.co.boustio.staging | grep -q '[0-9]'; then
+  echo "Android process still running after force-stop" >&2
+  exit 1
+fi
+node tests/force-stop-owner-changes.cjs
+gradle --no-daemon :staging-android:connectedDebugAndroidTest -PfirebaseEmulatorInstrumentation -Pandroid.testInstrumentationRunnerArguments.class=uk.co.boustio.staging.UnifiedCalendarRefreshTest -Pandroid.testInstrumentationRunnerArguments.forceStopRecovery=true
+timeout 5s adb logcat -d -s BoustioSync:I | grep FORCE_STOP_CALENDAR_RECOVERED
+echo "Force-stop calendar recovery verification passed"
