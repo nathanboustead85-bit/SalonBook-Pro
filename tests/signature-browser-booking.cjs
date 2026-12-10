@@ -58,6 +58,15 @@ const assert=require("node:assert/strict");
  expected.push({id:offlineDraft.appointmentId,time});
  }
  assert.equal(new Set(expected.map(a=>a.id)).size,3);
+ const command=async body=>page.request.post("http://127.0.0.1:8766/test/owner-command",{headers:{authorization:token},data:{businessId:draft.businessId,actorId:draft.businessId,expectedRevision:1,requestId:require("node:crypto").randomUUID(),...body}});
+ const cancelled=await command({action:"cancel",appointmentId:expected[0].id});assert.equal(cancelled.status(),200);
+ const moved=await command({action:"reschedule",appointmentId:expected[1].id,serviceId:"cut",staffId:"staff",date,startTime:"14:00"});assert.equal(moved.status(),200);
+ const final=await page.request.get("http://127.0.0.1:8766/api/emulator/calendar?businessId="+encodeURIComponent(draft.businessId),{headers:{authorization:token}});assert.equal(final.status(),200);
+ const rows=(await final.json()).appointments;assert.equal(rows.length,5);
+ assert.equal(rows.filter(a=>a.id===expected[0].id&&a.start==="11:00"&&a.status==="cancelled"&&a.revision===2).length,1);
+ assert.equal(rows.filter(a=>a.id===expected[1].id&&a.start==="14:00"&&a.status==="confirmed"&&a.revision===2).length,1);
+ assert.equal(rows.filter(a=>a.start==="12:00").length,0);
+ console.log("OFFLINE_OWNER_COMMANDS_VERIFIED");
  await new Promise(r=>setTimeout(r,Math.max(0,120000-(Date.now()-offlineStart))));
  execFileSync("adb",["shell","run-as","uk.co.boustio.staging","touch","cache/offline-booking-confirmed"],{timeout:5000});
  console.log("OFFLINE_BROWSER_BOOKING_CONFIRMED");
