@@ -56,6 +56,8 @@ browser=$!
 collector=$!
 gradle --no-daemon :staging-android:connectedDebugAndroidTest -PfirebaseEmulatorInstrumentation -Pandroid.testInstrumentationRunnerArguments.class=uk.co.boustio.staging.UnifiedCalendarRefreshTest -Pandroid.testInstrumentationRunnerArguments.browserSync=true -Pandroid.testInstrumentationRunnerArguments.captureEvidence=true
 wait "$browser"
+grep -q ANDROID_CALENDAR_CONFLICT_INJECTED "${RUNNER_TEMP:-/tmp}/unified-calendar.log"
+echo "Forced Android calendar conflict exercised"
 wait "$watcher"
 timeout 5s adb logcat -d -s BoustioSync:I | grep BROWSER_BOOKING_VISIBLE
 wait "$collector"
