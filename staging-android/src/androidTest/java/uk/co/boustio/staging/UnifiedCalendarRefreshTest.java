@@ -33,6 +33,19 @@ public class UnifiedCalendarRefreshTest {
    android.content.Intent intent=new android.content.Intent(ApplicationProvider.getApplicationContext(),EmulatorCalendarActivity.class);
    intent.putExtra("testApp",app.getName());intent.putExtra("unifiedCalendarTest",true);
    try(ActivityScenario<EmulatorCalendarActivity> scenario=ActivityScenario.launch(intent)){
+    if("true".equals(androidx.test.platform.app.InstrumentationRegistry.getArguments().getString("forceStopRecovery"))){
+     awaitDisplay(scenario," | 16:00 | confirmed | 1");
+     scenario.onActivity(a->{
+      String display=a.displayed();
+      assertEquals(6,display.trim().split("\\n").length);
+      for(String expected:new String[]{"09:00 | confirmed | 1","10:00 | confirmed | 1","11:00 | cancelled | 2","13:00 | cancelled | 2","15:00 | confirmed | 3","16:00 | confirmed | 1"})
+       assertEquals(expected,1,display.lines().filter(line->line.endsWith(expected)).count());
+      assertFalse(display.contains(" | 14:00 |"));
+      assertFalse(display.contains(" | 12:00 |"));
+     });
+     android.util.Log.i("BoustioSync","FORCE_STOP_CALENDAR_RECOVERED");
+     return;
+    }
     awaitDisplay(scenario,"No appointments");
     String id=UUID.randomUUID().toString();
     String date=new java.text.SimpleDateFormat("yyyy-MM-dd",java.util.Locale.US){{setTimeZone(java.util.TimeZone.getTimeZone("UTC"));}}.format(new java.util.Date(System.currentTimeMillis()+3*86400000L));
