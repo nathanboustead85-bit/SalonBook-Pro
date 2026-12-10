@@ -1,10 +1,28 @@
 name: Staging booking writer verification
 on:
+  push:
+    branches: [boustio-release-integration]
+    paths:
+      - '.github/workflows/staging-booking-writer-verification.yml'
   workflow_dispatch:
 permissions: {}
 jobs:
+  prerequisites:
+    if: github.repository_id == '1438383994' && github.repository_owner_id == '346351662' && github.ref == 'refs/heads/boustio-release-integration'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Verify disabled writer and separate identities
+        run: |
+          node -e "const a=require('node:assert/strict'),w=require('./staging-backend/writer-permission-plan.json'),p=require('./staging-backend/permission-plan.json'),i=require('./staging-backend/service-identity.cjs'),g=require('./security/phase51-consolidated-gates.json');a.equal(w.identity,i.writer);a.equal(new Set([w.identity,p.proposedRuntimeIdentity,i.verifier]).size,3);a.equal(w.databaseId,'boustio-synthetic');for(const x of [w,p]){a.equal(x.activationApproved,false);a.equal(x.deploymentEnabled,false)}a.equal(Object.keys(g.gates).length,7);a(Object.values(g.gates).every(x=>x.status==='OPEN'))"
   verify:
-    if: github.ref == 'refs/heads/boustio-release-integration' && github.repository_id == '1438383994'
+    # Retained for review only: contains cloud mutations requiring separate approval.
+    if: ${{ false }}
+    needs: prerequisites
     environment: boustio-staging
     runs-on: ubuntu-latest
     timeout-minutes: 5
