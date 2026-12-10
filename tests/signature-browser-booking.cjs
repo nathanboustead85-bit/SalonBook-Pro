@@ -38,13 +38,15 @@ const assert=require("node:assert/strict");
   await new Promise(r=>setTimeout(r,500));
  }
  assert.ok(offline,"Android offline readiness not observed");
+ const offlineStart=Date.now(), expected=[];
+ for(const time of ["11:00","12:00","13:00"]){
  await page.reload();
  await page.locator("#email").fill("unified-android@example.test");
  await page.locator("#password").fill("SyntheticTest123!");
  await page.locator("#signin button").click();
  await page.locator("#bookingPanel").waitFor({state:"visible"});
  await page.locator("#date").fill(date);
- await page.locator("#time").selectOption("11:00");
+ await page.locator("#time").selectOption(time);
  const pending=page.waitForResponse(r=>r.url().endsWith("/api/emulator/bookings")&&r.request().method()==="POST");
  await page.locator("#booking button").click();
  const offlineResult=await pending;assert.equal(offlineResult.status(),200);
@@ -52,7 +54,11 @@ const assert=require("node:assert/strict");
  const offlineDraft=offlineResult.request().postDataJSON();
  const check=await page.request.get("http://127.0.0.1:8766/api/emulator/calendar?businessId="+encodeURIComponent(offlineDraft.businessId),{headers:{authorization:offlineResult.request().headers().authorization}});
  assert.equal(check.status(),200);
- assert.equal((await check.json()).appointments.filter(a=>a.id===offlineDraft.appointmentId&&a.start==="11:00"&&a.status==="confirmed").length,1);
+ assert.equal((await check.json()).appointments.filter(a=>a.id===offlineDraft.appointmentId&&a.start===time&&a.status==="confirmed").length,1);
+ expected.push({id:offlineDraft.appointmentId,time});
+ }
+ assert.equal(new Set(expected.map(a=>a.id)).size,3);
+ await new Promise(r=>setTimeout(r,Math.max(0,30000-(Date.now()-offlineStart))));
  execFileSync("adb",["shell","run-as","uk.co.boustio.staging","touch","cache/offline-booking-confirmed"],{timeout:5000});
  console.log("OFFLINE_BROWSER_BOOKING_CONFIRMED");
  }
