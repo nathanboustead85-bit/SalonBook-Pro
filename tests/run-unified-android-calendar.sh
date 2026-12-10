@@ -76,6 +76,8 @@ PY
 echo "Four forced Android calendar conflicts exercised"
 wait "$watcher"
 timeout 5s adb logcat -d -s BoustioSync:I | grep CALENDAR_RECOVERY_DISPLAY_VERIFIED
+timeout 5s adb logcat -d -s BoustioSync:I | grep ANDROID_OFFLINE_FOR_BOOKING
+timeout 5s adb logcat -d -s BoustioSync:I | grep OFFLINE_BOOKING_RECOVERED
 for cycle in 1 2 3; do
   timeout 5s adb logcat -d -s BoustioSync:I | grep -E "NETWORK_RECOVERY_VERIFIED $cycle$"
 done
