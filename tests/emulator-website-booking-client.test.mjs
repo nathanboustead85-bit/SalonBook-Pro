@@ -16,3 +16,54 @@ test("lost response retains exact booking and retry confirms once",async()=>{
  assert.equal(calls.length,2);assert.equal(calls[0],calls[1]);assert.equal(client.hasPending(),false);
 });
 test("rejects non-emulator origin",()=>assert.throws(()=>createEmulatorBookingClient({origin:"https://boustio.co.uk"}),/Loopback/));
+
+const draft={businessId:"business",serviceId:"cut",staffId:"staff",date:"2027-01-01",startTime:"09:00"};
+test("concurrent retry shares one in-flight request after interrupted connection",async()=>{
+ let calls=0,n=0,release;
+ const client=createEmulatorBookingClient({origin:"http://localhost:8080",getIdentity:async()=>({uid:"customer",token:"token"}),makeId:()=>String(++n),fetchImpl:async()=>{
+  if(++calls===1)throw Error("offline");
+  await new Promise(resolve=>{release=resolve;});
+  return {ok:true,json:async()=>({receipt:{confirmed:true}})};
+ }});
+ await assert.rejects(client.submit(draft),/offline/);
+ const first=client.retry(),second=client.retry();
+ assert.equal(first,second);
+ await Promise.resolve();
+ assert.equal(calls,2);
+ release();
+ assert.deepEqual(await first,{confirmed:true});
+ assert.deepEqual(await second,{confirmed:true});
+ assert.equal(client.hasPending(),false);
+});
+test("HTTP rejection and malformed response preserve the original request for recovery",async()=>{
+ let calls=[],n=0;
+ const client=createEmulatorBookingClient({origin:"http://localhost:8080",getIdentity:async()=>({uid:"customer",token:"token"}),makeId:()=>String(++n),fetchImpl:async(url,options)=>{
+  calls.push(options.body);
+  if(calls.length===1)return {ok:false,status:503};
+  if(calls.length===2)return {ok:true,json:async()=>({})};
+  return {ok:true,json:async()=>({receipt:{confirmed:true}})};
+ }});
+ await assert.rejects(client.submit(draft),/503/);
+ assert.equal(client.hasPending(),true);
+ await assert.rejects(client.retry(),/Missing booking receipt/);
+ assert.equal(client.hasPending(),true);
+ await client.retry();
+ assert.equal(new Set(calls).size,1);
+ assert.equal(client.hasPending(),false);
+});
+test("expired authentication cannot send pending booking until identity is restored",async()=>{
+ let identity={uid:"customer",token:"old"},calls=[],n=0;
+ const client=createEmulatorBookingClient({origin:"http://localhost:8080",getIdentity:async()=>identity,makeId:()=>String(++n),fetchImpl:async(url,options)=>{
+  calls.push(options);
+  if(calls.length===1)throw Error("offline");
+  return {ok:true,json:async()=>({receipt:{confirmed:true}})};
+ }});
+ await assert.rejects(client.submit(draft),/offline/);
+ identity=null;
+ await assert.rejects(client.retry(),/Authentication required/);
+ assert.equal(calls.length,1);
+ identity={uid:"customer",token:"refreshed"};
+ await client.retry();
+ assert.equal(calls[0].body,calls[1].body);
+ assert.equal(calls[1].headers.Authorization,"Bearer refreshed");
+});
