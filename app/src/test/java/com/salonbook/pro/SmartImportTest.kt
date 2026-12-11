@@ -80,4 +80,11 @@ Wrong,too,many,fields""", existing, diary)
             assertThrows(IllegalArgumentException::class.java) { SmartImport.preview(source, columns, existing, diary) }
         }
     }
+
+    @Test fun previewAndIssuesCountNonblankRecordsIncludingTheHeader() {
+        val csv = "Name,Notes\r\nJo,\"First line\r\nSecond line\"\r\n\r\nSaved,Duplicate\r\n"
+        val preview = SmartImport.preview(csv, existing, diary)
+        assertEquals(listOf(2, 3), preview.rows.map { it.row })
+        assertEquals(listOf("Record 3: Name already listed"), preview.issues)
+    }
 }
