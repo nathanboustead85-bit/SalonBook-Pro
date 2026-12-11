@@ -374,7 +374,7 @@ const {getFirestore}=require('firebase-admin/firestore');
   });
   assert.equal(code,0);
   const screenLogs=execFileSync('adb',['logcat','-d','-s','BoustioEmployee:I'],{encoding:'utf8',maxBuffer:4*1024*1024});
-  for(const marker of ['CUSTOMER_SEARCH_SCREEN_VERIFIED','OFFLINE_PERMISSION_WITHDRAWAL_VERIFIED']){
+  for(const marker of ['CUSTOMER_SEARCH_SCREEN_VERIFIED','OFFLINE_PERMISSION_WITHDRAWAL_VERIFIED','LARGE_DIRECTORY_SEARCH_VERIFIED']){
    assert.ok(screenLogs.includes(marker),'Missing device evidence: '+marker);
    console.log(marker);
   }
