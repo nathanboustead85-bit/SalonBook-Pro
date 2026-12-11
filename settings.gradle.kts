@@ -16,14 +16,15 @@ dependencyResolutionManagement {
                 includeGroup("org.hamcrest")
                 includeGroup("org.json")
                 includeGroup("org.robolectric")
-                includeModule("io.grpc", "grpc-android")
+                includeGroup("io.grpc")
+                includeGroup("org.jetbrains.kotlin")
+                includeGroup("com.google.guava")
+                includeGroup("com.google.protobuf")
+                includeGroup("org.checkerframework")
+                includeModule("org.sonatype.oss", "oss-parent")
                 if ((providers.gradleProperty("firebaseEmulatorInstrumentation").isPresent || providers.gradleProperty("stagingSdkPreparation").isPresent)) {
-                    includeGroup("org.jetbrains.kotlin")
                     includeGroup("org.jetbrains.kotlinx")
                     includeGroup("org.jetbrains")
-                    includeModule("com.google.guava", "listenablefuture")
-                    includeModule("com.google.guava", "guava-parent")
-                    includeModule("org.sonatype.oss", "oss-parent")
                 }
             }
         }
