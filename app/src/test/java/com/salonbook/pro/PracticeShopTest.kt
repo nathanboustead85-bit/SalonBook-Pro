@@ -279,4 +279,72 @@ class PracticeShopTest {
         assertThrows(IllegalArgumentException::class.java) { shop.update(product, product.copy(stock = 6)) }
         assertEquals(damaged, file.readText())
     }
+
+    @Test fun groupedOrderSnapshotsCostsAndTracksEachDeliveryIndependently() {
+        val shop = PracticeShop(storage.root)
+        shop.saveSupplier(null, supplier)
+        val first = product.copy(cost = "2.25".toBigDecimal(), stock = 0)
+        val second = product.copy(id = "two", name = "Oil", cost = "4.50".toBigDecimal())
+        shop.update(null, first)
+        shop.update(null, second)
+        assertEquals(3, shop.read().suggested(first))
+        shop.order(supplier, linkedMapOf(first to 4, second to 2))
+        val ordered = shop.read()
+        val group = ordered.groups.single()
+        assertEquals(2, group.lines.size)
+        assertEquals(0, ordered.suggested(first))
+        assertEquals("18.00", group.orderedCost?.toPlainString())
+        assertEquals(0, ordered.products.first().stock)
+        shop.update(first, first.copy(cost = "9.00".toBigDecimal()))
+        shop.receive(group.lines.first(), 1)
+        shop.receive(group.lines.last(), 2)
+        val partial = shop.read().groups.single()
+        assertEquals("11.25", partial.receivedCost?.toPlainString())
+        assertEquals("6.75", partial.outstandingCost?.toPlainString())
+        assertEquals(3L, partial.outstanding)
+        shop.cancelBalance(partial.lines.first())
+        val state = PracticeShop(storage.root).read()
+        assertEquals(2, state.suggested(state.products.first()))
+        assertEquals(listOf(1, 7), state.products.map { it.stock })
+        assertEquals("18.00", state.groups.single().orderedCost?.toPlainString())
+        assertEquals("0.00", state.groups.single().outstandingCost?.toPlainString())
+        assertFalse(state.orders.last().cancelled)
+        assertTrue(state.receipts().isEmpty())
+    }
+
+    @Test fun invalidLineBlocksWholeOrderAndMissingCostsStayUnknown() {
+        val shop = PracticeShop(storage.root)
+        shop.saveSupplier(null, supplier)
+        val other = product.copy(id = "extra", name = "Oil", cost = "0.00".toBigDecimal())
+        shop.update(null, product)
+        shop.update(null, other)
+        assertThrows(IllegalArgumentException::class.java) {
+            shop.order(supplier, linkedMapOf(product to 2, other to 0))
+        }
+        assertTrue(shop.read().orders.isEmpty())
+        shop.order(supplier, linkedMapOf(product to 2, other to 1))
+        val group = shop.read().groups.single()
+        assertNull(group.orderedCost)
+        assertNull(group.outstandingCost)
+        shop.receive(group.lines.last(), 1)
+        assertEquals("0.00", shop.read().groups.single().receivedCost?.toPlainString())
+        shop.receive(group.lines.first(), 1)
+        assertNull(shop.read().groups.single().receivedCost)
+    }
+
+    @Test fun oldOrderKeepsItsOriginalReferenceWithoutAssumingACost() {
+        val shop = PracticeShop(storage.root)
+        shop.saveSupplier(null, supplier)
+        shop.update(null, product)
+        shop.order(supplier, product, 1)
+        val file = java.io.File(storage.root, "practice-shop-v1.json")
+        val json = org.json.JSONObject(file.readText())
+        json.getJSONArray("orders").getJSONObject(0).remove("reference")
+        file.writeText(json.toString())
+        val old = shop.read().orders.single()
+        assertEquals(old.id, old.reference)
+        assertNull(old.unitCost)
+        shop.receive(old, 1)
+        assertEquals(0L, shop.read().groups.single().outstanding)
+    }
 }

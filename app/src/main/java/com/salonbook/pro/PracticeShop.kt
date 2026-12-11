@@ -90,16 +90,45 @@ internal class PracticeShop(directory: File) {
     }
 
     data class Purchase(val id: String, val day: LocalDate, val supplierId: String, val productId: String,
-                        val units: Int, val received: Int = 0, val cancelled: Boolean = false) {
+                        val units: Int, val received: Int = 0, val cancelled: Boolean = false,
+                        val reference: String = id, val unitCost: BigDecimal? = null) {
         val outstanding = if (cancelled) 0 else units - received
         init {
             require(id.isNotBlank() && units in 1..999999 && received in 0..units)
             require(!cancelled || received < units)
+            require(reference.isNotBlank() && validCost(unitCost))
         }
+    }
+
+    data class PurchaseGroup(val lines: List<Purchase>) {
+        init {
+            require(lines.isNotEmpty())
+            val first = lines.first()
+            require(lines.all { it.reference == first.reference && it.supplierId == first.supplierId && it.day == first.day })
+            require(lines.distinctBy { it.productId }.size == lines.size)
+        }
+
+        val outstanding = lines.sumOf { it.outstanding.toLong() }
+        private fun cost(quantity: (Purchase) -> Int): BigDecimal? {
+            var total = BigDecimal("0.00")
+            for (line in lines) {
+                val count = quantity(line)
+                if (count > 0) total += (line.unitCost ?: return null).multiply(count.toBigDecimal())
+            }
+            return total
+        }
+        val orderedCost = cost { it.units }
+        val receivedCost = cost { it.received }
+        val outstandingCost = cost { it.outstanding }
     }
 
     data class State(val products: List<Product>, val sales: List<Sale>, val movements: List<Movement> = emptyList(),
                      val suppliers: List<Supplier> = emptyList(), val orders: List<Purchase> = emptyList()) {
+        val groups = orders.groupBy { it.reference }.values.map { PurchaseGroup(it) }
+        fun suggested(product: Product): Int {
+            val target = minOf(999999, product.threshold + 1)
+            return (target - product.stock - outstanding(product)).coerceAtLeast(0L).toInt()
+        }
         fun outstanding(product: Product) = orders.filter { it.productId == product.id }.sumOf { it.outstanding.toLong() }
 
         init {
@@ -198,7 +227,9 @@ internal class PracticeShop(directory: File) {
         val orders = List(purchases.length()) { i ->
             with(purchases.getJSONObject(i)) {
                 Purchase(get("id") as String, LocalDate.parse(get("day") as String), get("supplier") as String,
-                    get("product") as String, get("units") as Int, get("received") as Int, get("cancelled") as Boolean)
+                    get("product") as String, get("units") as Int, get("received") as Int, get("cancelled") as Boolean,
+                    if (has("reference")) get("reference") as String else get("id") as String,
+                    if (has("unitCost")) requireNotNull(DiaryReporting.tillAmount(get("unitCost") as String)) else null)
             }
         }
         val products = root.getJSONArray("products")
@@ -283,11 +314,19 @@ internal class PracticeShop(directory: File) {
             else state.suppliers.map { if (it == previous) supplier else it }))
     }
 
-    fun order(supplier: Supplier, product: Product, units: Int) = synchronized(PracticeShop::class.java) {
+    fun order(supplier: Supplier, product: Product, units: Int) = order(supplier, mapOf(product to units))
+
+    fun order(supplier: Supplier, quantities: Map<Product, Int>) = synchronized(PracticeShop::class.java) {
         val state = read()
-        require(supplier in state.suppliers && product in state.products)
-        val order = Purchase(UUID.randomUUID().toString(), LocalDate.now(), supplier.id, product.id, units)
-        write(state.copy(orders = state.orders + order))
+        require(supplier in state.suppliers && quantities.isNotEmpty())
+        val reference = UUID.randomUUID().toString()
+        val day = LocalDate.now()
+        val lines = quantities.map { (product, units) ->
+            require(product in state.products)
+            val id = if (quantities.size == 1) reference else UUID.randomUUID().toString()
+            Purchase(id, day, supplier.id, product.id, units, reference = reference, unitCost = product.cost)
+        }
+        write(state.copy(orders = state.orders + lines))
     }
 
     fun receive(order: Purchase, units: Int) = synchronized(PracticeShop::class.java) {
@@ -314,7 +353,8 @@ internal class PracticeShop(directory: File) {
         }
         val purchases = JSONArray()
         state.orders.forEach {
-            purchases.put(JSONObject().put("id", it.id).put("day", it.day.toString()).put("supplier", it.supplierId)
+            purchases.put(JSONObject().put("reference", it.reference).put("unitCost", it.unitCost?.toPlainString())
+                .put("id", it.id).put("day", it.day.toString()).put("supplier", it.supplierId)
                 .put("product", it.productId).put("units", it.units).put("received", it.received).put("cancelled", it.cancelled))
         }
         val products = JSONArray()

@@ -762,16 +762,28 @@ class MainActivity : Activity() {
         }
         val suppliers = state.suppliers.sortedBy { it.name.lowercase(Locale.UK) }
         val items = state.products.sortedBy { it.name.lowercase(Locale.UK) }.sortedByDescending { it.low }
-        val orders = state.orders.reversed().sortedBy { it.outstanding == 0 }
+        val orders = state.groups.reversed().sortedBy { it.outstanding == 0L }
+        fun cost(value: java.math.BigDecimal?) = value?.let { "£" + it.toPlainString() } ?: "Unknown"
         val names = items.associate { it.id to it.name }
         val vendors = suppliers.associate { it.id to it.name }
-        val labels = orders.map { o ->
+        fun lineLabel(o: PracticeShop.Purchase): String {
             val status = when {
                 o.cancelled -> "${o.units - o.received} cancelled"
                 o.outstanding == 0 -> "Complete"
                 else -> "${o.outstanding} outstanding"
             }
-            "${names[o.productId]} • ${vendors[o.supplierId]}\n${o.day} • #${o.id.take(8)}\n${o.received} of ${o.units} received • $status"
+            return "${names[o.productId]} • ${cost(o.unitCost)} per unit\n${o.received} of ${o.units} received • $status"
+        }
+        val labels = orders.map { group ->
+            val first = group.lines.first()
+            val status = when {
+                group.outstanding > 0 -> "${group.outstanding} units outstanding"
+                group.lines.any { it.cancelled } -> "Closed with cancellations"
+                else -> "Complete"
+            }
+            "${vendors[first.supplierId]} • #${first.reference.take(8)} • ${first.day}\n" +
+                "${group.lines.size} product(s) • $status\nEstimated costs • Ordered ${cost(group.orderedCost)}" +
+                "\nReceived ${cost(group.receivedCost)} • Outstanding ${cost(group.outstandingCost)}"
         }
         val panel = AlertDialog.Builder(this).setTitle("Practice purchase orders")
             .setNegativeButton("Close", null).setNeutralButton("Suppliers", null).setPositiveButton("New order", null)
@@ -834,29 +846,56 @@ class MainActivity : Activity() {
                 }
             }
             val vendor = choices("Supplier", suppliers.map { it.name })
-            val product = choices("Product • Low stock first", items.map {
-                "${it.name} • ${it.stock} in stock • ${state.outstanding(it)} on order"
+            fields.addView(TextView(this).apply {
+                text = "Enter quantities for one or more products. Suggestions bring stock above the low-stock warning after pending deliveries. Costs use current catalogue values."
+                setTextColor(BoustioDesign.deepTeal)
             })
-            val quantity = number("Units to order")
-            fields.addView(quantity)
-            val editor = AlertDialog.Builder(this).setTitle("Local order • Nothing sent")
-                .setView(ScrollView(this).apply { addView(fields) })
-                .setNegativeButton("Cancel", null).setPositiveButton("Save order", null).show()
-            editor.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener save@{
-                val count = quantity.text.toString().toIntOrNull()
-                if (count == null || count !in 1..999999) {
-                    quantity.error = "Enter 1 to 999999 units"
-                    return@save
+            val quantities = items.associateWith { product ->
+                val caption = TextView(this).apply {
+                    text = "${product.name} • ${cost(product.cost)} each\n${product.stock} in stock • ${state.outstanding(product)} on order"
+                    setPadding(0, dp(12), 0, dp(4))
+                    setTextColor(BoustioDesign.ink)
                 }
-                editor.dismiss()
-                change { shop.order(suppliers[vendor.selectedItemPosition], items[product.selectedItemPosition], count) }
+                fields.addView(caption)
+                number("Suggested: ${state.suggested(product)} • Blank skips").apply {
+                    id = android.view.View.generateViewId()
+                    caption.labelFor = id
+                    fields.addView(this)
+                }
+            }
+            val editor = AlertDialog.Builder(this).setTitle("Local purchase order")
+                .setView(ScrollView(this).apply { addView(fields) })
+                .setNegativeButton("Cancel", null).setPositiveButton("Review", null).show()
+            editor.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener save@{
+                val selected = linkedMapOf<PracticeShop.Product, Int>()
+                for ((product, field) in quantities) {
+                    val units = field.text.toString().ifBlank { "0" }.toIntOrNull()
+                    if (units == null || units !in 0..999999) {
+                        field.error = "Enter 0 to 999999 units"
+                        field.requestFocus()
+                        return@save
+                    }
+                    if (units > 0) selected[product] = units
+                }
+                if (selected.isEmpty()) { message("Enter at least one quantity"); return@save }
+                val supplier = suppliers[vendor.selectedItemPosition]
+                val total = if (selected.keys.any { it.cost == null }) null
+                    else selected.entries.sumOf { (p, n) -> requireNotNull(p.cost).multiply(n.toBigDecimal()) }
+                val summary = selected.entries.joinToString("\n") { (p, n) ->
+                    "$n × ${p.name} • ${cost(p.cost?.multiply(n.toBigDecimal()))}"
+                }
+                AlertDialog.Builder(this).setTitle(supplier.name)
+                    .setMessage("$summary\n\nEstimated order cost: ${cost(total)}\nNothing will be sent. Stock changes only on delivery.")
+                    .setNegativeButton("Edit", null).setPositiveButton("Save order") { _, _ ->
+                        editor.dismiss()
+                        change { shop.order(supplier, selected) }
+                    }.show()
             }
         }
-        list.setOnItemClickListener { _, _, i, _ ->
-            val order = orders[i]
+        fun showLine(order: PracticeShop.Purchase) {
             val events = state.movements.filter { it.reason == PracticeShop.Reason.PURCHASE && it.order == order.id }
-            val detail = AlertDialog.Builder(this).setTitle("Order #${order.id.take(8)}")
-                .setMessage(labels[i] + events.joinToString("") { "\n${it.day} • Received ${it.after - it.before}" })
+            val detail = AlertDialog.Builder(this).setTitle("Order #${order.reference.take(8)}")
+                .setMessage(lineLabel(order) + events.joinToString("") { "\n${it.day} • Received ${it.after - it.before}" })
                 .setNegativeButton("Close", null)
             val quantity = number("Units arrived today")
             if (order.outstanding > 0) {
@@ -879,6 +918,13 @@ class MainActivity : Activity() {
                 receipt.dismiss()
                 change { shop.receive(order, count) }
             }
+        }
+        list.setOnItemClickListener { _, _, i, _ ->
+            val group = orders[i]
+            val lines = group.lines.sortedBy { it.outstanding == 0 }
+            AlertDialog.Builder(this).setTitle("Select an order line")
+                .setItems(lines.map { lineLabel(it) }.toTypedArray()) { _, index -> showLine(lines[index]) }
+                .setNegativeButton("Close", null).show()
         }
     }
 
@@ -914,7 +960,9 @@ class MainActivity : Activity() {
             else history.setItems(events.map { event ->
                 val difference = event.after - event.before
                 val sign = if (difference > 0) "+" else ""
-                val reference = if (event.order.isBlank()) "" else " • #${event.order.take(8)}"
+                val code = if (event.reason == PracticeShop.Reason.PURCHASE)
+                    state.orders.first { it.id == event.order }.reference else event.order
+                val reference = if (code.isBlank()) "" else " • #${code.take(8)}"
                 "${event.day} • ${event.name}\n${event.reason.label}$reference • $sign$difference • ${event.before} → ${event.after}"
             }.toTypedArray(), null)
             history.show()
