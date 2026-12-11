@@ -57,7 +57,7 @@ public final class EmulatorCalendarActivity extends Activity {
   String uid=auth.getCurrentUser().getUid();
   inFlight=true;
   worker.execute(()->{
-   String result; String validatedBody=null; boolean retryable=false;
+   String result; String validatedBody=null; boolean retryable=false; boolean rejected=false;
    try{
     String token=Tasks.await(auth.getCurrentUser().getIdToken(false),30,TimeUnit.SECONDS).getToken();
     boolean unified=getIntent().getBooleanExtra("unifiedCalendarTest",false);
@@ -89,10 +89,11 @@ public final class EmulatorCalendarActivity extends Activity {
      JSONArray a=new JSONObject(body).getJSONArray("appointments");StringBuilder b=new StringBuilder();
      for(int i=0;i<a.length();i++){JSONObject r=a.getJSONObject(i);b.append(r.getString("id")).append(" | ").append(r.getString("date")).append(" | ").append(r.getString("start")).append(" | ").append(r.getString("status")).append(" | ").append(r.getInt("revision")).append("\n");}
      result=b.length()==0?"No appointments":b.toString();validatedBody=body;
-   }catch(Exception e){if(e instanceof java.net.SocketException||e instanceof java.net.SocketTimeoutException||e instanceof RetryableCalendarException)retryable=true;result="Calendar unavailable — refresh to retry";}
-   String display=result;String payload=validatedBody;boolean retry=retryable;runOnUiThread(()->{if(request==generation)inFlight=false;if(active&&request==generation&&auth.getCurrentUser()!=null&&uid.equals(auth.getCurrentUser().getUid())){if(payload==null)showStatus(display);else renderCards(display,payload);if(retry&&CalendarRetryPolicy.delay(retries)>=0){long delay=CalendarRetryPolicy.delay(retries++);inFlight=true;retryHandler.postDelayed(()->{if(active&&request==generation){inFlight=false;attempt();}},delay);}}});
+   }catch(Exception e){Throwable cause=e;while(cause.getCause()!=null&&cause.getCause()!=cause)cause=cause.getCause();rejected=e instanceof RejectedSessionException||cause instanceof com.google.firebase.auth.FirebaseAuthInvalidUserException; if(e instanceof java.net.SocketException||e instanceof java.net.SocketTimeoutException||e instanceof RetryableCalendarException)retryable=true;result="Calendar unavailable — refresh to retry";}
+   String display=result;String payload=validatedBody;boolean retry=retryable;boolean denied=rejected;runOnUiThread(()->{if(request==generation)inFlight=false;if(active&&request==generation&&auth.getCurrentUser()!=null&&uid.equals(auth.getCurrentUser().getUid())){if(denied){generation++;inFlight=false;retryHandler.removeCallbacksAndMessages(null);auth.signOut();showStatus("Access withdrawn — sign in again");return;}if(payload==null)showStatus(display);else renderCards(display,payload);if(retry&&CalendarRetryPolicy.delay(retries)>=0){long delay=CalendarRetryPolicy.delay(retries++);inFlight=true;retryHandler.postDelayed(()->{if(active&&request==generation){inFlight=false;attempt();}},delay);}}});
   });
  }
+ private static final class RejectedSessionException extends IOException {}
  private static final class RetryableCalendarException extends IOException {}
  private String readCalendarPage(String url,String token)throws Exception{
   HttpURLConnection c=(HttpURLConnection)new URL(url).openConnection();
@@ -100,6 +101,7 @@ public final class EmulatorCalendarActivity extends Activity {
   try{
    int status=c.getResponseCode();
    if(CalendarRetryPolicy.retryableStatus(status))throw new RetryableCalendarException();
+   if(status==401||status==403)throw new RejectedSessionException();
    if(status!=200)throw new IOException("Rejected");
    byte[] bytes=c.getInputStream().readNBytes(1048577);
    if(bytes.length>1048576)throw new IOException("Oversize");
