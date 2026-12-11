@@ -692,7 +692,7 @@ class MainActivity : Activity() {
     private fun showPracticePayments(period: Int) {
         if (packageName != "com.salonbook.pro.isolated") return
         val ledger = PracticeLedger(noBackupFilesDir)
-        val receipts = runCatching { ledger.read() }.getOrElse {
+        val receipts = runCatching { ledger.history() }.getOrElse {
             message("Cannot read practice payments. Saving is blocked.")
             return
         }
@@ -704,18 +704,22 @@ class MainActivity : Activity() {
         fun money(n: java.math.BigDecimal) = "£" + n.setScale(2).toPlainString()
         val cash = totals.fold(java.math.BigDecimal.ZERO) { sum, row -> sum + row.cash }
         val card = totals.fold(java.math.BigDecimal.ZERO) { sum, row -> sum + row.card }
+        val cashBack = totals.sumOf { it.cashRefunds }
+        val cardBack = totals.sumOf { it.cardRefunds }
         val summary = buildString {
-            append("Practice only • Saved on this device\nPayment dates: ${range.label()}\n")
-            append("\nTotal ${money(cash + card)}\nCash ${money(cash)} • Card ${money(card)}")
+            append("Practice only • Saved on this device\nPayment and refund dates: ${range.label()}\n")
+            append("\nGross ${money(cash + card)}\nCash ${money(cash)} • Card ${money(card)}")
+            append("\nRefunds: cash ${money(cashBack)} • card ${money(cardBack)}")
+            append("\nNet ${money(cash + card - cashBack - cardBack)}")
             if (totals.isEmpty()) append("\nNo practice receipts in this period.")
             totals.forEach { row ->
-                append("\n\n${staff(row.staffId)} • ${row.count} receipt(s) • ${money(row.cash + row.card)}")
-                append("\nCash ${money(row.cash)} • Card ${money(row.card)}")
+                append("\n\n${staff(row.staffId)} • ${row.count} receipt(s) • Net ${money(row.net)}")
+                append("\nCash ${money(row.cash)} • Card ${money(row.card)}\nRefunds ${money(row.cashRefunds + row.cardRefunds)}")
             }
         }
         val unique = bookings.groupBy { it.id }.filter { it.key.isNotBlank() && it.value.size == 1 }
             .mapValues { it.value.single() }
-        val paid = receipts.map { it.bookingId }.toSet()
+        val paid = receipts.filter { it.voided == null }.map { it.bookingId }.toSet()
         val available = unique.values.filter { it.id !in paid }.sortedByDescending { it.date + it.time }
         fun describe(b: Booking) = "${b.date} ${b.time} • ${b.client} • ${b.service}"
         val dialog = AlertDialog.Builder(this).setTitle("Practice payments")
@@ -729,18 +733,76 @@ class MainActivity : Activity() {
             val history = receipts.reversed()
             val labels = history.map { r ->
                 val appointment = unique[r.bookingId]?.let { describe(it) } ?: "Appointment unavailable"
-                "${r.date} • ${staff(r.staffId)}\nCash ${money(r.cash)} • Card ${money(r.card)}\n$appointment"
+                val status = when {
+                    r.voided != null -> "Voided ${r.voided}"
+                    (r.cashLeft + r.cardLeft).signum() == 0 -> "Fully refunded"
+                    r.refunds.isNotEmpty() -> "Partial refund"
+                    else -> "Recorded"
+                }
+                "$status • ${r.date} • ${staff(r.staffId)}\nCash ${money(r.cash)} • Card ${money(r.card)}\n$appointment"
             }
             AlertDialog.Builder(this).setTitle("All practice receipts")
                 .setItems(labels.toTypedArray()) { _, index ->
-                    AlertDialog.Builder(this).setTitle("Remove practice receipt?")
-                        .setMessage(labels[index] + "\nThe appointment will stay unchanged.")
-                        .setNegativeButton("Cancel", null).setPositiveButton("Remove") { _, _ ->
-                            runCatching { ledger.remove(history[index]) }
-                                .onFailure { message("Could not remove this receipt") }
-                            dialog.dismiss()
-                            showPracticePayments(period)
-                        }.show()
+                    val r = history[index]
+                    val details = buildString {
+                        append(labels[index])
+                        r.refunds.forEach { event ->
+                            append("\nRefund ${event.date} • Cash ${money(event.cash)} • Card ${money(event.card)}")
+                        }
+                        if (r.voided == null) append("\nRemaining: cash ${money(r.cashLeft)} • card ${money(r.cardLeft)}")
+                    }
+                    fun refresh() {
+                        dialog.dismiss()
+                        showPracticePayments(period)
+                    }
+                    val actions = AlertDialog.Builder(this).setTitle("Practice receipt history")
+                        .setMessage(details).setNegativeButton("Close", null)
+                    if (r.voided == null && r.refunds.isEmpty()) {
+                        actions.setNeutralButton("Void") { _, _ ->
+                            AlertDialog.Builder(this).setTitle("Void this practice receipt?")
+                                .setMessage("This corrects the original totals. History and appointments are preserved.")
+                                .setNegativeButton("Cancel", null).setPositiveButton("Void") { _, _ ->
+                                    runCatching { ledger.remove(r) }.onFailure { message("Could not void this receipt") }
+                                    refresh()
+                                }.show()
+                        }
+                    }
+                    if (r.voided == null && (r.cashLeft + r.cardLeft).signum() > 0) {
+                        actions.setPositiveButton("Refund") { _, _ ->
+                            val form = LinearLayout(this).apply {
+                                orientation = LinearLayout.VERTICAL
+                                setPadding(dp(20), dp(8), dp(20), dp(8))
+                            }
+                            fun amount(title: String) = EditText(this).apply {
+                                hint = title
+                                isSaveEnabled = false
+                                inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL
+                                form.addView(this)
+                            }
+                            val a = amount("Cash up to ${money(r.cashLeft)}")
+                            val b = amount("Card up to ${money(r.cardLeft)}")
+                            val refund = AlertDialog.Builder(this).setTitle("Practice refund")
+                                .setMessage("Enter 0 for an unused method. Saved with today's date. No money moves.")
+                                .setView(form).setNegativeButton("Cancel", null).setPositiveButton("Save", null).show()
+                            refund.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener confirm@{
+                                val x = DiaryReporting.tillAmount(a.text.toString())
+                                val y = DiaryReporting.tillAmount(b.text.toString())
+                                if (x == null || x > r.cashLeft) {
+                                    a.error = "Enter cash up to ${money(r.cashLeft)}"
+                                    return@confirm
+                                }
+                                if (y == null || y > r.cardLeft || (x + y).signum() == 0) {
+                                    b.error = "Enter card up to ${money(r.cardLeft)} with a positive combined refund"
+                                    return@confirm
+                                }
+                                runCatching { ledger.refund(r, PracticeLedger.Refund(java.time.LocalDate.now(), x, y)) }
+                                    .onFailure { message("Refund failed. Check receipt history.") }
+                                refund.dismiss()
+                                refresh()
+                            }
+                        }
+                    }
+                    actions.show()
                 }.setNegativeButton("Close", null).show()
         }
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
@@ -836,6 +898,26 @@ class MainActivity : Activity() {
         val tips = field("Tips included in receipts")
         val counted = field("Cash counted in drawer")
         val terminal = field("Terminal total after refunds", signed = true)
+        form.addView(Button(this).apply {
+            text = "Load today's practice receipts and refunds"
+            setOnClickListener {
+                val rows = runCatching {
+                    PracticeLedger.totals(PracticeLedger(noBackupFilesDir).read(),
+                        requireNotNull(DiaryReporting.window(today(), 0)))
+                }.getOrElse {
+                    message("Cannot read practice payments")
+                    return@setOnClickListener
+                }
+                if (rows.isEmpty()) {
+                    message("No practice payments or refunds today")
+                    return@setOnClickListener
+                }
+                cash.setText(rows.sumOf { it.cash }.toPlainString())
+                card.setText(rows.sumOf { it.card }.toPlainString())
+                cashRefunds.setText(rows.sumOf { it.cashRefunds }.toPlainString())
+                cardRefunds.setText(rows.sumOf { it.cardRefunds }.toPlainString())
+            }
+        })
         form.addView(output)
         val dialog = android.app.AlertDialog.Builder(this, android.R.style.Theme_Material_Light_Dialog_Alert)
             .setTitle("Practice till check")

@@ -101,7 +101,7 @@ class DiaryReportingTest {
         val reopened = PracticeLedger(directory)
         assertEquals(listOf(receipt("one"), receipt("two")), reopened.read())
         assertThrows(IllegalArgumentException::class.java) { reopened.save(receipt("one", "b")) }
-        reopened.remove(receipt("one"))
+        reopened.remove(receipt("one"), receipt("one").date)
         assertEquals(listOf(receipt("two")), ledger.read())
         assertThrows(IllegalArgumentException::class.java) { ledger.save(receipt(" ")) }
         assertThrows(IllegalArgumentException::class.java) {
@@ -125,5 +125,45 @@ class DiaryReportingTest {
         file.writeText("[broken")
         assertThrows(org.json.JSONException::class.java) { PracticeLedger(directory).save(receipt("one")) }
         assertEquals("[broken", file.readText())
+    }
+    @Test fun originalLedgerSupportsDatedRefundsAndRejectsStaleWrites() {
+        val directory = storage.newFolder()
+        java.io.File(directory, "practice-receipts-v1.json").writeText(
+            """[{"booking":"one","staff":"a","date":"2026-12-11","cash":"4.25","card":"10.50"}]""")
+        val ledger = PracticeLedger(directory)
+        val original = ledger.read().single()
+        val day = original.date.plusDays(1)
+        fun refund(cash: String, card: String) =
+            PracticeLedger.Refund(day, cash.toBigDecimal(), card.toBigDecimal())
+        ledger.refund(original, refund("2.00", "0.50"))
+        assertThrows(IllegalArgumentException::class.java) { ledger.refund(original, refund("1.00", "0.00")) }
+        val partial = PracticeLedger(directory).read().single()
+        assertThrows(IllegalArgumentException::class.java) { ledger.refund(partial, refund("2.26", "0.00")) }
+        assertThrows(IllegalArgumentException::class.java) { ledger.refund(partial, refund("0.00", "10.01")) }
+        assertThrows(IllegalArgumentException::class.java) { ledger.remove(partial, day) }
+        ledger.refund(partial, refund("2.25", "10.00"))
+        val rows = PracticeLedger(directory).history()
+        assertEquals(2, rows.single().refunds.size)
+        val sale = PracticeLedger.totals(rows, DiaryReporting.Window(original.date, day)).single()
+        val returns = PracticeLedger.totals(rows, DiaryReporting.Window(day, day.plusDays(1))).single()
+        assertEquals("14.75", sale.net.toPlainString())
+        assertEquals("-14.75", returns.net.toPlainString())
+        assertEquals(0, returns.count)
+        assertEquals("a", returns.staffId)
+        assertEquals("4.25", returns.cashRefunds.toPlainString())
+        assertEquals("10.50", returns.cardRefunds.toPlainString())
+    }
+
+    @Test fun voidPreservesHistoryWithoutDoubleCountingReplacement() {
+        val ledger = PracticeLedger(storage.newFolder())
+        val row = receipt("one")
+        ledger.save(row)
+        ledger.remove(row, row.date)
+        ledger.save(row.copy(staffId = "b"))
+        val history = ledger.history()
+        assertEquals(row.date, history.first().voided)
+        assertEquals(2, history.size)
+        val totals = PracticeLedger.totals(history, DiaryReporting.Window(row.date, row.date.plusDays(1)))
+        assertEquals("b", totals.single().staffId)
     }
 }

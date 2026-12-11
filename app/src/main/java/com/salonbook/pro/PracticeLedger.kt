@@ -12,27 +12,51 @@ import org.json.JSONObject
 internal class PracticeLedger(directory: File) {
     private val file = File(directory, "practice-receipts-v1.json")
 
-    data class Receipt(val bookingId: String, val staffId: String, val date: LocalDate,
-                       val cash: BigDecimal, val card: BigDecimal) {
+    data class Refund(val date: LocalDate, val cash: BigDecimal, val card: BigDecimal) {
         init {
+            require(listOf(cash, card).all { DiaryReporting.tillAmount(it.toPlainString()) != null })
+            require(cash + card > BigDecimal.ZERO)
+        }
+    }
+
+    data class Receipt(val bookingId: String, val staffId: String, val date: LocalDate,
+                       val cash: BigDecimal, val card: BigDecimal,
+                       val refunds: List<Refund> = emptyList(), val voided: LocalDate? = null) {
+        val cashLeft = refunds.fold(cash) { balance, r -> balance - r.cash }
+        val cardLeft = refunds.fold(card) { balance, r -> balance - r.card }
+
+        init {
+            require(cashLeft.signum() >= 0 && cardLeft.signum() >= 0)
+            require(voided == null || (refunds.isEmpty() && voided >= date))
+            require(refunds.firstOrNull()?.date?.let { it >= date } != false)
+            require(refunds.zipWithNext().all { (a, b) -> b.date >= a.date })
             require(bookingId.isNotBlank())
             require(listOf(cash, card).all { DiaryReporting.tillAmount(it.toPlainString()) != null })
             require(cash + card > BigDecimal.ZERO)
         }
     }
 
-    data class Total(val staffId: String, val count: Int, val cash: BigDecimal, val card: BigDecimal)
-
-    companion object {
-        fun totals(rows: List<Receipt>, range: DiaryReporting.Window): List<Total> =
-            rows.filter { it.date >= range.start && it.date < range.endExclusive }
-                .groupBy { it.staffId }.map { (id, group) ->
-                    Total(id, group.size, group.fold(BigDecimal.ZERO) { sum, r -> sum + r.cash },
-                        group.fold(BigDecimal.ZERO) { sum, r -> sum + r.card })
-                }.sortedByDescending { it.cash + it.card }
+    data class Total(val staffId: String, val count: Int, val cash: BigDecimal, val card: BigDecimal,
+                     val cashRefunds: BigDecimal, val cardRefunds: BigDecimal) {
+        val net = cash + card - cashRefunds - cardRefunds
     }
 
-    fun read(): List<Receipt> {
+    companion object {
+        fun totals(rows: List<Receipt>, range: DiaryReporting.Window): List<Total> {
+            fun inside(day: LocalDate) = day >= range.start && day < range.endExclusive
+            return rows.filter { it.voided == null }.groupBy { it.staffId }.mapNotNull { (id, group) ->
+                val sales = group.filter { inside(it.date) }
+                val returns = group.flatMap { it.refunds }.filter { inside(it.date) }
+                if (sales.isEmpty() && returns.isEmpty()) null else Total(id, sales.size,
+                    sales.sumOf { it.cash }, sales.sumOf { it.card },
+                    returns.sumOf { it.cash }, returns.sumOf { it.card })
+            }.sortedByDescending { it.net }
+        }
+    }
+
+    fun read() = history().filter { it.voided == null }
+
+    fun history(): List<Receipt> {
         if (Files.notExists(file.toPath())) return emptyList()
         val array = JSONArray(file.readText())
         val ids = mutableSetOf<String>()
@@ -40,29 +64,50 @@ internal class PracticeLedger(directory: File) {
             val row = array.getJSONObject(i)
             fun field(key: String) = row.get(key) as String
             val id = field("booking")
-            require(ids.add(id))
+            val voided = if (row.has("voided")) LocalDate.parse(field("voided")) else null
+            if (voided == null) require(ids.add(id))
+            val events = if (row.has("refunds")) row.getJSONArray("refunds") else JSONArray()
+            val refunds = (0 until events.length()).map { index ->
+                val event = events.getJSONObject(index)
+                Refund(LocalDate.parse(event.get("date") as String),
+                    requireNotNull(DiaryReporting.tillAmount(event.get("cash") as String)),
+                    requireNotNull(DiaryReporting.tillAmount(event.get("card") as String)))
+            }
             Receipt(id, field("staff"), LocalDate.parse(field("date")),
                 requireNotNull(DiaryReporting.tillAmount(field("cash"))),
-                requireNotNull(DiaryReporting.tillAmount(field("card"))))
+                requireNotNull(DiaryReporting.tillAmount(field("card"))), refunds, voided)
         }
     }
 
     fun save(receipt: Receipt) = synchronized(PracticeLedger::class.java) {
-        val rows = read()
-        require(rows.none { it.bookingId == receipt.bookingId })
+        val rows = history()
+        require(receipt.refunds.isEmpty() && receipt.voided == null)
+        require(rows.none { it.voided == null && it.bookingId == receipt.bookingId })
         write(rows + receipt)
     }
 
-    fun remove(receipt: Receipt) = synchronized(PracticeLedger::class.java) {
-        val rows = read()
-        require(receipt in rows)
-        write(rows - receipt)
+    fun remove(receipt: Receipt, day: LocalDate = LocalDate.now()) = replace(receipt, receipt.copy(voided = day))
+
+    fun refund(receipt: Receipt, refund: Refund) =
+        replace(receipt, receipt.copy(refunds = receipt.refunds + refund))
+
+    private fun replace(original: Receipt, updated: Receipt) = synchronized(PracticeLedger::class.java) {
+        val rows = history().toMutableList()
+        val index = rows.indexOf(original)
+        require(index >= 0 && original.voided == null)
+        rows[index] = updated
+        write(rows)
     }
 
     private fun write(rows: List<Receipt>) {
         val array = JSONArray()
         rows.forEach { r ->
-            array.put(JSONObject().put("booking", r.bookingId).put("staff", r.staffId)
+            val events = JSONArray()
+            r.refunds.forEach { event ->
+                events.put(JSONObject().put("date", event.date.toString())
+                    .put("cash", event.cash.toPlainString()).put("card", event.card.toPlainString()))
+            }
+            array.put(JSONObject().put("refunds", events).put("voided", r.voided?.toString()).put("booking", r.bookingId).put("staff", r.staffId)
                 .put("date", r.date.toString()).put("cash", r.cash.toPlainString())
                 .put("card", r.card.toPlainString()))
         }
