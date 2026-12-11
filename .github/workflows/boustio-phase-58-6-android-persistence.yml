@@ -28,7 +28,7 @@ jobs:
         with:
           gradle-version: '8.9'
       - name: Run Robolectric disposable Android preferences tests
-        run: gradle :app:testDebugUnitTest --tests 'com.salonbook.pro.recovery.DisposableSharedPreferencesTest' --no-daemon --stacktrace
+        run: gradle :app:testStandardDebugUnitTest --tests 'com.salonbook.pro.recovery.DisposableSharedPreferencesTest' --no-daemon --stacktrace
       - name: Confirm launch gates and nonproduction scope
         run: |
           node -e "const a=require('./security/phase58-6-android-persistence.json'),g=require('./security/phase51-consolidated-gates.json');if(a.productionRestoreEnabled||a.productionPreferencesTouched||a.deployment||a.originalAndroidAppointments!=='DO_NOT_TOUCH'||Object.values(g.gates).some(x=>x.status!=='OPEN'))process.exit(1)"
