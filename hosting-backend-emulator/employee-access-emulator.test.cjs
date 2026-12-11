@@ -108,6 +108,14 @@ test('customer booking and employee calendar enforce independent identities and 
       assert.deepEqual((await appointment.get()).data(),original);
     }
     await membership.update({active:false});
+    // Reuse the previously authorised token across simultaneous requests.
+    await Promise.all(Array.from({length:12},(_,i)=>request(i%2===0?calendar:directory,employee.token,403)));
+    await request(history, customer.token, 200);
+    assert.deepEqual((await appointment.get()).data(),original);
+    await membership.update({active:true,grants:['READ_CUSTOMERS']});
+    await request(calendar,employee.token,403);
+    assert.ok((await request(directory,employee.token,200)).customers.some(row=>row.id===customer.uid));
+    await membership.update({active:false});
     await request(calendar, employee.token, 403);
     await request(directory, employee.token, 403);
 
