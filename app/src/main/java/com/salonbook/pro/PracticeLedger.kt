@@ -42,6 +42,34 @@ internal class PracticeLedger(directory: File) {
     }
 
     companion object {
+        /** Daily aggregates only. No user-entered text or identifiers enter the CSV. */
+        fun dailyCsv(rows: List<Receipt>, range: DiaryReporting.Window): String? {
+            val days = sortedMapOf<LocalDate, MutableList<Receipt>>()
+            for (row in rows) {
+                if (row.voided != null) continue
+                val dates = row.refunds.mapTo(mutableSetOf(row.date)) { it.date }
+                for (date in dates) {
+                    if (date >= range.start && date < range.endExclusive)
+                        days.getOrPut(date) { mutableListOf() }.add(row)
+                }
+            }
+            if (days.isEmpty()) return null
+            fun amount(n: BigDecimal) = n.setScale(2).toPlainString()
+            return buildString {
+                append("Mode,Period start,Period end,Date,Receipts,Cash GBP,Card GBP,Gross GBP,Cash refunds GBP,Card refunds GBP,Net GBP\r\n")
+                for ((day, activity) in days) {
+                    val values = totals(activity, DiaryReporting.Window(day, day.plusDays(1)))
+                    val cash = values.sumOf { it.cash }
+                    val card = values.sumOf { it.card }
+                    append(listOf("Practice", range.start, range.endExclusive.minusDays(1), day,
+                        values.sumOf { it.count }, amount(cash), amount(card), amount(cash + card),
+                        amount(values.sumOf { it.cashRefunds }), amount(values.sumOf { it.cardRefunds }),
+                        amount(values.sumOf { it.net })).joinToString(","))
+                    append("\r\n")
+                }
+            }
+        }
+
         fun totals(rows: List<Receipt>, range: DiaryReporting.Window): List<Total> {
             fun inside(day: LocalDate) = day >= range.start && day < range.endExclusive
             return rows.filter { it.voided == null }.groupBy { it.staffId }.mapNotNull { (id, group) ->

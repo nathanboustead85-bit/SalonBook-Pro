@@ -166,4 +166,23 @@ class DiaryReportingTest {
         val totals = PracticeLedger.totals(history, DiaryReporting.Window(row.date, row.date.plusDays(1)))
         assertEquals("b", totals.single().staffId)
     }
+    @Test fun practiceCsvHasDailyTotalsWithoutPersonalDataOrDoubleCounting() {
+        val original = receipt("private-booking", "=private-staff")
+        val start = original.date
+        val next = start.plusDays(1)
+        fun refund(day: java.time.LocalDate) = PracticeLedger.Refund(day, "0.25".toBigDecimal(), "1.00".toBigDecimal())
+        val rows = listOf(receipt("void").copy(voided = start), receipt("two"),
+            original.copy(refunds = listOf(refund(start), refund(next), refund(next))),
+            receipt("outside", date = "2026-12-13"))
+        val csv = requireNotNull(PracticeLedger.dailyCsv(rows, DiaryReporting.Window(start, next.plusDays(1))))
+        val lines = csv.split("\r\n")
+        assertEquals(4, lines.size)
+        assertEquals(11, lines.first().split(",").size)
+        assertEquals("Practice,2026-12-11,2026-12-12,2026-12-11,2,8.50,21.00,29.50,0.25,1.00,28.25", lines[1])
+        assertEquals("Practice,2026-12-11,2026-12-12,2026-12-12,0,0.00,0.00,0.00,0.50,2.00,-2.50", lines[2])
+        assertFalse(csv.contains("private"))
+        assertTrue(lines.last().isEmpty())
+        assertNull(PracticeLedger.dailyCsv(rows.take(1), DiaryReporting.Window(start, next)))
+        assertNull(PracticeLedger.dailyCsv(emptyList(), DiaryReporting.Window(start, next)))
+    }
 }

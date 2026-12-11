@@ -81,6 +81,8 @@ class MainActivity : Activity() {
     }
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
+        outState.putString("practice_csv_start", pendingReportStart)
+        outState.putInt("practice_csv_period", pendingReportPeriod)
         // Never place client names or unfinished appointment fields in this navigation bundle.
         outState.putStringArrayList("navigation_history", ArrayList(backRoutes.map { if (it.screen == "ClientDetails") "Clients" else it.screen }))
         outState.putStringArrayList("navigation_history_previews", ArrayList(backRoutes.map { it.preview }))
@@ -119,6 +121,8 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        pendingReportStart = savedInstanceState?.getString("practice_csv_start")
+        pendingReportPeriod = savedInstanceState?.getInt("practice_csv_period", -1) ?: -1
         loadBookings()
         if (savedInstanceState != null && intent?.getStringExtra("boustio_tab") == null) {
             selectedDate = savedInstanceState.getString("navigation_date") ?: today()
@@ -688,6 +692,64 @@ class MainActivity : Activity() {
     }
 
     private var mediaPreviewResult: ((android.net.Uri, Int) -> Unit)? = null
+
+    private var pendingReportStart: String? = null
+    private var pendingReportPeriod = -1
+    private val practiceCsvRequest = 7191
+
+    private fun exportPracticeReport(period: Int) {
+        if (packageName != "com.salonbook.pro.isolated") return
+        val range = DiaryReporting.window(today(), period) ?: return
+        val csv = runCatching {
+            PracticeLedger.dailyCsv(PracticeLedger(noBackupFilesDir).read(), range)
+        }.getOrElse { message("Cannot read practice payments"); return }
+        if (csv == null) {
+            message("No practice receipts or refunds in this period")
+            return
+        }
+        AlertDialog.Builder(this).setTitle("Export practice totals?")
+            .setMessage("${range.label()}\n\nIncludes days with payments or refunds. No staff or customer details. The CSV is unencrypted and will remain outside the app. Choose a private local folder.")
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Choose folder") { _, _ ->
+                pendingReportStart = range.start.toString()
+                pendingReportPeriod = period
+                try {
+                    startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                        addCategory(Intent.CATEGORY_OPENABLE)
+                        type = "text/csv"
+                        putExtra(Intent.EXTRA_LOCAL_ONLY, true)
+                        putExtra(Intent.EXTRA_TITLE, "Boustio-practice-${range.start}-to-${range.endExclusive.minusDays(1)}.csv")
+                    }, practiceCsvRequest)
+                } catch (_: android.content.ActivityNotFoundException) {
+                    pendingReportStart = null
+                    message("No file picker available")
+                }
+            }.show()
+    }
+
+    private fun finishPracticeExport(resultCode: Int, uri: android.net.Uri?) {
+        val start = pendingReportStart
+        val period = pendingReportPeriod
+        pendingReportStart = null
+        pendingReportPeriod = -1
+        if (packageName != "com.salonbook.pro.isolated" || resultCode != RESULT_OK) return
+        if (start == null || uri == null || uri.scheme != "content") {
+            message("Export cancelled. Choose a local file and try again.")
+            return
+        }
+        kotlin.concurrent.thread(name = "practice-csv") {
+            val saved = runCatching {
+                val range = requireNotNull(DiaryReporting.window(start, period))
+                val csv = requireNotNull(PracticeLedger.dailyCsv(PracticeLedger(noBackupFilesDir).read(), range))
+                requireNotNull(contentResolver.openOutputStream(uri, "wt")).use {
+                    it.write(csv.toByteArray(Charsets.UTF_8))
+                }
+            }.isSuccess
+            runOnUiThread {
+                if (!isDestroyed) message(if (saved) "Practice CSV saved" else "Export failed. Check the destination for an incomplete file.")
+            }
+        }
+    }
 
     private fun showPracticePayments(period: Int) {
         if (packageName != "com.salonbook.pro.isolated") return
@@ -1278,6 +1340,10 @@ class MainActivity : Activity() {
     @Suppress("DEPRECATION")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == practiceCsvRequest) {
+            finishPracticeExport(resultCode, data?.data)
+            return
+        }
         if (requestCode == 7187 || requestCode == 7188) {
             val callback = mediaPreviewResult
             mediaPreviewResult = null
@@ -1501,6 +1567,9 @@ class MainActivity : Activity() {
                 if (packageName == "com.salonbook.pro.isolated") {
                     homeAction("Practice payments", "Record sample receipts and review employee totals for the selected period") {
                         showPracticePayments(period.selectedItemPosition.coerceIn(0, 3))
+                    }
+                    homeAction("Export practice CSV", "Daily totals for the selected period • No personal details") {
+                        exportPracticeReport(period.selectedItemPosition.coerceIn(0, 3))
                     }
                     homeAction("Check the till", "Practice with sample figures • Nothing is saved") { showTillCheck() }
                 }
