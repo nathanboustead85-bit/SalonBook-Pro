@@ -60,18 +60,18 @@ internal class PracticeShop(directory: File) {
 
     enum class Reason(val label: String) {
         OPENING("Opening stock"), COUNT("Stock count"), DELIVERY("Delivery"), LOSS("Damage or loss"),
-        SALE("Sale"), RETURN("Restocked return")
+        PURCHASE("Order delivery"), SALE("Sale"), RETURN("Restocked return")
     }
 
     data class Movement(val productId: String, val name: String, val day: LocalDate,
                         val before: Int, val after: Int, val reason: Reason, val order: String = "") {
         init {
             require(name.isNotBlank() && before in 0..999999 && after in 0..999999)
-            require(order.isNotEmpty() == (reason == Reason.SALE || reason == Reason.RETURN))
+            require(order.isNotEmpty() == (reason == Reason.PURCHASE || reason == Reason.SALE || reason == Reason.RETURN))
             require(when (reason) {
                 Reason.OPENING -> before == 0
                 Reason.COUNT -> before != after
-                Reason.DELIVERY, Reason.RETURN -> after > before
+                Reason.PURCHASE, Reason.DELIVERY, Reason.RETURN -> after > before
                 Reason.SALE, Reason.LOSS -> after < before
             })
         }
@@ -82,7 +82,45 @@ internal class PracticeShop(directory: File) {
         val totalCost = knownCost.takeIf { missingUnits == 0L }
     }
 
-    data class State(val products: List<Product>, val sales: List<Sale>, val movements: List<Movement> = emptyList()) {
+    data class Supplier(val id: String, val name: String, val contact: String) {
+        init {
+            require(id.isNotBlank() && name.isNotBlank() && name.length <= 100 && contact.length <= 160)
+            require((name + contact).none { it.isISOControl() })
+        }
+    }
+
+    data class Purchase(val id: String, val day: LocalDate, val supplierId: String, val productId: String,
+                        val units: Int, val received: Int = 0, val cancelled: Boolean = false) {
+        val outstanding = if (cancelled) 0 else units - received
+        init {
+            require(id.isNotBlank() && units in 1..999999 && received in 0..units)
+            require(!cancelled || received < units)
+        }
+    }
+
+    data class State(val products: List<Product>, val sales: List<Sale>, val movements: List<Movement> = emptyList(),
+                     val suppliers: List<Supplier> = emptyList(), val orders: List<Purchase> = emptyList()) {
+        fun outstanding(product: Product) = orders.filter { it.productId == product.id }.sumOf { it.outstanding.toLong() }
+
+        init {
+            val vendors = suppliers.map { it.id }.toSet()
+            require(vendors.size == suppliers.size)
+            require(suppliers.map { it.name.trim().lowercase(Locale.ROOT) }.distinct().size == suppliers.size)
+            val items = products.map { it.id }.toSet()
+            val purchases = orders.associateBy { it.id }
+            require(purchases.size == orders.size)
+            val delivered = mutableMapOf<String, Long>()
+            movements.filter { it.reason == Reason.PURCHASE }.forEach { event ->
+                val order = requireNotNull(purchases[event.order])
+                require(order.productId == event.productId && event.day >= order.day)
+                delivered[event.order] = (delivered[event.order] ?: 0L) + (event.after - event.before)
+            }
+            orders.forEach {
+                require(it.supplierId in vendors && it.productId in items)
+                require(it.received.toLong() == (delivered[it.id] ?: 0L))
+            }
+        }
+
         fun valuation() = Valuation(products.sumOf { it.stock.toLong() },
             products.sumOf { it.price.multiply(it.stock.toBigDecimal()) },
             products.sumOf { it.cost?.multiply(it.stock.toBigDecimal()) ?: BigDecimal.ZERO },
@@ -152,6 +190,17 @@ internal class PracticeShop(directory: File) {
     fun read(): State {
         if (Files.notExists(file.toPath())) return State(emptyList(), emptyList())
         val root = JSONObject(file.readText())
+        val vendors = if (root.has("suppliers")) root.getJSONArray("suppliers") else JSONArray()
+        val purchases = if (root.has("orders")) root.getJSONArray("orders") else JSONArray()
+        val suppliers = List(vendors.length()) { i ->
+            with(vendors.getJSONObject(i)) { Supplier(get("id") as String, get("name") as String, get("contact") as String) }
+        }
+        val orders = List(purchases.length()) { i ->
+            with(purchases.getJSONObject(i)) {
+                Purchase(get("id") as String, LocalDate.parse(get("day") as String), get("supplier") as String,
+                    get("product") as String, get("units") as Int, get("received") as Int, get("cancelled") as Boolean)
+            }
+        }
         val products = root.getJSONArray("products")
         val sales = root.getJSONArray("sales")
         val log = if (root.has("movements")) root.getJSONArray("movements") else JSONArray()
@@ -180,7 +229,7 @@ internal class PracticeShop(directory: File) {
                     get("name") as String, amount(), get("quantity") as Int, get("card") as Boolean,
                     if (has("order")) get("order") as String else get("id") as String, returns, unitCost())
             }
-        }, movements)
+        }, movements, suppliers, orders)
     }
 
     fun update(previous: Product?, product: Product, reason: Reason = Reason.COUNT) = synchronized(PracticeShop::class.java) {
@@ -210,7 +259,7 @@ internal class PracticeShop(directory: File) {
             val changes = basket.map { (product, count) ->
                 Movement(product.id, product.name, date, product.stock, product.stock - count, Reason.SALE, order)
             }
-            write(State(products, state.sales + lines, state.movements + changes))
+            write(state.copy(products = products, sales = state.sales + lines, movements = state.movements + changes))
         }
 
     fun refund(line: Sale, units: Int, restock: Boolean, day: LocalDate = LocalDate.now()) =
@@ -224,10 +273,50 @@ internal class PracticeShop(directory: File) {
             val current = state.products.single { it.id == line.productId }
             val log = if (!restock) state.movements else state.movements + Movement(current.id,
                 current.name, day, current.stock, current.stock + units, Reason.RETURN, line.orderId)
-            write(State(products, state.sales.map { if (it == line) updated else it }, log))
+            write(state.copy(products = products, sales = state.sales.map { if (it == line) updated else it }, movements = log))
         }
 
+    fun saveSupplier(previous: Supplier?, supplier: Supplier) = synchronized(PracticeShop::class.java) {
+        val state = read()
+        require(previous == null || (previous in state.suppliers && previous.id == supplier.id))
+        write(state.copy(suppliers = if (previous == null) state.suppliers + supplier
+            else state.suppliers.map { if (it == previous) supplier else it }))
+    }
+
+    fun order(supplier: Supplier, product: Product, units: Int) = synchronized(PracticeShop::class.java) {
+        val state = read()
+        require(supplier in state.suppliers && product in state.products)
+        val order = Purchase(UUID.randomUUID().toString(), LocalDate.now(), supplier.id, product.id, units)
+        write(state.copy(orders = state.orders + order))
+    }
+
+    fun receive(order: Purchase, units: Int) = synchronized(PracticeShop::class.java) {
+        val state = read()
+        require(order in state.orders && units in 1..order.outstanding)
+        val item = state.products.single { it.id == order.productId }
+        val revised = item.copy(stock = item.stock + units)
+        val event = Movement(item.id, item.name, LocalDate.now(), item.stock, revised.stock, Reason.PURCHASE, order.id)
+        write(state.copy(products = state.products.map { if (it == item) revised else it },
+            orders = state.orders.map { if (it == order) it.copy(received = it.received + units) else it },
+            movements = state.movements + event))
+    }
+
+    fun cancelBalance(order: Purchase) = synchronized(PracticeShop::class.java) {
+        val state = read()
+        require(order in state.orders && order.outstanding > 0)
+        write(state.copy(orders = state.orders.map { if (it == order) it.copy(cancelled = true) else it }))
+    }
+
     private fun write(state: State) {
+        val vendors = JSONArray()
+        state.suppliers.forEach {
+            vendors.put(JSONObject().put("id", it.id).put("name", it.name).put("contact", it.contact))
+        }
+        val purchases = JSONArray()
+        state.orders.forEach {
+            purchases.put(JSONObject().put("id", it.id).put("day", it.day.toString()).put("supplier", it.supplierId)
+                .put("product", it.productId).put("units", it.units).put("received", it.received).put("cancelled", it.cancelled))
+        }
         val products = JSONArray()
         state.products.forEach { p ->
             products.put(JSONObject().put("id", p.id).put("name", p.name).put("price", p.price.toPlainString())
@@ -250,6 +339,7 @@ internal class PracticeShop(directory: File) {
                 .put("reason", event.reason.name).put("order", event.order))
         }
         val json = JSONObject().put("products", products).put("sales", sales).put("movements", log)
+            .put("suppliers", vendors).put("orders", purchases)
         val temp = File.createTempFile("shop-", ".tmp", file.parentFile)
         try {
             temp.outputStream().use { it.write(json.toString().toByteArray()); it.fd.sync() }

@@ -215,4 +215,68 @@ class PracticeShopTest {
         assertThrows(IllegalArgumentException::class.java) { shop.sell(product, 1, false, day) }
         assertEquals(damaged, file.readText())
     }
+
+    private val supplier = PracticeShop.Supplier("vendor", "Test Supplies", "Sample contact")
+
+    @Test fun partialDeliveryUpdatesStockOnceAndPreservesOrdersAcrossSalesAndRefunds() {
+        val shop = PracticeShop(storage.root)
+        shop.update(null, product)
+        shop.saveSupplier(null, supplier)
+        shop.order(supplier, product, 7)
+        val order = shop.read().orders.single()
+        assertEquals(5, shop.read().products.single().stock)
+        shop.receive(order, 3)
+        val partial = PracticeShop(storage.root).read()
+        assertEquals(4L, partial.outstanding(product))
+        assertEquals(8, partial.products.single().stock)
+        assertEquals(order.id, partial.movements.last().order)
+        assertThrows(IllegalArgumentException::class.java) { shop.receive(order, 3) }
+        assertThrows(IllegalArgumentException::class.java) { shop.receive(partial.orders.single(), 5) }
+        assertEquals(partial, shop.read())
+        shop.sell(partial.products.single(), 1, false)
+        shop.refund(shop.read().sales.single(), 1, true)
+        shop.receive(partial.orders.single(), 4)
+        val complete = shop.read()
+        assertEquals(12, complete.products.single().stock)
+        assertEquals(0L, complete.outstanding(product))
+        assertEquals(7, complete.orders.single().received)
+        assertEquals(supplier, complete.suppliers.single())
+        assertThrows(IllegalArgumentException::class.java) { shop.receive(complete.orders.single(), 1) }
+        assertThrows(IllegalArgumentException::class.java) { shop.cancelBalance(complete.orders.single()) }
+    }
+
+    @Test fun cancellationPreservesDeliveredUnitsAndSupplierEditsPreserveReferences() {
+        val shop = PracticeShop(storage.root)
+        shop.update(null, product)
+        shop.saveSupplier(null, supplier)
+        assertThrows(IllegalArgumentException::class.java) {
+            shop.saveSupplier(null, supplier.copy(id = "duplicate", name = "TEST SUPPLIES"))
+        }
+        assertThrows(IllegalArgumentException::class.java) { shop.order(supplier, product, 0) }
+        shop.order(supplier, product, 9)
+        shop.receive(shop.read().orders.single(), 2)
+        shop.cancelBalance(shop.read().orders.single())
+        shop.saveSupplier(supplier, supplier.copy(name = "Updated"))
+        val state = shop.read()
+        assertEquals(7, state.products.single().stock)
+        assertEquals(0L, state.outstanding(product))
+        assertTrue(state.orders.single().cancelled)
+        assertEquals(state.suppliers.single().id, state.orders.single().supplierId)
+        assertThrows(IllegalArgumentException::class.java) { shop.receive(state.orders.single(), 1) }
+        assertTrue(state.receipts().isEmpty())
+    }
+
+    @Test fun inconsistentDeliveryHistoryBlocksChanges() {
+        val shop = PracticeShop(storage.root)
+        shop.update(null, product)
+        shop.saveSupplier(null, supplier)
+        shop.order(supplier, product, 2)
+        val file = java.io.File(storage.root, "practice-shop-v1.json")
+        val data = org.json.JSONObject(file.readText())
+        data.getJSONArray("orders").getJSONObject(0).put("received", 1)
+        val damaged = data.toString()
+        file.writeText(damaged)
+        assertThrows(IllegalArgumentException::class.java) { shop.update(product, product.copy(stock = 6)) }
+        assertEquals(damaged, file.readText())
+    }
 }

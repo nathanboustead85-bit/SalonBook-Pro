@@ -753,6 +753,135 @@ class MainActivity : Activity() {
 
     private fun shopReceipts() = PracticeShop(noBackupFilesDir).read().receipts()
 
+    private fun showPurchasing() {
+        if (packageName != "com.salonbook.pro.isolated") return
+        val shop = PracticeShop(noBackupFilesDir)
+        val state = runCatching { shop.read() }.getOrElse {
+            message("Cannot read shop records. Changes are blocked.")
+            return
+        }
+        val suppliers = state.suppliers.sortedBy { it.name.lowercase(Locale.UK) }
+        val items = state.products.sortedBy { it.name.lowercase(Locale.UK) }.sortedByDescending { it.low }
+        val orders = state.orders.reversed().sortedBy { it.outstanding == 0 }
+        val names = items.associate { it.id to it.name }
+        val vendors = suppliers.associate { it.id to it.name }
+        val labels = orders.map { o ->
+            val status = when {
+                o.cancelled -> "${o.units - o.received} cancelled"
+                o.outstanding == 0 -> "Complete"
+                else -> "${o.outstanding} outstanding"
+            }
+            "${names[o.productId]} • ${vendors[o.supplierId]}\n${o.day} • #${o.id.take(8)}\n${o.received} of ${o.units} received • $status"
+        }
+        val panel = AlertDialog.Builder(this).setTitle("Practice purchase orders")
+            .setNegativeButton("Close", null).setNeutralButton("Suppliers", null).setPositiveButton("New order", null)
+        val list = ListView(this)
+        if (orders.isEmpty()) panel.setMessage("Add a supplier and choose a product from Boustio Shop. Orders stay on this device. Nothing is sent.")
+        else {
+            list.adapter = ArrayAdapter(this, android.R.layout.simple_list_item_1, labels)
+            panel.setView(list)
+        }
+        val dialog = panel.show()
+        fun change(save: () -> Unit) {
+            runCatching { save() }.onFailure { message("Unable to save. Check the latest order, supplier and stock figures.") }
+            dialog.dismiss()
+            showPurchasing()
+        }
+        fun form() = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(12), dp(20), dp(12))
+        }
+        fun edit(supplier: PracticeShop.Supplier?) {
+            val fields = form()
+            val name = EditText(this).apply { hint = "Supplier name"; setSingleLine(); setText(supplier?.name.orEmpty()) }
+            val contact = EditText(this).apply { hint = "Contact details (optional)"; setSingleLine(); setText(supplier?.contact.orEmpty()) }
+            fields.addView(name)
+            fields.addView(contact)
+            val editor = AlertDialog.Builder(this).setTitle("Practice supplier").setView(fields)
+                .setNegativeButton("Cancel", null).setPositiveButton("Save", null).show()
+            editor.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val title = name.text.toString().trim()
+                val details = contact.text.toString().trim()
+                when {
+                    title.isBlank() || title.length > 100 -> name.error = "Enter up to 100 characters"
+                    suppliers.any { it.id != supplier?.id && it.name.equals(title, true) } -> name.error = "Supplier already exists"
+                    details.length > 160 -> contact.error = "Use up to 160 characters"
+                    else -> {
+                        editor.dismiss()
+                        change { shop.saveSupplier(supplier, PracticeShop.Supplier(supplier?.id ?: UUID.randomUUID().toString(), title, details)) }
+                    }
+                }
+            }
+        }
+        dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
+            AlertDialog.Builder(this).setTitle("Suppliers • Tap to edit")
+                .setItems(suppliers.map { it.name + "\n" + it.contact }.toTypedArray()) { _, i -> edit(suppliers[i]) }
+                .setPositiveButton("Add supplier") { _, _ -> edit(null) }.setNegativeButton("Close", null).show()
+        }
+        fun number(title: String) = EditText(this).apply {
+            hint = title
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER
+        }
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            if (suppliers.isEmpty()) { edit(null); return@setOnClickListener }
+            if (items.isEmpty()) { message("Add products in Boustio Shop first"); return@setOnClickListener }
+            val fields = form()
+            fun choices(title: String, values: List<String>): Spinner {
+                fields.addView(TextView(this).apply { text = title; setTextColor(BoustioDesign.deepTeal) })
+                return Spinner(this).apply {
+                    adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, values)
+                    fields.addView(this)
+                }
+            }
+            val vendor = choices("Supplier", suppliers.map { it.name })
+            val product = choices("Product • Low stock first", items.map {
+                "${it.name} • ${it.stock} in stock • ${state.outstanding(it)} on order"
+            })
+            val quantity = number("Units to order")
+            fields.addView(quantity)
+            val editor = AlertDialog.Builder(this).setTitle("Local order • Nothing sent")
+                .setView(ScrollView(this).apply { addView(fields) })
+                .setNegativeButton("Cancel", null).setPositiveButton("Save order", null).show()
+            editor.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener save@{
+                val count = quantity.text.toString().toIntOrNull()
+                if (count == null || count !in 1..999999) {
+                    quantity.error = "Enter 1 to 999999 units"
+                    return@save
+                }
+                editor.dismiss()
+                change { shop.order(suppliers[vendor.selectedItemPosition], items[product.selectedItemPosition], count) }
+            }
+        }
+        list.setOnItemClickListener { _, _, i, _ ->
+            val order = orders[i]
+            val events = state.movements.filter { it.reason == PracticeShop.Reason.PURCHASE && it.order == order.id }
+            val detail = AlertDialog.Builder(this).setTitle("Order #${order.id.take(8)}")
+                .setMessage(labels[i] + events.joinToString("") { "\n${it.day} • Received ${it.after - it.before}" })
+                .setNegativeButton("Close", null)
+            val quantity = number("Units arrived today")
+            if (order.outstanding > 0) {
+                detail.setView(quantity).setPositiveButton("Receive", null)
+                    .setNeutralButton("Cancel balance") { _, _ ->
+                        AlertDialog.Builder(this).setTitle("Cancel ${order.outstanding} outstanding units?")
+                            .setMessage("Received items stay in stock. No supplier will be contacted.")
+                            .setNegativeButton("Back", null).setPositiveButton("Confirm") { _, _ -> change { shop.cancelBalance(order) } }.show()
+                    }
+            }
+            val receipt = detail.show()
+            if (order.outstanding > 0) receipt.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val count = quantity.text.toString().toIntOrNull()
+                val available = 999999 - items.single { it.id == order.productId }.stock
+                val max = minOf(order.outstanding, available)
+                if (count == null || count !in 1..max) {
+                    quantity.error = if (max == 0) "Stock limit reached" else "Enter 1 to $max units"
+                    return@setOnClickListener
+                }
+                receipt.dismiss()
+                change { shop.receive(order, count) }
+            }
+        }
+    }
+
     private fun showShop() {
         if (packageName != "com.salonbook.pro.isolated") return
         val shop = PracticeShop(noBackupFilesDir)
@@ -1870,6 +1999,7 @@ class MainActivity : Activity() {
         sectionLabel("Available on this device")
         if (packageName == "com.salonbook.pro.isolated") {
             premiumCard("›", "Boustio Shop", "Products, stock alerts and practice sales") { showShop() }
+            premiumCard("›", "Suppliers & orders", "Local purchase orders and partial deliveries") { showPurchasing() }
         }
         premiumCard("›", "Business profile", "Edit local business details") { businessProfile() }
         premiumCard("▤", "Services & Prices", "Manage your local service catalogue") {
