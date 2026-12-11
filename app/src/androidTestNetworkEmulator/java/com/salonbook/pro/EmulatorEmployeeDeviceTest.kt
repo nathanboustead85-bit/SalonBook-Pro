@@ -87,6 +87,39 @@ class EmulatorEmployeeDeviceTest {
             }
             stage("both");waitFor(true,true,populated=true)
             android.util.Log.i("BoustioEmployee","OFFLINE_PERMISSION_WITHDRAWAL_VERIFIED")
+            val searchTransport=EmulatorEmployeeTransport()
+            val searchToken=searchTransport.signIn("device-employee@example.test","Synthetic-test-123!")
+            val directory=searchTransport.read("customers","2027-01-04",searchToken).getJSONArray("customers")
+            assertTrue(directory.length()>0)
+            val label=directory.getJSONObject(0).getString("label")
+            fun enterSearch(value:String){
+                instrumentation.runOnMainSync{
+                    views().filterIsInstance<android.widget.EditText>().single{it.hint.toString()=="Search customer name"}.setText(value)
+                    views().filterIsInstance<android.widget.Button>().single{it.text.toString()=="Search customers"}.performClick()
+                }
+            }
+            fun waitSearch(value:String,present:Boolean){
+                val deadline=android.os.SystemClock.elapsedRealtime()+25000
+                while(android.os.SystemClock.elapsedRealtime()<deadline){
+                    var found=false
+                    instrumentation.runOnMainSync{
+                        found=views().filterIsInstance<android.widget.TextView>().filterNot{it is android.widget.EditText}.any{it.text.toString().lines().contains(value)}
+                    }
+                    if(found==present)return
+                    Thread.sleep(100)
+                }
+                fail("Unexpected customer search display state")
+            }
+            enterSearch(label.uppercase());waitSearch(label,true)
+            enterSearch("no-such-synthetic-customer-987654");waitSearch("No matching customers",true);waitSearch(label,false)
+            enterSearch(label);waitSearch(label,true)
+            stage("offline");waitFor(false,false);waitSearch(label,false)
+            stage("online");waitFor(true,true);waitSearch(label,true)
+            stage("calendar");waitFor(true,false);waitSearch(label,false)
+            assertTrue(runCatching{searchTransport.searchCustomers(label,searchToken)}.isFailure)
+            stage("both");waitFor(true,true);waitSearch(label,true)
+            enterSearch("");waitSearch(label,false)
+            android.util.Log.i("BoustioEmployee","CUSTOMER_SEARCH_SCREEN_VERIFIED")
             stage("offline");waitFor(false,false)
             stage("online");waitFor(true,true)
             val transport=EmulatorEmployeeTransport()
