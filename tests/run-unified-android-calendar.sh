@@ -143,3 +143,10 @@ for mode in persistSessionSeed persistSessionRestore; do
 done
 timeout 5s adb logcat -d -s BoustioSync:I | grep PERSISTENT_SESSION_SEEDED
 timeout 5s adb logcat -d -s BoustioSync:I | grep PERSISTENT_SESSION_RESTORED
+
+# Withdraw the synthetic account only after all other session regressions finish.
+adb shell am force-stop uk.co.boustio.staging
+adb shell am instrument -w -r -e class uk.co.boustio.staging.UnifiedCalendarRefreshTest -e forceStopRecovery true -e withdrawAccess true "$runner" | tee "${RUNNER_TEMP:-/tmp}/withdraw-access.log"
+grep -F 'OK (1 test)' "${RUNNER_TEMP:-/tmp}/withdraw-access.log"
+grep -qx SYNTHETIC_ACCESS_WITHDRAWN "${RUNNER_TEMP:-/tmp}/unified-calendar.log"
+timeout 5s adb logcat -d -s BoustioSync:I | grep WITHDRAWN_ACCESS_CALENDAR_CLEARED
