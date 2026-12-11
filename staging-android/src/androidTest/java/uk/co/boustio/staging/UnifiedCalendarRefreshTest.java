@@ -52,6 +52,17 @@ public class UnifiedCalendarRefreshTest {
       assertFalse(display.contains(" | 14:00 |"));
       assertFalse(display.contains(" | 12:00 |"));
      });
+     if("true".equals(args.getString("withdrawAccess"))){
+      java.net.HttpURLConnection revoke=(java.net.HttpURLConnection)new java.net.URL("http://10.0.2.2:8766/test/withdraw-access").openConnection();
+      try{revoke.setInstanceFollowRedirects(false);revoke.setConnectTimeout(5000);revoke.setReadTimeout(10000);revoke.setRequestMethod("POST");revoke.setRequestProperty("Authorization","Bearer "+token);assertEquals(200,revoke.getResponseCode());}finally{revoke.disconnect();}
+      awaitDisplay(scenario,"Access withdrawn — sign in again");
+      assertNull(auth.getCurrentUser());
+      scenario.onActivity(a->{assertEquals("Access withdrawn — sign in again",a.displayed());assertFalse(a.visibleAppointment("09:00"));assertFalse(a.visibleAppointment("10:00"));a.refresh();});
+      Thread.sleep(6000);
+      assertNull(auth.getCurrentUser());
+      scenario.onActivity(a->{assertFalse(a.displayed().contains(" | confirmed | "));assertFalse(a.displayed().contains(" | cancelled | "));});
+      android.util.Log.i("BoustioSync","WITHDRAWN_ACCESS_CALENDAR_CLEARED");
+     }
      android.util.Log.i("BoustioSync",seed?"PERSISTENT_SESSION_SEEDED":restore?"PERSISTENT_SESSION_RESTORED":"FORCE_STOP_CALENDAR_RECOVERED");
      return;
     }
