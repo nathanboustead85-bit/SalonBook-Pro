@@ -128,3 +128,15 @@ node tests/force-stop-owner-changes.cjs
 gradle --no-daemon :staging-android:connectedDebugAndroidTest -PfirebaseEmulatorInstrumentation -Pandroid.testInstrumentationRunnerArguments.class=uk.co.boustio.staging.UnifiedCalendarRefreshTest -Pandroid.testInstrumentationRunnerArguments.forceStopRecovery=true
 timeout 5s adb logcat -d -s BoustioSync:I | grep FORCE_STOP_CALENDAR_RECOVERED
 echo "Force-stop calendar recovery verification passed"
+
+# Use the installed APKs directly so Gradle cannot reinstall or clear app data between sessions.
+runner=$(adb shell pm list instrumentation | tr -d '\r' | sed -n 's/^instrumentation:\(.*\) (target=uk.co.boustio.staging)$/\1/p')
+test -n "$runner"
+for mode in persistSessionSeed persistSessionRestore; do
+  adb shell am force-stop uk.co.boustio.staging
+  if adb shell pidof uk.co.boustio.staging | grep -q '[0-9]'; then exit 1; fi
+  adb shell am instrument -w -r -e class uk.co.boustio.staging.UnifiedCalendarRefreshTest -e "$mode" true "$runner" | tee "${RUNNER_TEMP:-/tmp}/$mode.log"
+  grep -F 'OK (1 test)' "${RUNNER_TEMP:-/tmp}/$mode.log"
+done
+timeout 5s adb logcat -d -s BoustioSync:I | grep PERSISTENT_SESSION_SEEDED
+timeout 5s adb logcat -d -s BoustioSync:I | grep PERSISTENT_SESSION_RESTORED
