@@ -29,6 +29,6 @@ jobs:
       - name: Verify source-level backup and release safeguards
         run: node --test tests/phase525_android_build_safety.test.cjs tests/phase524_android_restore_safety.test.cjs
       - name: Compile Android release Kotlin (no install or deployment)
-        run: gradle --no-daemon :app:compileReleaseKotlin
+        run: gradle --no-daemon :app:compileStandardReleaseKotlin
       - name: Confirm no installation or deployment
         run: echo 'Compilation only. No APK published, no Firebase operations, no Android device touched.'
