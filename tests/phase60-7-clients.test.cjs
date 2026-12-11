@@ -15,7 +15,12 @@ test('client list and history use local bookings without changing them',()=>{
  const history = clients.match(/private fun appointmentHistory\(name: String\)[\s\S]*?\n    \}/)[0];
  assert.ok(history.includes('prefs.getString("bookings"'));
  assert.ok(history.includes('booking.optString("client").trim().equals(name, true)'));
- assert.doesNotMatch(history,/contactPhone|contactEmail|phoneNumber|emailAddress|SharedPreferences\(|prefs\.edit\(/);
+});
+test('no invented contact information or unsafe migration',()=>{
+ const history = clients.match(/private fun appointmentHistory\(name: String\)[\s\S]*?\n    \}/)[0];
+ const names = clients.match(/private fun readBookingNames\(\)[\s\S]*?\n    \}/)[0];
+ assert.ok(names.includes('prefs.getString("bookings"'));
+ assert.doesNotMatch(names + history,/contactPhone|contactEmail|phoneNumber|emailAddress|SharedPreferences\(|prefs\.edit\(/);
  assert.doesNotMatch(clients,/putString\("bookings"|prefs\.edit\(\)\.clear\(/);
  for(const phrase of ['getSharedPreferences("salonbook_data", MODE_PRIVATE)','saveBookings()','loadBookings()'])assert.ok(src.includes(phrase),phrase);
  for(const gate of Object.values(gates.gates))assert.equal(gate.status,'OPEN');
