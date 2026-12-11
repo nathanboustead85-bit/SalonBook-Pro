@@ -25,15 +25,24 @@ public class UnifiedCalendarRefreshTest {
   fail("Expected calendar display: "+expected);
  }
  @Test public void bookingAppearsWithoutManualRefresh()throws Exception{
-  FirebaseApp app=FirebaseApp.initializeApp(ApplicationProvider.getApplicationContext(),new FirebaseOptions.Builder().setProjectId("demo-boustio").setApplicationId("1:123456789:android:abcdef123456").setApiKey("fake-api-key").build(),"unified-"+UUID.randomUUID());
+  var args=androidx.test.platform.app.InstrumentationRegistry.getArguments();
+  boolean seed="true".equals(args.getString("persistSessionSeed"));
+  boolean restore="true".equals(args.getString("persistSessionRestore"));
+  FirebaseApp app=FirebaseApp.initializeApp(ApplicationProvider.getApplicationContext(),new FirebaseOptions.Builder().setProjectId("demo-boustio").setApplicationId("1:123456789:android:abcdef123456").setApiKey("fake-api-key").build(),(seed||restore)?"unified-persistent-session":"unified-"+UUID.randomUUID());
   FirebaseAuth auth=FirebaseAuth.getInstance(app);auth.useEmulator("10.0.2.2",9099);
   try{
-   Tasks.await(auth.signInWithEmailAndPassword("unified-android@example.test","SyntheticTest123!"),30,TimeUnit.SECONDS);
+   if(restore){
+    assertNotNull("Persisted Firebase user missing",auth.getCurrentUser());
+    assertEquals("unified-android@example.test",auth.getCurrentUser().getEmail());
+    Tasks.await(auth.getCurrentUser().getIdToken(true),30,TimeUnit.SECONDS);
+   }else{
+    Tasks.await(auth.signInWithEmailAndPassword("unified-android@example.test","SyntheticTest123!"),30,TimeUnit.SECONDS);
+   }
    String uid=auth.getCurrentUser().getUid(),token=Tasks.await(auth.getCurrentUser().getIdToken(false),30,TimeUnit.SECONDS).getToken();
    android.content.Intent intent=new android.content.Intent(ApplicationProvider.getApplicationContext(),EmulatorCalendarActivity.class);
    intent.putExtra("testApp",app.getName());intent.putExtra("unifiedCalendarTest",true);
    try(ActivityScenario<EmulatorCalendarActivity> scenario=ActivityScenario.launch(intent)){
-    if("true".equals(androidx.test.platform.app.InstrumentationRegistry.getArguments().getString("forceStopRecovery"))){
+    if(seed||restore||"true".equals(args.getString("forceStopRecovery"))){
      awaitDisplay(scenario," | 16:00 | confirmed | 1");
      scenario.onActivity(a->{
       String display=a.displayed();
@@ -43,7 +52,7 @@ public class UnifiedCalendarRefreshTest {
       assertFalse(display.contains(" | 14:00 |"));
       assertFalse(display.contains(" | 12:00 |"));
      });
-     android.util.Log.i("BoustioSync","FORCE_STOP_CALENDAR_RECOVERED");
+     android.util.Log.i("BoustioSync",seed?"PERSISTENT_SESSION_SEEDED":restore?"PERSISTENT_SESSION_RESTORED":"FORCE_STOP_CALENDAR_RECOVERED");
      return;
     }
     awaitDisplay(scenario,"No appointments");
@@ -140,6 +149,6 @@ public class UnifiedCalendarRefreshTest {
      }
     }
    }
-  }finally{auth.signOut();app.delete();}
+  }finally{if(!seed){auth.signOut();app.delete();}}
  }
 }
