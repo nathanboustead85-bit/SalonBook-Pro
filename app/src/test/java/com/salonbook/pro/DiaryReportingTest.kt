@@ -58,4 +58,32 @@ class DiaryReportingTest {
         val free = listOf(DiaryReporting.Entry(day, "0", ""))
         assertEquals(0, DiaryReporting.compare(free, day, 0).valueChange?.signum())
     }
+    @Test fun tillSeparatesFloatTipsAndOpposingDiscrepancies() {
+        fun amount(s: String) = requireNotNull(DiaryReporting.tillAmount(s))
+        val result = DiaryReporting.reconcile(amount("50"), amount("30.10"), amount("75.20"),
+            amount("4.50"), amount("5"), amount("10"), amount("74.60"), amount("71.20"))
+        assertEquals("75.60", result.expectedCash.toPlainString())
+        assertEquals("70.20", result.expectedCard.toPlainString())
+        assertEquals("-1.00", result.cashDifference.toPlainString())
+        assertEquals("1.00", result.cardDifference.toPlainString())
+        assertEquals("85.80", result.netExcludingTips.toPlainString())
+    }
+
+    @Test fun refundOnlyDayCanHaveNegativeTerminalTotal() {
+        val zero = requireNotNull(DiaryReporting.tillAmount("0"))
+        val refund = requireNotNull(DiaryReporting.tillAmount("9.25"))
+        val terminal = requireNotNull(DiaryReporting.tillAmount("-9.25", signed = true))
+        val result = DiaryReporting.reconcile(zero, zero, zero, zero, refund, zero, zero, terminal)
+        assertEquals(0, result.cardDifference.signum())
+        assertEquals("-9.25", result.netExcludingTips.toPlainString())
+        assertThrows(IllegalArgumentException::class.java) {
+            DiaryReporting.reconcile(zero, zero, zero, zero, zero, refund, zero, zero)
+        }
+    }
+
+    @Test fun invalidAmountsAreNeverTreatedAsZero() {
+        for (raw in listOf("", " ", "-1", "0.001", "1e3", "1,00", "1000000000", "NaN"))
+            assertNull(DiaryReporting.tillAmount(raw))
+        assertEquals("0.00", DiaryReporting.tillAmount("0")?.toPlainString())
+    }
 }

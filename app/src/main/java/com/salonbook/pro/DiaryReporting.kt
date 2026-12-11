@@ -64,4 +64,31 @@ internal object DiaryReporting {
         val prices = selected.map { it.price.trim().removePrefix("£").trim().takeIf { p -> p.matches(Regex("[0-9]{1,9}(\\.[0-9]{1,2})?")) }?.toBigDecimalOrNull() }
         return Summary(selected.size, prices.filterNotNull().fold(BigDecimal.ZERO, BigDecimal::add), prices.count { it == null }, selected.count { it.staffId.isBlank() })
     }
+    // Receipts include tips. Refunds may relate to an earlier trading day.
+    data class TillCheck(
+        val expectedCash: BigDecimal,
+        val expectedCard: BigDecimal,
+        val cashDifference: BigDecimal,
+        val cardDifference: BigDecimal,
+        val netExcludingTips: BigDecimal
+    )
+
+    fun tillAmount(raw: String, signed: Boolean = false): BigDecimal? {
+        val value = raw.trim()
+        val pattern = if (signed) "-?" else ""
+        return value.takeIf { it.matches(Regex(pattern + "[0-9]{1,9}([.][0-9]{1,2})?")) }
+            ?.toBigDecimal()?.setScale(2)
+    }
+
+    fun reconcile(opening: BigDecimal, cash: BigDecimal, card: BigDecimal,
+                  cashRefunds: BigDecimal, cardRefunds: BigDecimal, tips: BigDecimal,
+                  counted: BigDecimal, terminal: BigDecimal): TillCheck {
+        require(listOf(opening, cash, card, cashRefunds, cardRefunds, tips, counted)
+            .all { it.signum() >= 0 && it.scale() <= 2 } && terminal.scale() <= 2)
+        require(tips <= cash + card)
+        val expectedCash = opening + cash - cashRefunds
+        val expectedCard = card - cardRefunds
+        return TillCheck(expectedCash, expectedCard, counted - expectedCash,
+            terminal - expectedCard, cash - cashRefunds + expectedCard - tips)
+    }
 }

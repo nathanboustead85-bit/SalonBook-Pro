@@ -689,6 +689,90 @@ class MainActivity : Activity() {
 
     private var mediaPreviewResult: ((android.net.Uri, Int) -> Unit)? = null
 
+    private fun showTillCheck() {
+        if (packageName != "com.salonbook.pro.isolated") return
+        val form = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(12), dp(20), dp(12))
+        }
+        fun label(value: String) = TextView(this).apply {
+            text = value
+            setTextColor(dark)
+            textSize = 16f
+            form.addView(this)
+        }
+        label("Use sample amounts in pounds. Include tips in receipts before refunds. Enter 0 for none. Only the terminal total can be negative. Closing clears all figures.")
+        val output = TextView(this).apply { textSize = 17f; setTextColor(dark) }
+        val fields = mutableListOf<EditText>()
+        fun field(title: String, signed: Boolean = false): EditText {
+            val caption = label(title)
+            return EditText(this).apply {
+                id = android.view.View.generateViewId()
+                caption.labelFor = id
+                isSaveEnabled = false
+                importantForAutofill = android.view.View.IMPORTANT_FOR_AUTOFILL_NO
+                inputType = android.text.InputType.TYPE_CLASS_NUMBER or
+                    android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL or
+                    (if (signed) android.text.InputType.TYPE_NUMBER_FLAG_SIGNED else 0)
+                addTextChangedListener(object : android.text.TextWatcher {
+                    override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+                    override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) { output.text = "" }
+                    override fun afterTextChanged(s: android.text.Editable?) {}
+                })
+                fields.add(this)
+                form.addView(this)
+            }
+        }
+        val opening = field("Opening cash float")
+        val cash = field("Cash receipts")
+        val card = field("Card receipts")
+        val cashRefunds = field("Cash refunds")
+        val cardRefunds = field("Card refunds")
+        val tips = field("Tips included in receipts")
+        val counted = field("Cash counted in drawer")
+        val terminal = field("Terminal total after refunds", signed = true)
+        form.addView(output)
+        val dialog = android.app.AlertDialog.Builder(this, android.R.style.Theme_Material_Light_Dialog_Alert)
+            .setTitle("Practice till check")
+            .setView(ScrollView(this).apply { addView(form) })
+            .setPositiveButton("Calculate", null)
+            .setNeutralButton("Clear", null)
+            .setNegativeButton("Close", null).show()
+        listOf(-1, -2, -3).forEach { dialog.getButton(it).setTextColor(BoustioDesign.teal) }
+        dialog.getButton(android.content.DialogInterface.BUTTON_NEUTRAL).setOnClickListener {
+            fields.forEach { it.text.clear(); it.error = null }
+            opening.requestFocus()
+        }
+        dialog.getButton(android.content.DialogInterface.BUTTON_POSITIVE).setOnClickListener {
+            val amounts = fields.associateWith { field ->
+                DiaryReporting.tillAmount(field.text.toString(), signed = field === terminal)
+                    ?: run {
+                        field.error = "Enter pounds with up to two decimal places, using a decimal point"
+                        field.requestFocus()
+                        return@setOnClickListener
+                    }
+            }
+            fun value(field: EditText) = amounts.getValue(field)
+            if (value(tips) > value(cash) + value(card)) {
+                tips.error = "Tips cannot exceed total receipts"
+                tips.requestFocus()
+                return@setOnClickListener
+            }
+            val check = DiaryReporting.reconcile(value(opening), value(cash), value(card),
+                value(cashRefunds), value(cardRefunds), value(tips), value(counted), value(terminal))
+            fun money(n: java.math.BigDecimal) = (if (n.signum() < 0) "−£" else "£") + n.abs().toPlainString()
+            fun difference(n: java.math.BigDecimal) = when (n.signum()) {
+                0 -> "Balanced"
+                1 -> "${money(n)} over"
+                else -> "${money(n.abs())} short"
+            }
+            output.text = "Expected drawer: ${money(check.expectedCash)}\nCash: ${difference(check.cashDifference)}" +
+                "\nExpected terminal: ${money(check.expectedCard)}\nCard: ${difference(check.cardDifference)}" +
+                "\nNet receipts excluding tips: ${money(check.netExcludingTips)}"
+            output.post { output.requestRectangleOnScreen(android.graphics.Rect(0, 0, output.width, output.height)) }
+        }
+    }
+
     private fun showMessagingRehearsal() {
         text("Private messaging rehearsal — fictional conversation. Nothing is sent. Media previews are temporary.")
         sectionLabel("Fictional conversation")
@@ -1226,6 +1310,9 @@ class MainActivity : Activity() {
                         report.append("\n\nActual takings\nCash: not recorded\nCard: not recorded\nRefunds: not recorded\nTips: not recorded\nNo payment ledger is connected. These amounts are unknown, not zero.")
 
                     }
+                }
+                if (packageName == "com.salonbook.pro.isolated") {
+                    homeAction("Check the till", "Practice with sample figures • Nothing is saved") { showTillCheck() }
                 }
                 homeAction("View appointments", "Inspect the existing local diary") { showAppointments() }
             }
