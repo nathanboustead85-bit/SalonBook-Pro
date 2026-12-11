@@ -110,4 +110,59 @@ class PracticeShopTest {
         assertEquals(0L, result.sales.single().remaining)
         assertThrows(IllegalArgumentException::class.java) { shop.refund(result.sales.single(), 1, true, day) }
     }
+
+    @Test fun profitUsesSaleCostAndOnlyRestockedReturnsReverseIt() {
+        val shop = PracticeShop(storage.root)
+        val item = product.copy(cost = "2.10".toBigDecimal())
+        shop.update(null, item)
+        shop.sell(item, 3, false, day)
+        val current = shop.read().products.single()
+        shop.update(current, current.copy(cost = "4.50".toBigDecimal()))
+        val next = day.plusDays(1)
+        shop.refund(shop.read().sales.single(), 1, true, next)
+        shop.refund(shop.read().sales.single(), 1, false, next)
+        val state = PracticeShop(storage.root).read()
+        val initial = state.profit(DiaryReporting.Window(day, next))
+        assertEquals("6.30", initial.costOfSales?.toPlainString())
+        assertEquals("9.45", initial.gross?.toPlainString())
+        assertEquals("60.00", initial.margin?.toPlainString())
+        val refunds = state.profit(DiaryReporting.Window(next, next.plusDays(1)))
+        assertEquals("-10.50", refunds.netSales.toPlainString())
+        assertEquals("-2.10", refunds.costOfSales?.toPlainString())
+        assertEquals("-8.40", refunds.gross?.toPlainString())
+        assertNull(refunds.margin)
+        assertEquals("1.05", state.profit(DiaryReporting.Window(day, next.plusDays(1))).gross?.toPlainString())
+    }
+
+    @Test fun missingCostsRemainUnknownAndExplicitZeroIsValid() {
+        val shop = PracticeShop(storage.root)
+        shop.update(null, product)
+        shop.sell(product, 1, true, day)
+        val old = shop.read().products.single()
+        val free = old.copy(cost = "0.00".toBigDecimal())
+        shop.update(old, free)
+        shop.sell(free, 1, true, day.plusDays(1))
+        val state = shop.read()
+        val combined = state.profit(DiaryReporting.Window(day, day.plusDays(2)))
+        assertEquals(1, combined.missingLines)
+        assertNull(combined.gross)
+        assertNull(combined.margin)
+        assertEquals("100.00", state.profit(DiaryReporting.Window(day.plusDays(1), day.plusDays(2))).margin?.toPlainString())
+        assertThrows(IllegalArgumentException::class.java) { product.copy(cost = "-1.00".toBigDecimal()) }
+    }
+
+    @Test fun catalogueSearchPreservesLeadingZerosAndRejectsReusedBarcodes() {
+        val shop = PracticeShop(storage.root)
+        val first = product.copy(category = "Hair Care", barcode = "00123456")
+        shop.update(null, first)
+        val second = first.copy(id = "other", name = "Oil 00123456")
+        assertThrows(IllegalArgumentException::class.java) { shop.update(null, second) }
+        assertThrows(IllegalArgumentException::class.java) { first.copy(barcode = "12ax34") }
+        shop.update(null, second.copy(barcode = "12345678"))
+        val state = PracticeShop(storage.root).read()
+        assertEquals(listOf(first), state.search("00123456"))
+        assertEquals(listOf(first), state.search("condit"))
+        assertEquals(2, state.search("HAIR care").size)
+        assertTrue(state.search("missing").isEmpty())
+    }
 }

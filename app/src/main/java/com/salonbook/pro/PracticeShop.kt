@@ -13,10 +13,14 @@ import org.json.JSONObject
 internal class PracticeShop(directory: File) {
     private val file = File(directory, "practice-shop-v1.json")
 
-    data class Product(val id: String, val name: String, val price: BigDecimal, val stock: Int, val threshold: Int) {
+    data class Product(val id: String, val name: String, val price: BigDecimal, val stock: Int, val threshold: Int,
+                       val cost: BigDecimal? = null, val category: String = "", val barcode: String = "") {
         init {
             require(id.isNotBlank() && name.isNotBlank() && name.length <= 100 && name.none { it.isISOControl() })
             require(price.signum() > 0 && price.scale() == 2 && price <= BigDecimal("999999.99"))
+            require(validCost(cost))
+            require(category.length <= 60 && category.none { it.isISOControl() })
+            require(barcode.isEmpty() || barcode.matches(Regex("[0-9]{6,18}")))
             require(stock in 0..999999 && threshold in 0..999999)
         }
         val low get() = stock <= threshold
@@ -26,10 +30,12 @@ internal class PracticeShop(directory: File) {
 
     data class Sale(val id: String, val date: LocalDate, val productId: String, val name: String,
                     val price: BigDecimal, val quantity: Int, val byCard: Boolean,
-                    val orderId: String = id, val returns: List<Return> = emptyList()) {
+                    val orderId: String = id, val returns: List<Return> = emptyList(),
+                    val cost: BigDecimal? = null) {
         val remaining = quantity - returns.sumOf { it.units.toLong() }
         val total = price.multiply(quantity.toBigDecimal())
         init {
+            require(validCost(cost))
             require(orderId.isNotBlank() && remaining >= 0)
             require(returns.all { it.units > 0 && it.day >= date })
             require(returns.zipWithNext().all { (a, b) -> a.day <= b.day })
@@ -46,8 +52,16 @@ internal class PracticeShop(directory: File) {
         }
     }
 
+    data class Profit(val netSales: BigDecimal, val costOfSales: BigDecimal?, val missingLines: Int) {
+        val gross = costOfSales?.let { netSales - it }
+        val margin = if (gross != null && netSales.signum() > 0)
+            gross.movePointRight(2).divide(netSales, 2, java.math.RoundingMode.HALF_UP) else null
+    }
+
     data class State(val products: List<Product>, val sales: List<Sale>) {
         init {
+            val codes = products.map { it.barcode }.filter { it.isNotEmpty() }
+            require(codes.size == codes.distinct().size)
             val ids = products.map { it.id }.toSet()
             require(ids.size == products.size && products.map { it.name.trim().lowercase(Locale.ROOT) }.distinct().size == products.size)
             require(sales.all { it.productId in ids } && sales.map { it.id }.distinct().size == sales.size)
@@ -58,6 +72,30 @@ internal class PracticeShop(directory: File) {
             }
         }
 
+        fun search(query: String): List<Product> {
+            val term = query.trim()
+            val exact = products.firstOrNull { term.isNotEmpty() && it.barcode == term }
+            if (exact != null) return listOf(exact)
+            return products.filter { it.name.contains(term, true) || it.category.contains(term, true) ||
+                it.barcode.contains(term) }.sortedBy { it.name.lowercase(Locale.ROOT) }
+        }
+
+        fun profit(range: DiaryReporting.Window): Profit {
+            fun inside(date: LocalDate) = date >= range.start && date < range.endExclusive
+            var net = BigDecimal("0.00")
+            var costs = BigDecimal("0.00")
+            var missing = 0
+            for (line in sales) {
+                val sold = if (inside(line.date)) line.quantity else 0
+                val refunds = line.returns.filter { inside(it.day) }
+                net += line.price.multiply((sold - refunds.sumOf { it.units }).toBigDecimal())
+                val charged = sold - refunds.filter { it.restock }.sumOf { it.units }
+                if (charged == 0) continue
+                if (line.cost == null) missing++ else costs += line.cost.multiply(charged.toBigDecimal())
+            }
+            return Profit(net, costs.takeIf { missing == 0 }, missing)
+        }
+
         fun receipts() = sales.groupBy { it.orderId }.map { (id, lines) ->
             val parts = lines.map { it.receipt() }
             PracticeLedger.Receipt("shop:$id", RETAIL, lines.first().date,
@@ -66,7 +104,11 @@ internal class PracticeShop(directory: File) {
         }
     }
 
-    companion object { const val RETAIL = "boustio:practice:retail" }
+    companion object {
+        const val RETAIL = "boustio:practice:retail"
+        private fun validCost(n: BigDecimal?) = n == null ||
+            (n.signum() >= 0 && n.scale() == 2 && n <= BigDecimal("999999.99"))
+    }
 
     fun read(): State {
         if (Files.notExists(file.toPath())) return State(emptyList(), emptyList())
@@ -74,9 +116,12 @@ internal class PracticeShop(directory: File) {
         val products = root.getJSONArray("products")
         val sales = root.getJSONArray("sales")
         fun JSONObject.amount() = requireNotNull(DiaryReporting.tillAmount(get("price") as String))
+        fun JSONObject.unitCost() = if (has("cost"))
+            requireNotNull(DiaryReporting.tillAmount(get("cost") as String)) else null
         return State(List(products.length()) { i ->
             with(products.getJSONObject(i)) {
-                Product(get("id") as String, get("name") as String, amount(), get("stock") as Int, get("threshold") as Int)
+                Product(get("id") as String, get("name") as String, amount(), get("stock") as Int, get("threshold") as Int,
+                    unitCost(), optString("category"), optString("barcode"))
             }
         }, List(sales.length()) { i ->
             with(sales.getJSONObject(i)) {
@@ -87,7 +132,7 @@ internal class PracticeShop(directory: File) {
                 }
                 Sale(get("id") as String, LocalDate.parse(get("day") as String), get("product") as String,
                     get("name") as String, amount(), get("quantity") as Int, get("card") as Boolean,
-                    if (has("order")) get("order") as String else get("id") as String, returns)
+                    if (has("order")) get("order") as String else get("id") as String, returns, unitCost())
             }
         })
     }
@@ -109,7 +154,7 @@ internal class PracticeShop(directory: File) {
             val order = UUID.randomUUID().toString()
             val lines = basket.map { (product, count) ->
                 require(product in state.products && count in 1..product.stock)
-                Sale(UUID.randomUUID().toString(), date, product.id, product.name, product.price, count, byCard, order)
+                Sale(UUID.randomUUID().toString(), date, product.id, product.name, product.price, count, byCard, order, cost = product.cost)
             }
             val products = state.products.map { it.copy(stock = it.stock - (basket[it] ?: 0)) }
             write(State(products, state.sales + lines))
@@ -130,6 +175,7 @@ internal class PracticeShop(directory: File) {
         val products = JSONArray()
         state.products.forEach { p ->
             products.put(JSONObject().put("id", p.id).put("name", p.name).put("price", p.price.toPlainString())
+                .put("cost", p.cost?.toPlainString()).put("category", p.category).put("barcode", p.barcode)
                 .put("stock", p.stock).put("threshold", p.threshold))
         }
         val sales = JSONArray()
@@ -138,7 +184,7 @@ internal class PracticeShop(directory: File) {
             s.returns.forEach {
                 events.put(JSONObject().put("day", it.day.toString()).put("units", it.units).put("restock", it.restock))
             }
-            sales.put(JSONObject().put("order", s.orderId).put("returns", events).put("id", s.id).put("day", s.date.toString()).put("product", s.productId)
+            sales.put(JSONObject().put("cost", s.cost?.toPlainString()).put("order", s.orderId).put("returns", events).put("id", s.id).put("day", s.date.toString()).put("product", s.productId)
                 .put("name", s.name).put("price", s.price.toPlainString()).put("quantity", s.quantity).put("card", s.byCard))
         }
         val json = JSONObject().put("products", products).put("sales", sales)

@@ -773,19 +773,39 @@ class MainActivity : Activity() {
             setTextColor(BoustioDesign.deepTeal)
             isEnabled = products.any { it.stock > 0 }
         }
+        val search = EditText(this).apply {
+            hint = "Search name, category or barcode"
+            setSingleLine(true)
+        }
         val catalogue = AlertDialog.Builder(this).setCustomTitle(LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             addView(heading(title))
             addView(basketButton)
+            if (products.isNotEmpty()) addView(search)
         })
             .setPositiveButton("Add product", null).setNeutralButton("Sales", null)
             .setNegativeButton("Close", null)
         if (products.isEmpty()) catalogue.setMessage("Add your first product to practise stock control and sales. No money moves.")
         val list = ListView(this)
+        var visibleProducts = products
         if (products.isNotEmpty()) {
-            list.adapter = ArrayAdapter(this, android.R.layout.simple_list_item_1, products.map {
-                val status = when { it.stock == 0 -> "Out of stock"; it.low -> "Low stock"; else -> "In stock" }
-                "${it.name} • £${it.price.toPlainString()}\n$status • ${it.stock} units • Alert at ${it.threshold}"
+            fun filterProducts(value: String) {
+                visibleProducts = state.search(value)
+                list.adapter = ArrayAdapter(this, android.R.layout.simple_list_item_1, visibleProducts.map {
+                    val status = when { it.stock == 0 -> "Out of stock"; it.low -> "Low stock"; else -> "In stock" }
+                    val details = listOf(it.category, it.barcode).filter { part -> part.isNotEmpty() }.joinToString(" • ")
+                    "${it.name} • £${it.price.toPlainString()}\n$status • ${it.stock} units • Alert at ${it.threshold}" +
+                        if (details.isEmpty()) "" else "\n$details"
+                })
+                search.error = if (visibleProducts.isEmpty()) "No matching products" else null
+            }
+            filterProducts("")
+            search.addTextChangedListener(object : android.text.TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                    filterProducts(s?.toString().orEmpty())
+                }
+                override fun afterTextChanged(s: android.text.Editable?) {}
             })
             catalogue.setView(list)
         }
@@ -811,6 +831,10 @@ class MainActivity : Activity() {
             val name = field("Product name", previous?.name.orEmpty(), android.text.InputType.TYPE_CLASS_TEXT)
             val price = field("Unit price (£)", previous?.price?.toPlainString().orEmpty(),
                 number or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL)
+            val cost = field("Unit cost (£) • Leave blank if unknown", previous?.cost?.toPlainString().orEmpty(),
+                number or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL)
+            val category = field("Category (optional)", previous?.category.orEmpty(), android.text.InputType.TYPE_CLASS_TEXT)
+            val barcode = field("Barcode (optional, 6–18 digits)", previous?.barcode.orEmpty(), number)
             val stock = field("Units currently in stock", previous?.stock?.toString().orEmpty(), number)
             val threshold = field("Low-stock warning at", previous?.threshold?.toString() ?: "3", number)
             val editor = AlertDialog.Builder(this).setTitle(if (previous == null) "Add product" else "Edit product and stock")
@@ -819,18 +843,26 @@ class MainActivity : Activity() {
             editor.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
                 val label = name.text.toString().trim()
                 val amount = DiaryReporting.tillAmount(price.text.toString())
+                val costText = cost.text.toString().trim()
+                val unitCost = DiaryReporting.tillAmount(costText)
+                val group = category.text.toString().trim()
+                val code = barcode.text.toString().trim()
                 val units = stock.text.toString().toIntOrNull()
                 val limit = threshold.text.toString().toIntOrNull()
                 when {
                     label.isBlank() || label.length > 100 -> name.error = "Enter a name up to 100 characters"
                     products.any { it.id != previous?.id && it.name.equals(label, true) } -> name.error = "Product already exists"
                     amount == null || amount.signum() <= 0 || amount > java.math.BigDecimal("999999.99") -> price.error = "Enter £0.01 to £999999.99"
+                    costText.isNotEmpty() && (unitCost == null || unitCost > java.math.BigDecimal("999999.99")) -> cost.error = "Enter £0 to £999999.99 or leave blank"
+                    group.length > 60 -> category.error = "Use up to 60 characters"
+                    code.isNotEmpty() && !code.matches(Regex("[0-9]{6,18}")) -> barcode.error = "Use 6 to 18 digits"
+                    code.isNotEmpty() && products.any { it.id != previous?.id && it.barcode == code } -> barcode.error = "Barcode already assigned"
                     units == null || units !in 0..999999 -> stock.error = "Enter 0 to 999999"
                     limit == null || limit !in 0..999999 -> threshold.error = "Enter 0 to 999999"
                     else -> {
                         runCatching {
                             shop.update(previous, PracticeShop.Product(previous?.id ?: UUID.randomUUID().toString(),
-                                label, amount, units, limit))
+                                label, amount, units, limit, unitCost, group, code))
                         }.onFailure { message("Unable to save. Reopen the shop to check stock."); return@setOnClickListener }
                         editor.dismiss()
                         refresh()
@@ -945,7 +977,7 @@ class MainActivity : Activity() {
             }
         }
         list.setOnItemClickListener { _, _, index, _ ->
-            val product = products[index]
+            val product = visibleProducts.getOrNull(index) ?: return@setOnItemClickListener
             val quantity = EditText(this).apply {
                 inputType = android.text.InputType.TYPE_CLASS_NUMBER
                 hint = "Units to sell"
@@ -987,13 +1019,14 @@ class MainActivity : Activity() {
     private fun showPracticePayments(period: Int) {
         if (packageName != "com.salonbook.pro.isolated") return
         val ledger = PracticeLedger(noBackupFilesDir)
-        val records = runCatching { ledger.history() to shopReceipts() }.getOrElse {
+        val records = runCatching { ledger.history() to PracticeShop(noBackupFilesDir).read() }.getOrElse {
             message("Cannot read practice payments. Saving is blocked.")
             return
         }
         val range = requireNotNull(DiaryReporting.window(today(), period))
         val receipts = records.first
-        val totals = PracticeLedger.totals(receipts + records.second, range)
+        val totals = PracticeLedger.totals(receipts + records.second.receipts(), range)
+        val retail = records.second.profit(range)
         val names = readRecords("staff").associate { it.optString("id") to it.optString("name") }
         fun staff(id: String) = if (id == PracticeShop.RETAIL) "Boustio Shop" else if (id.isBlank()) "Unassigned"
             else names[id]?.takeIf { it.isNotBlank() } ?: "Unavailable staff"
@@ -1007,6 +1040,17 @@ class MainActivity : Activity() {
             append("\nGross ${money(cash + card)}\nCash ${money(cash)} • Card ${money(card)}")
             append("\nRefunds: cash ${money(cashBack)} • card ${money(cardBack)}")
             append("\nNet ${money(cash + card - cashBack - cardBack)}")
+            if (totals.any { it.staffId == PracticeShop.RETAIL }) {
+                append("\n\nShop net sales: ${money(retail.netSales)}")
+                if (retail.missingLines > 0) {
+                    append("\nShop gross profit unavailable. Missing unit cost on ${retail.missingLines} sale line(s).")
+                } else {
+                    append("\nCost of goods sold: ${money(requireNotNull(retail.costOfSales))}")
+                    append("\nShop gross profit: ${money(requireNotNull(retail.gross))}")
+                    retail.margin?.let { append("\nGross margin: ${it.toPlainString()}%") }
+                }
+                append("\nUses recorded prices and costs before overheads. No tax adjustments.")
+            }
             if (totals.isEmpty()) append("\nNo practice receipts in this period.")
             totals.forEach { row ->
                 append("\n\n${staff(row.staffId)} • ${row.count} receipt(s) • Net ${money(row.net)}")
