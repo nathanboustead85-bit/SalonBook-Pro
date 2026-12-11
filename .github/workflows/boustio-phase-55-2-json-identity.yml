@@ -29,6 +29,6 @@ jobs:
         with:
           node-version: '22'
       - name: Compile and run isolated adapter JSON tests
-        run: gradle --no-daemon :app:testReleaseUnitTest --tests com.salonbook.pro.AndroidStorageSnapshotAdapterTest --tests com.salonbook.pro.AndroidStorageSnapshotAdapterValidationTest
+        run: gradle --no-daemon :app:testStandardReleaseUnitTest --tests com.salonbook.pro.AndroidStorageSnapshotAdapterTest --tests com.salonbook.pro.AndroidStorageSnapshotAdapterValidationTest
       - name: Verify isolation and open security gates
         run: node --test tests/phase552_json_identity_isolation.test.cjs
