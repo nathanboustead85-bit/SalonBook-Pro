@@ -389,3 +389,95 @@ internal class PracticeShop(directory: File) {
         }
     }
 }
+
+/** Read-only practice reports. A delivery is not proof of supplier payment. */
+internal class ShopReports(private val state: PracticeShop.State) {
+    enum class Report(val title: String, val request: Int) {
+        STOCK("Stock valuation", 7192), SUPPLIERS("Supplier summary", 7193),
+        ORDERS("Purchase order lines", 7194), MONTHS("Monthly delivery costs", 7195)
+    }
+
+    data class Month(val month: java.time.YearMonth, val units: Long,
+                     val knownCost: BigDecimal, val missing: Long) {
+        val total = knownCost.takeIf { missing == 0L }
+    }
+
+    fun monthly(): List<Month> {
+        val lines = state.orders.associateBy { it.id }
+        return state.movements.filter { it.reason == PracticeShop.Reason.PURCHASE }
+            .groupBy { java.time.YearMonth.from(it.day) }.map { (month, events) ->
+                var known = BigDecimal("0.00")
+                var missing = 0L
+                var units = 0L
+                events.forEach { event ->
+                    val quantity = event.after - event.before
+                    val cost = lines.getValue(event.order).unitCost
+                    units += quantity
+                    if (cost == null) missing += quantity else known += cost.multiply(quantity.toBigDecimal())
+                }
+                Month(month, units, known, missing)
+            }.sortedByDescending { it.month }
+    }
+
+    private fun cell(value: Any?): String {
+        if (value == null) return "Unknown"
+        if (value is BigDecimal) return value.setScale(2).toPlainString()
+        if (value is Number) return value.toString()
+        val text = value.toString().map { if (it.isISOControl()) ' ' else it }.joinToString("")
+        val first = text.trimStart { it.isWhitespace() || it == '\uFEFF' }.firstOrNull()
+        val safe = if (first != null && first in "=+-@＝＋－＠") "'" + text else text
+        return "\"" + safe.replace("\"", "\"\"") + "\""
+    }
+
+    fun csv(report: Report): String? {
+        val out = StringBuilder()
+        var count = 0
+        fun row(vararg data: Any?) {
+            out.append("Practice,").append(data.joinToString(",") { cell(it) }).append("\r\n")
+            count++
+        }
+        fun cost(line: PracticeShop.Purchase, units: Int) =
+            if (units == 0) BigDecimal.ZERO else line.unitCost?.multiply(units.toBigDecimal())
+        when (report) {
+            Report.STOCK -> {
+                out.append("Mode,Product,Category,Barcode,Stock,Low threshold,On order,Suggested,Unit price GBP,Unit cost GBP,Retail GBP,Stock cost GBP\r\n")
+                state.products.forEach { p ->
+                    val qty = p.stock.toBigDecimal()
+                    row(p.name, p.category, p.barcode, p.stock, p.threshold, state.outstanding(p), state.suggested(p),
+                        p.price, p.cost, p.price.multiply(qty), if (p.stock == 0) BigDecimal.ZERO else p.cost?.multiply(qty))
+                }
+            }
+            Report.SUPPLIERS -> {
+                out.append("Mode,Supplier,Orders,Ordered units,Received units,Outstanding units,Cancelled units,Estimated received GBP,Estimated outstanding GBP\r\n")
+                val bySupplier = state.orders.groupBy { it.supplierId }
+                state.suppliers.forEach { supplier ->
+                    val lines = bySupplier[supplier.id].orEmpty()
+                    fun amount(quantity: (PracticeShop.Purchase) -> Int): BigDecimal? {
+                        var sum = BigDecimal.ZERO
+                        for (line in lines) sum += cost(line, quantity(line)) ?: return null
+                        return sum
+                    }
+                    row(supplier.name, lines.distinctBy { it.reference }.size, lines.sumOf { it.units.toLong() },
+                        lines.sumOf { it.received.toLong() }, lines.sumOf { it.outstanding.toLong() },
+                        lines.sumOf { it.units.toLong() - it.received - it.outstanding },
+                        amount { it.received }, amount { it.outstanding })
+                }
+            }
+            Report.ORDERS -> {
+                out.append("Mode,Order reference,Order date,Supplier,Product,Ordered,Received,Outstanding,Cancelled,Unit cost GBP,Estimated ordered GBP,Estimated received GBP,Estimated outstanding GBP\r\n")
+                val suppliers = state.suppliers.associate { it.id to it.name }
+                val products = state.products.associate { it.id to it.name }
+                state.orders.forEach { line ->
+                    row(line.reference, line.day, suppliers.getValue(line.supplierId), products.getValue(line.productId),
+                        line.units, line.received, line.outstanding, line.units - line.received - line.outstanding,
+                        line.unitCost, cost(line, line.units), cost(line, line.received), cost(line, line.outstanding))
+                }
+            }
+            Report.MONTHS -> {
+                out.append("Mode,Delivery month,Received units,Units missing cost,Known subtotal GBP,Estimated total GBP\r\n")
+                monthly().forEach { row(it.month, it.units, it.missing, it.knownCost, it.total) }
+            }
+        }
+        return out.toString().takeIf { count > 0 }
+    }
+}

@@ -753,6 +753,55 @@ class MainActivity : Activity() {
 
     private fun shopReceipts() = PracticeShop(noBackupFilesDir).read().receipts()
 
+    private fun showShopReports() {
+        if (packageName != "com.salonbook.pro.isolated") return
+        val state = runCatching { PracticeShop(noBackupFilesDir).read() }.getOrElse {
+            message("Cannot read shop records.")
+            return
+        }
+        val reports = ShopReports(state)
+        val months = reports.monthly()
+        val options = ShopReports.Report.values()
+        fun export(report: ShopReports.Report) {
+            val available = when (report) {
+                ShopReports.Report.STOCK -> state.products.isNotEmpty()
+                ShopReports.Report.SUPPLIERS -> state.suppliers.isNotEmpty()
+                ShopReports.Report.ORDERS -> state.orders.isNotEmpty()
+                ShopReports.Report.MONTHS -> months.isNotEmpty()
+            }
+            if (!available) { message("No records for this report"); return }
+            AlertDialog.Builder(this).setTitle("Export ${report.title.lowercase(Locale.UK)}?")
+                .setMessage("Practice data only. CSV files can include product or supplier names and costs. Contact details are excluded. Choose a private local folder as the file is unencrypted.")
+                .setNegativeButton("Cancel", null).setPositiveButton("Choose location") { _, _ ->
+                    try {
+                        startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                            addCategory(Intent.CATEGORY_OPENABLE)
+                            type = "text/csv"
+                            putExtra(Intent.EXTRA_LOCAL_ONLY, true)
+                            putExtra(Intent.EXTRA_TITLE, "Boustio-practice-${report.name.lowercase(Locale.UK)}-${today()}.csv")
+                        }, report.request)
+                    } catch (_: android.content.ActivityNotFoundException) { message("No file picker available") }
+                }.show()
+        }
+        val summary = buildString {
+            append("Practice estimates use the unit cost saved at order time and the month each delivery arrived. Supplier payments are not tracked.")
+            if (months.isEmpty()) append("\n\nNo purchase order deliveries recorded.")
+            val format = java.time.format.DateTimeFormatter.ofPattern("MMMM yyyy", Locale.UK)
+            months.forEach { month ->
+                append("\n\n${month.month.format(format)} • ${month.units} units")
+                if (month.missing > 0) {
+                    append("\nKnown subtotal £${month.knownCost.toPlainString()} • ${month.missing} units missing cost")
+                } else append("\nEstimated cost £${month.knownCost.toPlainString()}")
+            }
+        }
+        AlertDialog.Builder(this).setTitle("Monthly delivery costs").setMessage(summary)
+            .setNegativeButton("Close", null).setPositiveButton("Export CSV") { _, _ ->
+                AlertDialog.Builder(this).setTitle("Choose a Shop report")
+                    .setItems(options.map { it.title }.toTypedArray()) { _, index -> export(options[index]) }
+                    .setNegativeButton("Cancel", null).show()
+            }.show()
+    }
+
     private fun showPurchasing() {
         if (packageName != "com.salonbook.pro.isolated") return
         val shop = PracticeShop(noBackupFilesDir)
@@ -960,9 +1009,7 @@ class MainActivity : Activity() {
             else history.setItems(events.map { event ->
                 val difference = event.after - event.before
                 val sign = if (difference > 0) "+" else ""
-                val code = if (event.reason == PracticeShop.Reason.PURCHASE)
-                    state.orders.first { it.id == event.order }.reference else event.order
-                val reference = if (code.isBlank()) "" else " • #${code.take(8)}"
+                val reference = if (event.order.isBlank()) "" else " • #${event.order.take(8)}"
                 "${event.day} • ${event.name}\n${event.reason.label}$reference • $sign$difference • ${event.before} → ${event.after}"
             }.toTypedArray(), null)
             history.show()
@@ -1914,6 +1961,24 @@ class MainActivity : Activity() {
     @Suppress("DEPRECATION")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        val shopReport = ShopReports.Report.values().firstOrNull { it.request == requestCode }
+        if (shopReport != null) {
+            val uri = data?.data
+            if (packageName == "com.salonbook.pro.isolated" && resultCode == RESULT_OK && uri?.scheme == "content") {
+                kotlin.concurrent.thread(name = "shop-csv") {
+                    val saved = runCatching {
+                        val csv = requireNotNull(ShopReports(PracticeShop(noBackupFilesDir).read()).csv(shopReport))
+                        requireNotNull(contentResolver.openOutputStream(uri, "wt")).use {
+                            it.write(csv.toByteArray(Charsets.UTF_8))
+                        }
+                    }.isSuccess
+                    runOnUiThread {
+                        if (!isDestroyed) message(if (saved) "Shop CSV saved" else "Export failed. Check for an incomplete file.")
+                    }
+                }
+            }
+            return
+        }
         if (requestCode == practiceCsvRequest) {
             finishPracticeExport(resultCode, data?.data)
             return
@@ -2048,6 +2113,7 @@ class MainActivity : Activity() {
         if (packageName == "com.salonbook.pro.isolated") {
             premiumCard("›", "Boustio Shop", "Products, stock alerts and practice sales") { showShop() }
             premiumCard("›", "Suppliers & orders", "Local purchase orders and partial deliveries") { showPurchasing() }
+            premiumCard("›", "Shop reports", "Monthly delivery costs and local CSV exports") { showShopReports() }
         }
         premiumCard("›", "Business profile", "Edit local business details") { businessProfile() }
         premiumCard("▤", "Services & Prices", "Manage your local service catalogue") {

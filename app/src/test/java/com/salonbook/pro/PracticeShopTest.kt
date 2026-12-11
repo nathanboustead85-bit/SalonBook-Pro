@@ -347,4 +347,40 @@ class PracticeShopTest {
         shop.receive(old, 1)
         assertEquals(0L, shop.read().groups.single().outstanding)
     }
+
+    @Test fun deliveryReportsSplitMonthsAndPreserveUnknownCosts() {
+        val next = day.plusMonths(1)
+        val other = product.copy(id = "two", name = "Oil", stock = 1)
+        val first = PracticeShop.Purchase("a", day, supplier.id, product.id, 5, 3, true,
+            reference = "group", unitCost = "1.25".toBigDecimal())
+        val second = PracticeShop.Purchase("b", day, supplier.id, other.id, 2, 1, reference = "group")
+        val log = listOf(
+            PracticeShop.Movement(product.id, product.name, day, 2, 4, PracticeShop.Reason.PURCHASE, "a"),
+            PracticeShop.Movement(product.id, product.name, next, 4, 5, PracticeShop.Reason.PURCHASE, "a"),
+            PracticeShop.Movement(other.id, other.name, next, 0, 1, PracticeShop.Reason.PURCHASE, "b"))
+        val reports = ShopReports(PracticeShop.State(listOf(product, other), emptyList(), log,
+            listOf(supplier), listOf(first, second)))
+        val months = reports.monthly()
+        assertEquals(2, months.size)
+        assertNull(months.first().total)
+        assertEquals("2.50", months.last().total?.toPlainString())
+        assertTrue(requireNotNull(reports.csv(ShopReports.Report.MONTHS)).contains("\"2027-01\",2,1,1.25,Unknown"))
+        val suppliers = requireNotNull(reports.csv(ShopReports.Report.SUPPLIERS))
+        assertTrue(suppliers.contains("\"Test Supplies\",1,7,4,1,2,Unknown,Unknown"))
+        assertFalse(suppliers.contains(supplier.contact))
+        val orders = requireNotNull(reports.csv(ShopReports.Report.ORDERS))
+        assertTrue(orders.contains(",5,3,0,2,1.25,6.25,3.75,0.00"))
+        assertFalse(orders.contains(supplier.contact))
+    }
+
+    @Test fun stockCsvQuotesLabelsAndProtectsSpreadsheetCells() {
+        val item = product.copy(name = "  =SUM(1,2)", category = "Hair \"care\"", cost = "2.10".toBigDecimal())
+        val reports = ShopReports(PracticeShop.State(listOf(item), emptyList()))
+        val csv = requireNotNull(reports.csv(ShopReports.Report.STOCK))
+        assertTrue(csv.contains("\"'  =SUM(1,2)\""))
+        assertTrue(csv.contains("\"Hair \"\"care\"\"\""))
+        assertTrue(csv.endsWith(",5.25,2.10,26.25,10.50\r\n"))
+        val empty = ShopReports(PracticeShop.State(emptyList(), emptyList()))
+        ShopReports.Report.values().forEach { assertNull(empty.csv(it)) }
+    }
 }
