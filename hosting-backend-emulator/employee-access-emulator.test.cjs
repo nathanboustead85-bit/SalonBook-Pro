@@ -151,6 +151,29 @@ test('customer booking and employee calendar enforce independent identities and 
     assert.deepEqual(new Set(scaled.customers.map(row=>row.id)),expected);
     assert.ok(scaled.customers.every(row=>Object.keys(row).sort().join(',')==='id,label'));
     console.log('DIRECTORY_BATCH_VERIFIED '+scaled.customers.length+' customers '+(Date.now()-started)+'ms');
+    // More than 500 appointment documents, including repeat customers.
+    const extra=db.batch();
+    for(let i=0;i<450;i++)extra.set(business.collection('appointments').doc('directory-repeat-'+i),{synthetic:true,owner:'directory-scale-'+(i%105)});
+    await extra.commit();
+    await request(directory,reader.token,503);
+    const paged=directory+'&pageSize=17';
+    const seen=[];let cursor=null;let pages=0;
+    do{
+      const page=await request(paged+(cursor?'&after='+encodeURIComponent(cursor):''),reader.token,200);
+      assert.ok(page.customers.length<=17);
+      seen.push(...page.customers.map(row=>row.id));
+      assert.ok(page.nextCursor===null||page.nextCursor!==cursor);
+      cursor=page.nextCursor;
+      assert.ok(++pages<20);
+    }while(cursor!==null);
+    assert.equal(seen.length,expected.size);
+    assert.deepEqual(new Set(seen),expected);
+    await request(directory+'&pageSize=101',reader.token,400);
+    await request(directory+'&after=abc',reader.token,400);
+    await request(paged,foreign.token,403);
+    await business.collection('memberships').doc(reader.uid).update({active:false});
+    await request(paged+'&after=directory-scale-1',reader.token,403);
+    console.log('DIRECTORY_PAGINATION_VERIFIED '+seen.length+' customers '+pages+' pages');
     await request(directory,foreign.token,403);
   } finally {
     await db.terminate();
