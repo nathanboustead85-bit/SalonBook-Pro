@@ -110,6 +110,18 @@ const {getFirestore}=require('firebase-admin/firestore');
  const modes={both:['READ_CALENDAR','READ_CUSTOMERS'],calendar:['READ_CALENDAR'],customers:['READ_CUSTOMERS'],none:[]};
  const server=require('node:http').createServer(async(req,res)=>{
   const mode=req.url.slice(1);
+  if(req.method==='POST'&&(mode==='large-directory'||mode==='restore-directory')){
+   try{
+    const batch=getFirestore().batch();
+    for(let i=0;i<500;i++){
+     const ref=business.collection('appointments').doc('synthetic-device-directory-'+i);
+     if(mode==='large-directory')batch.create(ref,{synthetic:true,owner:customer.uid,serviceId:service.id,staffId:staff.id,date:'2026-01-01',start:'09:00',end:'09:30',status:'cancelled',revision:1});
+     else batch.delete(ref);
+    }
+    await batch.commit();res.writeHead(200).end();
+   }catch{res.writeHead(500).end();}
+   return;
+  }
   if(req.method==='POST'&&['new-create','new-move','new-cancel'].includes(mode)){
    try{
     if(mode==='new-create'){
