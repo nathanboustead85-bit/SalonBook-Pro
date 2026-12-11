@@ -118,6 +118,18 @@ class EmulatorEmployeeDeviceTest {
             stage("calendar");waitFor(true,false);waitSearch(label,false)
             assertTrue(runCatching{searchTransport.searchCustomers(label,searchToken)}.isFailure)
             stage("both");waitFor(true,true);waitSearch(label,true)
+            stage("large-directory")
+            try{
+                assertTrue("Legacy directory must reject overflow",runCatching{searchTransport.read("customers","2027-01-04",searchToken)}.isFailure)
+                enterSearch(label);waitFor(true,false);waitSearch(label,true)
+                stage("calendar");waitSearch(label,false)
+                assertTrue(runCatching{searchTransport.searchCustomers(label,searchToken)}.isFailure)
+                stage("both");waitSearch(label,true)
+                enterSearch("no-such-synthetic-customer-987654");enterSearch(label);enterSearch("no-such-synthetic-customer-987654")
+                waitSearch("No matching customers",true);waitSearch(label,false)
+                android.util.Log.i("BoustioEmployee","LARGE_DIRECTORY_SEARCH_VERIFIED")
+            }finally{stage("restore-directory")}
+            waitFor(true,true)
             enterSearch("");waitSearch(label,false)
             android.util.Log.i("BoustioEmployee","CUSTOMER_SEARCH_SCREEN_VERIFIED")
             stage("offline");waitFor(false,false)
