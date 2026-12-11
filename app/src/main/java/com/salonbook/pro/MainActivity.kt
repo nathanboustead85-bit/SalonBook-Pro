@@ -1200,6 +1200,8 @@ class MainActivity : Activity() {
                     override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
                         val result = DiaryReporting.summarise(bookings.map { DiaryReporting.Entry(it.date, it.price, it.staffId) }, today(), position)
                         report.text = "Appointments: ${result.count}\nScheduled value: £${result.total.setScale(2).toPlainString()}\nMissing or invalid prices: ${result.unknown}\nAppointments without staff assignment: ${result.unassigned}"
+                        val average = result.averageScheduledValue?.let { "£${it.toPlainString()}" } ?: "Unavailable"
+                        report.append("\nAverage scheduled value: $average\nValid prices: ${result.pricedCount} of ${result.count} appointments")
                         val staffNames = readRecords("staff").associate { it.optString("id") to it.optString("name") }
                         val rows = DiaryReporting.byStaff(bookings.map { DiaryReporting.Entry(it.date, it.price, it.staffId) }, today(), position)
                         val breakdown = rows.joinToString("\n") { row ->

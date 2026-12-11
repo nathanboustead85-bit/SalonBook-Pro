@@ -7,7 +7,12 @@ import java.time.temporal.TemporalAdjusters
 
 internal object DiaryReporting {
     data class Entry(val date: String, val price: String, val staffId: String)
-    data class Summary(val count: Int, val total: BigDecimal, val unknown: Int, val unassigned: Int)
+    data class Summary(val count: Int, val total: BigDecimal, val unknown: Int, val unassigned: Int) {
+        val pricedCount: Int get() = count - unknown
+        val averageScheduledValue: BigDecimal?
+            get() = if (pricedCount == 0) null
+                else total.divide(BigDecimal.valueOf(pricedCount.toLong()), 2, java.math.RoundingMode.HALF_UP)
+    }
     data class StaffSummary(val staffId: String, val summary: Summary)
     fun byStaff(entries: List<Entry>, today: String, period: Int): List<StaffSummary> =
         entries.groupBy { it.staffId.trim() }.map { (id, rows) -> StaffSummary(id, summarise(rows, today, period)) }

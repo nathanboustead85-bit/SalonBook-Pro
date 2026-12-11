@@ -15,4 +15,18 @@ class DiaryReportingTest {
         assertEquals(2,s.unknown)
         assertEquals(0,s.total.signum())
     }
+    @Test fun averageIncludesFreeAppointmentsAndRoundsToPennies() {
+        val day = "2026-11-26"
+        val rows = listOf("£10.01", "0", "", "bad").map { DiaryReporting.Entry(day, it, "a") } +
+            DiaryReporting.Entry("2026-11-25", "99", "a")
+        val summary = DiaryReporting.summarise(rows, day, 0)
+        assertEquals(2, summary.pricedCount)
+        assertEquals("5.01", summary.averageScheduledValue?.toPlainString())
+        assertEquals("0.00", DiaryReporting.summarise(rows.drop(1), day, 0).averageScheduledValue?.toPlainString())
+    }
+
+    @Test fun noValidPricesMeansUnknownAverage() {
+        assertNull(DiaryReporting.summarise(entries, "2026-11-01", 0).averageScheduledValue)
+        assertNull(DiaryReporting.summarise(emptyList(), "2026-11-01", 0).averageScheduledValue)
+    }
 }
