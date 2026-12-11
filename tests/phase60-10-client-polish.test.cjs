@@ -13,6 +13,7 @@ test('existing local data keys preserved, no destructive migration',()=>{
 });
 test('isolated package and monotonic app version',()=>{
  assert.match(g,/applicationIdSuffix = "\.isolated"/);
- assert.match(g,/versionCode = 3/);
- assert.match(g,/versionName = "0\.2\.1"/);
+ const code = Number(g.match(/^\s*versionCode = (\d+)\s*$/m)?.[1]);
+ assert.ok(Number.isSafeInteger(code) && code >= 151, 'integration version must not regress');
+ assert.ok(g.includes('versionName = "0.2.' + (code - 2) + '"'));
 });

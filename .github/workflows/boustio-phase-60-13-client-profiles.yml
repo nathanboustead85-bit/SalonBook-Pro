@@ -15,8 +15,6 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-        with:
-          ref: boustio-phase-60-13-client-profile-polish
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -48,8 +46,6 @@ jobs:
       BOUSTIO_SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
     steps:
       - uses: actions/checkout@v4
-        with:
-          ref: boustio-phase-60-13-client-profile-polish
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -78,8 +74,13 @@ jobs:
           AAPT="$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort -V | tail -1)"
           "$AAPT" dump badging "$APK" > "$RUNNER_TEMP/boustio-badging.txt"
           grep -q "name='com.salonbook.pro.isolated'" "$RUNNER_TEMP/boustio-badging.txt"
-          grep -q "versionCode='6'" "$RUNNER_TEMP/boustio-badging.txt"
-          ! grep -q "uses-permission: name='android.permission.INTERNET'" "$RUNNER_TEMP/boustio-badging.txt"
+          VERSION_CODE="$(awk '$1 == "versionCode" && $2 == "=" {print $3}' app/build.gradle.kts)"
+          [[ "$VERSION_CODE" =~ ^[1-9][0-9]*$ ]]
+          grep -Fq "versionCode='$VERSION_CODE'" "$RUNNER_TEMP/boustio-badging.txt"
+          if grep -q "uses-permission: name='android.permission.INTERNET'" "$RUNNER_TEMP/boustio-badging.txt"; then
+            echo "Isolated APK requests INTERNET" >&2
+            exit 1
+          fi
           APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -1)"
           "$APKSIGNER" verify --print-certs "$APK" > "$RUNNER_TEMP/boustio-certificate.txt"
           grep -Eiq 'SHA.?256' "$RUNNER_TEMP/boustio-certificate.txt"

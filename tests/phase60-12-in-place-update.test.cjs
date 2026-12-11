@@ -4,8 +4,9 @@ const gradle=fs.readFileSync('app/build.gradle.kts','utf8');
 const workflow=fs.readFileSync('.github/workflows/boustio-phase-60-12-in-place-update.yml','utf8');
 const client=fs.readFileSync('app/src/main/java/com/salonbook/pro/ClientActivity.kt','utf8');
 test('update increments version without changing isolated package',()=>{
- assert.match(gradle,/versionCode = 5/);
- assert.match(gradle,/versionName = "0\.2\.3"/);
+ const code = Number(gradle.match(/^\s*versionCode = (\d+)\s*$/m)?.[1]);
+ assert.ok(Number.isSafeInteger(code) && code >= 151, 'integration version must not regress');
+ assert.ok(gradle.includes('versionName = "0.2.' + (code - 2) + '"'));
  assert.match(gradle,/applicationIdSuffix = "\.isolated"/);
 });
 test('reuse existing permanent signing credentials',()=>{
@@ -19,7 +20,7 @@ test('do not erase client records or grant isolated network access',()=>{
  assert.ok(client.includes('client_records_v1'));
  assert.ok(client.includes('getSharedPreferences("salonbook_data", MODE_PRIVATE)'));
  assert.ok(!client.includes('prefs.edit().clear()'));
- assert.ok(workflow.includes("versionCode='5'"));
+ assert.ok(workflow.includes("versionCode='$VERSION_CODE'"));
  assert.ok(workflow.includes('android.permission.INTERNET'));
  assert.ok(workflow.includes('apksigner'));
 });

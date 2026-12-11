@@ -14,9 +14,11 @@ test('workflow fails closed when any signing secret is absent',()=>{
  assert.ok(workflow.includes('base64 --decode'));
 });
 test('isolated version increments, live permissions prohibited and signature verified',()=>{
- assert.match(gradle,/versionCode = 4/);
+ const code = Number(gradle.match(/^\s*versionCode = (\d+)\s*$/m)?.[1]);
+ assert.ok(Number.isSafeInteger(code) && code >= 151, 'integration version must not regress');
+ assert.ok(gradle.includes('versionName = "0.2.' + (code - 2) + '"'));
  assert.match(gradle,/applicationIdSuffix = "\.isolated"/);
- assert.ok(workflow.includes("versionCode='4'"));
+ assert.ok(workflow.includes("versionCode='$VERSION_CODE'"));
  assert.ok(workflow.includes("android.permission.INTERNET"));
  assert.ok(workflow.includes('apksigner'));
 });
