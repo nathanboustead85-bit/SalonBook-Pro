@@ -82,11 +82,14 @@ exports.previewApi=onRequest({region:'us-central1'},async (req,res)=>{
     }catch{return fail(503);}
   }
   if(req.path==='/api/business-customers'){
-    const {slug,pageSize,after,customerId}=req.query;
+    const {slug,pageSize,after,customerId,search}=req.query;
+    const searching=search!==undefined;
+    if(searching&&(typeof search!=='string'||search.trim().length<2||search.length>80||pageSize===undefined||customerId!==undefined))return fail(400);
+    const normalize=value=>value.normalize('NFKC').trim().toLowerCase();
     const exact=customerId!==undefined;
     if(exact&&(typeof customerId!=='string'||!customerId.length||customerId.length>128||customerId.includes('/')||pageSize!==undefined||after!==undefined))return fail(400);
     const paged=pageSize!==undefined;
-    if(Object.keys(req.query).some(k=>!['slug','pageSize','after','customerId'].includes(k))||typeof slug!=='string'||!Object.hasOwn(files,slug))return fail(400);
+    if(Object.keys(req.query).some(k=>!['slug','pageSize','after','customerId','search'].includes(k))||typeof slug!=='string'||!Object.hasOwn(files,slug))return fail(400);
     if((paged&&(typeof pageSize!=='string'||!/^\d{1,3}$/.test(pageSize)||Number(pageSize)<1||Number(pageSize)>100))||(after!==undefined&&(!paged||typeof after!=='string'||!after.length||after.length>128||after.includes('/'))))return fail(400);
     if(claims.previewBusiness!==slug)return fail(403);
     try{
@@ -100,7 +103,7 @@ exports.previewApi=onRequest({region:'us-central1'},async (req,res)=>{
       if(!exact&&rows.size>(paged?5000:500))return {status:503};
       let ids=[...new Set(rows.docs.map(d=>d.data()).filter(a=>a.synthetic===true&&typeof a.owner==='string').map(a=>a.owner))];
       let nextCursor=null;
-      if(paged){
+      if(paged&&!searching){
         ids=ids.sort().filter(id=>after===undefined||id>after);
         const size=Number(pageSize);
         if(ids.length>size)nextCursor=ids[size-1];
@@ -114,6 +117,12 @@ exports.previewApi=onRequest({region:'us-central1'},async (req,res)=>{
         for(const u of batch.users)users.set(u.uid,u);
       }
       for(const id of ids){const u=users.get(id);if(u&&!u.disabled&&!u.customClaims?.previewBusiness)customers.push({id:u.uid,label:u.displayName||u.email||'Test customer '+u.uid.slice(0,8)});}
+      if(searching){
+        const matches=customers.filter(row=>normalize(row.label).includes(normalize(search))&&(after===undefined||row.id>after)).sort((a,b)=>a.id<b.id?-1:a.id>b.id?1:0);
+        const size=Number(pageSize);
+        nextCursor=matches.length>size?matches[size-1].id:null;
+        customers.splice(0,customers.length,...matches.slice(0,size));
+      }
       return {status:200,body:{slug,previewOnly:true,acceptingBookings:false,customers,...(paged?{nextCursor}:{})}};
       });
       return result.status===200?res.json(result.body):fail(result.status);
