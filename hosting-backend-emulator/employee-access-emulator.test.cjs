@@ -243,7 +243,26 @@ test('customer booking and employee calendar enforce independent identities and 
     await request(exact(customer.uid)+'&pageSize=10',reader.token,400);
     await request(exact('a/b'),reader.token,400);
     await request(exact(customer.uid)+'&customerId=other',reader.token,400);
+    const searchPath=directory+'&pageSize=3&search='+encodeURIComponent('  SYNTHETIC CUSTOMER 89 ');
+    const searchStart=Date.now();
+    const matches=[];let searchCursor=null;let searchPages=0;
+    do{
+      const page=await request(searchPath+(searchCursor?'&after='+encodeURIComponent(searchCursor):''),reader.token,200);
+      assert.ok(page.customers.length<=3);
+      matches.push(...page.customers.map(row=>row.id));
+      searchCursor=page.nextCursor;
+      assert.ok(++searchPages<10);
+    }while(searchCursor!==null);
+    assert.deepEqual(new Set(matches),new Set([89,890,891,892,893,894].map(i=>'directory-unique-'+i)));
+    assert.equal(matches.length,6);
+    assert.deepEqual((await request(directory+'&pageSize=10&search=nonexistent-label',reader.token,200)).customers,[]);
+    await request(directory+'&search=synthetic',reader.token,400);
+    await request(directory+'&pageSize=10&search=a',reader.token,400);
+    await request(directory+'&pageSize=10&search=abc&search=def',reader.token,400);
+    await request(searchPath,foreign.token,403);
+    console.log('DIRECTORY_NAME_SEARCH_VERIFIED '+matches.length+' matches '+searchPages+' pages '+(Date.now()-searchStart)+'ms');
     await business.collection('memberships').doc(reader.uid).update({active:false});
+    await request(searchPath,reader.token,403);
     await request(exact(customer.uid),reader.token,403);
     assert.deepEqual((await appointment.get()).data(),original);
   } finally {
