@@ -231,6 +231,21 @@ test('customer booking and employee calendar enforce independent identities and 
     assert.deepEqual(new Set(unique),expected);
     assert.deepEqual((await appointment.get()).data(),original);
     console.log('DIRECTORY_1000_UNIQUE_VERIFIED '+unique.length+' customers '+uniquePages+' pages '+(Date.now()-uniqueStart)+'ms');
+    const exact=id=>directory+'&customerId='+encodeURIComponent(id);
+    const lookupStart=Date.now();
+    const found=await request(exact('directory-unique-894'),reader.token,200);
+    assert.deepEqual(found.customers,[{id:'directory-unique-894',label:'Synthetic customer 894'}]);
+    console.log('DIRECTORY_EXACT_LOOKUP_VERIFIED '+(Date.now()-lookupStart)+'ms');
+    for(const id of ['directory-scale-0','directory-missing-user',foreign.uid,'nonexistent-customer']){
+      assert.deepEqual((await request(exact(id),reader.token,200)).customers,[]);
+    }
+    await request(exact(customer.uid),foreign.token,403);
+    await request(exact(customer.uid)+'&pageSize=10',reader.token,400);
+    await request(exact('a/b'),reader.token,400);
+    await request(exact(customer.uid)+'&customerId=other',reader.token,400);
+    await business.collection('memberships').doc(reader.uid).update({active:false});
+    await request(exact(customer.uid),reader.token,403);
+    assert.deepEqual((await appointment.get()).data(),original);
   } finally {
     await db.terminate();
     await deleteApp(app);
