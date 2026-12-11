@@ -58,7 +58,46 @@ internal class PracticeShop(directory: File) {
             gross.movePointRight(2).divide(netSales, 2, java.math.RoundingMode.HALF_UP) else null
     }
 
-    data class State(val products: List<Product>, val sales: List<Sale>) {
+    enum class Reason(val label: String) {
+        OPENING("Opening stock"), COUNT("Stock count"), DELIVERY("Delivery"), LOSS("Damage or loss"),
+        SALE("Sale"), RETURN("Restocked return")
+    }
+
+    data class Movement(val productId: String, val name: String, val day: LocalDate,
+                        val before: Int, val after: Int, val reason: Reason, val order: String = "") {
+        init {
+            require(name.isNotBlank() && before in 0..999999 && after in 0..999999)
+            require(order.isNotEmpty() == (reason == Reason.SALE || reason == Reason.RETURN))
+            require(when (reason) {
+                Reason.OPENING -> before == 0
+                Reason.COUNT -> before != after
+                Reason.DELIVERY, Reason.RETURN -> after > before
+                Reason.SALE, Reason.LOSS -> after < before
+            })
+        }
+    }
+
+    data class Valuation(val units: Long, val retail: BigDecimal, val knownCost: BigDecimal,
+                         val missingUnits: Long) {
+        val totalCost = knownCost.takeIf { missingUnits == 0L }
+    }
+
+    data class State(val products: List<Product>, val sales: List<Sale>, val movements: List<Movement> = emptyList()) {
+        fun valuation() = Valuation(products.sumOf { it.stock.toLong() },
+            products.sumOf { it.price.multiply(it.stock.toBigDecimal()) },
+            products.sumOf { it.cost?.multiply(it.stock.toBigDecimal()) ?: BigDecimal.ZERO },
+            products.filter { it.cost == null }.sumOf { it.stock.toLong() })
+
+        init {
+            val last = mutableMapOf<String, Int>()
+            movements.forEach { event ->
+                val prior = last.put(event.productId, event.after)
+                require(prior == null || (event.reason != Reason.OPENING && prior == event.before))
+            }
+            val balances = products.associate { it.id to it.stock }
+            require(last.all { (id, quantity) -> balances[id] == quantity })
+        }
+
         init {
             val codes = products.map { it.barcode }.filter { it.isNotEmpty() }
             require(codes.size == codes.distinct().size)
@@ -115,6 +154,13 @@ internal class PracticeShop(directory: File) {
         val root = JSONObject(file.readText())
         val products = root.getJSONArray("products")
         val sales = root.getJSONArray("sales")
+        val log = if (root.has("movements")) root.getJSONArray("movements") else JSONArray()
+        val movements = List(log.length()) { index ->
+            with(log.getJSONObject(index)) {
+                Movement(get("product") as String, get("name") as String, LocalDate.parse(get("day") as String),
+                    get("before") as Int, get("after") as Int, Reason.valueOf(get("reason") as String), get("order") as String)
+            }
+        }
         fun JSONObject.amount() = requireNotNull(DiaryReporting.tillAmount(get("price") as String))
         fun JSONObject.unitCost() = if (has("cost"))
             requireNotNull(DiaryReporting.tillAmount(get("cost") as String)) else null
@@ -134,14 +180,18 @@ internal class PracticeShop(directory: File) {
                     get("name") as String, amount(), get("quantity") as Int, get("card") as Boolean,
                     if (has("order")) get("order") as String else get("id") as String, returns, unitCost())
             }
-        })
+        }, movements)
     }
 
-    fun update(previous: Product?, product: Product) = synchronized(PracticeShop::class.java) {
+    fun update(previous: Product?, product: Product, reason: Reason = Reason.COUNT) = synchronized(PracticeShop::class.java) {
         val state = read()
         require(previous == null || (previous in state.products && previous.id == product.id))
+        require(reason == Reason.COUNT || reason == Reason.DELIVERY || reason == Reason.LOSS)
+        val log = if (previous?.stock == product.stock) state.movements else state.movements +
+            Movement(product.id, product.name, LocalDate.now(), previous?.stock ?: 0, product.stock,
+                if (previous == null) Reason.OPENING else reason)
         write(state.copy(products = if (previous == null) state.products + product
-            else state.products.map { if (it == previous) product else it }))
+            else state.products.map { if (it == previous) product else it }, movements = log))
     }
 
     fun sell(product: Product, quantity: Int, byCard: Boolean, date: LocalDate = LocalDate.now()) =
@@ -157,7 +207,10 @@ internal class PracticeShop(directory: File) {
                 Sale(UUID.randomUUID().toString(), date, product.id, product.name, product.price, count, byCard, order, cost = product.cost)
             }
             val products = state.products.map { it.copy(stock = it.stock - (basket[it] ?: 0)) }
-            write(State(products, state.sales + lines))
+            val changes = basket.map { (product, count) ->
+                Movement(product.id, product.name, date, product.stock, product.stock - count, Reason.SALE, order)
+            }
+            write(State(products, state.sales + lines, state.movements + changes))
         }
 
     fun refund(line: Sale, units: Int, restock: Boolean, day: LocalDate = LocalDate.now()) =
@@ -168,7 +221,10 @@ internal class PracticeShop(directory: File) {
             val products = state.products.map {
                 if (restock && it.id == line.productId) it.copy(stock = it.stock + units) else it
             }
-            write(State(products, state.sales.map { if (it == line) updated else it }))
+            val current = state.products.single { it.id == line.productId }
+            val log = if (!restock) state.movements else state.movements + Movement(current.id,
+                current.name, day, current.stock, current.stock + units, Reason.RETURN, line.orderId)
+            write(State(products, state.sales.map { if (it == line) updated else it }, log))
         }
 
     private fun write(state: State) {
@@ -187,7 +243,13 @@ internal class PracticeShop(directory: File) {
             sales.put(JSONObject().put("cost", s.cost?.toPlainString()).put("order", s.orderId).put("returns", events).put("id", s.id).put("day", s.date.toString()).put("product", s.productId)
                 .put("name", s.name).put("price", s.price.toPlainString()).put("quantity", s.quantity).put("card", s.byCard))
         }
-        val json = JSONObject().put("products", products).put("sales", sales)
+        val log = JSONArray()
+        state.movements.forEach { event ->
+            log.put(JSONObject().put("product", event.productId).put("name", event.name)
+                .put("day", event.day.toString()).put("before", event.before).put("after", event.after)
+                .put("reason", event.reason.name).put("order", event.order))
+        }
+        val json = JSONObject().put("products", products).put("sales", sales).put("movements", log)
         val temp = File.createTempFile("shop-", ".tmp", file.parentFile)
         try {
             temp.outputStream().use { it.write(json.toString().toByteArray()); it.fd.sync() }

@@ -777,10 +777,60 @@ class MainActivity : Activity() {
             hint = "Search name, category or barcode"
             setSingleLine(true)
         }
+        fun showMovements(product: PracticeShop.Product?) {
+            val events = state.movements.asReversed().filter { product == null || it.productId == product.id }
+            val history = AlertDialog.Builder(this).setTitle(product?.name ?: "Stock movements")
+                .setNegativeButton("Close", null)
+            if (events.isEmpty()) history.setMessage("No movements recorded yet. Earlier adjustments were not tracked.")
+            else history.setItems(events.map { event ->
+                val difference = event.after - event.before
+                val sign = if (difference > 0) "+" else ""
+                val reference = if (event.order.isBlank()) "" else " • #${event.order.take(8)}"
+                "${event.day} • ${event.name}\n${event.reason.label}$reference • $sign$difference • ${event.before} → ${event.after}"
+            }.toTypedArray(), null)
+            history.show()
+        }
+        val inventory = Button(this).apply {
+            text = "Stock"
+            setTextColor(BoustioDesign.deepTeal)
+            setOnClickListener {
+                val values = state.valuation()
+                fun money(n: java.math.BigDecimal) = "£" + n.setScale(2).toPlainString()
+                val summary = buildString {
+                    append("${values.units} units • Retail value ${money(values.retail)}")
+                    append("\nKnown cost ${money(values.knownCost)}")
+                    if (values.missingUnits > 0) append("\nTotal cost unavailable • ${values.missingUnits} units missing cost")
+                    else append("\nPotential gross profit ${money(values.retail - values.knownCost)}")
+                    append("\nCurrent catalogue prices and costs. Tap a product for its stock history.")
+                }
+                val view = ListView(this@MainActivity)
+                view.addHeaderView(TextView(this@MainActivity).apply {
+                    setPadding(dp(18), dp(14), dp(18), dp(14))
+                    text = summary
+                    setTextColor(BoustioDesign.deepTeal)
+                    textSize = 16f
+                }, null, false)
+                view.adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_list_item_1, products.map { item ->
+                    val units = item.stock.toBigDecimal()
+                    val cost = item.cost?.let { money(it.multiply(units)) } ?: if (item.stock == 0) "£0.00" else "Unknown"
+                    "${item.name} • ${item.stock} units\nCost $cost • Retail ${money(item.price.multiply(units))}"
+                })
+                view.setOnItemClickListener { _, _, position, _ ->
+                    products.getOrNull(position - 1)?.let { showMovements(it) }
+                }
+                AlertDialog.Builder(this@MainActivity).setTitle("Practice stock valuation")
+                    .setView(view).setNeutralButton("All movements") { _, _ -> showMovements(null) }
+                    .setNegativeButton("Close", null).show()
+            }
+        }
         val catalogue = AlertDialog.Builder(this).setCustomTitle(LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             addView(heading(title))
-            addView(basketButton)
+            addView(LinearLayout(this@MainActivity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                addView(basketButton, LinearLayout.LayoutParams(0, -2, 1f))
+                addView(inventory, LinearLayout.LayoutParams(0, -2, 1f))
+            })
             if (products.isNotEmpty()) addView(search)
         })
             .setPositiveButton("Add product", null).setNeutralButton("Sales", null)
@@ -837,6 +887,14 @@ class MainActivity : Activity() {
             val barcode = field("Barcode (optional, 6–18 digits)", previous?.barcode.orEmpty(), number)
             val stock = field("Units currently in stock", previous?.stock?.toString().orEmpty(), number)
             val threshold = field("Low-stock warning at", previous?.threshold?.toString() ?: "3", number)
+            val reasons = listOf(PracticeShop.Reason.COUNT, PracticeShop.Reason.DELIVERY, PracticeShop.Reason.LOSS)
+            val reason = Spinner(this).apply {
+                adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, reasons.map { it.label })
+            }
+            if (previous != null) {
+                form.addView(heading("Reason for stock change"))
+                form.addView(reason)
+            }
             val editor = AlertDialog.Builder(this).setTitle(if (previous == null) "Add product" else "Edit product and stock")
                 .setView(ScrollView(this).apply { addView(form) })
                 .setNegativeButton("Cancel", null).setPositiveButton("Save", null).show()
@@ -849,6 +907,7 @@ class MainActivity : Activity() {
                 val code = barcode.text.toString().trim()
                 val units = stock.text.toString().toIntOrNull()
                 val limit = threshold.text.toString().toIntOrNull()
+                val adjustment = reasons.getOrNull(reason.selectedItemPosition) ?: PracticeShop.Reason.COUNT
                 when {
                     label.isBlank() || label.length > 100 -> name.error = "Enter a name up to 100 characters"
                     products.any { it.id != previous?.id && it.name.equals(label, true) } -> name.error = "Product already exists"
@@ -858,11 +917,15 @@ class MainActivity : Activity() {
                     code.isNotEmpty() && !code.matches(Regex("[0-9]{6,18}")) -> barcode.error = "Use 6 to 18 digits"
                     code.isNotEmpty() && products.any { it.id != previous?.id && it.barcode == code } -> barcode.error = "Barcode already assigned"
                     units == null || units !in 0..999999 -> stock.error = "Enter 0 to 999999"
+                    previous != null && adjustment == PracticeShop.Reason.DELIVERY && units <= previous.stock ->
+                        stock.error = "Enter the new total after the delivery"
+                    previous != null && adjustment == PracticeShop.Reason.LOSS && units >= previous.stock ->
+                        stock.error = "Enter the reduced total after the loss"
                     limit == null || limit !in 0..999999 -> threshold.error = "Enter 0 to 999999"
                     else -> {
                         runCatching {
                             shop.update(previous, PracticeShop.Product(previous?.id ?: UUID.randomUUID().toString(),
-                                label, amount, units, limit, unitCost, group, code))
+                                label, amount, units, limit, unitCost, group, code), adjustment)
                         }.onFailure { message("Unable to save. Reopen the shop to check stock."); return@setOnClickListener }
                         editor.dismiss()
                         refresh()

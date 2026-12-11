@@ -165,4 +165,54 @@ class PracticeShopTest {
         assertEquals(2, state.search("HAIR care").size)
         assertTrue(state.search("missing").isEmpty())
     }
+    @Test fun stockLogTracksOnlyPhysicalChangesAcrossReopens() {
+        val shop = PracticeShop(storage.root)
+        shop.update(null, product)
+        val delivered = product.copy(stock = 9)
+        shop.update(product, delivered, PracticeShop.Reason.DELIVERY)
+        val reduced = delivered.copy(stock = 8)
+        shop.update(delivered, reduced, PracticeShop.Reason.LOSS)
+        val repriced = reduced.copy(price = "5.00".toBigDecimal())
+        shop.update(reduced, repriced)
+        shop.sell(repriced, 3, true, day)
+        shop.refund(shop.read().sales.single(), 1, false, day)
+        shop.refund(shop.read().sales.single(), 2, true, day)
+        val state = PracticeShop(storage.root).read()
+        assertEquals(listOf(0, 5, 9, 8, 5), state.movements.map { it.before })
+        assertEquals(listOf(5, 9, 8, 5, 7), state.movements.map { it.after })
+        assertEquals(listOf("OPENING", "DELIVERY", "LOSS", "SALE", "RETURN"), state.movements.map { it.reason.name })
+        assertEquals(state.sales.single().orderId, state.movements.last().order)
+        assertEquals(7, state.products.single().stock)
+        assertThrows(IllegalArgumentException::class.java) {
+            shop.update(state.products.single(), repriced, PracticeShop.Reason.LOSS)
+        }
+        assertEquals(state, shop.read())
+    }
+
+    @Test fun valuationSeparatesMissingCostFromFreeStock() {
+        val shop = PracticeShop(storage.root)
+        shop.update(null, product)
+        val other = product.copy(id = "two", name = "Oil", stock = 2, cost = "2.25".toBigDecimal())
+        shop.update(null, other)
+        val partial = shop.read().valuation()
+        assertEquals(7L, partial.units)
+        assertEquals("36.75", partial.retail.toPlainString())
+        assertEquals(5L, partial.missingUnits)
+        assertEquals("4.50", partial.knownCost.toPlainString())
+        assertNull(partial.totalCost)
+        shop.update(product, product.copy(cost = "0.00".toBigDecimal()))
+        assertEquals("4.50", shop.read().valuation().totalCost?.toPlainString())
+    }
+
+    @Test fun inconsistentBalancesBlockFurtherStockChanges() {
+        val shop = PracticeShop(storage.root)
+        shop.update(null, product)
+        val file = java.io.File(storage.root, "practice-shop-v1.json")
+        val json = org.json.JSONObject(file.readText())
+        json.getJSONArray("movements").getJSONObject(0).put("after", 7)
+        val damaged = json.toString()
+        file.writeText(damaged)
+        assertThrows(IllegalArgumentException::class.java) { shop.sell(product, 1, false, day) }
+        assertEquals(damaged, file.readText())
+    }
 }
