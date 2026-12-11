@@ -7,9 +7,16 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 internal object SmartImport {
+    const val template = "First Name,Surname,Phone,Email,Notes\r\n"
+    val fields = listOf("Name", "First name", "Surname", "Phone", "Email", "Notes")
+    data class Source(val rows: List<List<String>>, val suggested: Map<String, Int>, val ambiguous: Set<String>) {
+        val header get() = rows.first()
+    }
+
     data class Contact(val name: String, val phone: String, val email: String, val notes: String)
     data class Review(val row: Int, val contact: Contact, val issue: String?)
     data class Preview(val mapping: String, val rows: List<Review>) {
+        val issues = rows.mapNotNull { row -> row.issue?.let { "Record ${row.row}: $it" } }
         val ready = rows.filter { it.issue == null }.map { it.contact }
     }
 
@@ -69,10 +76,14 @@ internal object SmartImport {
         return if (digits.startsWith("0")) "44" + digits.drop(1) else digits
     }
 
-    fun preview(text: String, clients: String, bookings: String): Preview {
+    fun source(text: String): Source {
         val rows = parse(text)
         val header = rows.first()
         val columns = mutableMapOf<String, Int>()
+        require(header.all { it.length <= 100 && it.none { ch -> ch.isISOControl() } }) {
+            "Use single-line column headings up to 100 characters."
+        }
+        val ambiguous = mutableSetOf<String>()
         header.forEachIndexed { index, title ->
             val field = when (key(title).replace(Regex("[ _-]"), "")) {
                 "name", "fullname", "customername", "clientname" -> "Name"
@@ -83,10 +94,32 @@ internal object SmartImport {
                 "notes", "note", "clientnotes" -> "Notes"
                 else -> return@forEachIndexed
             }
-            require(columns.put(field, index) == null) { "Multiple columns match $field." }
+            if (columns.put(field, index) != null) ambiguous.add(field)
         }
-        require("Name" in columns || "First name" in columns) { "Include Name or First Name in a comma-separated header." }
+        ambiguous.forEach { columns.remove(it) }
         if ("Name" in columns) { columns.remove("First name"); columns.remove("Surname") }
+        return Source(rows, columns, ambiguous)
+    }
+
+    fun preview(text: String, clients: String, bookings: String): Preview {
+        val source = source(text)
+        require(source.ambiguous.isEmpty()) { "Choose between matching columns." }
+        return preview(source, source.suggested, clients, bookings)
+    }
+
+    fun validate(header: List<String>, columns: Map<String, Int>) {
+        require(columns.all { (field, index) -> field in fields && index in header.indices }) { "Invalid column selection." }
+        require(columns.values.distinct().size == columns.size) { "Use each CSV column only once." }
+        require("Name" in columns || "First name" in columns) { "Choose Name or First name." }
+        require("Name" !in columns || ("First name" !in columns && "Surname" !in columns)) {
+            "Choose either a full name or separate first name and surname columns."
+        }
+    }
+
+    fun preview(source: Source, columns: Map<String, Int>, clients: String, bookings: String): Preview {
+        val rows = source.rows
+        val header = source.header
+        validate(header, columns)
         val names = mutableSetOf<String>()
         val phones = mutableSetOf<String>()
         val emails = mutableSetOf<String>()

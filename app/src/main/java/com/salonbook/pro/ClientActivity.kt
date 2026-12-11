@@ -77,6 +77,7 @@ class ClientActivity : Activity() {
         super.onSaveInstanceState(outState)
     }
 
+    private val templateRequest = 7313
     private val importRequest = 7312
     private val undoKey = "smart_import_undo_v1"
     private fun storedClients() = requireNotNull(prefs.getString("client_records_v1", "[]"))
@@ -85,29 +86,97 @@ class ClientActivity : Activity() {
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode != importRequest || resultCode != RESULT_OK ||
+        if (requestCode !in listOf(importRequest, templateRequest) || resultCode != RESULT_OK ||
             packageName != "com.salonbook.pro.isolated" || !clientDataReadable) return
         val uri = data?.data ?: return
         if (uri.scheme != "content") return
+        if (requestCode == templateRequest) {
+            kotlin.concurrent.thread(name = "customer-template") {
+                val saved = runCatching {
+                    requireNotNull(contentResolver.openOutputStream(uri, "wt")).use {
+                        it.write(SmartImport.template.toByteArray(Charsets.UTF_8))
+                    }
+                }.isSuccess
+                runOnUiThread {
+                    if (!isFinishing && !isDestroyed)
+                        notice(if (saved) "Template saved. Keep phone numbers formatted as text." else "Could not save template.")
+                }
+            }
+            return
+        }
         kotlin.concurrent.thread(name = "customer-csv") {
             try {
                 val original = storedClients()
                 val diary = storedDiary()
                 val text = requireNotNull(contentResolver.openInputStream(uri)).use { SmartImport.read(it) }
-                val preview = SmartImport.preview(text, original, diary)
+                val source = SmartImport.source(text)
                 runOnUiThread {
-                    if (!isFinishing && !isDestroyed) previewImport(preview, original, diary)
+                    if (!isFinishing && !isDestroyed) mapColumns(source, original, diary)
                 }
-            } catch (_: Exception) {
+            } catch (error: Exception) {
+                val reason = when (error) {
+                    is java.nio.charset.CharacterCodingException -> "Save the file as UTF-8 CSV and try again."
+                    is IllegalArgumentException -> error.message ?: "Check the CSV format."
+                    else -> "Cannot open the CSV or saved directory. Check file access and try again."
+                }
                 runOnUiThread {
-                    if (!isFinishing && !isDestroyed)
-                        notice("Cannot preview. Check saved data and choose a UTF-8 comma-separated CSV with a name column, up to 1 MB and 500 customers.")
+                    if (!isFinishing && !isDestroyed) notice(reason)
                 }
             }
         }
     }
 
-    private fun previewImport(preview: SmartImport.Preview, original: String, diary: String) {
+    private fun mapColumns(source: SmartImport.Source, original: String, diary: String,
+                           initial: Map<String, Int> = source.suggested) {
+        val form = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(12), dp(20), dp(12))
+        }
+        form.addView(label("Choose a full name or separate first name and surname. Leave unused fields on Ignore.", 15f))
+        if (source.ambiguous.isNotEmpty()) {
+            form.addView(label("Multiple matches: ${source.ambiguous.joinToString()}. Choose the intended column or ignore it.", 15f, true))
+        }
+        val options = listOf("Ignore") + source.header.mapIndexed { index, heading ->
+            "${index + 1} • ${heading.ifBlank { "Untitled" }}"
+        }
+        val selectors = SmartImport.fields.associateWith { field ->
+            val caption = label(field, 15f, true)
+            form.addView(caption)
+            Spinner(this).apply {
+                id = View.generateViewId()
+                caption.labelFor = id
+                adapter = ArrayAdapter(this@ClientActivity, android.R.layout.simple_spinner_dropdown_item, options)
+                setSelection((initial[field] ?: -1) + 1)
+                form.addView(this)
+            }
+        }
+        val dialog = AlertDialog.Builder(this).setTitle("Match CSV columns")
+            .setView(ScrollView(this).apply { addView(form) })
+            .setNegativeButton("Cancel", null).setPositiveButton("Preview", null).show()
+        val next = dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+        next.setOnClickListener {
+            val chosen = selectors.mapValues { it.value.selectedItemPosition - 1 }.filterValues { it >= 0 }
+            try {
+                SmartImport.validate(source.header, chosen)
+            } catch (error: IllegalArgumentException) {
+                notice(error.message ?: "Check column choices.")
+                return@setOnClickListener
+            }
+            next.isEnabled = false
+            kotlin.concurrent.thread(name = "customer-preview") {
+                val preview = runCatching { SmartImport.preview(source, chosen, original, diary) }.getOrNull()
+                runOnUiThread {
+                    if (!isFinishing && !isDestroyed && dialog.isShowing) {
+                        dialog.dismiss()
+                        if (preview == null) notice("Check saved customer and appointment records before importing.")
+                        else previewImport(preview, original, diary) { mapColumns(source, original, diary, chosen) }
+                    }
+                }
+            }
+        }
+    }
+
+    private fun previewImport(preview: SmartImport.Preview, original: String, diary: String, remap: () -> Unit) {
         val count = preview.ready.size
         val rows = preview.rows.map { r ->
             val c = r.contact
@@ -115,12 +184,26 @@ class ClientActivity : Activity() {
             "#${r.row} • $status\n" + listOf(c.name.take(120), c.phone.take(40), c.email.take(254), c.notes.take(2000))
                 .filter { it.isNotEmpty() }.joinToString("\n")
         }
-        val title = label("Smart Import • $count ready • ${rows.size - count} skipped\n${preview.mapping}", 15f, true)
+        val title = label("Smart Import • $count ready • ${rows.size - count} skipped", 15f, true)
         title.setPadding(dp(20), dp(16), dp(20), dp(12))
+        val list = ListView(this)
+        list.addHeaderView(label(preview.mapping, 14f), null, false)
+        if (preview.issues.isNotEmpty()) {
+            list.addHeaderView(Button(this).apply {
+                text = "Show skipped records (${preview.issues.size})"
+                setOnClickListener {
+                    AlertDialog.Builder(this@ClientActivity).setTitle("Skipped records")
+                        .setMessage("Numbers count nonblank CSV records, including the header. Fix these entries in the source file and select it again.\n\n" +
+                            preview.issues.joinToString("\n"))
+                        .setPositiveButton("Back", null).show()
+                }
+            }, null, false)
+        }
         val builder = AlertDialog.Builder(this).setCustomTitle(title)
-            .setView(ListView(this).apply {
+            .setView(list.apply {
                 adapter = ArrayAdapter(this@ClientActivity, android.R.layout.simple_list_item_1, rows)
             })
+            .setNeutralButton("Remap") { _, _ -> remap() }
             .setNegativeButton("Cancel", null)
         if (count > 0) builder.setPositiveButton("Review import") { _, _ ->
             AlertDialog.Builder(this).setTitle("Add $count customer profiles?")
@@ -275,6 +358,16 @@ class ClientActivity : Activity() {
                         putExtra(Intent.EXTRA_LOCAL_ONLY, true)
                         putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("text/csv", "text/plain", "application/csv", "application/vnd.ms-excel"))
                     }, importRequest)
+                } catch (_: android.content.ActivityNotFoundException) { notice("No file picker available") }
+            }
+            card("Save CSV template", "Blank customer headings • Fill in one customer per row") {
+                try {
+                    startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                        addCategory(Intent.CATEGORY_OPENABLE)
+                        type = "text/csv"
+                        putExtra(Intent.EXTRA_LOCAL_ONLY, true)
+                        putExtra(Intent.EXTRA_TITLE, "Boustio-customers.csv")
+                    }, templateRequest)
                 } catch (_: android.content.ActivityNotFoundException) { notice("No file picker available") }
             }
             if (prefs.contains(undoKey)) card("Undo last import", "Available until customers or bookings change") {

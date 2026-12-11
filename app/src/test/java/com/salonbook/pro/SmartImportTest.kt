@@ -57,4 +57,27 @@ Wrong,too,many,fields""", existing, diary)
             SmartImport.read(byteArrayOf(-1).inputStream())
         }
     }
+    @Test fun templateMapsAutomaticallyWithoutImportingASample() {
+        assertEquals("First Name,Surname,Phone,Email,Notes\r\n", SmartImport.template)
+        val preview = SmartImport.preview(SmartImport.template + "Ada,Lee,07111111111,a@example.org,Test\r\n", existing, diary)
+        assertEquals(SmartImport.Contact("Ada Lee", "07111111111", "a@example.org", "Test"), preview.ready.single())
+    }
+
+    @Test fun manualColumnsHandleUnknownAndRepeatedHeadersAndKeepValidation() {
+        val source = SmartImport.source("Person,Phone,Phone,Other\nAda,ignore,07123456789,x\nJo,ignore,07111111111,x")
+        assertEquals(setOf("Phone"), source.ambiguous)
+        assertFalse("Phone" in source.suggested)
+        val preview = SmartImport.preview(source, mapOf("Name" to 0, "Phone" to 2), existing, diary)
+        assertEquals("Jo", preview.ready.single().name)
+        assertEquals(listOf("Record 2: Phone already listed"), preview.issues)
+        assertFalse(preview.issues.single().contains("Ada"))
+    }
+
+    @Test fun conflictingOrMissingColumnsBlockPreview() {
+        val source = SmartImport.source("A,B,C\nAda,Lee,test")
+        for (columns in listOf(mapOf("Name" to 0, "Email" to 0), mapOf("Surname" to 1),
+                mapOf("Name" to 0, "First name" to 1), mapOf("Name" to 3), mapOf("Name" to -1))) {
+            assertThrows(IllegalArgumentException::class.java) { SmartImport.preview(source, columns, existing, diary) }
+        }
+    }
 }
