@@ -11,6 +11,7 @@ on:
       - 'tests/start-unified-emulator-server.cjs'
       - 'tests/run-unified-android-calendar.sh'
       - 'tests/signature-browser-booking.cjs'
+      - 'tests/force-stop-owner-changes.cjs'
       - 'web/signature-emulator-booking.*'
       - 'web/emulator-booking-*.mjs'
       - '.github/workflows/unified-android-calendar.yml'
