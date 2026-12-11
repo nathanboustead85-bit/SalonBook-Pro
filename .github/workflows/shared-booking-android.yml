@@ -28,6 +28,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
+          cache-read-only: false
       - name: Prepare isolated test dependencies
         shell: bash
         run: |
@@ -63,6 +64,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
+          cache-read-only: false
       - run: gradle --no-daemon :app:assembleNetworkEmulatorDebug
       - name: Verify distinct emulator package
         run: |
@@ -87,6 +89,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
+          cache-read-only: false
       - run: npm install --no-save --no-package-lock firebase-tools@14.22.0 playwright@1.56.1
       - run: npm install --prefix hosting-backend-emulator --no-package-lock
       - run: npx playwright install --with-deps chromium
@@ -117,6 +120,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
+          cache-read-only: false
       - run: npm install --no-save --no-package-lock firebase-tools@14.22.0
       - run: npm install --prefix hosting-backend-emulator --no-package-lock
       - name: Prepare isolated test dependencies
@@ -153,6 +157,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
+          cache-read-only: false
       - name: Decode stable signing key privately
         env:
           SIGNING_STORE_B64: ${{ secrets.SIGNING_KEYSTORE_BASE64 }}
@@ -166,7 +171,20 @@ jobs:
           KEYFILE="$RUNNER_TEMP/boustio-signing.jks"
           printf '%s' "$SIGNING_STORE_B64" | base64 --decode > "$KEYFILE"
           echo "BOUSTIO_SIGNING_STORE_FILE=$KEYFILE" >> "$GITHUB_ENV"
-      - run: gradle --no-daemon :app:assembleIsolatedDebug
+      - name: Assemble signed isolated APK with bounded dependency retry
+        shell: bash
+        run: |
+          set -euo pipefail
+          for attempt in 1 2 3 4; do
+            if gradle --no-daemon :app:assembleIsolatedDebug 2>&1 | tee "$RUNNER_TEMP/samsung-build.log"; then
+              exit 0
+            fi
+            if [ "$attempt" -eq 4 ] || ! grep -Eq '429|Too Many Requests' "$RUNNER_TEMP/samsung-build.log"; then
+              exit 1
+            fi
+            sleep "$((attempt * 30))"
+          done
+          exit 1
       - name: Verify isolated package and signature
         run: |
           APK=$(find app/build/outputs/apk/isolated/debug -name '*.apk' -print -quit)
