@@ -1,0 +1,60 @@
+package com.salonbook.pro
+
+import org.junit.Assert.*
+import org.junit.Test
+import org.json.JSONArray
+
+class SmartImportTest {
+    private val existing = """[{"id":"1","name":"Saved","phone":"07123 456789","other":true}]"""
+    private val diary = """[{"client":"Booked"}]"""
+
+    @Test fun recognisesHeadersQuotesAndMultilineNotes() {
+        val csv = "\uFEFFFirst Name,Surname,E-mail,Notes,Unused\r\nAda,Lee,a@b.uk,\"Hello, \"\"Ada\"\"\r\nSecond line\",x"
+        val result = SmartImport.preview(csv, existing, diary)
+        val row = result.ready.single()
+        assertEquals("Ada Lee", row.name)
+        assertEquals("a@b.uk", row.email)
+        assertEquals("Hello, \"Ada\"\nSecond line", row.notes)
+        assertTrue(result.mapping.contains("1 ignored"))
+    }
+
+    @Test fun matchesDirectoryBookingsAndEarlierRows() {
+        val rows = SmartImport.preview("""Client name,Mobile,Email
+saved,,
+BOOKED,,
+Other,+44 7123 456789,
+New,020 1234 5678,a@example.org
+Another,,A@example.org
+Someone,02012345678,
+New,,
+Bad,,broken
+,,
+Wrong,too,many,fields""", existing, diary)
+        assertEquals(listOf("New"), rows.ready.map { it.name })
+        assertEquals(8, rows.rows.count { it.issue != null })
+    }
+
+    @Test fun undoChecksBothStoresAndPreservesUnknownFields() {
+        val preview = SmartImport.preview("Name\nNew", existing, diary)
+        val updated = SmartImport.append(existing, preview)
+        val token = SmartImport.token(existing, updated, diary)
+        assertEquals(2, JSONArray(updated).length())
+        assertTrue(JSONArray(updated).getJSONObject(0).getBoolean("other"))
+        assertEquals(existing, SmartImport.undo(updated, diary, token))
+        assertThrows(IllegalArgumentException::class.java) { SmartImport.undo(updated, "[]", token) }
+        assertThrows(IllegalArgumentException::class.java) { SmartImport.undo(updated + " ", diary, token) }
+        val first = SmartImport.append("[]", preview)
+        assertEquals("[]", SmartImport.undo(first, diary, SmartImport.token("[]", first, diary)))
+    }
+
+    @Test fun rejectsDamagedAmbiguousAndOversizedInput() {
+        for (text in listOf("Name\n\"broken", "Name,Full Name\nOne,Two", "Email\nx@y.uk",
+            "Name\n" + "New\n".repeat(501))) {
+            assertThrows(IllegalArgumentException::class.java) { SmartImport.preview(text, existing, diary) }
+        }
+        assertThrows(IllegalArgumentException::class.java) { SmartImport.read(ByteArray(1048577).inputStream()) }
+        assertThrows(java.nio.charset.CharacterCodingException::class.java) {
+            SmartImport.read(byteArrayOf(-1).inputStream())
+        }
+    }
+}

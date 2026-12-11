@@ -77,6 +77,83 @@ class ClientActivity : Activity() {
         super.onSaveInstanceState(outState)
     }
 
+    private val importRequest = 7312
+    private val undoKey = "smart_import_undo_v1"
+    private fun storedClients() = requireNotNull(prefs.getString("client_records_v1", "[]"))
+    private fun storedDiary() = requireNotNull(prefs.getString("bookings", "[]"))
+    private fun notice(value: String) = Toast.makeText(this, value, Toast.LENGTH_LONG).show()
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != importRequest || resultCode != RESULT_OK ||
+            packageName != "com.salonbook.pro.isolated" || !clientDataReadable) return
+        val uri = data?.data ?: return
+        if (uri.scheme != "content") return
+        kotlin.concurrent.thread(name = "customer-csv") {
+            try {
+                val original = storedClients()
+                val diary = storedDiary()
+                val text = requireNotNull(contentResolver.openInputStream(uri)).use { SmartImport.read(it) }
+                val preview = SmartImport.preview(text, original, diary)
+                runOnUiThread {
+                    if (!isFinishing && !isDestroyed) previewImport(preview, original, diary)
+                }
+            } catch (_: Exception) {
+                runOnUiThread {
+                    if (!isFinishing && !isDestroyed)
+                        notice("Cannot preview. Check saved data and choose a UTF-8 comma-separated CSV with a name column, up to 1 MB and 500 customers.")
+                }
+            }
+        }
+    }
+
+    private fun previewImport(preview: SmartImport.Preview, original: String, diary: String) {
+        val count = preview.ready.size
+        val rows = preview.rows.map { r ->
+            val c = r.contact
+            val status = r.issue ?: "Ready"
+            "#${r.row} • $status\n" + listOf(c.name.take(120), c.phone.take(40), c.email.take(254), c.notes.take(2000))
+                .filter { it.isNotEmpty() }.joinToString("\n")
+        }
+        val title = label("Smart Import • $count ready • ${rows.size - count} skipped\n${preview.mapping}", 15f, true)
+        title.setPadding(dp(20), dp(16), dp(20), dp(12))
+        val builder = AlertDialog.Builder(this).setCustomTitle(title)
+            .setView(ListView(this).apply {
+                adapter = ArrayAdapter(this@ClientActivity, android.R.layout.simple_list_item_1, rows)
+            })
+            .setNegativeButton("Cancel", null)
+        if (count > 0) builder.setPositiveButton("Review import") { _, _ ->
+            AlertDialog.Builder(this).setTitle("Add $count customer profiles?")
+                .setMessage("Only ready rows will be added on this device. Existing profiles and bookings stay unchanged. This replaces the previous undo option.")
+                .setNegativeButton("Cancel", null).setPositiveButton("Import") { _, _ ->
+                    runCatching {
+                        require(storedDiary() == diary)
+                        val updated = SmartImport.append(original, preview)
+                        updateImport(original, updated, SmartImport.token(original, updated, diary))
+                    }.onFailure { notice("Import blocked. Reopen the CSV to check the current directory.") }
+                }.show()
+        }
+        builder.show()
+    }
+
+    private fun updateImport(original: String, updated: String, token: String?) {
+        require(packageName == "com.salonbook.pro.isolated" && clientDataReadable && storedClients() == original)
+        val previous = prefs.getString(undoKey, null)
+        val saved = prefs.edit().putString("client_records_v1", updated).putString(undoKey, token).commit()
+        if (!saved) {
+            // SharedPreferences updates its in-memory map even on a failed disk write.
+            val restored = prefs.edit().putString("client_records_v1", original).putString(undoKey, previous).commit()
+            notice(if (restored) "Save failed. Original profiles restored." else "Storage error. Check device storage before continuing.")
+            if (!restored) { clientDataReadable = false; finish() }
+            return
+        }
+        load()
+        query = ""
+        contactFilter = "All clients"
+        render()
+        notice(if (token == null) "Import undone" else "Customer profiles added")
+    }
+
     private fun load() {
         try {
             val array = JSONArray(prefs.getString("client_records_v1", "[]") ?: "[]")
@@ -189,6 +266,29 @@ class ClientActivity : Activity() {
             content.addView(label("Client records unavailable. Editing disabled to protect saved data.", 14f, true))
         }
         card("+ Add client", "Save a name, phone, email and notes") { edit() }
+        if (packageName == "com.salonbook.pro.isolated" && clientDataReadable) {
+            card("Boustio Smart Import", "Preview a local customer CSV • Up to 500 rows") {
+                try {
+                    startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                        addCategory(Intent.CATEGORY_OPENABLE)
+                        type = "*/*"
+                        putExtra(Intent.EXTRA_LOCAL_ONLY, true)
+                        putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("text/csv", "text/plain", "application/csv", "application/vnd.ms-excel"))
+                    }, importRequest)
+                } catch (_: android.content.ActivityNotFoundException) { notice("No file picker available") }
+            }
+            if (prefs.contains(undoKey)) card("Undo last import", "Available until customers or bookings change") {
+                AlertDialog.Builder(this).setTitle("Undo the last import?")
+                    .setMessage("Only profiles added by the most recent import will be removed.")
+                    .setNegativeButton("Cancel", null).setPositiveButton("Undo") { _, _ ->
+                        runCatching {
+                            val original = storedClients()
+                            val restored = SmartImport.undo(original, storedDiary(), requireNotNull(prefs.getString(undoKey, null)))
+                            updateImport(original, restored, null)
+                        }.onFailure { notice("Undo unavailable. Check for changes to customers or bookings.") }
+                    }.show()
+            }
+        }
 
         val search = EditText(this).apply {
             hint = "Search clients"
