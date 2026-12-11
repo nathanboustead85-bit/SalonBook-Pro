@@ -74,6 +74,19 @@ class EmulatorEmployeeDeviceTest {
             stage("offline");waitFor(false,false)
             stage("customers");stage("online");waitFor(false,true)
             stage("both");waitFor(true,true,populated=true)
+            // Withdraw both grants while disconnected; reconnect must not restore cached counts.
+            stage("offline");waitFor(false,false)
+            stage("none");stage("online");waitFor(false,false)
+            repeat(30){
+                instrumentation.runOnMainSync{
+                    val labels=views().filterIsInstance<android.widget.TextView>().map{it.text.toString()}
+                    assertFalse("Withdrawn calendar reappeared",labels.any{it.startsWith("Calendar appointments:")})
+                    assertFalse("Withdrawn customers reappeared",labels.any{it.startsWith("Customer records:")})
+                }
+                Thread.sleep(200)
+            }
+            stage("both");waitFor(true,true,populated=true)
+            android.util.Log.i("BoustioEmployee","OFFLINE_PERMISSION_WITHDRAWAL_VERIFIED")
             stage("offline");waitFor(false,false)
             stage("online");waitFor(true,true)
             val transport=EmulatorEmployeeTransport()
