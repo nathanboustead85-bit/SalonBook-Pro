@@ -139,6 +139,10 @@ internal class PracticeLedger(directory: File) {
                 .put("date", r.date.toString()).put("cash", r.cash.toPlainString())
                 .put("card", r.card.toPlainString()))
         }
+        writeAtomic(file, array)
+    }
+
+    private fun writeAtomic(file: File, array: JSONArray) {
         val temp = File.createTempFile("practice-", ".tmp", file.parentFile)
         try {
             temp.outputStream().use { out ->
@@ -149,5 +153,51 @@ internal class PracticeLedger(directory: File) {
         } finally {
             temp.delete()
         }
+    }
+
+    private val cashUpFile = File(file.parentFile, "practice-cash-ups-v1.json")
+
+    data class CashUp(val savedAt: java.time.OffsetDateTime, val opening: BigDecimal,
+                      val cash: BigDecimal, val card: BigDecimal, val cashRefunds: BigDecimal,
+                      val cardRefunds: BigDecimal, val tips: BigDecimal, val counted: BigDecimal,
+                      val terminal: BigDecimal) {
+        val day = savedAt.toLocalDate()
+        val result = DiaryReporting.reconcile(opening, cash, card, cashRefunds, cardRefunds,
+            tips, counted, terminal)
+
+        init {
+            require(listOf(opening, cash, card, cashRefunds, cardRefunds, tips, counted, terminal)
+                .all { DiaryReporting.tillAmount(it.toPlainString(), signed = true) != null })
+        }
+
+        fun json() = JSONObject().put("savedAt", savedAt.toString())
+            .put("opening", opening.toPlainString()).put("cash", cash.toPlainString())
+            .put("card", card.toPlainString()).put("cashRefunds", cashRefunds.toPlainString())
+            .put("cardRefunds", cardRefunds.toPlainString()).put("tips", tips.toPlainString())
+            .put("counted", counted.toPlainString()).put("terminal", terminal.toPlainString())
+    }
+
+    fun cashUps(): List<CashUp> {
+        if (Files.notExists(cashUpFile.toPath())) return emptyList()
+        val rows = JSONArray(cashUpFile.readText())
+        return (0 until rows.length()).map { i ->
+            val row = rows.getJSONObject(i)
+            fun amount(key: String) = requireNotNull(
+                DiaryReporting.tillAmount(row.get(key) as String, signed = key == "terminal"))
+            CashUp(java.time.OffsetDateTime.parse(row.get("savedAt") as String),
+                amount("opening"), amount("cash"), amount("card"), amount("cashRefunds"),
+                amount("cardRefunds"), amount("tips"), amount("counted"), amount("terminal"))
+        }
+    }
+
+    fun saveCashUp(entry: CashUp): Boolean = synchronized(PracticeLedger::class.java) {
+        val history = cashUps()
+        val previous = history.lastOrNull { it.day == entry.day }
+        if (previous?.copy(savedAt = entry.savedAt) == entry) return@synchronized false
+        val rows = JSONArray()
+        history.forEach { rows.put(it.json()) }
+        rows.put(entry.json())
+        writeAtomic(cashUpFile, rows)
+        true
     }
 }

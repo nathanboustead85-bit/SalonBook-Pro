@@ -918,6 +918,40 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun showCashUps() {
+        if (packageName != "com.salonbook.pro.isolated") return
+        val history = runCatching { PracticeLedger(noBackupFilesDir).cashUps() }.getOrElse {
+            message("Cannot read cash-up history")
+            return
+        }
+        if (history.isEmpty()) {
+            message("No saved practice cash-ups yet")
+            return
+        }
+        val latest = history.associateBy { it.day }
+        val rows = history.reversed()
+        val format = java.time.format.DateTimeFormatter.ofPattern("d MMM yyyy HH:mm:ss", Locale.UK)
+        fun gbp(n: java.math.BigDecimal) = (if (n.signum() < 0) "−£" else "£") + n.abs().setScale(2).toPlainString()
+        val labels = rows.map { r ->
+            val version = if (latest[r.day] === r) "Latest" else "Earlier"
+            "${r.savedAt.format(format)} • $version\nCash difference ${gbp(r.result.cashDifference)} • Card difference ${gbp(r.result.cardDifference)}"
+        }
+        AlertDialog.Builder(this).setTitle("Practice cash-ups")
+            .setItems(labels.toTypedArray()) { _, index ->
+                val r = rows[index]
+                val details = listOf(
+                    "Opening float" to r.opening, "Cash receipts" to r.cash, "Card receipts" to r.card,
+                    "Cash refunds" to r.cashRefunds, "Card refunds" to r.cardRefunds, "Tips" to r.tips,
+                    "Expected drawer" to r.result.expectedCash, "Counted drawer" to r.counted,
+                    "Cash difference" to r.result.cashDifference, "Expected terminal" to r.result.expectedCard,
+                    "Terminal total" to r.terminal, "Card difference" to r.result.cardDifference,
+                    "Net excluding tips" to r.result.netExcludingTips
+                ).joinToString("\n") { (label, value) -> "$label: ${gbp(value)}" }
+                AlertDialog.Builder(this).setTitle(r.savedAt.format(format)).setMessage(details)
+                    .setPositiveButton("Close", null).show()
+            }.setNegativeButton("Close", null).show()
+    }
+
     private fun showTillCheck() {
         if (packageName != "com.salonbook.pro.isolated") return
         val form = LinearLayout(this).apply {
@@ -930,8 +964,13 @@ class MainActivity : Activity() {
             textSize = 16f
             form.addView(this)
         }
-        label("Use sample amounts in pounds. Include tips in receipts before refunds. Enter 0 for none. Only the terminal total can be negative. Closing clears all figures.")
+        label("Use sample amounts in pounds. Include tips in receipts before refunds. Enter 0 for none. Only the terminal total can be negative. Only saved cash-ups stay on this device.")
         val output = TextView(this).apply { textSize = 17f; setTextColor(dark) }
+        val save = Button(this).apply {
+            text = "Save today's practice cash-up"
+            isEnabled = false
+        }
+        val day = java.time.LocalDate.now()
         val fields = mutableListOf<EditText>()
         fun field(title: String, signed: Boolean = false): EditText {
             val caption = label(title)
@@ -945,7 +984,7 @@ class MainActivity : Activity() {
                     (if (signed) android.text.InputType.TYPE_NUMBER_FLAG_SIGNED else 0)
                 addTextChangedListener(object : android.text.TextWatcher {
                     override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
-                    override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) { output.text = "" }
+                    override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) { output.text = ""; save.isEnabled = false }
                     override fun afterTextChanged(s: android.text.Editable?) {}
                 })
                 fields.add(this)
@@ -981,6 +1020,7 @@ class MainActivity : Activity() {
             }
         })
         form.addView(output)
+        form.addView(save)
         val dialog = android.app.AlertDialog.Builder(this, android.R.style.Theme_Material_Light_Dialog_Alert)
             .setTitle("Practice till check")
             .setView(ScrollView(this).apply { addView(form) })
@@ -1018,6 +1058,22 @@ class MainActivity : Activity() {
             output.text = "Expected drawer: ${money(check.expectedCash)}\nCash: ${difference(check.cashDifference)}" +
                 "\nExpected terminal: ${money(check.expectedCard)}\nCard: ${difference(check.cardDifference)}" +
                 "\nNet receipts excluding tips: ${money(check.netExcludingTips)}"
+            save.isEnabled = true
+            save.setOnClickListener storeCheck@{
+                val now = java.time.OffsetDateTime.now()
+                if (now.toLocalDate() != day) {
+                    message("The date has changed. Reopen the till to check today's figures.")
+                    return@storeCheck
+                }
+                val entry = PracticeLedger.CashUp(now, value(opening), value(cash), value(card),
+                    value(cashRefunds), value(cardRefunds), value(tips), value(counted), value(terminal))
+                val saved = runCatching { PracticeLedger(noBackupFilesDir).saveCashUp(entry) }.getOrElse {
+                    message("Could not save cash-up. Check your history.")
+                    return@storeCheck
+                }
+                save.isEnabled = false
+                message(if (saved) "Practice cash-up saved" else "These figures are already saved for today")
+            }
             output.post { output.requestRectangleOnScreen(android.graphics.Rect(0, 0, output.width, output.height)) }
         }
     }
@@ -1571,7 +1627,8 @@ class MainActivity : Activity() {
                     homeAction("Export practice CSV", "Daily totals for the selected period • No personal details") {
                         exportPracticeReport(period.selectedItemPosition.coerceIn(0, 3))
                     }
-                    homeAction("Check the till", "Practice with sample figures • Nothing is saved") { showTillCheck() }
+                    homeAction("Check the till", "Calculate and optionally save a practice cash-up") { showTillCheck() }
+                    homeAction("Cash-up history", "Review saved figures and earlier versions on this device") { showCashUps() }
                 }
                 homeAction("View appointments", "Inspect the existing local diary") { showAppointments() }
             }

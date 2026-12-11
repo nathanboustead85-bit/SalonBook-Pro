@@ -185,4 +185,39 @@ class DiaryReportingTest {
         assertNull(PracticeLedger.dailyCsv(rows.take(1), DiaryReporting.Window(start, next)))
         assertNull(PracticeLedger.dailyCsv(emptyList(), DiaryReporting.Window(start, next)))
     }
+    private fun sampleCashUp(): PracticeLedger.CashUp {
+        fun pounds(raw: String) = raw.toBigDecimal()
+        return PracticeLedger.CashUp(java.time.OffsetDateTime.parse("2026-12-11T23:57:00+01:00"),
+            pounds("50.00"), pounds("30.00"), pounds("2.00"), pounds("1.00"),
+            pounds("5.00"), pounds("4.00"), pounds("78.50"), pounds("-3.00"))
+    }
+
+    @Test fun savedCashUpsKeepCorrectionsAndSeparateLocalDaysWithoutChangingReceipts() {
+        val directory = storage.newFolder()
+        val ledger = PracticeLedger(directory)
+        ledger.save(receipt("one"))
+        val first = sampleCashUp()
+        assertTrue(ledger.saveCashUp(first))
+        assertFalse(ledger.saveCashUp(first.copy(savedAt = first.savedAt.plusSeconds(30))))
+        val revised = first.copy(savedAt = first.savedAt.plusMinutes(1), counted = "79.00".toBigDecimal())
+        assertTrue(ledger.saveCashUp(revised))
+        val next = revised.copy(savedAt = revised.savedAt.plusMinutes(3))
+        assertTrue(ledger.saveCashUp(next))
+        val reopened = PracticeLedger(directory)
+        val history = reopened.cashUps()
+        assertEquals(listOf(first, revised, next), history)
+        assertEquals("-0.50", history.first().result.cashDifference.toPlainString())
+        assertEquals(0, history.last().result.cashDifference.signum())
+        assertEquals(0, history.last().result.cardDifference.signum())
+        assertEquals("22.00", history.first().result.netExcludingTips.toPlainString())
+        assertEquals(listOf(receipt("one")), reopened.read())
+    }
+
+    @Test fun corruptCashUpDataIsNeverOverwritten() {
+        val directory = storage.newFolder()
+        val file = java.io.File(directory, "practice-cash-ups-v1.json")
+        file.writeText("[{}]")
+        assertThrows(org.json.JSONException::class.java) { PracticeLedger(directory).saveCashUp(sampleCashUp()) }
+        assertEquals("[{}]", file.readText())
+    }
 }
