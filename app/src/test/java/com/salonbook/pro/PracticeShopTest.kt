@@ -61,4 +61,53 @@ class PracticeShopTest {
         assertThrows(org.json.JSONException::class.java) { PracticeShop(storage.root).update(null, product) }
         assertEquals("{}", file.readText())
     }
+
+    @Test fun basketIsAtomicAndReportsOneReceiptWithDatedReturns() {
+        val shop = PracticeShop(storage.root)
+        val other = product.copy(id = "two", name = "Shampoo", price = "3.00".toBigDecimal(), stock = 1)
+        shop.update(null, product)
+        shop.update(null, other)
+        val before = shop.read()
+        assertThrows(IllegalArgumentException::class.java) {
+            shop.checkout(mapOf(product to 2, other to 2), true, day)
+        }
+        assertEquals(before, shop.read())
+        shop.checkout(mapOf(product to 2, other to 1), true, day)
+        val sold = shop.read()
+        assertEquals(listOf(3, 0), sold.products.map { it.stock })
+        assertEquals("13.50", sold.receipts().single().card.toPlainString())
+        val first = sold.sales.first()
+        val changed = sold.products.first().copy(price = "9.00".toBigDecimal())
+        shop.update(sold.products.first(), changed)
+        shop.refund(first, 1, true, day.plusDays(2))
+        assertThrows(IllegalArgumentException::class.java) { shop.refund(first, 1, true, day.plusDays(2)) }
+        shop.refund(sold.sales.last(), 1, false, day.plusDays(1))
+        val returned = PracticeShop(storage.root).read()
+        assertEquals(listOf(4, 0), returned.products.map { it.stock })
+        assertEquals("5.25", returned.receipts().single().cardLeft.toPlainString())
+        val totals = PracticeLedger.totals(returned.receipts(), DiaryReporting.Window(day, day.plusDays(3))).single()
+        assertEquals(1, totals.count)
+        assertEquals("8.25", totals.cardRefunds.toPlainString())
+        assertEquals("5.25", totals.net.toPlainString())
+        val csv = requireNotNull(PracticeLedger.dailyCsv(returned.receipts(), DiaryReporting.Window(day, day.plusDays(3))))
+        assertTrue(csv.contains(",1,0.00,13.50,13.50,0.00,0.00,13.50"))
+        assertTrue(csv.contains(",0,0.00,0.00,0.00,0.00,5.25,-5.25"))
+        assertThrows(IllegalArgumentException::class.java) { shop.refund(returned.sales.first(), 2, true, day.plusDays(3)) }
+        assertEquals(returned, shop.read())
+    }
+
+    @Test fun olderCashSaleIsRefundableWithoutLosingHistory() {
+        val file = java.io.File(storage.root, "practice-shop-v1.json")
+        file.writeText("""{"products":[{"id":"a","name":"Oil","price":"3.50","stock":0,"threshold":1}],
+            "sales":[{"id":"old","day":"2026-12-11","product":"a","name":"Oil","price":"3.50","quantity":1,"card":false}]}""")
+        val shop = PracticeShop(storage.root)
+        val line = shop.read().sales.single()
+        assertThrows(IllegalArgumentException::class.java) { shop.refund(line, 1, true, day.minusDays(1)) }
+        shop.refund(line, 1, true, day)
+        val result = shop.read()
+        assertEquals(1, result.products.single().stock)
+        assertEquals("3.50", result.receipts().single().refunds.single().cash.toPlainString())
+        assertEquals(0L, result.sales.single().remaining)
+        assertThrows(IllegalArgumentException::class.java) { shop.refund(result.sales.single(), 1, true, day) }
+    }
 }

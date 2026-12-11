@@ -751,7 +751,7 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun shopReceipts() = PracticeShop(noBackupFilesDir).read().sales.map { it.receipt() }
+    private fun shopReceipts() = PracticeShop(noBackupFilesDir).read().receipts()
 
     private fun showShop() {
         if (packageName != "com.salonbook.pro.isolated") return
@@ -768,7 +768,16 @@ class MainActivity : Activity() {
             setPadding(dp(20), dp(16), dp(20), dp(8))
         }
         val title = "Boustio Shop • Practice\n${products.size} products • ${products.count { it.low }} low or out of stock"
-        val catalogue = AlertDialog.Builder(this).setCustomTitle(heading(title))
+        val basketButton = Button(this).apply {
+            text = "New basket"
+            setTextColor(BoustioDesign.deepTeal)
+            isEnabled = products.any { it.stock > 0 }
+        }
+        val catalogue = AlertDialog.Builder(this).setCustomTitle(LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(heading(title))
+            addView(basketButton)
+        })
             .setPositiveButton("Add product", null).setNeutralButton("Sales", null)
             .setNegativeButton("Close", null)
         if (products.isEmpty()) catalogue.setMessage("Add your first product to practise stock control and sales. No money moves.")
@@ -831,10 +840,109 @@ class MainActivity : Activity() {
         }
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener { editProduct(null) }
         dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
-            if (state.sales.isEmpty()) message("No practice shop sales yet")
-            else AlertDialog.Builder(this).setTitle("Practice sales").setItems(state.sales.reversed().map {
-                "${it.date} • ${it.name}\n${it.quantity} × £${it.price.toPlainString()} • £${it.total.toPlainString()} • ${if (it.byCard) "Card" else "Cash"}"
-            }.toTypedArray(), null).setPositiveButton("Close", null).show()
+            val history = state.sales.reversed()
+            if (history.isEmpty()) message("No practice shop sales yet")
+            else AlertDialog.Builder(this).setTitle("Sales and returns").setItems(history.map {
+                "${it.date} • #${it.orderId.take(8)} • ${it.name}\n${it.quantity} × £${it.price.toPlainString()} • ${if (it.byCard) "Card" else "Cash"} • ${it.remaining} refundable"
+            }.toTypedArray()) { _, index ->
+                val item = history[index]
+                val form = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(dp(18), dp(8), dp(18), dp(8))
+                }
+                val units = EditText(this).apply {
+                    hint = "Units to return (up to ${item.remaining})"
+                    inputType = android.text.InputType.TYPE_CLASS_NUMBER
+                }
+                val restock = CheckBox(this).apply { text = "Return these units to stock" }
+                val info = TextView(this).apply {
+                    text = "Sold ${item.quantity} for £${item.total.toPlainString()}" + item.returns.joinToString("") {
+                        "\n${it.day} • ${it.units} refunded • ${if (it.restock) "Restocked" else "Kept out of stock"}"
+                    }
+                }
+                form.addView(info)
+                val builder = AlertDialog.Builder(this).setTitle(item.name)
+                    .setView(ScrollView(this).apply { addView(form) }).setNegativeButton("Close", null)
+                if (item.remaining > 0) {
+                    form.addView(units)
+                    form.addView(restock)
+                    builder.setPositiveButton("Review refund", null)
+                }
+                val detail = builder.show()
+                if (item.remaining > 0) detail.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener review@{
+                    val count = units.text.toString().toIntOrNull()
+                    if (count == null || count < 1 || count > item.remaining) {
+                        units.error = "Choose 1 to ${item.remaining}"
+                        return@review
+                    }
+                    val amount = item.price.multiply(count.toBigDecimal())
+                    val replenish = restock.isChecked
+                    AlertDialog.Builder(this).setTitle("Refund £${amount.toPlainString()}?")
+                        .setMessage("Practice ${if (item.byCard) "card" else "cash"} refund for $count × ${item.name}. " +
+                            if (replenish) "These units will go back into stock." else "Stock will stay unchanged.")
+                        .setNegativeButton("Cancel", null).setPositiveButton("Record refund") { _, _ ->
+                            runCatching { shop.refund(item, count, replenish) }
+                                .onSuccess { message("Practice refund saved") }
+                                .onFailure { message("Refund failed. Check sales and stock.") }
+                            detail.dismiss()
+                            refresh()
+                        }.show()
+                }
+            }.setPositiveButton("Close", null).show()
+        }
+        basketButton.setOnClickListener {
+            val form = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(20), dp(8), dp(20), dp(8))
+            }
+            val fields = products.filter { it.stock > 0 }.associateWith { product ->
+                val label = heading("${product.name} • £${product.price.toPlainString()}").apply {
+                    setPadding(0, dp(8), 0, 0)
+                }
+                form.addView(label)
+                EditText(this).apply {
+                    id = android.view.View.generateViewId()
+                    label.labelFor = id
+                    inputType = android.text.InputType.TYPE_CLASS_NUMBER
+                    hint = "Quantity • ${product.stock} available"
+                    form.addView(this)
+                }
+            }
+            val basket = AlertDialog.Builder(this).setTitle("Practice basket")
+                .setView(ScrollView(this).apply { addView(form) })
+                .setPositiveButton("Review", null).setNegativeButton("Cancel", null).show()
+            basket.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener review@{
+                val chosen = linkedMapOf<PracticeShop.Product, Int>()
+                for ((product, field) in fields) {
+                    val count = field.text.toString().ifBlank { "0" }.toIntOrNull()
+                    if (count == null || count !in 0..product.stock) {
+                        field.error = "Enter 0 to ${product.stock}"
+                        field.requestFocus()
+                        return@review
+                    }
+                    if (count > 0) chosen[product] = count
+                }
+                if (chosen.isEmpty()) { message("Enter at least one quantity"); return@review }
+                val total = chosen.entries.sumOf { it.key.price.multiply(it.value.toBigDecimal()) }
+                if (total > java.math.BigDecimal("999999999.99")) {
+                    message("Reduce the basket total")
+                    return@review
+                }
+                fun record(card: Boolean) {
+                    runCatching { shop.checkout(chosen, card) }
+                        .onSuccess { message("Practice basket saved") }
+                        .onFailure { message("Checkout failed. Check stock and sales history.") }
+                    basket.dismiss()
+                    refresh()
+                }
+                val summary = chosen.entries.joinToString("\n") { (product, count) ->
+                    "$count × ${product.name} • £${product.price.multiply(count.toBigDecimal()).toPlainString()}"
+                }
+                AlertDialog.Builder(this).setTitle("Record £${total.toPlainString()}?")
+                    .setMessage("$summary\n\nStock will be reduced. No money moves.")
+                    .setNegativeButton("Edit", null).setNeutralButton("Cash") { _, _ -> record(false) }
+                    .setPositiveButton("Card") { _, _ -> record(true) }.show()
+            }
         }
         list.setOnItemClickListener { _, _, index, _ ->
             val product = products[index]

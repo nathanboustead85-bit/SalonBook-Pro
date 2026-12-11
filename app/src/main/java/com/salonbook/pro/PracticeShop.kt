@@ -22,17 +22,27 @@ internal class PracticeShop(directory: File) {
         val low get() = stock <= threshold
     }
 
+    data class Return(val day: LocalDate, val units: Int, val restock: Boolean)
+
     data class Sale(val id: String, val date: LocalDate, val productId: String, val name: String,
-                    val price: BigDecimal, val quantity: Int, val byCard: Boolean) {
+                    val price: BigDecimal, val quantity: Int, val byCard: Boolean,
+                    val orderId: String = id, val returns: List<Return> = emptyList()) {
+        val remaining = quantity - returns.sumOf { it.units.toLong() }
         val total = price.multiply(quantity.toBigDecimal())
         init {
+            require(orderId.isNotBlank() && remaining >= 0)
+            require(returns.all { it.units > 0 && it.day >= date })
+            require(returns.zipWithNext().all { (a, b) -> a.day <= b.day })
             require(id.isNotBlank() && name.isNotBlank() && quantity in 1..999999)
             require(price.signum() > 0 && price.scale() == 2 && total <= BigDecimal("999999999.99"))
         }
         fun receipt(): PracticeLedger.Receipt {
             val zero = BigDecimal("0.00")
             return PracticeLedger.Receipt("shop:$id", RETAIL, date,
-                if (byCard) zero else total, if (byCard) total else zero)
+                if (byCard) zero else total, if (byCard) total else zero, returns.map {
+                    val amount = price.multiply(it.units.toBigDecimal())
+                    PracticeLedger.Refund(it.day, if (byCard) zero else amount, if (byCard) amount else zero)
+                })
         }
     }
 
@@ -41,6 +51,18 @@ internal class PracticeShop(directory: File) {
             val ids = products.map { it.id }.toSet()
             require(ids.size == products.size && products.map { it.name.trim().lowercase(Locale.ROOT) }.distinct().size == products.size)
             require(sales.all { it.productId in ids } && sales.map { it.id }.distinct().size == sales.size)
+            sales.groupBy { it.orderId }.values.forEach { lines ->
+                require(lines.all { it.date == lines.first().date && it.byCard == lines.first().byCard })
+                require(lines.map { it.productId }.distinct().size == lines.size)
+                require(lines.sumOf { it.total } <= BigDecimal("999999999.99"))
+            }
+        }
+
+        fun receipts() = sales.groupBy { it.orderId }.map { (id, lines) ->
+            val parts = lines.map { it.receipt() }
+            PracticeLedger.Receipt("shop:$id", RETAIL, lines.first().date,
+                parts.sumOf { it.cash }, parts.sumOf { it.card },
+                parts.flatMap { it.refunds }.sortedBy { it.date })
         }
     }
 
@@ -58,8 +80,14 @@ internal class PracticeShop(directory: File) {
             }
         }, List(sales.length()) { i ->
             with(sales.getJSONObject(i)) {
+                val events = if (has("returns")) getJSONArray("returns") else JSONArray()
+                val returns = List(events.length()) { j ->
+                    val event = events.getJSONObject(j)
+                    Return(LocalDate.parse(event.get("day") as String), event.get("units") as Int, event.get("restock") as Boolean)
+                }
                 Sale(get("id") as String, LocalDate.parse(get("day") as String), get("product") as String,
-                    get("name") as String, amount(), get("quantity") as Int, get("card") as Boolean)
+                    get("name") as String, amount(), get("quantity") as Int, get("card") as Boolean,
+                    if (has("order")) get("order") as String else get("id") as String, returns)
             }
         })
     }
@@ -72,12 +100,30 @@ internal class PracticeShop(directory: File) {
     }
 
     fun sell(product: Product, quantity: Int, byCard: Boolean, date: LocalDate = LocalDate.now()) =
+        checkout(mapOf(product to quantity), byCard, date)
+
+    fun checkout(basket: Map<Product, Int>, byCard: Boolean, date: LocalDate = LocalDate.now()) =
         synchronized(PracticeShop::class.java) {
             val state = read()
-            require(product in state.products && quantity in 1..product.stock)
-            val sale = Sale(UUID.randomUUID().toString(), date, product.id, product.name, product.price, quantity, byCard)
-            val products = state.products.map { if (it == product) it.copy(stock = it.stock - quantity) else it }
-            write(State(products, state.sales + sale))
+            require(basket.isNotEmpty())
+            val order = UUID.randomUUID().toString()
+            val lines = basket.map { (product, count) ->
+                require(product in state.products && count in 1..product.stock)
+                Sale(UUID.randomUUID().toString(), date, product.id, product.name, product.price, count, byCard, order)
+            }
+            val products = state.products.map { it.copy(stock = it.stock - (basket[it] ?: 0)) }
+            write(State(products, state.sales + lines))
+        }
+
+    fun refund(line: Sale, units: Int, restock: Boolean, day: LocalDate = LocalDate.now()) =
+        synchronized(PracticeShop::class.java) {
+            val state = read()
+            require(line in state.sales && units > 0 && units <= line.remaining)
+            val updated = line.copy(returns = line.returns + Return(day, units, restock))
+            val products = state.products.map {
+                if (restock && it.id == line.productId) it.copy(stock = it.stock + units) else it
+            }
+            write(State(products, state.sales.map { if (it == line) updated else it }))
         }
 
     private fun write(state: State) {
@@ -88,7 +134,11 @@ internal class PracticeShop(directory: File) {
         }
         val sales = JSONArray()
         state.sales.forEach { s ->
-            sales.put(JSONObject().put("id", s.id).put("day", s.date.toString()).put("product", s.productId)
+            val events = JSONArray()
+            s.returns.forEach {
+                events.put(JSONObject().put("day", it.day.toString()).put("units", it.units).put("restock", it.restock))
+            }
+            sales.put(JSONObject().put("order", s.orderId).put("returns", events).put("id", s.id).put("day", s.date.toString()).put("product", s.productId)
                 .put("name", s.name).put("price", s.price.toPlainString()).put("quantity", s.quantity).put("card", s.byCard))
         }
         val json = JSONObject().put("products", products).put("sales", sales)
