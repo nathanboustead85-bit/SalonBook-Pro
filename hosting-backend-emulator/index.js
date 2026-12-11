@@ -82,8 +82,10 @@ exports.previewApi=onRequest({region:'us-central1'},async (req,res)=>{
     }catch{return fail(503);}
   }
   if(req.path==='/api/business-customers'){
-    const {slug}=req.query;
-    if(Object.keys(req.query).length!==1||typeof slug!=='string'||!Object.hasOwn(files,slug))return fail(400);
+    const {slug,pageSize,after}=req.query;
+    const paged=pageSize!==undefined;
+    if(Object.keys(req.query).some(k=>!['slug','pageSize','after'].includes(k))||typeof slug!=='string'||!Object.hasOwn(files,slug))return fail(400);
+    if((paged&&(typeof pageSize!=='string'||!/^\d{1,3}$/.test(pageSize)||Number(pageSize)<1||Number(pageSize)>100))||(after!==undefined&&(!paged||typeof after!=='string'||!after.length||after.length>128||after.includes('/'))))return fail(400);
     if(claims.previewBusiness!==slug)return fail(403);
     try{
       const db=getFirestore(),ref=db.collection('previewBusinesses').doc(slug);
@@ -91,9 +93,16 @@ exports.previewApi=onRequest({region:'us-central1'},async (req,res)=>{
       if(!(await require('./transactions.cjs').allowed(tx,ref,{uid,business:claims.previewBusiness},'READ_CUSTOMERS')))return {status:403};
       const c=(await tx.get(ref)).data();
       if(!c||c.business.slug!==slug||c.business.acceptingBookings!==false)return {status:404};
-      const rows=await tx.get(ref.collection('appointments').limit(501));
-      if(rows.size>500)return {status:503};
-      const ids=[...new Set(rows.docs.map(d=>d.data()).filter(a=>a.synthetic===true&&typeof a.owner==='string').map(a=>a.owner))];
+      const rows=await tx.get(ref.collection('appointments').limit(paged?5001:501));
+      if(rows.size>(paged?5000:500))return {status:503};
+      let ids=[...new Set(rows.docs.map(d=>d.data()).filter(a=>a.synthetic===true&&typeof a.owner==='string').map(a=>a.owner))];
+      let nextCursor=null;
+      if(paged){
+        ids=ids.sort().filter(id=>after===undefined||id>after);
+        const size=Number(pageSize);
+        if(ids.length>size)nextCursor=ids[size-1];
+        ids=ids.slice(0,size);
+      }
       const customers=[];
       // Firebase Admin supports up to 100 identifiers per batch.
       const users=new Map();
@@ -102,7 +111,7 @@ exports.previewApi=onRequest({region:'us-central1'},async (req,res)=>{
         for(const u of batch.users)users.set(u.uid,u);
       }
       for(const id of ids){const u=users.get(id);if(u&&!u.disabled&&!u.customClaims?.previewBusiness)customers.push({id:u.uid,label:u.displayName||u.email||'Test customer '+u.uid.slice(0,8)});}
-      return {status:200,body:{slug,previewOnly:true,acceptingBookings:false,customers}};
+      return {status:200,body:{slug,previewOnly:true,acceptingBookings:false,customers,...(paged?{nextCursor}:{})}};
       });
       return result.status===200?res.json(result.body):fail(result.status);
     }catch{return fail(503);}
