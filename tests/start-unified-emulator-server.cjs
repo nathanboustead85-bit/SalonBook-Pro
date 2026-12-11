@@ -19,6 +19,18 @@ async function main(){
  let restarted=false;
  server.on("request",async(req,res)=>{
   const url=new URL(req.url,"http://127.0.0.1");
+  if(req.method==="POST"&&url.pathname==="/test/withdraw-access"){
+   res.setHeader("Cache-Control","no-store");
+   try{
+    if(req.socket.remoteAddress!=="127.0.0.1")throw Error("Denied");
+    const identity=await auth.verifyIdToken((req.headers.authorization||"").replace(/^Bearer /,""),true);
+    if(identity.uid!==user.uid)throw Error("Denied");
+    await auth.updateUser(user.uid,{disabled:true});
+    console.log("SYNTHETIC_ACCESS_WITHDRAWN");
+    res.writeHead(200);res.end("{}");
+   }catch{res.writeHead(403);res.end("{}");}
+   return;
+  }
   if(req.method==="POST"&&url.pathname==="/test/owner-command"){
    res.setHeader("Cache-Control","no-store");res.setHeader("Content-Type","application/json");
    try{
