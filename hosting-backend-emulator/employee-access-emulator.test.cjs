@@ -175,6 +175,35 @@ test('customer booking and employee calendar enforce independent identities and 
     await request(paged+'&after=directory-scale-1',reader.token,403);
     console.log('DIRECTORY_PAGINATION_VERIFIED '+seen.length+' customers '+pages+' pages');
     await request(directory,foreign.token,403);
+    await business.collection('memberships').doc(reader.uid).update({active:true});
+    const collection=business.collection('appointments');
+    const initial=(await collection.count().get()).data().count;
+    assert.ok(initial<5000);
+    for(let offset=0;offset<5000-initial;offset+=400){
+      const writes=db.batch();
+      for(let i=offset;i<Math.min(offset+400,5000-initial);i++){
+        writes.set(collection.doc('directory-capacity-'+i),{synthetic:true,owner:'directory-scale-'+(i%105)});
+      }
+      await writes.commit();
+    }
+    assert.equal((await collection.count().get()).data().count,5000);
+    const all=[];let next=null;let count=0;
+    const scaleStart=Date.now();
+    do{
+      const page=await request(directory+'&pageSize=100'+(next?'&after='+encodeURIComponent(next):''),reader.token,200);
+      all.push(...page.customers.map(row=>row.id));
+      next=page.nextCursor;
+      assert.ok(++count<10);
+    }while(next!==null);
+    assert.equal(all.length,expected.size);
+    assert.deepEqual(new Set(all),expected);
+    assert.deepEqual((await appointment.get()).data(),original);
+    console.log('DIRECTORY_5000_VERIFIED '+all.length+' customers '+count+' pages '+(Date.now()-scaleStart)+'ms');
+    const overflow=collection.doc('directory-overflow');
+    await overflow.set({synthetic:true,owner:customer.uid});
+    await request(directory+'&pageSize=100',reader.token,503);
+    await overflow.delete();
+    await request(directory+'&pageSize=100',reader.token,200);
   } finally {
     await db.terminate();
     await deleteApp(app);
