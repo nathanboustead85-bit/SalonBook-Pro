@@ -153,7 +153,7 @@ internal object SmartImport {
                 else -> null
             }
             if (issue == null) remember(c)
-            Review(index + 1, c, issue)
+            Review(index + 2, c, issue)
         }
         return Preview(columns.entries.joinToString { (field, i) -> "${header[i]} → $field" } +
             " • ${header.size - columns.size} ignored", review)
