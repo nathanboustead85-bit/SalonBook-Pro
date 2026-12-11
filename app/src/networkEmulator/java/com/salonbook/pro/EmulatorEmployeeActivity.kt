@@ -42,6 +42,20 @@ internal class EmulatorEmployeeTransport {
         check(it.get("synthetic")==true && it.get("acceptingBookings")==false)
         it.getJSONArray("appointments")
     }
+    fun searchCustomers(query:String,token:String):List<String> {
+        require(query.trim().length>=2 && query.length<=80)
+        val encoded=java.net.URLEncoder.encode(query,"UTF-8")
+        val result=request("http://10.0.2.2:18766/api/business-customers?slug=kody-blends&pageSize=20&search="+encoded,token)
+        check(result.getString("slug")=="kody-blends" && result.get("previewOnly")==true && result.get("acceptingBookings")==false)
+        val rows=result.getJSONArray("customers")
+        check(rows.length()<=20)
+        val ids=mutableSetOf<String>()
+        val labels=(0 until rows.length()).map{rows.getJSONObject(it)}.map{
+            check(ids.add(it.getString("id")))
+            it.getString("label")
+        }
+        return labels+if(result.isNull("nextCursor"))emptyList() else listOf("More matches — refine your search")
+    }
     fun read(route:String,date:String,token:String):JSONObject {
         require(route in setOf("calendar","customers"))
         require(java.time.LocalDate.parse(date).toString()==date)
@@ -68,7 +82,9 @@ class EmulatorEmployeeActivity : Activity() {
     private lateinit var customers:TextView
     private lateinit var status:TextView
     private lateinit var date:EditText
-    private fun clear(){calendar.text="";customers.text=""}
+    private lateinit var search:EditText
+    private lateinit var searchResults:TextView
+    private fun clear(){calendar.text="";customers.text="";searchResults.text=""}
     private val tick=object:Runnable{
         override fun run(){refresh();handler.postDelayed(this,3000)}
     }
@@ -84,6 +100,14 @@ class EmulatorEmployeeActivity : Activity() {
         date=field("Calendar date YYYY-MM-DD").apply{setText(java.time.LocalDate.now().toString())}
         status=label("Signed out")
         calendar=label("");customers=label("")
+        search=field("Search customer name").apply{filters=arrayOf(android.text.InputFilter.LengthFilter(80))}
+        searchResults=label("")
+        search.addTextChangedListener(object:android.text.TextWatcher{
+            override fun beforeTextChanged(s:CharSequence?,start:Int,count:Int,after:Int){}
+            override fun onTextChanged(s:CharSequence?,start:Int,before:Int,count:Int){searchResults.text=""}
+            override fun afterTextChanged(s:android.text.Editable?){}
+        })
+        button("Search customers"){refresh()}
         button("Sign in"){
             val e=email.text.toString();val p=password.text.toString();password.text.clear()
             epoch++;val expected=epoch;token=null;clear();status.text="Signing in"
@@ -104,6 +128,7 @@ class EmulatorEmployeeActivity : Activity() {
         val expected=epoch
         val day=date.text.toString()
         val ownerMode=onboarded
+        val query=search.text.toString()
         busy=true
         worker.execute{
             if(ownerMode){
@@ -126,11 +151,13 @@ class EmulatorEmployeeActivity : Activity() {
             }
             val a=runCatching{transport.read("calendar",day,session).getJSONArray("appointments").length()}.getOrNull()
             val b=runCatching{transport.read("customers",day,session).getJSONArray("customers").length()}.getOrNull()
+            val matches=if(b!=null&&query.trim().length>=2)runCatching{transport.searchCustomers(query,session)}.getOrNull() else null
             handler.post{
                 busy=false
                 if(foreground&&epoch==expected&&token==session&&date.text.toString()==day){
                     calendar.text=if(a==null)"" else "Calendar appointments: "+a
                     customers.text=if(b==null)"" else "Customer records: "+b
+                    if(search.text.toString()==query)searchResults.text=if(matches==null)"" else if(matches.isEmpty())"No matching customers" else matches.joinToString("\n")
                     status.text=if(a==null&&b==null)"Access unavailable" else "Emulator read verified"
                 }
             }
