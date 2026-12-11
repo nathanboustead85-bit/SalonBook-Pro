@@ -7,7 +7,7 @@ test('client manager matches Boustio branding and bottom tabs',()=>{
  for(const value of ['R.drawable.boustio_mark','A booking platform with a difference','bottomNavigation()','R.drawable.nav_home','R.drawable.nav_calendar','R.drawable.nav_clients','R.drawable.nav_settings','WindowInsets.Type.systemBars()'])assert.ok(client.includes(value),value);
 });
 test('saved profiles and booking-derived clients appear in unified directory',()=>{
- for(const value of ['records.map { it.name } + readBookingNames()','distinctBy { it.lowercase(Locale.UK) }','readBookingNames()','bookingCount(name)','appointmentHistory(name)','edit(prefillName = name)','private fun edit(id: String? = null, prefillName: String = "")'])assert.ok(client.includes(value),value);
+ for(const value of ['records.map { it.name } + bookingNames','val bookingNames = readBookingNames()','distinctBy { it.lowercase(Locale.UK) }','readBookingNames()','val appointmentCounts = bookingNames.groupingBy { it.lowercase(Locale.UK) }.eachCount()','val count = countFor(name)','appointmentCounts[name.lowercase(Locale.UK)] ?: 0','appointmentHistory(name)','edit(prefillName = name)','private fun edit(id: String? = null, prefillName: String = "")'])assert.ok(client.includes(value),value);
  assert.match(client,/prefs\.getString\("bookings"/);
  assert.doesNotMatch(client,/putString\("bookings"/);
 });

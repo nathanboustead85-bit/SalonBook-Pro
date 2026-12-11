@@ -10,7 +10,8 @@ test('premium settings screenshot sections and cards implemented in native Andro
 });
 test('persistent navigation has four working tabs',()=>{
  for(const label of ['"Home"','"Calendar"','"Clients"','"Settings"'])assert.ok(src.includes(label));
- assert.match(src,/root\.addView\(bottomNavigation\(\)\)/);
+ assert.ok(src.includes('val navigation = bottomNavigation()'));
+ assert.ok(src.includes('root.addView(navigation,'));
  assert.match(src,/showBusinessSettings\(\)/);
  assert.match(src,/showCalendar\(\)/);
  assert.match(src,/showClients\(\)/);
@@ -19,7 +20,7 @@ test('original booking storage and workflows remain present',()=>{
  for(const label of ['getSharedPreferences("salonbook_data", MODE_PRIVATE)','saveBookings()','loadBookings()','bookingDialog()','bookingOptions(booking)','showAppointments()'])assert.ok(src.includes(label),label);
 });
 test('chat and booking links are explicitly non-live and seven gates remain open',()=>{
- assert.match(src,/Customer messaging is not enabled/);
+ assert.match(src,/Private messaging rehearsal — fictional conversation\. Nothing is sent\./);
  assert.match(src,/Booking link is not connected/);
  for(const g of Object.values(gates.gates))assert.equal(g.status,'OPEN');
  for(const key of ['messaging','deployment','payments','liveBookings'])assert.equal(gates[key],false);

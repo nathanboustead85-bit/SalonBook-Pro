@@ -5,7 +5,7 @@ const gates=require('../security/phase51-consolidated-gates.json');
 test('bottom navigation uses real vector assets and handles system insets',()=>{
  assert.match(src,/setOnApplyWindowInsetsListener/);
  assert.match(src,/WindowInsets\.Type\.systemBars\(\)/);
- assert.match(src,/view\.setPadding\(0, bars\.top, 0, bars\.bottom\)/);
+ assert.match(src,/view\.setPadding\(bars\.left, bars\.top, bars\.right, bars\.bottom\)/);
  for(const name of ['nav_home','nav_calendar','nav_clients','nav_settings']) {
   assert.match(src,new RegExp('R\\.drawable\\.'+name));
   const xml=fs.readFileSync('app/src/main/res/drawable/'+name+'.xml','utf8');

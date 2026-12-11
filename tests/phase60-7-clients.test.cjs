@@ -2,20 +2,21 @@
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs');
 const src=fs.readFileSync('app/src/main/java/com/salonbook/pro/MainActivity.kt','utf8');
 const gates=require('../security/phase51-consolidated-gates.json');
-const clients=src.slice(src.indexOf('    private fun showClients()'),src.indexOf('    private fun saveBookings()'));
+const clients=fs.readFileSync('app/src/main/java/com/salonbook/pro/ClientActivity.kt','utf8');
 test('premium client directory and empty state are implemented',()=>{
- for(const phrase of ['Your clients','Client directory','No clients yet','YOUR CLIENTS • BOUSTIO','Create your first appointment','Quick actions'])assert.ok(clients.includes(phrase),phrase);
- assert.match(clients,/premiumCard\("♙", name, description\)/);
- assert.match(clients,/background = rounded\(Color.WHITE/);
+ for(const phrase of ['CLIENT DIRECTORY','No clients yet','card("+ Add client"','bottomNavigation()','visible.forEach { name ->','background = surface('])assert.ok(clients.includes(phrase),phrase);
+ assert.ok(clients.includes('surface(color: Int = Color.WHITE)'));
+ assert.ok(src.includes('ClientActivity::class.java'));
+ assert.ok(src.includes('bookingDialog()'));
+ assert.ok(src.includes('showClients()'));
 });
-test('client list and history use existing local bookings only',()=>{
- for(const phrase of ['bookings.map { it.client.trim() }','filter { it.isNotEmpty() }','distinct()','sortedWith(String.CASE_INSENSITIVE_ORDER)','bookings.filter { it.client.trim() == name }','private fun showClientDetails(clientName: String)','history.forEach { bookingCard(it) }'])assert.ok(clients.includes(phrase),phrase);
- assert.match(clients,/showClientDetails\(name\)/);
- assert.match(clients,/bookingDialog\(\)/);
- assert.match(clients,/showClients\(\)/);
-});
-test('no invented contact information or unsafe migration',()=>{
- assert.doesNotMatch(clients,/contactPhone|contactEmail|phoneNumber|emailAddress|SharedPreferences\(/);
+test('client list and history use local bookings without changing them',()=>{
+ for(const phrase of ['val bookingNames = readBookingNames()', 'optString("client")?.trim()?.takeIf { it.isNotBlank() }','distinctBy { it.lowercase(Locale.UK) }','sortedWith(String.CASE_INSENSITIVE_ORDER)','appointmentHistory(name)','entries.forEach { booking ->','getSharedPreferences("salonbook_data", MODE_PRIVATE)'])assert.ok(clients.includes(phrase),phrase);
+ const history = clients.match(/private fun appointmentHistory\(name: String\)[\s\S]*?\n    \}/)[0];
+ assert.ok(history.includes('prefs.getString("bookings"'));
+ assert.ok(history.includes('booking.optString("client").trim().equals(name, true)'));
+ assert.doesNotMatch(history,/contactPhone|contactEmail|phoneNumber|emailAddress|SharedPreferences\(|prefs\.edit\(/);
+ assert.doesNotMatch(clients,/putString\("bookings"|prefs\.edit\(\)\.clear\(/);
  for(const phrase of ['getSharedPreferences("salonbook_data", MODE_PRIVATE)','saveBookings()','loadBookings()'])assert.ok(src.includes(phrase),phrase);
  for(const gate of Object.values(gates.gates))assert.equal(gate.status,'OPEN');
  for(const key of ['messaging','liveBookings','payments','deployment'])assert.equal(gates[key],false);

@@ -4,8 +4,10 @@ const main=fs.readFileSync('app/src/main/java/com/salonbook/pro/MainActivity.kt'
 const gradle=fs.readFileSync('app/build.gradle.kts','utf8');
 const gates=require('../security/phase51-consolidated-gates.json');
 test('premium teal Boustio dashboard replaces old SalonBook Pro milestone 5',()=>{
- assert.match(main,/screen\("Boustio"\)/);
- assert.match(main,/Color\.rgb\(0, 139, 131\)/);
+ assert.ok(main.includes('brandText.addView(dashboardLabel("Boustio",'));
+ assert.ok(main.includes('BoustioDesign.teal'));
+ const design=fs.readFileSync('app/src/main/java/com/salonbook/pro/BoustioDesign.kt','utf8');
+ assert.match(design,/val teal = Color\.rgb\(0,\s*139,\s*131\)/);
  assert.match(main,/Your business at a glance/);
  assert.match(main,/A booking platform with a difference/);
  assert.match(main,/dashboardStat\("Today"/);

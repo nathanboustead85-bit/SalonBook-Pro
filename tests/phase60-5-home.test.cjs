@@ -9,7 +9,7 @@ test('native home follows premium settings design',()=>{
  assert.match(src,/activeTab = "Home"/);
 });
 test('appointment summary and upcoming cards use real local booking data',()=>{
- for(const phrase of ['bookings.count { it.date == today() }','bookings.count { it.date >= today() }','dashboardStat("Total bookings", bookings.size)','bookings.filter { it.date >= today() }','upcoming.forEach { bookingCard(it) }'])assert.ok(src.includes(phrase),phrase);
+ for(const phrase of ['val dashboardDate = today()','upcomingBookings.count { it.date == dashboardDate }','dashboardStat("Upcoming", upcomingBookings.size)','dashboardStat("Total bookings", bookings.size)','val upcomingBookings = bookings.filter { it.date >= dashboardDate }','val upcoming = upcomingBookings','upcoming.forEach { bookingCard(it) }'])assert.ok(src.includes(phrase),phrase);
 });
 test('navigation and booking persistence preserved',()=>{
  for(const phrase of ['bookingDialog()','showCalendar()','showClients()','showAppointments()','showBusinessSettings()','getSharedPreferences("salonbook_data", MODE_PRIVATE)','saveBookings()','loadBookings()'])assert.ok(src.includes(phrase),phrase);
