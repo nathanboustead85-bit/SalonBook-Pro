@@ -1189,7 +1189,7 @@ class MainActivity : Activity() {
                 sectionLabel("Local diary overview")
                 text("${bookings.size} saved appointments")
                 text("${bookings.map { it.client }.distinct().size} distinct client names")
-                text("Scheduled appointment values only — not verified revenue or employee takings.")
+                text("Scheduled appointment values only — not verified revenue or employee takings. Full calendar periods include future appointments.")
                 val period = Spinner(this)
                 period.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, listOf("Today", "This week", "This month", "This year"))
                 container.addView(period)
@@ -1198,12 +1198,26 @@ class MainActivity : Activity() {
                 period.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
                     override fun onNothingSelected(parent: AdapterView<*>?) {}
                     override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
-                        val result = DiaryReporting.summarise(bookings.map { DiaryReporting.Entry(it.date, it.price, it.staffId) }, today(), position)
-                        report.text = "Appointments: ${result.count}\nScheduled value: £${result.total.setScale(2).toPlainString()}\nMissing or invalid prices: ${result.unknown}\nAppointments without staff assignment: ${result.unassigned}"
+                        val entries = bookings.map { DiaryReporting.Entry(it.date, it.price, it.staffId) }
+                        val referenceDate = today()
+                        val comparison = DiaryReporting.compare(entries, referenceDate, position)
+                        val result = comparison.current
+                        report.text = "${comparison.currentWindow.label()}\nAppointments: ${result.count}\nScheduled value: £${result.total.setScale(2).toPlainString()}\nMissing or invalid prices: ${result.unknown}\nAppointments without staff assignment: ${result.unassigned}"
                         val average = result.averageScheduledValue?.let { "£${it.toPlainString()}" } ?: "Unavailable"
                         report.append("\nAverage scheduled value: $average\nValid prices: ${result.pricedCount} of ${result.count} appointments")
                         val staffNames = readRecords("staff").associate { it.optString("id") to it.optString("name") }
-                        val rows = DiaryReporting.byStaff(bookings.map { DiaryReporting.Entry(it.date, it.price, it.staffId) }, today(), position)
+                        val previous = comparison.previous
+                        report.append("\n\nPrevious period · ${comparison.previousWindow.label()}")
+                        report.append("\nAppointments: ${previous.count}\nScheduled value: £${previous.total.setScale(2).toPlainString()}")
+                        report.append("\nMissing or invalid prices: ${previous.unknown}")
+                        val change = comparison.valueChange
+                        val difference = when {
+                            change == null -> "Unavailable due to missing or invalid prices"
+                            change.signum() == 0 -> "No change"
+                            else -> (if (change.signum() > 0) "+£" else "−£") + change.abs().setScale(2).toPlainString()
+                        }
+                        report.append("\nChange in scheduled value: $difference")
+                        val rows = DiaryReporting.byStaff(entries, referenceDate, position)
                         val breakdown = rows.joinToString("\n") { row ->
                             val name = if (row.staffId.isBlank()) "Unassigned" else staffNames[row.staffId]?.takeIf { it.isNotBlank() } ?: "Unavailable staff"
                             "$name: ${row.summary.count} appointments · £${row.summary.total.setScale(2).toPlainString()} scheduled · ${row.summary.unknown} unknown prices"

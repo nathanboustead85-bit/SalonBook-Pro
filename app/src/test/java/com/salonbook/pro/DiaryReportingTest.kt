@@ -29,4 +29,33 @@ class DiaryReportingTest {
         assertNull(DiaryReporting.summarise(entries, "2026-11-01", 0).averageScheduledValue)
         assertNull(DiaryReporting.summarise(emptyList(), "2026-11-01", 0).averageScheduledValue)
     }
+    @Test fun compareFullMonthsAcrossLeapDay() {
+        val rows = listOf("2024-01-31", "2024-02-01", "2024-02-29", "2024-03-31", "2024-04-01")
+            .map { DiaryReporting.Entry(it, "£5.15", "a") }
+        val result = DiaryReporting.compare(rows, "2024-03-10", 2)
+        assertEquals("1 Feb 2024 – 29 Feb 2024", result.previousWindow.label())
+        assertEquals(2, result.previous.count)
+        assertEquals(1, result.current.count)
+        assertEquals("-5.15", result.valueChange?.toPlainString())
+    }
+
+    @Test fun compareDayWeekAndYearAcrossNewYear() {
+        val day = DiaryReporting.compare(entries, "2026-01-01", 0)
+        assertEquals("31 Dec 2025", day.previousWindow.label())
+        assertEquals("-94", day.valueChange?.toPlainString())
+        val week = DiaryReporting.compare(entries, "2026-01-05", 1)
+        assertEquals("29 Dec 2025 – 4 Jan 2026", week.previousWindow.label())
+        assertEquals(2, week.previous.count)
+        val year = DiaryReporting.compare(entries, "2026-01-01", 3)
+        assertEquals(1, year.previous.count)
+        assertEquals(4, year.current.count)
+        assertNull(year.valueChange)
+    }
+
+    @Test fun incompletePreviousPeriodSuppressesChangeButFreeIsValid() {
+        val day = "2026-11-02"
+        assertNull(DiaryReporting.compare(entries, day, 0).valueChange)
+        val free = listOf(DiaryReporting.Entry(day, "0", ""))
+        assertEquals(0, DiaryReporting.compare(free, day, 0).valueChange?.signum())
+    }
 }

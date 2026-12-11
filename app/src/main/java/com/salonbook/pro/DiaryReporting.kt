@@ -18,16 +18,48 @@ internal object DiaryReporting {
         entries.groupBy { it.staffId.trim() }.map { (id, rows) -> StaffSummary(id, summarise(rows, today, period)) }
             .filter { it.summary.count > 0 }.sortedWith(compareByDescending<StaffSummary> { it.summary.total }.thenBy { it.staffId })
 
-    fun summarise(entries: List<Entry>, today: String, period: Int): Summary {
+    data class Window(val start: LocalDate, val endExclusive: LocalDate) {
+        fun label(): String {
+            val format = java.time.format.DateTimeFormatter.ofPattern("d MMM yyyy", java.util.Locale.UK)
+            val last = endExclusive.minusDays(1)
+            return if (start == last) start.format(format)
+                else "${start.format(format)} – ${last.format(format)}"
+        }
+    }
+
+    data class Comparison(val currentWindow: Window, val previousWindow: Window,
+                          val current: Summary, val previous: Summary) {
+        val valueChange: BigDecimal?
+            get() = if (current.unknown == 0 && previous.unknown == 0)
+                current.total.subtract(previous.total) else null
+    }
+
+    fun compare(entries: List<Entry>, today: String, period: Int): Comparison {
+        val current = requireNotNull(window(today, period))
+        val previous = requireNotNull(window(current.start.minusDays(1).toString(), period))
+        return Comparison(current, previous, summarise(entries, current), summarise(entries, previous))
+    }
+
+    private fun window(today: String, period: Int): Window? {
         val date = LocalDate.parse(today)
         val start = when(period) {
             0 -> date
             1 -> date.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
             2 -> date.withDayOfMonth(1)
             3 -> date.withDayOfYear(1)
-            else -> return Summary(0, BigDecimal.ZERO, 0, 0)
+            else -> return null
         }
         val end = when(period) { 0 -> start.plusDays(1); 1 -> start.plusWeeks(1); 2 -> start.plusMonths(1); else -> start.plusYears(1) }
+        return Window(start, end)
+    }
+
+    fun summarise(entries: List<Entry>, today: String, period: Int): Summary {
+        val range = window(today, period) ?: return Summary(0, BigDecimal.ZERO, 0, 0)
+        return summarise(entries, range)
+    }
+
+    private fun summarise(entries: List<Entry>, range: Window): Summary {
+        val (start, end) = range
         val selected = entries.filter { val d = runCatching { LocalDate.parse(it.date) }.getOrNull(); d != null && !d.isBefore(start) && d.isBefore(end) }
         val prices = selected.map { it.price.trim().removePrefix("£").trim().takeIf { p -> p.matches(Regex("[0-9]{1,9}(\\.[0-9]{1,2})?")) }?.toBigDecimalOrNull() }
         return Summary(selected.size, prices.filterNotNull().fold(BigDecimal.ZERO, BigDecimal::add), prices.count { it == null }, selected.count { it.staffId.isBlank() })
