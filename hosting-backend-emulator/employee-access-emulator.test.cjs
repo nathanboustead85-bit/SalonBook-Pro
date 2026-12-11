@@ -132,6 +132,26 @@ test('customer booking and employee calendar enforce independent identities and 
     await request(calendar, employee.token, 401);
     await request(history, customer.token, 200);
     assert.deepEqual((await appointment.get()).data(), original);
+    const reader=await createIdentity('directory-scale',slug);
+    await business.collection('memberships').doc(reader.uid).set({...grant,uid:reader.uid,grants:['READ_CUSTOMERS']});
+    const expected=new Set([customer.uid]);
+    const batch=db.batch();
+    for(let i=0;i<105;i++){
+      const id='directory-scale-'+i;
+      await auth.createUser({uid:id,email:id+'@example.test',disabled:i===0});
+      if(i!==0)expected.add(id);
+      batch.set(business.collection('appointments').doc(id),{synthetic:true,owner:id});
+    }
+    batch.set(business.collection('appointments').doc('directory-duplicate'),{synthetic:true,owner:'directory-scale-1'});
+    batch.set(business.collection('appointments').doc('directory-missing'),{synthetic:true,owner:'directory-missing-user'});
+    await batch.commit();
+    const started=Date.now();
+    const scaled=await request(directory,reader.token,200);
+    assert.equal(scaled.customers.length,expected.size);
+    assert.deepEqual(new Set(scaled.customers.map(row=>row.id)),expected);
+    assert.ok(scaled.customers.every(row=>Object.keys(row).sort().join(',')==='id,label'));
+    console.log('DIRECTORY_BATCH_VERIFIED '+scaled.customers.length+' customers '+(Date.now()-started)+'ms');
+    await request(directory,foreign.token,403);
   } finally {
     await db.terminate();
     await deleteApp(app);
