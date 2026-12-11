@@ -75,6 +75,7 @@ class EmulatorEmployeeActivity : Activity() {
     private val transport=EmulatorEmployeeTransport()
     private var token:String?=null
     private var epoch=0
+    private var searchRevision=0L
     private var foreground=false
     private var busy=false
     private var onboarded=false
@@ -104,7 +105,7 @@ class EmulatorEmployeeActivity : Activity() {
         searchResults=label("")
         search.addTextChangedListener(object:android.text.TextWatcher{
             override fun beforeTextChanged(s:CharSequence?,start:Int,count:Int,after:Int){}
-            override fun onTextChanged(s:CharSequence?,start:Int,before:Int,count:Int){searchResults.text=""}
+            override fun onTextChanged(s:CharSequence?,start:Int,before:Int,count:Int){searchRevision++;searchResults.text=""}
             override fun afterTextChanged(s:android.text.Editable?){}
         })
         button("Search customers"){refresh()}
@@ -129,6 +130,7 @@ class EmulatorEmployeeActivity : Activity() {
         val day=date.text.toString()
         val ownerMode=onboarded
         val query=search.text.toString()
+        val expectedSearchRevision=searchRevision
         busy=true
         worker.execute{
             if(ownerMode){
@@ -151,14 +153,14 @@ class EmulatorEmployeeActivity : Activity() {
             }
             val a=runCatching{transport.read("calendar",day,session).getJSONArray("appointments").length()}.getOrNull()
             val b=runCatching{transport.read("customers",day,session).getJSONArray("customers").length()}.getOrNull()
-            val matches=if(b!=null&&query.trim().length>=2)runCatching{transport.searchCustomers(query,session)}.getOrNull() else null
+            val matches=if(query.trim().length>=2)runCatching{transport.searchCustomers(query,session)}.getOrNull() else null
             handler.post{
                 busy=false
                 if(foreground&&epoch==expected&&token==session&&date.text.toString()==day){
                     calendar.text=if(a==null)"" else "Calendar appointments: "+a
                     customers.text=if(b==null)"" else "Customer records: "+b
-                    if(search.text.toString()==query)searchResults.text=if(matches==null)"" else if(matches.isEmpty())"No matching customers" else matches.joinToString("\n")
-                    status.text=if(a==null&&b==null)"Access unavailable" else "Emulator read verified"
+                    if(searchRevision==expectedSearchRevision&&search.text.toString()==query)searchResults.text=if(matches==null)"" else if(matches.isEmpty())"No matching customers" else matches.joinToString("\n")
+                    status.text=if(a==null&&b==null&&matches==null)"Access unavailable" else "Emulator read verified"
                 }
             }
         }
