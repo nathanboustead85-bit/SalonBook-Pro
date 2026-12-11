@@ -95,7 +95,13 @@ exports.previewApi=onRequest({region:'us-central1'},async (req,res)=>{
       if(rows.size>500)return {status:503};
       const ids=[...new Set(rows.docs.map(d=>d.data()).filter(a=>a.synthetic===true&&typeof a.owner==='string').map(a=>a.owner))];
       const customers=[];
-      for(const id of ids){const u=await getAuth().getUser(id).catch(()=>null);if(u&&!u.disabled&&!u.customClaims?.previewBusiness)customers.push({id:u.uid,label:u.displayName||u.email||'Test customer '+u.uid.slice(0,8)});}
+      // Firebase Admin supports up to 100 identifiers per batch.
+      const users=new Map();
+      for(let offset=0;offset<ids.length;offset+=100){
+        const batch=await getAuth().getUsers(ids.slice(offset,offset+100).map(uid=>({uid})));
+        for(const u of batch.users)users.set(u.uid,u);
+      }
+      for(const id of ids){const u=users.get(id);if(u&&!u.disabled&&!u.customClaims?.previewBusiness)customers.push({id:u.uid,label:u.displayName||u.email||'Test customer '+u.uid.slice(0,8)});}
       return {status:200,body:{slug,previewOnly:true,acceptingBookings:false,customers}};
       });
       return result.status===200?res.json(result.body):fail(result.status);
