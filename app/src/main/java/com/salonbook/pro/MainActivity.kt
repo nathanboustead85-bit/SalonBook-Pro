@@ -701,7 +701,7 @@ class MainActivity : Activity() {
         if (packageName != "com.salonbook.pro.isolated") return
         val range = DiaryReporting.window(today(), period) ?: return
         val csv = runCatching {
-            PracticeLedger.dailyCsv(PracticeLedger(noBackupFilesDir).read(), range)
+            PracticeLedger.dailyCsv(PracticeLedger(noBackupFilesDir).read() + shopReceipts(), range)
         }.getOrElse { message("Cannot read practice payments"); return }
         if (csv == null) {
             message("No practice receipts or refunds in this period")
@@ -740,7 +740,7 @@ class MainActivity : Activity() {
         kotlin.concurrent.thread(name = "practice-csv") {
             val saved = runCatching {
                 val range = requireNotNull(DiaryReporting.window(start, period))
-                val csv = requireNotNull(PracticeLedger.dailyCsv(PracticeLedger(noBackupFilesDir).read(), range))
+                val csv = requireNotNull(PracticeLedger.dailyCsv(PracticeLedger(noBackupFilesDir).read() + shopReceipts(), range))
                 requireNotNull(contentResolver.openOutputStream(uri, "wt")).use {
                     it.write(csv.toByteArray(Charsets.UTF_8))
                 }
@@ -751,17 +751,143 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun shopReceipts() = PracticeShop(noBackupFilesDir).read().sales.map { it.receipt() }
+
+    private fun showShop() {
+        if (packageName != "com.salonbook.pro.isolated") return
+        val shop = PracticeShop(noBackupFilesDir)
+        val state = runCatching { shop.read() }.getOrElse {
+            message("Cannot read shop data. Changes are blocked.")
+            return
+        }
+        val products = state.products.sortedBy { it.name.lowercase(Locale.UK) }
+        fun heading(value: String) = TextView(this).apply {
+            text = value
+            setTextColor(BoustioDesign.deepTeal)
+            textSize = 18f
+            setPadding(dp(20), dp(16), dp(20), dp(8))
+        }
+        val title = "Boustio Shop • Practice\n${products.size} products • ${products.count { it.low }} low or out of stock"
+        val catalogue = AlertDialog.Builder(this).setCustomTitle(heading(title))
+            .setPositiveButton("Add product", null).setNeutralButton("Sales", null)
+            .setNegativeButton("Close", null)
+        if (products.isEmpty()) catalogue.setMessage("Add your first product to practise stock control and sales. No money moves.")
+        val list = ListView(this)
+        if (products.isNotEmpty()) {
+            list.adapter = ArrayAdapter(this, android.R.layout.simple_list_item_1, products.map {
+                val status = when { it.stock == 0 -> "Out of stock"; it.low -> "Low stock"; else -> "In stock" }
+                "${it.name} • £${it.price.toPlainString()}\n$status • ${it.stock} units • Alert at ${it.threshold}"
+            })
+            catalogue.setView(list)
+        }
+        val dialog = catalogue.show()
+        fun refresh() { dialog.dismiss(); showShop() }
+        fun editProduct(previous: PracticeShop.Product?) {
+            val form = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(20), dp(8), dp(20), dp(8))
+            }
+            val number = android.text.InputType.TYPE_CLASS_NUMBER
+            fun field(title: String, initial: String, type: Int): EditText {
+                val caption = heading(title).apply { textSize = 14f; setPadding(0, dp(6), 0, 0) }
+                form.addView(caption)
+                return EditText(this).apply {
+                    id = android.view.View.generateViewId()
+                    caption.labelFor = id
+                    inputType = type
+                    setText(initial)
+                    form.addView(this)
+                }
+            }
+            val name = field("Product name", previous?.name.orEmpty(), android.text.InputType.TYPE_CLASS_TEXT)
+            val price = field("Unit price (£)", previous?.price?.toPlainString().orEmpty(),
+                number or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL)
+            val stock = field("Units currently in stock", previous?.stock?.toString().orEmpty(), number)
+            val threshold = field("Low-stock warning at", previous?.threshold?.toString() ?: "3", number)
+            val editor = AlertDialog.Builder(this).setTitle(if (previous == null) "Add product" else "Edit product and stock")
+                .setView(ScrollView(this).apply { addView(form) })
+                .setNegativeButton("Cancel", null).setPositiveButton("Save", null).show()
+            editor.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val label = name.text.toString().trim()
+                val amount = DiaryReporting.tillAmount(price.text.toString())
+                val units = stock.text.toString().toIntOrNull()
+                val limit = threshold.text.toString().toIntOrNull()
+                when {
+                    label.isBlank() || label.length > 100 -> name.error = "Enter a name up to 100 characters"
+                    products.any { it.id != previous?.id && it.name.equals(label, true) } -> name.error = "Product already exists"
+                    amount == null || amount.signum() <= 0 || amount > java.math.BigDecimal("999999.99") -> price.error = "Enter £0.01 to £999999.99"
+                    units == null || units !in 0..999999 -> stock.error = "Enter 0 to 999999"
+                    limit == null || limit !in 0..999999 -> threshold.error = "Enter 0 to 999999"
+                    else -> {
+                        runCatching {
+                            shop.update(previous, PracticeShop.Product(previous?.id ?: UUID.randomUUID().toString(),
+                                label, amount, units, limit))
+                        }.onFailure { message("Unable to save. Reopen the shop to check stock."); return@setOnClickListener }
+                        editor.dismiss()
+                        refresh()
+                    }
+                }
+            }
+        }
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener { editProduct(null) }
+        dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
+            if (state.sales.isEmpty()) message("No practice shop sales yet")
+            else AlertDialog.Builder(this).setTitle("Practice sales").setItems(state.sales.reversed().map {
+                "${it.date} • ${it.name}\n${it.quantity} × £${it.price.toPlainString()} • £${it.total.toPlainString()} • ${if (it.byCard) "Card" else "Cash"}"
+            }.toTypedArray(), null).setPositiveButton("Close", null).show()
+        }
+        list.setOnItemClickListener { _, _, index, _ ->
+            val product = products[index]
+            val quantity = EditText(this).apply {
+                inputType = android.text.InputType.TYPE_CLASS_NUMBER
+                hint = "Units to sell"
+                setText("1")
+                selectAll()
+            }
+            val actions = AlertDialog.Builder(this).setTitle(product.name)
+                .setMessage("£${product.price.toPlainString()} each • ${product.stock} available")
+                .setNeutralButton("Edit stock / price") { _, _ -> editProduct(product) }
+                .setNegativeButton("Close", null)
+            if (product.stock > 0) actions.setView(quantity).setPositiveButton("Sell", null)
+            val sale = actions.show()
+            if (product.stock > 0) sale.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val count = quantity.text.toString().toIntOrNull()
+                if (count == null || count !in 1..product.stock) {
+                    quantity.error = "Choose 1 to ${product.stock}"
+                    return@setOnClickListener
+                }
+                val total = product.price.multiply(count.toBigDecimal())
+                if (total > java.math.BigDecimal("999999999.99")) {
+                    quantity.error = "Reduce the quantity to stay within the receipt limit"
+                    return@setOnClickListener
+                }
+                fun record(card: Boolean) {
+                    runCatching { shop.sell(product, count, card) }
+                        .onSuccess { message("Practice sale saved") }
+                        .onFailure { message("Sale failed. Check stock and sales history.") }
+                    sale.dismiss()
+                    refresh()
+                }
+                AlertDialog.Builder(this).setTitle("Record £${total.toPlainString()}?")
+                    .setMessage("$count × ${product.name}\nPractice only. Stock will fall to ${product.stock - count}. No money moves.")
+                    .setNegativeButton("Cancel", null).setNeutralButton("Cash") { _, _ -> record(false) }
+                    .setPositiveButton("Card") { _, _ -> record(true) }.show()
+            }
+        }
+    }
+
     private fun showPracticePayments(period: Int) {
         if (packageName != "com.salonbook.pro.isolated") return
         val ledger = PracticeLedger(noBackupFilesDir)
-        val receipts = runCatching { ledger.history() }.getOrElse {
+        val records = runCatching { ledger.history() to shopReceipts() }.getOrElse {
             message("Cannot read practice payments. Saving is blocked.")
             return
         }
         val range = requireNotNull(DiaryReporting.window(today(), period))
-        val totals = PracticeLedger.totals(receipts, range)
+        val receipts = records.first
+        val totals = PracticeLedger.totals(receipts + records.second, range)
         val names = readRecords("staff").associate { it.optString("id") to it.optString("name") }
-        fun staff(id: String) = if (id.isBlank()) "Unassigned"
+        fun staff(id: String) = if (id == PracticeShop.RETAIL) "Boustio Shop" else if (id.isBlank()) "Unassigned"
             else names[id]?.takeIf { it.isNotBlank() } ?: "Unavailable staff"
         fun money(n: java.math.BigDecimal) = "£" + n.setScale(2).toPlainString()
         val cash = totals.fold(java.math.BigDecimal.ZERO) { sum, row -> sum + row.cash }
@@ -769,7 +895,7 @@ class MainActivity : Activity() {
         val cashBack = totals.sumOf { it.cashRefunds }
         val cardBack = totals.sumOf { it.cardRefunds }
         val summary = buildString {
-            append("Practice only • Saved on this device\nPayment and refund dates: ${range.label()}\n")
+            append("Practice only • Includes shop sales\nPayment and refund dates: ${range.label()}\n")
             append("\nGross ${money(cash + card)}\nCash ${money(cash)} • Card ${money(card)}")
             append("\nRefunds: cash ${money(cashBack)} • card ${money(cardBack)}")
             append("\nNet ${money(cash + card - cashBack - cardBack)}")
@@ -789,7 +915,7 @@ class MainActivity : Activity() {
             .setNeutralButton("History", null).setPositiveButton("Record", null).show()
         dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
             if (receipts.isEmpty()) {
-                message("No saved practice receipts")
+                message("No appointment receipts. View retail sales in Boustio Shop.")
                 return@setOnClickListener
             }
             val history = receipts.reversed()
@@ -803,7 +929,7 @@ class MainActivity : Activity() {
                 }
                 "$status • ${r.date} • ${staff(r.staffId)}\nCash ${money(r.cash)} • Card ${money(r.card)}\n$appointment"
             }
-            AlertDialog.Builder(this).setTitle("All practice receipts")
+            AlertDialog.Builder(this).setTitle("Appointment receipts")
                 .setItems(labels.toTypedArray()) { _, index ->
                     val r = history[index]
                     val details = buildString {
@@ -1003,7 +1129,7 @@ class MainActivity : Activity() {
             text = "Load today's practice receipts and refunds"
             setOnClickListener {
                 val rows = runCatching {
-                    PracticeLedger.totals(PracticeLedger(noBackupFilesDir).read(),
+                    PracticeLedger.totals(PracticeLedger(noBackupFilesDir).read() + shopReceipts(),
                         requireNotNull(DiaryReporting.window(today(), 0)))
                 }.getOrElse {
                     message("Cannot read practice payments")
@@ -1527,6 +1653,9 @@ class MainActivity : Activity() {
         screen("Business hub")
         text("Manage your local business tools. Online services remain isolated previews.")
         sectionLabel("Available on this device")
+        if (packageName == "com.salonbook.pro.isolated") {
+            premiumCard("›", "Boustio Shop", "Products, stock alerts and practice sales") { showShop() }
+        }
         premiumCard("›", "Business profile", "Edit local business details") { businessProfile() }
         premiumCard("▤", "Services & Prices", "Manage your local service catalogue") {
             openChild(Intent(this, ManagementActivity::class.java).putExtra("staff", false))

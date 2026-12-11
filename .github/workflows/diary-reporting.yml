@@ -3,6 +3,8 @@ on:
   push:
     branches: [boustio-release-integration]
     paths:
+      - 'app/src/main/java/com/salonbook/pro/PracticeShop.kt'
+      - 'app/src/test/java/com/salonbook/pro/PracticeShopTest.kt'
       - 'app/src/main/java/com/salonbook/pro/PracticeLedger.kt'
       - 'app/src/main/java/com/salonbook/pro/DiaryReporting.kt'
       - 'app/src/test/java/com/salonbook/pro/DiaryReportingTest.kt'
@@ -24,4 +26,4 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
-      - run: gradle --no-daemon :app:testIsolatedDebugUnitTest --tests com.salonbook.pro.DiaryReportingTest
+      - run: gradle --no-daemon :app:testIsolatedDebugUnitTest --tests com.salonbook.pro.DiaryReportingTest --tests com.salonbook.pro.PracticeShopTest
