@@ -3,7 +3,7 @@ const assert=require("node:assert/strict");
 const {randomUUID}=require("node:crypto");
 (async()=>{
  const base="http://127.0.0.1:8766";
- const login=await fetch(base+"/api/emulator/signin",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({email:"unified-android@example.test",password:"SyntheticTest123!"})});
+ const login=await fetch(base+"/api/emulator/signin",{method:"POST",headers:{"Content-Type":"application/json",Origin:base},body:JSON.stringify({email:"unified-android@example.test",password:"SyntheticTest123!"})});
  assert.equal(login.status,200);
  const {uid,token}=await login.json();assert.ok(uid&&token);
  const headers={authorization:"Bearer "+token,"Content-Type":"application/json"};
