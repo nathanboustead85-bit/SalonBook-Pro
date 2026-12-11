@@ -204,6 +204,33 @@ test('customer booking and employee calendar enforce independent identities and 
     await request(directory+'&pageSize=100',reader.token,503);
     await overflow.delete();
     await request(directory+'&pageSize=100',reader.token,200);
+    // Replace repeat appointment fixtures with distinct synthetic customer identities.
+    for(let offset=0;offset<895;offset+=25){
+      const writes=db.batch();
+      await Promise.all(Array.from({length:Math.min(25,895-offset)},async(_,j)=>{
+        const i=offset+j,id='directory-unique-'+i;
+        await auth.createUser({uid:id,email:id+'@example.test',displayName:'Synthetic customer '+i});
+        expected.add(id);
+        writes.set(collection.doc('directory-capacity-'+i),{synthetic:true,owner:id});
+      }));
+      await writes.commit();
+    }
+    assert.equal(expected.size,1000);
+    assert.equal((await collection.count().get()).data().count,5000);
+    const unique=[];let uniqueCursor=null;let uniquePages=0;
+    const uniqueStart=Date.now();
+    do{
+      const page=await request(directory+'&pageSize=100'+(uniqueCursor?'&after='+encodeURIComponent(uniqueCursor):''),reader.token,200);
+      assert.ok(page.customers.length<=100);
+      unique.push(...page.customers.map(row=>row.id));
+      assert.ok(page.nextCursor===null||page.nextCursor!==uniqueCursor);
+      uniqueCursor=page.nextCursor;
+      assert.ok(++uniquePages<15);
+    }while(uniqueCursor!==null);
+    assert.equal(unique.length,1000);
+    assert.deepEqual(new Set(unique),expected);
+    assert.deepEqual((await appointment.get()).data(),original);
+    console.log('DIRECTORY_1000_UNIQUE_VERIFIED '+unique.length+' customers '+uniquePages+' pages '+(Date.now()-uniqueStart)+'ms');
   } finally {
     await db.terminate();
     await deleteApp(app);
