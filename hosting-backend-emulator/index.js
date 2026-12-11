@@ -82,9 +82,11 @@ exports.previewApi=onRequest({region:'us-central1'},async (req,res)=>{
     }catch{return fail(503);}
   }
   if(req.path==='/api/business-customers'){
-    const {slug,pageSize,after}=req.query;
+    const {slug,pageSize,after,customerId}=req.query;
+    const exact=customerId!==undefined;
+    if(exact&&(typeof customerId!=='string'||!customerId.length||customerId.length>128||customerId.includes('/')||pageSize!==undefined||after!==undefined))return fail(400);
     const paged=pageSize!==undefined;
-    if(Object.keys(req.query).some(k=>!['slug','pageSize','after'].includes(k))||typeof slug!=='string'||!Object.hasOwn(files,slug))return fail(400);
+    if(Object.keys(req.query).some(k=>!['slug','pageSize','after','customerId'].includes(k))||typeof slug!=='string'||!Object.hasOwn(files,slug))return fail(400);
     if((paged&&(typeof pageSize!=='string'||!/^\d{1,3}$/.test(pageSize)||Number(pageSize)<1||Number(pageSize)>100))||(after!==undefined&&(!paged||typeof after!=='string'||!after.length||after.length>128||after.includes('/'))))return fail(400);
     if(claims.previewBusiness!==slug)return fail(403);
     try{
@@ -93,8 +95,9 @@ exports.previewApi=onRequest({region:'us-central1'},async (req,res)=>{
       if(!(await require('./transactions.cjs').allowed(tx,ref,{uid,business:claims.previewBusiness},'READ_CUSTOMERS')))return {status:403};
       const c=(await tx.get(ref)).data();
       if(!c||c.business.slug!==slug||c.business.acceptingBookings!==false)return {status:404};
-      const rows=await tx.get(ref.collection('appointments').limit(paged?5001:501));
-      if(rows.size>(paged?5000:500))return {status:503};
+      const appointments=ref.collection('appointments');
+      const rows=await tx.get(exact?appointments.where('owner','==',customerId).where('synthetic','==',true).limit(1):appointments.limit(paged?5001:501));
+      if(!exact&&rows.size>(paged?5000:500))return {status:503};
       let ids=[...new Set(rows.docs.map(d=>d.data()).filter(a=>a.synthetic===true&&typeof a.owner==='string').map(a=>a.owner))];
       let nextCursor=null;
       if(paged){
