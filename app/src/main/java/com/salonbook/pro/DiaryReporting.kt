@@ -40,7 +40,7 @@ internal object DiaryReporting {
         return Comparison(current, previous, summarise(entries, current), summarise(entries, previous))
     }
 
-    private fun window(today: String, period: Int): Window? {
+    fun window(today: String, period: Int): Window? {
         val date = LocalDate.parse(today)
         val start = when(period) {
             0 -> date

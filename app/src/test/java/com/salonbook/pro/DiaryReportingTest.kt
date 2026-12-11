@@ -86,4 +86,44 @@ class DiaryReportingTest {
             assertNull(DiaryReporting.tillAmount(raw))
         assertEquals("0.00", DiaryReporting.tillAmount("0")?.toPlainString())
     }
+    @get:org.junit.Rule
+    val storage = org.junit.rules.TemporaryFolder()
+
+    private fun receipt(id: String, staff: String = "a", date: String = "2026-12-11") =
+        PracticeLedger.Receipt(id, staff, java.time.LocalDate.parse(date),
+            "4.25".toBigDecimal(), "10.50".toBigDecimal())
+
+    @Test fun practicePaymentsReopenRejectDuplicatesAndRemoveIndependently() {
+        val directory = storage.newFolder()
+        val ledger = PracticeLedger(directory)
+        ledger.save(receipt("one"))
+        ledger.save(receipt("two"))
+        val reopened = PracticeLedger(directory)
+        assertEquals(listOf(receipt("one"), receipt("two")), reopened.read())
+        assertThrows(IllegalArgumentException::class.java) { reopened.save(receipt("one", "b")) }
+        reopened.remove(receipt("one"))
+        assertEquals(listOf(receipt("two")), ledger.read())
+        assertThrows(IllegalArgumentException::class.java) { ledger.save(receipt(" ")) }
+        assertThrows(IllegalArgumentException::class.java) {
+            ledger.save(receipt("zero").copy(cash = 0.toBigDecimal(), card = 0.toBigDecimal()))
+        }
+    }
+
+    @Test fun receiptTotalsUsePaymentDatesAndPreserveUnassignedStaff() {
+        val rows = listOf(receipt("one"), receipt("two"), receipt("three", ""),
+            receipt("four", "a", "2026-12-12"), receipt("five", "a", "2026-12-10"))
+        val totals = PracticeLedger.totals(rows, requireNotNull(DiaryReporting.window("2026-12-11", 0)))
+        assertEquals(listOf("a", ""), totals.map { it.staffId })
+        assertEquals(listOf(2, 1), totals.map { it.count })
+        assertEquals("8.50", totals.first().cash.toPlainString())
+        assertEquals("21.00", totals.first().card.toPlainString())
+    }
+
+    @Test fun unreadableLedgerBlocksWrites() {
+        val directory = storage.newFolder()
+        val file = java.io.File(directory, "practice-receipts-v1.json")
+        file.writeText("[broken")
+        assertThrows(org.json.JSONException::class.java) { PracticeLedger(directory).save(receipt("one")) }
+        assertEquals("[broken", file.readText())
+    }
 }

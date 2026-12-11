@@ -3,6 +3,7 @@ on:
   push:
     branches: [boustio-release-integration]
     paths:
+      - 'app/src/main/java/com/salonbook/pro/PracticeLedger.kt'
       - 'app/src/main/java/com/salonbook/pro/DiaryReporting.kt'
       - 'app/src/test/java/com/salonbook/pro/DiaryReportingTest.kt'
       - 'app/src/main/java/com/salonbook/pro/MainActivity.kt'

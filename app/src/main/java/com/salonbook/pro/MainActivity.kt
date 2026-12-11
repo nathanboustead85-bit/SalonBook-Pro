@@ -689,6 +689,111 @@ class MainActivity : Activity() {
 
     private var mediaPreviewResult: ((android.net.Uri, Int) -> Unit)? = null
 
+    private fun showPracticePayments(period: Int) {
+        if (packageName != "com.salonbook.pro.isolated") return
+        val ledger = PracticeLedger(noBackupFilesDir)
+        val receipts = runCatching { ledger.read() }.getOrElse {
+            message("Cannot read practice payments. Saving is blocked.")
+            return
+        }
+        val range = requireNotNull(DiaryReporting.window(today(), period))
+        val totals = PracticeLedger.totals(receipts, range)
+        val names = readRecords("staff").associate { it.optString("id") to it.optString("name") }
+        fun staff(id: String) = if (id.isBlank()) "Unassigned"
+            else names[id]?.takeIf { it.isNotBlank() } ?: "Unavailable staff"
+        fun money(n: java.math.BigDecimal) = "£" + n.setScale(2).toPlainString()
+        val cash = totals.fold(java.math.BigDecimal.ZERO) { sum, row -> sum + row.cash }
+        val card = totals.fold(java.math.BigDecimal.ZERO) { sum, row -> sum + row.card }
+        val summary = buildString {
+            append("Practice only • Saved on this device\nPayment dates: ${range.label()}\n")
+            append("\nTotal ${money(cash + card)}\nCash ${money(cash)} • Card ${money(card)}")
+            if (totals.isEmpty()) append("\nNo practice receipts in this period.")
+            totals.forEach { row ->
+                append("\n\n${staff(row.staffId)} • ${row.count} receipt(s) • ${money(row.cash + row.card)}")
+                append("\nCash ${money(row.cash)} • Card ${money(row.card)}")
+            }
+        }
+        val unique = bookings.groupBy { it.id }.filter { it.key.isNotBlank() && it.value.size == 1 }
+            .mapValues { it.value.single() }
+        val paid = receipts.map { it.bookingId }.toSet()
+        val available = unique.values.filter { it.id !in paid }.sortedByDescending { it.date + it.time }
+        fun describe(b: Booking) = "${b.date} ${b.time} • ${b.client} • ${b.service}"
+        val dialog = AlertDialog.Builder(this).setTitle("Practice payments")
+            .setMessage(summary).setNegativeButton("Close", null)
+            .setNeutralButton("History", null).setPositiveButton("Record", null).show()
+        dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
+            if (receipts.isEmpty()) {
+                message("No saved practice receipts")
+                return@setOnClickListener
+            }
+            val history = receipts.reversed()
+            val labels = history.map { r ->
+                val appointment = unique[r.bookingId]?.let { describe(it) } ?: "Appointment unavailable"
+                "${r.date} • ${staff(r.staffId)}\nCash ${money(r.cash)} • Card ${money(r.card)}\n$appointment"
+            }
+            AlertDialog.Builder(this).setTitle("All practice receipts")
+                .setItems(labels.toTypedArray()) { _, index ->
+                    AlertDialog.Builder(this).setTitle("Remove practice receipt?")
+                        .setMessage(labels[index] + "\nThe appointment will stay unchanged.")
+                        .setNegativeButton("Cancel", null).setPositiveButton("Remove") { _, _ ->
+                            runCatching { ledger.remove(history[index]) }
+                                .onFailure { message("Could not remove this receipt") }
+                            dialog.dismiss()
+                            showPracticePayments(period)
+                        }.show()
+                }.setNegativeButton("Close", null).show()
+        }
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            if (available.isEmpty()) {
+                message("No eligible appointments without a practice receipt")
+                return@setOnClickListener
+            }
+            AlertDialog.Builder(this).setTitle("Choose an appointment")
+                .setItems(available.map { describe(it) }.toTypedArray()) { _, index ->
+                    val booking = available[index]
+                    val form = LinearLayout(this).apply {
+                        orientation = LinearLayout.VERTICAL
+                        setPadding(dp(20), dp(8), dp(20), dp(8))
+                    }
+                    form.addView(TextView(this).apply {
+                        text = describe(booking) + "\n" + staff(booking.staffId) +
+                            "\nSaved with today's payment date. Enter 0 for an unused method. No money moves."
+                    })
+                    fun amount(title: String) = EditText(this).apply {
+                        hint = title
+                        isSaveEnabled = false
+                        importantForAutofill = android.view.View.IMPORTANT_FOR_AUTOFILL_NO
+                        inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL
+                        form.addView(this)
+                    }
+                    val cashField = amount("Cash (£)")
+                    val cardField = amount("Card (£)")
+                    val entry = AlertDialog.Builder(this).setTitle("Practice receipt")
+                        .setView(ScrollView(this).apply { addView(form) })
+                        .setNegativeButton("Cancel", null).setPositiveButton("Save", null).show()
+                    entry.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener save@{
+                        val a = DiaryReporting.tillAmount(cashField.text.toString())
+                        val b = DiaryReporting.tillAmount(cardField.text.toString())
+                        if (a == null || b == null || (a + b).signum() <= 0) {
+                            (if (a == null) cashField else cardField).error =
+                                "Enter both amounts in pounds with a positive combined total"
+                            return@save
+                        }
+                        runCatching {
+                            ledger.save(PracticeLedger.Receipt(booking.id, booking.staffId,
+                                java.time.LocalDate.parse(today()), a, b))
+                        }.onFailure {
+                            message("Unable to save. Check for an existing practice receipt.")
+                            return@save
+                        }
+                        entry.dismiss()
+                        dialog.dismiss()
+                        showPracticePayments(period)
+                    }
+                }.setNegativeButton("Cancel", null).show()
+        }
+    }
+
     private fun showTillCheck() {
         if (packageName != "com.salonbook.pro.isolated") return
         val form = LinearLayout(this).apply {
@@ -1312,6 +1417,9 @@ class MainActivity : Activity() {
                     }
                 }
                 if (packageName == "com.salonbook.pro.isolated") {
+                    homeAction("Practice payments", "Record sample receipts and review employee totals for the selected period") {
+                        showPracticePayments(period.selectedItemPosition.coerceIn(0, 3))
+                    }
                     homeAction("Check the till", "Practice with sample figures • Nothing is saved") { showTillCheck() }
                 }
                 homeAction("View appointments", "Inspect the existing local diary") { showAppointments() }
