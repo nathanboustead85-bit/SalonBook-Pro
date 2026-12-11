@@ -1,5 +1,5 @@
 const assert=require('node:assert/strict');
-const {spawn}=require('node:child_process');
+const {spawn,execFileSync}=require('node:child_process');
 const {initializeApp}=require('firebase-admin/app');
 const {getAuth}=require('firebase-admin/auth');
 const {getFirestore}=require('firebase-admin/firestore');
@@ -355,11 +355,17 @@ const {getFirestore}=require('firebase-admin/firestore');
  });
  await new Promise(resolve=>server.listen(18765,'127.0.0.1',resolve));
  try{
+  execFileSync('adb',['logcat','-c']);
   const code=await new Promise((resolve,reject)=>{
    const child=spawn('gradle',['--no-daemon',':app:connectedNetworkEmulatorDebugAndroidTest','-Pandroid.testInstrumentationRunnerArguments.permissionMode=screen','--rerun-tasks'],{stdio:'inherit'});
    child.on('error',reject);child.on('exit',resolve);
   });
   assert.equal(code,0);
+  const screenLogs=execFileSync('adb',['logcat','-d','-s','BoustioEmployee:I'],{encoding:'utf8',maxBuffer:4*1024*1024});
+  for(const marker of ['CUSTOMER_SEARCH_SCREEN_VERIFIED','OFFLINE_PERMISSION_WITHDRAWAL_VERIFIED']){
+   assert.ok(screenLogs.includes(marker),'Missing device evidence: '+marker);
+   console.log(marker);
+  }
   assert.equal(newStage,3,'New business screen lifecycle must execute');
   assert.equal(raceVerified,true,'Concurrent booking stage must execute');
   assert.equal(modificationVerified,true,'Concurrent modification stage must execute');
