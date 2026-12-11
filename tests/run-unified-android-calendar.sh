@@ -130,8 +130,11 @@ timeout 5s adb logcat -d -s BoustioSync:I | grep FORCE_STOP_CALENDAR_RECOVERED
 echo "Force-stop calendar recovery verification passed"
 
 # Use the installed APKs directly so Gradle cannot reinstall or clear app data between sessions.
-runner=$(adb shell pm list instrumentation | tr -d '\r' | sed -n 's/^instrumentation:\(.*\) (target=uk.co.boustio.staging)$/\1/p')
-test -n "$runner"
+# Gradle may uninstall test APKs after connected tests; explicitly install both before seeding.
+gradle --no-daemon :staging-android:installDebug :staging-android:installDebugAndroidTest -PfirebaseEmulatorInstrumentation
+adb shell pm list instrumentation
+runner=$(adb shell pm list instrumentation | tr -d '\r' | awk '/target=uk.co.boustio.staging[)]/ {sub(/^instrumentation:/,"",$1); print $1}')
+test -n "$runner" || { echo "Staging instrumentation runner not installed" >&2; exit 1; }
 for mode in persistSessionSeed persistSessionRestore; do
   adb shell am force-stop uk.co.boustio.staging
   if adb shell pidof uk.co.boustio.staging | grep -q '[0-9]'; then exit 1; fi
