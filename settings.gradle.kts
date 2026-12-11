@@ -16,6 +16,7 @@ dependencyResolutionManagement {
                 includeGroup("org.hamcrest")
                 includeGroup("org.json")
                 includeGroup("org.robolectric")
+                includeModule("io.grpc", "grpc-android")
                 if ((providers.gradleProperty("firebaseEmulatorInstrumentation").isPresent || providers.gradleProperty("stagingSdkPreparation").isPresent)) {
                     includeGroup("org.jetbrains.kotlin")
                     includeGroup("org.jetbrains.kotlinx")
