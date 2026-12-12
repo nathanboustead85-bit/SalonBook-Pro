@@ -1906,6 +1906,110 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun showEmployeePerformance(period: Int = 2) {
+        if (packageName != "com.salonbook.pro.isolated") return
+        val ledger = PracticeLedger(noBackupFilesDir)
+        val staff = readRecords("staff").filter { it.optString("id").isNotBlank() }
+        val directory = staff.groupBy { it.optString("id") }
+        val date = today()
+        val range = requireNotNull(DiaryReporting.window(date, period))
+        val entries = bookings.map { DiaryReporting.Entry(it.date, it.price, it.staffId) }
+        kotlin.concurrent.thread(name = "employee-performance") {
+            val data = runCatching {
+                val receipts = ledger.read()
+                val payments = PracticeLedger.totals(receipts, range).associateBy { it.staffId }
+                val commissions = PracticeLedger.commissions(receipts, range)
+                val scheduled = DiaryReporting.byStaff(entries, date, period).associate { it.staffId to it.summary }
+                Triple(payments, commissions, scheduled)
+            }.getOrNull()
+            val rates = runCatching { ledger.rates() }.getOrNull()
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                if (data == null) { message("Employee report unavailable. Check practice receipts."); return@runOnUiThread }
+                val (payments, estimates, scheduled) = data
+                val zero = java.math.BigDecimal.ZERO
+                fun money(n: java.math.BigDecimal) = (if (n.signum() < 0) "−£" else "£") + n.abs().setScale(2).toPlainString()
+                val ids = (directory.keys + payments.keys + scheduled.keys).sortedByDescending { payments[it]?.net ?: zero }
+                val list = ListView(this)
+                val header = TextView(this).apply {
+                    setTextColor(BoustioDesign.deepTeal)
+                    setPadding(dp(18), dp(12), dp(18), dp(12))
+                    textSize = 15f
+                    text = buildString {
+                        append(range.label())
+                        append("\nScheduled values use appointment dates. Receipts and refunds use transaction dates.")
+                        append("\nCommission uses the rate saved with each appointment receipt. Refunds reverse that estimate. Retail and unassigned receipts are excluded. No payroll payments are made.")
+                        append(if (rates == null) "\nRate settings unavailable." else "\nTap a current employee to set a rate for new receipts.")
+                        if (ids.isEmpty()) append("\nNo staff or activity in this period.")
+                    }
+                }
+                list.addHeaderView(header, null, false)
+                fun name(id: String): String = when {
+                    id.isBlank() -> "Unassigned"
+                    directory[id]?.size != 1 -> "Unavailable staff • ${id.takeLast(6)}"
+                    else -> directory.getValue(id).single().optString("name").ifBlank { "Staff" } + " • " + id.takeLast(6)
+                }
+                val labels = ids.map { id ->
+                    val sales = payments[id]
+                    val estimate = estimates[id]
+                    val diary = scheduled[id]
+                    buildString {
+                        append(name(id))
+                        append("\nScheduled: ${diary?.count ?: 0} • ${money(diary?.total ?: zero)}")
+                        if ((diary?.unknown ?: 0) > 0) append(" • ${diary?.unknown} missing prices")
+                        append("\nReceipts: ${sales?.count ?: 0} • Net ${money(sales?.net ?: zero)}")
+                        if (sales != null) {
+                            append("\nCash ${money(sales.cash)} • Card ${money(sales.card)}")
+                            append("\nRefunds ${money(sales.cashRefunds + sales.cardRefunds)}")
+                        }
+                        if (id.isNotBlank()) {
+                            if (directory[id]?.size == 1 && rates != null)
+                                append("\nNew receipt rate: " + (rates[id]?.let { "${it.toPlainString()}%" } ?: "Not set"))
+                            if (estimate != null) {
+                                if (estimate.missing == 0) append("\nCommission estimate: ${money(estimate.estimated)}")
+                                else append("\nPartial estimate: ${money(estimate.estimated)} • ${estimate.missing} receipt(s) without rates")
+                            }
+                        }
+                    }
+                }
+                list.adapter = ArrayAdapter(this, android.R.layout.simple_list_item_1, labels)
+                val periods = arrayOf("Today", "This week", "This month", "This year")
+                val dialog = AlertDialog.Builder(this).setTitle("Practice • ${periods[period]}").setView(list)
+                    .setNegativeButton("Close", null).setPositiveButton("Change period") { _, _ ->
+                        AlertDialog.Builder(this).setTitle("Employee performance").setItems(periods) { _, choice ->
+                            showEmployeePerformance(choice)
+                        }.show()
+                    }.show()
+                list.setOnItemClickListener { _, _, index, _ ->
+                    val id = ids.getOrNull(index - 1) ?: return@setOnItemClickListener
+                    if (rates == null || id.isBlank() || directory[id]?.size != 1) return@setOnItemClickListener
+                    val input = EditText(this).apply {
+                        hint = "Percentage (0 to 100)"
+                        inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL
+                        setText(rates[id]?.toPlainString().orEmpty())
+                        isSaveEnabled = false
+                    }
+                    val editor = AlertDialog.Builder(this).setTitle(name(id))
+                        .setMessage("Practice commission for new receipts only. Leave blank to remove the rate. Enter 0 for a confirmed zero rate.")
+                        .setView(input).setNegativeButton("Cancel", null).setPositiveButton("Save", null).show()
+                    editor.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                        val raw = input.text.toString().trim()
+                        val rate = DiaryReporting.tillAmount(raw)
+                        if (raw.isNotEmpty() && (rate == null || rate > java.math.BigDecimal("100"))) {
+                            input.error = "Use 0 to 100 with up to two decimal places"
+                            return@setOnClickListener
+                        }
+                        runCatching { ledger.setRate(id, rate) }
+                            .onFailure { message("Rate could not be saved."); return@setOnClickListener }
+                        editor.dismiss()
+                        dialog.dismiss()
+                        showEmployeePerformance(period)
+                    }
+                }
+            }
+        }
+    }
+
     private fun showPracticePayments(period: Int) {
         if (packageName != "com.salonbook.pro.isolated") return
         val ledger = PracticeLedger(noBackupFilesDir)
@@ -1979,6 +2083,7 @@ class MainActivity : Activity() {
                         r.refunds.forEach { event ->
                             append("\nRefund ${event.date} • Cash ${money(event.cash)} • Card ${money(event.card)}")
                         }
+                        r.rate?.let { append("\nCommission rate at recording: ${it.toPlainString()}%") }
                         if (r.voided == null) append("\nRemaining: cash ${money(r.cashLeft)} • card ${money(r.cardLeft)}")
                     }
                     fun refresh() {
@@ -2726,6 +2831,7 @@ class MainActivity : Activity() {
             premiumCard("›", "Business expenses", "Schedule monthly overheads and record practice payments") { showExpenses() }
             premiumCard("›", "Accountant export", "Custom date range • Preview and save practice reports") { showAccountantExport() }
             premiumCard("›", "Trends & payments", "Six-month cash flow, due dates and UK personal tax years") { showFinancialOverview() }
+            premiumCard("›", "Employee performance", "Appointment values, receipts and practice commission rates") { showEmployeePerformance() }
             premiumCard("›", "Business performance", "Compare monthly receipts, supplier payments and cash flow") { showBusinessPerformance() }
             premiumCard("›", "Supplier invoices", "Practice payments, due dates and balances") { showSupplierInvoices() }
             premiumCard("›", "Shop reports", "Best sellers, stock review, delivery costs and CSV exports") { showShopReports() }

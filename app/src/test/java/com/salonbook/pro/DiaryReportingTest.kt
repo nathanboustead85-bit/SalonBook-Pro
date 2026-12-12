@@ -220,4 +220,53 @@ class DiaryReportingTest {
         assertThrows(org.json.JSONException::class.java) { PracticeLedger(directory).saveCashUp(sampleCashUp()) }
         assertEquals("[{}]", file.readText())
     }
+
+    @Test fun rateChangesOnlyAffectNewReceiptsAndZeroDiffersFromMissing() {
+        val ledger = PracticeLedger(storage.root)
+        ledger.save(receipt("before"))
+        ledger.setRate("a", "10.00".toBigDecimal())
+        ledger.save(receipt("first"))
+        ledger.setRate("a", "20.00".toBigDecimal())
+        ledger.save(receipt("second"))
+        ledger.setRate("b", "0.00".toBigDecimal())
+        ledger.save(receipt("zero", "b"))
+        ledger.setRate("a", null)
+        val reopened = PracticeLedger(storage.root)
+        assertNull(reopened.rates()["a"])
+        val entries = reopened.read()
+        val window = requireNotNull(DiaryReporting.window("2026-12-11", 0))
+        val report = PracticeLedger.commissions(entries, window)
+        assertEquals(1, report.getValue("a").missing)
+        assertEquals("4.43", report.getValue("a").estimated.toPlainString())
+        assertEquals(0, report.getValue("b").missing)
+        assertEquals(0, report.getValue("b").estimated.signum())
+        assertEquals("10.00", entries[1].rate?.toPlainString())
+        assertThrows(IllegalArgumentException::class.java) { ledger.setRate("a", "100.01".toBigDecimal()) }
+        assertThrows(IllegalArgumentException::class.java) { ledger.setRate("a", "-1.00".toBigDecimal()) }
+        assertThrows(IllegalArgumentException::class.java) { ledger.setRate("a", "2.555".toBigDecimal()) }
+        assertThrows(IllegalArgumentException::class.java) { ledger.setRate("", "1.00".toBigDecimal()) }
+    }
+
+    @Test fun roundedRefundReversalsReconcileAcrossPeriodsAndExcludeRetailVoidsAndUnassigned() {
+        val ledger = PracticeLedger(storage.root)
+        ledger.setRate("a", "50.00".toBigDecimal())
+        val day = receipt("one").date
+        val zero = "0.00".toBigDecimal()
+        ledger.save(receipt("one").copy(cash = "0.03".toBigDecimal(), card = zero))
+        ledger.setRate("a", "100.00".toBigDecimal())
+        for (offset in 1L..3L) {
+            ledger.refund(ledger.read().single(), PracticeLedger.Refund(day.plusDays(offset), "0.01".toBigDecimal(), zero))
+        }
+        val rows = ledger.read() + listOf(receipt("unassigned", ""), receipt("retail", PracticeShop.RETAIL),
+            receipt("void").copy(voided = day))
+        val amounts = (0L..3L).map {
+            val window = DiaryReporting.Window(day.plusDays(it), day.plusDays(it + 1))
+            val report = PracticeLedger.commissions(rows, window)
+            assertEquals(setOf("a"), report.keys)
+            report.getValue("a").estimated.toPlainString()
+        }
+        assertEquals(listOf("0.02", "-0.01", "0.00", "-0.01"), amounts)
+        val full = PracticeLedger.commissions(rows, DiaryReporting.Window(day, day.plusDays(4)))
+        assertEquals(0, full.getValue("a").estimated.signum())
+    }
 }

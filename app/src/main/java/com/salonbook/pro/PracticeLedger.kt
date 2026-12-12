@@ -21,11 +21,13 @@ internal class PracticeLedger(directory: File) {
 
     data class Receipt(val bookingId: String, val staffId: String, val date: LocalDate,
                        val cash: BigDecimal, val card: BigDecimal,
-                       val refunds: List<Refund> = emptyList(), val voided: LocalDate? = null) {
+                       val refunds: List<Refund> = emptyList(), val voided: LocalDate? = null,
+                       val rate: BigDecimal? = null) {
         val cashLeft = refunds.fold(cash) { balance, r -> balance - r.cash }
         val cardLeft = refunds.fold(card) { balance, r -> balance - r.card }
 
         init {
+            require(rate == null || (staffId.isNotBlank() && validRate(rate)))
             require(cashLeft.signum() >= 0 && cardLeft.signum() >= 0)
             require(voided == null || (refunds.isEmpty() && voided >= date))
             require(refunds.firstOrNull()?.date?.let { it >= date } != false)
@@ -41,7 +43,35 @@ internal class PracticeLedger(directory: File) {
         val net = cash + card - cashRefunds - cardRefunds
     }
 
+    data class Commission(val estimated: BigDecimal, val missing: Int)
+
     companion object {
+        private fun validRate(rate: BigDecimal) = rate.scale() in 0..2 &&
+            rate.signum() >= 0 && rate <= BigDecimal("100")
+
+        // Compare rounded entitlements at both boundaries so a full refund reverses every penny.
+        fun commissions(receipts: List<Receipt>, range: DiaryReporting.Window): Map<String, Commission> {
+            val rows = receipts.filter { r ->
+                r.voided == null && r.staffId.isNotBlank() && r.staffId != PracticeShop.RETAIL &&
+                    ((r.date >= range.start && r.date < range.endExclusive) ||
+                        r.refunds.any { it.date >= range.start && it.date < range.endExclusive })
+            }
+            return rows.groupBy { it.staffId }.mapValues { (_, entries) ->
+                var amount = BigDecimal("0.00")
+                for (entry in entries) {
+                    val rate = entry.rate ?: continue
+                    fun before(day: LocalDate): BigDecimal {
+                        if (entry.date >= day) return BigDecimal.ZERO
+                        val balance = entry.refunds.filter { it.date < day }
+                            .fold(entry.cash + entry.card) { sum, event -> sum - event.cash - event.card }
+                        return balance.multiply(rate).movePointLeft(2).setScale(2, java.math.RoundingMode.HALF_UP)
+                    }
+                    amount += before(range.endExclusive) - before(range.start)
+                }
+                Commission(amount, entries.count { it.rate == null })
+            }
+        }
+
         /** Daily aggregates only. No user-entered text or identifiers enter the CSV. */
         fun dailyCsv(rows: List<Receipt>, range: DiaryReporting.Window): String? {
             val days = sortedMapOf<LocalDate, MutableList<Receipt>>()
@@ -82,6 +112,36 @@ internal class PracticeLedger(directory: File) {
         }
     }
 
+    private val rateFile = File(directory, "practice-commission-rates-v1.json")
+
+    fun rates(): Map<String, BigDecimal> {
+        if (Files.notExists(rateFile.toPath())) return emptyMap()
+        val array = JSONArray(rateFile.readText())
+        val rates = mutableMapOf<String, BigDecimal>()
+        for (i in 0 until array.length()) {
+            val row = array.getJSONObject(i)
+            val id = row.get("staff") as String
+            val rate = requireNotNull(DiaryReporting.tillAmount(row.get("rate") as String))
+            require(id.isNotBlank() && id != PracticeShop.RETAIL && validRate(rate) && id !in rates)
+            rates[id] = rate
+        }
+        return rates
+    }
+
+    fun setRate(id: String, rate: BigDecimal?) = synchronized(PracticeLedger::class.java) {
+        require(id.isNotBlank() && id != PracticeShop.RETAIL)
+        val current = rates().toMutableMap()
+        if (rate == null) current.remove(id) else {
+            require(validRate(rate))
+            current[id] = rate.setScale(2)
+        }
+        val rows = JSONArray()
+        current.forEach { (staff, value) ->
+            rows.put(JSONObject().put("staff", staff).put("rate", value.toPlainString()))
+        }
+        writeAtomic(rateFile, rows)
+    }
+
     fun read() = history().filter { it.voided == null }
 
     fun history(): List<Receipt> {
@@ -103,7 +163,8 @@ internal class PracticeLedger(directory: File) {
             }
             Receipt(id, field("staff"), LocalDate.parse(field("date")),
                 requireNotNull(DiaryReporting.tillAmount(field("cash"))),
-                requireNotNull(DiaryReporting.tillAmount(field("card"))), refunds, voided)
+                requireNotNull(DiaryReporting.tillAmount(field("card"))), refunds, voided,
+                if (row.has("rate")) requireNotNull(DiaryReporting.tillAmount(field("rate"))) else null)
         }
     }
 
@@ -111,7 +172,9 @@ internal class PracticeLedger(directory: File) {
         val rows = history()
         require(receipt.refunds.isEmpty() && receipt.voided == null)
         require(rows.none { it.voided == null && it.bookingId == receipt.bookingId })
-        write(rows + receipt)
+        require(receipt.rate == null)
+        val rate = if (receipt.staffId.isBlank()) null else rates()[receipt.staffId]
+        write(rows + receipt.copy(rate = rate))
     }
 
     fun remove(receipt: Receipt, day: LocalDate = LocalDate.now()) = replace(receipt, receipt.copy(voided = day))
@@ -135,7 +198,7 @@ internal class PracticeLedger(directory: File) {
                 events.put(JSONObject().put("date", event.date.toString())
                     .put("cash", event.cash.toPlainString()).put("card", event.card.toPlainString()))
             }
-            array.put(JSONObject().put("refunds", events).put("voided", r.voided?.toString()).put("booking", r.bookingId).put("staff", r.staffId)
+            array.put(JSONObject().put("rate", r.rate?.toPlainString()).put("refunds", events).put("voided", r.voided?.toString()).put("booking", r.bookingId).put("staff", r.staffId)
                 .put("date", r.date.toString()).put("cash", r.cash.toPlainString())
                 .put("card", r.card.toPlainString()))
         }
