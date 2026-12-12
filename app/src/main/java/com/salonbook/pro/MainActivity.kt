@@ -764,7 +764,7 @@ class MainActivity : Activity() {
         val options = ShopReports.Report.values()
         fun export(report: ShopReports.Report) {
             val available = when (report) {
-                ShopReports.Report.STOCK -> state.products.isNotEmpty()
+                ShopReports.Report.STOCK, ShopReports.Report.PERFORMANCE -> state.products.isNotEmpty()
                 ShopReports.Report.SUPPLIERS -> state.suppliers.isNotEmpty()
                 ShopReports.Report.ORDERS -> state.orders.isNotEmpty()
                 ShopReports.Report.MONTHS -> months.isNotEmpty()
@@ -794,12 +794,62 @@ class MainActivity : Activity() {
                 } else append("\nEstimated cost £${month.knownCost.toPlainString()}")
             }
         }
-        AlertDialog.Builder(this).setTitle("Monthly delivery costs").setMessage(summary)
-            .setNegativeButton("Close", null).setPositiveButton("Export CSV") { _, _ ->
-                AlertDialog.Builder(this).setTitle("Choose a Shop report")
-                    .setItems(options.map { it.title }.toTypedArray()) { _, index -> export(options[index]) }
-                    .setNegativeButton("Cancel", null).show()
-            }.show()
+        fun performance(review: Boolean) {
+            val end = java.time.LocalDate.now()
+            val start = end.minusDays(29)
+            val rows = reports.performance(end)
+            val totals = state.profit(DiaryReporting.Window(start, end.plusDays(1)))
+            fun money(value: java.math.BigDecimal?) = if (value == null) "Unknown"
+                else (if (value.signum() < 0) "−£" else "£") + value.abs().setScale(2).toPlainString()
+            val ranked = rows.filter { it.netUnits > 0 }
+            val display = if (review) rows.filter { it.status != ShopReports.Availability.ACTIVE }
+                .sortedBy { if (it.status == ShopReports.Availability.SLOW) 0 else 1 } else rows
+            val intro = buildString {
+                append("Practice • $start to $end\n")
+                if (review) {
+                    append("Slow-moving means 0 or 1 unit sold with stock available throughout the period. Stockouts and limited history are shown separately.")
+                    if (display.isEmpty()) append("\nNo products to review.")
+                } else {
+                    append("Net sales ${money(totals.netSales)} • Gross profit ${money(totals.gross)}")
+                    totals.margin?.let { append(" • Margin ${it.toPlainString()}%") }
+                    if (totals.missingLines > 0) append("\nMissing recorded costs on ${totals.missingLines} sale line(s).")
+                    append("\nRanked by net units, then net sales. Returns count on their refund date.")
+                    if (ranked.isEmpty()) append("\nNo products with positive net units.")
+                }
+            }
+            val list = ListView(this)
+            list.addHeaderView(TextView(this).apply {
+                text = intro
+                setTextColor(BoustioDesign.deepTeal)
+                textSize = 16f
+                setPadding(dp(18), dp(12), dp(18), dp(12))
+            }, null, false)
+            val labels = display.mapIndexed { index, row ->
+                val rank = if (!review && row.netUnits > 0) "#${index + 1} " else ""
+                buildString {
+                    append("$rank${row.product.name} • ${row.product.stock} in stock")
+                    if (review) append("\n${row.status.label}")
+                    append("\nSold ${row.sold} • Returned ${row.returned} • Net ${row.netUnits}")
+                    append("\nSales ${money(row.profit.netSales)} • Gross profit ${money(row.profit.gross)}")
+                }
+            }
+            list.adapter = ArrayAdapter(this, android.R.layout.simple_list_item_1, labels)
+            AlertDialog.Builder(this).setTitle(if (review) "Stock review" else "Best sellers")
+                .setView(list).setNegativeButton("Close", null)
+                .setPositiveButton("Export all products") { _, _ -> export(ShopReports.Report.PERFORMANCE) }.show()
+        }
+        AlertDialog.Builder(this).setTitle("Shop reports")
+            .setItems(arrayOf("Best sellers • 30 days", "Stock review • 30 days", "Monthly delivery costs", "Export CSV")) { _, index ->
+                when (index) {
+                    0 -> performance(false)
+                    1 -> performance(true)
+                    2 -> AlertDialog.Builder(this).setTitle("Monthly delivery costs").setMessage(summary)
+                        .setNegativeButton("Close", null).setPositiveButton("Export CSV") { _, _ -> export(ShopReports.Report.MONTHS) }.show()
+                    else -> AlertDialog.Builder(this).setTitle("Choose a Shop report")
+                        .setItems(options.map { it.title }.toTypedArray()) { _, selected -> export(options[selected]) }
+                        .setNegativeButton("Cancel", null).show()
+                }
+            }.setNegativeButton("Close", null).show()
     }
 
     private fun showPurchasing() {
@@ -2113,7 +2163,7 @@ class MainActivity : Activity() {
         if (packageName == "com.salonbook.pro.isolated") {
             premiumCard("›", "Boustio Shop", "Products, stock alerts and practice sales") { showShop() }
             premiumCard("›", "Suppliers & orders", "Local purchase orders and partial deliveries") { showPurchasing() }
-            premiumCard("›", "Shop reports", "Monthly delivery costs and local CSV exports") { showShopReports() }
+            premiumCard("›", "Shop reports", "Best sellers, stock review, delivery costs and CSV exports") { showShopReports() }
         }
         premiumCard("›", "Business profile", "Edit local business details") { businessProfile() }
         premiumCard("▤", "Services & Prices", "Manage your local service catalogue") {

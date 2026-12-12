@@ -186,12 +186,12 @@ internal class PracticeShop(directory: File) {
                 it.barcode.contains(term) }.sortedBy { it.name.lowercase(Locale.ROOT) }
         }
 
-        fun profit(range: DiaryReporting.Window): Profit {
+        fun profit(range: DiaryReporting.Window, lines: List<Sale> = sales): Profit {
             fun inside(date: LocalDate) = date >= range.start && date < range.endExclusive
             var net = BigDecimal("0.00")
             var costs = BigDecimal("0.00")
             var missing = 0
-            for (line in sales) {
+            for (line in lines) {
                 val sold = if (inside(line.date)) line.quantity else 0
                 val refunds = line.returns.filter { inside(it.day) }
                 net += line.price.multiply((sold - refunds.sumOf { it.units }).toBigDecimal())
@@ -394,7 +394,8 @@ internal class PracticeShop(directory: File) {
 internal class ShopReports(private val state: PracticeShop.State) {
     enum class Report(val title: String, val request: Int) {
         STOCK("Stock valuation", 7192), SUPPLIERS("Supplier summary", 7193),
-        ORDERS("Purchase order lines", 7194), MONTHS("Monthly delivery costs", 7195)
+        ORDERS("Purchase order lines", 7194), MONTHS("Monthly delivery costs", 7195),
+        PERFORMANCE("Product performance • 30 days", 7196)
     }
 
     data class Month(val month: java.time.YearMonth, val units: Long,
@@ -419,6 +420,40 @@ internal class ShopReports(private val state: PracticeShop.State) {
             }.sortedByDescending { it.month }
     }
 
+    enum class Availability(val label: String) {
+        EMPTY("Out of stock"), LIMITED("Limited stock history"), GAP("Stockout during period"),
+        SLOW("Slow-moving"), ACTIVE("Active")
+    }
+
+    data class Performance(val product: PracticeShop.Product, val sold: Long, val returned: Long,
+                           val profit: PracticeShop.Profit, val status: Availability) {
+        val netUnits = sold - returned
+    }
+
+    fun performance(today: LocalDate): List<Performance> {
+        val start = today.minusDays(29)
+        val range = DiaryReporting.Window(start, today.plusDays(1))
+        val sales = state.sales.groupBy { it.productId }
+        val movements = state.movements.groupBy { it.productId }
+        return state.products.map { product ->
+            val lines = sales[product.id].orEmpty()
+            val history = movements[product.id].orEmpty()
+            val sold = lines.filter { it.date in start..today }.sumOf { it.quantity.toLong() }
+            val returned = lines.sumOf { line ->
+                line.returns.filter { it.day in start..today }.sumOf { it.units.toLong() }
+            }
+            val status = when {
+                product.stock == 0 -> Availability.EMPTY
+                history.none { it.day < start } || history.any { it.day > today } -> Availability.LIMITED
+                history.any { it.day >= start && (it.before == 0 || it.after == 0) } -> Availability.GAP
+                sold <= 1L -> Availability.SLOW
+                else -> Availability.ACTIVE
+            }
+            Performance(product, sold, returned, state.profit(range, lines), status)
+        }.sortedWith(compareByDescending<Performance> { it.netUnits }
+            .thenByDescending { it.profit.netSales }.thenBy { it.product.name.lowercase(Locale.ROOT) })
+    }
+
     private fun cell(value: Any?): String {
         if (value == null) return "Unknown"
         if (value is BigDecimal) return value.setScale(2).toPlainString()
@@ -429,7 +464,7 @@ internal class ShopReports(private val state: PracticeShop.State) {
         return "\"" + safe.replace("\"", "\"\"") + "\""
     }
 
-    fun csv(report: Report): String? {
+    fun csv(report: Report, today: LocalDate = LocalDate.now()): String? {
         val out = StringBuilder()
         var count = 0
         fun row(vararg data: Any?) {
@@ -471,6 +506,13 @@ internal class ShopReports(private val state: PracticeShop.State) {
                     row(line.reference, line.day, suppliers.getValue(line.supplierId), products.getValue(line.productId),
                         line.units, line.received, line.outstanding, line.units - line.received - line.outstanding,
                         line.unitCost, cost(line, line.units), cost(line, line.received), cost(line, line.outstanding))
+                }
+            }
+            Report.PERFORMANCE -> {
+                out.append("Mode,Start,End,Product,Category,Units sold,Units returned,Net units,Net sales GBP,Gross profit GBP,Margin percent,Stock,Review\r\n")
+                performance(today).forEach {
+                    row(today.minusDays(29), today, it.product.name, it.product.category, it.sold, it.returned,
+                        it.netUnits, it.profit.netSales, it.profit.gross, it.profit.margin, it.product.stock, it.status.label)
                 }
             }
             Report.MONTHS -> {

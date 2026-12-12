@@ -383,4 +383,48 @@ class PracticeShopTest {
         val empty = ShopReports(PracticeShop.State(emptyList(), emptyList()))
         ShopReports.Report.values().forEach { assertNull(empty.csv(it)) }
     }
+
+    @Test fun performanceRanksByNetUnitsThenSalesAndCountsPriorPeriodRefunds() {
+        val other = product.copy(id = "b", name = "Oil")
+        val third = product.copy(id = "c", name = "Cream")
+        fun sale(id: String, item: PracticeShop.Product, ago: Long, units: Int, price: String) =
+            PracticeShop.Sale(id, day.minusDays(ago), item.id, item.name, price.toBigDecimal(), units, false,
+                cost = "1.00".toBigDecimal())
+        val sales = listOf(sale("a1", product, 29, 3, "5.00"),
+            sale("a2", product, 30, 10, "2.00").copy(returns = listOf(PracticeShop.Return(day, 1, true))),
+            sale("b1", other, 0, 2, "7.00"), sale("c1", third, 0, 3, "2.00"),
+            sale("future", product, -1, 20, "5.00"))
+        val state = PracticeShop.State(listOf(product, other, third), sales)
+        val reports = ShopReports(state)
+        val rows = reports.performance(day)
+        assertEquals(listOf("c", "b", "id"), rows.map { it.product.id })
+        assertEquals(3L, rows.last().sold)
+        assertEquals(1L, rows.last().returned)
+        assertEquals("13.00", rows.last().profit.netSales.toPlainString())
+        assertEquals("11.00", rows.last().profit.gross?.toPlainString())
+        val overall = state.profit(DiaryReporting.Window(day.minusDays(29), day.plusDays(1)))
+        assertEquals(overall.gross, rows.sumOf { requireNotNull(it.profit.gross) })
+        val csv = requireNotNull(reports.csv(ShopReports.Report.PERFORMANCE, day))
+        assertTrue(csv.contains(",3,1,2,13.00,11.00,84.62,"))
+    }
+
+    @Test fun slowStockRequiresEvidenceOfContinuousAvailability() {
+        val old = day.minusDays(30)
+        fun score(stock: Int, events: List<PracticeShop.Movement>, units: Int = 0): ShopReports.Availability {
+            val sales = if (units == 0) emptyList() else listOf(
+                PracticeShop.Sale("line", day, product.id, product.name, product.price, units, false))
+            return ShopReports(PracticeShop.State(listOf(product.copy(stock = stock)), sales, events))
+                .performance(day).single().status
+        }
+        val opening = PracticeShop.Movement(product.id, product.name, old, 0, 5, PracticeShop.Reason.OPENING)
+        val gap = opening.copy(day = day.minusDays(6), before = 5, after = 0, reason = PracticeShop.Reason.LOSS)
+        val delivery = opening.copy(day = day, reason = PracticeShop.Reason.DELIVERY)
+        assertEquals(ShopReports.Availability.LIMITED, score(5, emptyList()))
+        assertEquals(ShopReports.Availability.LIMITED, score(5, listOf(opening.copy(day = day))))
+        assertEquals(ShopReports.Availability.EMPTY, score(0, listOf(opening, gap)))
+        assertEquals(ShopReports.Availability.GAP, score(5, listOf(opening, gap, delivery)))
+        assertEquals(ShopReports.Availability.SLOW, score(5, listOf(opening)))
+        assertEquals(ShopReports.Availability.SLOW, score(5, listOf(opening), 1))
+        assertEquals(ShopReports.Availability.ACTIVE, score(5, listOf(opening), 2))
+    }
 }
