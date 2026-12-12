@@ -1039,4 +1039,21 @@ class PracticeShopTest {
         assertTrue(PracticeLedger.followUps(receipts, visits + visit("single", 4), names, day).none { it.id == "b" })
         assertThrows(IllegalArgumentException::class.java) { PracticeLedger.followUps(receipts, visits, names, day, 0) }
     }
+
+    @Test fun cancellationMatchesOnlyFutureSlotsContainedWithinFreedStaffTime() {
+        val vacancy = PracticeLedger.Vacancy(day.toString(), "10:00", 60, "staff")
+        val now = day.atTime(9, 30)
+        val slot = AvailabilityEngine.Slot(day.toString(), "10:15", "staff", "cut", 45)
+        fun fits(candidate: AvailabilityEngine.Slot) = vacancy.fits(day.toString(), "09:00", candidate, now)
+        assertTrue(fits(slot))
+        assertTrue(fits(slot.copy(time = "10:00", durationMinutes = 60)))
+        assertFalse(fits(slot.copy(time = "09:45")))
+        assertFalse(fits(slot.copy(durationMinutes = 46)))
+        assertFalse(fits(slot.copy(durationMinutes = 0)))
+        assertFalse(fits(slot.copy(staffId = "other")))
+        assertFalse(fits(slot.copy(date = day.plusDays(1).toString())))
+        assertFalse(vacancy.fits(day.toString(), "10:30", slot, now))
+        assertFalse(vacancy.fits(day.toString(), "10:15", slot, day.atTime(10, 15)))
+        assertFalse(vacancy.fits(day.toString(), "invalid", slot, now))
+    }
 }

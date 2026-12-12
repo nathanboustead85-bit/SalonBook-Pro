@@ -3690,6 +3690,49 @@ class MainActivity : Activity() {
         dialog.show()
     }
 
+    private fun waitingSlots(request: JSONObject, vacancy: PracticeLedger.Vacancy? = null): List<AvailabilityEngine.Slot> {
+        if (packageName != "com.salonbook.pro.isolated") return emptyList()
+        val now = java.time.LocalDateTime.now()
+        val day = request.optString("date")
+        val earliest = request.optString("time")
+        val service = request.optString("serviceId")
+        if (vacancy != null && day != vacancy.day) return emptyList()
+        return runCatching {
+            val minimum = java.time.LocalDateTime.parse(day + "T" + earliest)
+            val services = prefs.getString("services", "[]") ?: "[]"
+            val staff = prefs.getString("staff", "[]") ?: "[]"
+            val diary = prefs.getString("bookings", "[]") ?: "[]"
+            readRecords("staff").map { it.optString("id") }.filter { it.isNotBlank() && (vacancy == null || it == vacancy.staff) }
+                .flatMap { id -> AvailabilityEngine.availableSlots(day, id, service, services, staff, diary) }
+                .filter { slot ->
+                    val at = java.time.LocalDateTime.parse(day + "T" + slot.time)
+                    at > now && at >= minimum && (vacancy == null || vacancy.fits(day, earliest, slot, now))
+                }.sortedBy { it.time }
+        }.getOrDefault(emptyList())
+    }
+
+    private fun previewOpening(request: JSONObject, slot: AvailabilityEngine.Slot, vacancy: PracticeLedger.Vacancy?) {
+        if (packageName != "com.salonbook.pro.isolated") return
+        val current = readRecords("local_waiting_list_v1").singleOrNull { it.optString("id") == request.optString("id") }
+        if (current == null || current.toString() != request.toString() || slot !in waitingSlots(current, vacancy)) {
+            message("Request or availability changed. Check again.")
+            return
+        }
+        val id = current.optString("customerId")
+        val contacts = readRecords("client_records_v1")
+        val choices = runCatching { PracticeLedger(noBackupFilesDir).preferences() }.getOrNull()
+        val sample = "Hi Alex, a possible opening is available on ${slot.date} at ${slot.time}. Please contact us to confirm."
+        val channels = PracticeLedger.MarketingChannel.values().filter { channel ->
+            val rows = contacts.map { it.optString("id") to (it.opt(channel.field) as? String).orEmpty() }
+            id.isNotBlank() && id in customerDirectory() && choices?.audience(setOf(id), rows, channel, sample)?.previewReady == true
+        }
+        val preview = if (channels.isEmpty()) "Preview blocked. Check the customer link and communication preferences."
+            else channels.joinToString(" • ") { it.label } + "\nFictional example\n" + sample
+        AlertDialog.Builder(this).setTitle("Practice opening • ${slot.time}")
+            .setMessage(preview + "\n\nConsent is unverified. No messages sent or slots reserved.")
+            .setPositiveButton("Close", null).show()
+    }
+
     private fun showWaitingList() {
         text("Local waiting list. Suggestions are not reservations. No customer notifications are sent.")
         homeAction("Business recommendations", "Review today’s diary and waiting list") { showBusinessRecommendations() }
@@ -3713,17 +3756,32 @@ class MainActivity : Activity() {
             val service = Spinner(this).apply { adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, services.map { it.optString("name") }) }
             val date = EditText(this).apply { hint = "Preferred date YYYY-MM-DD"; setText(today()) }
             val time = EditText(this).apply { hint = "Earliest time HH:MM"; setText("09:00") }
+            val links = if (packageName == "com.salonbook.pro.isolated") shopCustomerPicker() else null
+            links?.let { (picker, _) ->
+                picker.contentDescription = "Optional waiting customer link"
+                name.hint = "Name if no customer selected"
+                picker.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+                    override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
+                        name.visibility = if (position == 0) View.VISIBLE else View.GONE
+                    }
+                    override fun onNothingSelected(parent: AdapterView<*>?) { name.visibility = View.VISIBLE }
+                }
+                form.addView(picker)
+            }
             form.addView(name); form.addView(service); form.addView(date); form.addView(time)
-            val dialog = AlertDialog.Builder(this).setTitle("Waiting customer").setView(form).setNegativeButton("Cancel", null).setPositiveButton("Save", null).create()
+            val dialog = AlertDialog.Builder(this).setTitle("Waiting customer").setView(ScrollView(this).apply { addView(form) }).setNegativeButton("Cancel", null).setPositiveButton("Save", null).create()
             dialog.setOnShowListener {
                 dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
                     val day = runCatching { java.time.LocalDate.parse(date.text.toString().trim()) }.getOrNull()
                     val start = runCatching { java.time.LocalTime.parse(time.text.toString().trim()) }.getOrNull()
-                    if (name.text.toString().isBlank() || day == null || day.isBefore(java.time.LocalDate.now()) || start == null || !time.text.toString().matches(Regex("[0-9]{2}:[0-9]{2}"))) {
+                    val linked = links?.second?.invoke()
+                    val display = if (linked == null) name.text.toString().trim() else customerDirectory()[linked].orEmpty()
+                    if (display.isBlank() || day == null || day.isBefore(java.time.LocalDate.now()) || start == null || !time.text.toString().matches(Regex("[0-9]{2}:[0-9]{2}"))) {
                         message("Enter a name, current or future date and valid HH:MM time.")
                     } else {
                         val updated = JSONArray(entries.toString()).put(JSONObject().apply {
-                            put("id", java.util.UUID.randomUUID().toString()); put("name", name.text.toString().trim())
+                            put("id", java.util.UUID.randomUUID().toString()); put("name", display)
+                            if (linked != null) put("customerId", linked)
                             put("serviceId", services[service.selectedItemPosition].optString("id"))
                             put("date", day.toString()); put("time", time.text.toString())
                         })
@@ -3754,6 +3812,17 @@ class MainActivity : Activity() {
                 AlertDialog.Builder(this).setTitle("Available slot suggestions")
                     .setMessage(if (matches.isEmpty()) "No matching slots." else matches.joinToString("\n") + "\n\nRecheck availability before booking. No slot is reserved.")
                     .setPositiveButton("Close", null).show()
+            }
+            if (packageName == "com.salonbook.pro.isolated") {
+                homeAction("Preview availability notice", "Check current openings and channel preferences") {
+                    val slots = waitingSlots(entry).take(30)
+                    val staffNames = staff.associate { it.optString("id") to it.optString("name") }
+                    if (slots.isEmpty()) message("No matching openings.")
+                    else AlertDialog.Builder(this).setTitle("Select a practice opening")
+                        .setItems(slots.map { "${it.time} • ${staffNames[it.staffId]} • ${it.durationMinutes} min" }.toTypedArray()) { _, index ->
+                            previewOpening(entry, slots[index], null)
+                        }.show()
+                }
             }
             homeAction("Remove waiting entry", "Remove from this list only") {
                 AlertDialog.Builder(this).setTitle("Remove waiting entry?").setNegativeButton("Cancel", null)
@@ -4041,6 +4110,7 @@ class MainActivity : Activity() {
         text("Manage your local business tools. Online services remain isolated previews.")
         sectionLabel("Available on this device")
         if (packageName == "com.salonbook.pro.isolated") {
+            premiumCard("›", "Waiting list", "Find openings and review practice availability notices") { showFeaturePreview("intelligence") }
             premiumCard("›", "Rebooking follow-ups", "Suggested return dates and practice reminder previews") { showRebookingFollowUps() }
             premiumCard("›", "Campaign calendar", "Plan offers and review practice results") { showCampaignCalendar() }
             premiumCard("›", "Marketing preferences", "Email and SMS choices, withdrawal and history") { showMarketingPreferences() }
@@ -4447,6 +4517,22 @@ class MainActivity : Activity() {
                 message(
                     "Appointment cancelled"
                 )
+                if (packageName == "com.salonbook.pro.isolated" && booking.duration > 0 && booking.staffId.isNotBlank()) {
+                    val vacancy = PracticeLedger.Vacancy(booking.date, booking.time, booking.duration, booking.staffId)
+                    val waiting = readRecords("local_waiting_list_v1")
+                    val matches = waiting.mapNotNull { request ->
+                        val slot = waitingSlots(request, vacancy).firstOrNull() ?: return@mapNotNull null
+                        request to slot
+                    }
+                    if (matches.isNotEmpty()) {
+                        AlertDialog.Builder(this).setTitle("Opening • ${booking.date}").setItems(matches.map { (request, slot) ->
+                            request.optString("name") + " • ${slot.time} • ${slot.durationMinutes} min"
+                        }.toTypedArray()) { _, index ->
+                            val (request, slot) = matches[index]
+                            previewOpening(request, slot, vacancy)
+                        }.setNegativeButton("Close", null).show()
+                    }
+                }
             }
             .setNegativeButton(
                 "Keep Booking",

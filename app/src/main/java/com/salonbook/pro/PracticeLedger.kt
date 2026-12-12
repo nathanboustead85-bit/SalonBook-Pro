@@ -55,6 +55,20 @@ internal class PracticeLedger(directory: File) {
             .divide(customers.size.toBigDecimal(), 2, java.math.RoundingMode.HALF_UP)
     }
 
+    data class Vacancy(val day: String, val start: String, val minutes: Int, val staff: String) {
+        fun fits(requestDay: String, earliest: String, slot: AvailabilityEngine.Slot, now: java.time.LocalDateTime): Boolean {
+            if (requestDay != day || slot.date != day || staff.isBlank() || slot.staffId != staff ||
+                minutes !in 1..1440 || slot.durationMinutes !in 1..minutes) return false
+            return runCatching {
+                val opened = java.time.LocalDateTime.parse(day + "T" + start)
+                val candidate = java.time.LocalDateTime.parse(day + "T" + slot.time)
+                val minimum = java.time.LocalDateTime.parse(day + "T" + earliest)
+                candidate > now && candidate >= opened && candidate >= minimum &&
+                    candidate.plusMinutes(slot.durationMinutes.toLong()) <= opened.plusMinutes(minutes.toLong())
+            }.getOrDefault(false)
+        }
+    }
+
     data class DiaryVisit(val booking: String, val name: String, val day: LocalDate)
     data class FollowUp(val id: String, val last: LocalDate, val interval: Long, val estimated: Boolean,
                         val possibleBooking: Boolean) {
