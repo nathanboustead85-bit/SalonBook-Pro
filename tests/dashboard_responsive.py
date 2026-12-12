@@ -43,6 +43,104 @@ def layout(page, width):
         .filter(e=>e.offsetWidth).every(e=>e.innerText.trim()||e.getAttribute('aria-label')||e.labels?.length)""")
 
 
+def management(page, width):
+    def panel(key):
+        if width <= 700:
+            page.locator(".tabs [data-panel=Menu]").click()
+        nav = "dialog" if width <= 700 else "#rail"
+        page.locator(f"{nav} [data-panel={key}]").click()
+
+    def save():
+        page.locator("form [type=submit]").click()
+
+    def close():
+        page.locator("#close").click()
+
+    page.locator("#date").click()
+    for key, name in [("Customers", "Jane & Jo"), ("Employees", "Chris"), ("Services", "Colour & cut")]:
+        panel(key)
+        page.locator(f"dialog [data-edit={key}].primary").click()
+        page.fill("[name=name]", name)
+        if key == "Employees":
+            page.fill("[name=role]", "Colourist")
+        if key == "Services":
+            page.fill("[name=price]", "45.125")
+            save()
+            expect(page.locator("[role=alert]")).to_contain_text("GBP")
+            page.fill("[name=price]", "45.25")
+            page.fill("[name=duration]", "60")
+        save()
+        expect(page.locator("#details")).to_contain_text(name)
+        if key == "Customers":
+            page.locator("dialog [data-edit=Customers].primary").click()
+            page.fill("[name=name]", " jane & jo ")
+            save()
+            expect(page.locator("[role=alert]")).to_contain_text("already")
+        close()
+
+    panel("Appointments")
+    page.locator("dialog [data-edit=Appointments]").click()
+    page.select_option("[name=customer]", label="Jane & Jo")
+    page.select_option("[name=employee]", label="Chris")
+    page.select_option("[name=serviceId]", label="Colour & cut · £45.25 · 60 min")
+    page.select_option("[name=slot]", label="16:30")
+    save()
+    expect(page.locator("[role=alert]")).to_contain_text("17:00")
+    page.select_option("[name=slot]", label="15:30")
+    layout(page, width)
+    page.screenshot(path=out / f"appointment-{width}.png")
+    save()
+    booked = page.locator("dialog .visit").filter(has_text="Jane & Jo")
+    expect(booked).to_have_count(1)
+    page.locator("dialog [data-edit=Appointments]").click()
+    page.select_option("[name=customer]", label="Jane & Jo")
+    page.select_option("[name=employee]", label="Kody")
+    page.select_option("[name=serviceId]", index=1)
+    page.select_option("[name=slot]", label="16:00")
+    save()
+    expect(page.locator("[role=alert]")).to_contain_text("already")
+    page.select_option("[name=customer]", index=1)
+    page.select_option("[name=employee]", label="Chris")
+    save()
+    expect(page.locator("[role=alert]")).to_contain_text("already")
+    close()
+    panel("Services")
+    page.locator("dialog .row").filter(has_text="Colour & cut").get_by_text("Edit").click()
+    page.fill("[name=price]", "60.00")
+    save()
+    close()
+    page.get_by_role("button", name="Next day").click()
+    page.get_by_role("button", name="Previous day").click()
+    panel("Appointments")
+    booked.click()
+    expect(page.locator("#details")).to_contain_text("£45.25")
+    page.get_by_text("Edit appointment", exact=True).click()
+    page.fill("[name=date]", "2026-12-15")
+    page.select_option("[name=employee]", label="Kody")
+    page.select_option("[name=slot]", label="09:00")
+    save()
+    expect(page.locator("[role=alert]")).to_contain_text("already")
+    close()
+    panel("Appointments")
+    expect(booked).to_contain_text("15:30")
+    booked.click()
+    page.get_by_text("Edit appointment", exact=True).click()
+    page.fill("[name=date]", "2026-12-15")
+    page.select_option("[name=slot]", label="16:00")
+    save()
+    expect(page.locator("#date")).to_have_text("Tue, 15 Dec 2026")
+    expect(booked).to_contain_text("16:00")
+    booked.click()
+    page.get_by_text("Cancel appointment", exact=True).click()
+    save()
+    expect(booked).to_have_count(0)
+    close()
+    page.reload()
+    panel("Customers")
+    expect(page.locator("#details")).not_to_contain_text("Jane & Jo")
+    close()
+
+
 with sync_playwright() as p:
     browser = p.chromium.launch(executable_path=os.getenv("CHROMIUM"))
     page = browser.new_page(locale="en-GB", timezone_id="Europe/London", service_workers="block")
@@ -116,6 +214,7 @@ with sync_playwright() as p:
         expect(page.locator(".plot rect")).to_have_count(14)
         layout(page, width)
         if width in (390, 768, 1280):
+            management(page, width)
             page.locator("a[href='/book/']:visible").first.click()
             expect(page.locator("#service")).to_be_enabled()
             page.select_option("#service", "cut")
@@ -131,3 +230,4 @@ with sync_playwright() as p:
     expect(page.locator("#metrics")).to_be_visible()
     assert not errors, errors
     browser.close()
+

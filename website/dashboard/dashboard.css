@@ -209,3 +209,21 @@ dialog::backdrop{background:#00262580}
  .schedule>div:first-child{grid-template-rows:repeat(16,26px)}
  .event{font-size:clamp(11px,.9vw,15px)}
 }
+
+/* Business management in the preview dialog */
+.practice{padding:10px 12px;border-radius:9px;background:var(--mint);color:var(--deep);font-weight:550}
+#details form{display:grid;gap:12px}
+#details label{display:block;font-weight:600}
+#details form :is(input,select){width:100%;font:inherit;font-size:16px;font-weight:400;display:block;margin:5px 0 0;background:white;color:var(--ink);padding:10px;border:1px solid #91afab}
+#details form button,#details button.primary{justify-content:center;min-height:44px}
+#details [role=alert]{color:#9e2547;font-weight:600}
+#details [role=alert]:empty{display:none}
+#details [data-edit=Cancel]{color:#922443}
+#details .row button{color:var(--teal);font-weight:650;flex:none}
+#details h3{margin:12px 0 2px;font-size:15px}
+.schedule strong,.event b,.event span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#staff{max-width:100%}
+.card,.visit,.row,.spot,h1{overflow-wrap:anywhere}
+.visit time,.visit .badge{flex:none}
+#details .visit.active{outline:2px solid var(--teal)}
+

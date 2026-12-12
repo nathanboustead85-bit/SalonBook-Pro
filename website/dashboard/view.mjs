@@ -1,3 +1,4 @@
+import {createStudio} from './studio.mjs'
 import {dashboardModel} from '../business/dashboard/dashboard.mjs'
 
 const model = dashboardModel()
@@ -42,20 +43,11 @@ let offset = 0
 let view = 'Day'
 let duration = 7
 let selected = 'Everyone'
-const team = model.staff.map(s=>s.name.split(' ')[0])
+let team = []
 const names = ['Maya Jones','Rory Clark','Tara Patel','Alex Green','Noah Lee','Ella Hill','Isla West','Ben Shaw','Zoe King','Kit Reed','Lily Scott','Leo Park']
-const initials = name => name.split(' ').map(x=>x[0]).join('')
-// Deterministic fixtures only. All amounts and charts use the same sample visits.
-function visits(n) {
- const seed = Math.floor(Date.UTC(dayAt(n).getFullYear(),dayAt(n).getMonth(),dayAt(n).getDate())/86400000)
- return names.map((name,i)=>{
-   const slot = [0,1,2,4,5,6,8,9,10,12,13,14][i]
-   const service = model.services[(i+seed)%3 === 0 ? 1 : 0]
-   const time = new Date(dayAt(n))
-   time.setHours(9,slot*30)
-   return {name,service,slot,staff:team[i%team.length],index:i,time:time.toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'}),done:time <= today}
- }).slice(0,8+seed%5)
-}
+const initials = name => name.split(' ').slice(0,2).map(x=>x[0]).join('')
+const studio = createStudio(model,names,today,dayAt,format,pounds)
+const {visits,records,action,directory,text} = studio
 const sales = rows=>rows.filter(v=>v.done).reduce((n,v)=>n+v.service.price,0)
 const add = '<a class="primary" href="/book/">+ Add</a>'
 const row = (a,b)=>`<div class="row"><span>${a}</span><strong>${b}</strong></div>`
@@ -68,20 +60,23 @@ function calendar(rows) {
  if(view==='Week') {
    for(let i=0;i<7;i++) grid+=`<button class="row" data-shift="${i}">${format(dayAt(offset+i))}<b>${visits(offset+i).length} visits ›</b></button>`
  } else {
-   const people = view==='Staff' && selected!=='Everyone' ? [selected] : team
+   const people = selected!=='Everyone' && view==='Staff' ? [selected] : team
+   if(people.length>2)grid+='<p>Use Staff to focus on one employee.</p>'
    if(view==='Staff') grid+='<label>Staff member <select id="staff">'+['Everyone',...team].map(p=>`<option ${p===selected?'selected':''}>${p}</option>`).join('')+'</select></label>'
+   for(let column=0;column<people.length;column+=2){
    grid+='<div class="schedule"><div>'+Array.from({length:16},(_,i)=>`<small>${String(9+Math.floor(i/2)).padStart(2,'0')}:${i%2?'30':'00'}</small>`).join('')+'</div>'
-   for(const person of people) {
-     grid+=`<div><strong>${person}</strong>`
+   for(const person of people.slice(column,column+2)) {
+     grid+=`<div><strong title="${person}">${person}</strong>`
      for(let i=0;i<16;i++) {
-       const v = rows.find(r=>r.staff===person && r.slot===i)
-       grid+=v?`<button class="event c${v.index%4}" data-visit="${v.index}"><b>${v.name}</b> ${v.service.name}</button>`:'<span></span>'
+       const v = rows.find(r=>r.staff===person && r.slot<=i && i<r.slot+r.service.duration/30)
+       grid+=v?`<button class="event c${v.index%4}" data-visit="${v.index}" title="${v.name} · ${v.service.name} · ${v.time}"><b>${v.name}</b><span>${v.slot===i?v.service.name:"Continued"}</span></button>`:'<span></span>'
      }
      grid+='</div>'
    }
    grid+='</div>'
+   }
  }
- return card('calendar','Appointments','Appointment calendar',grid,`<div class="controls">${controls}</div>`)
+ return card('calendar','Appointments','Appointment calendar',grid+action('Appointments','Add practice appointment','','primary'),`<div class="controls">${controls}</div>`)
 }
 function chart(){
  const data = Array.from({length:duration},(_,i)=>{
@@ -100,16 +95,19 @@ function chart(){
  `<select aria-label="Report period" id="period"><option value="7">7 days</option><option value="14" ${duration===14?'selected':''}>14 days</option></select>`)
 }
 function draw() {
+ team=records.Employees.map(person=>text(person.name))
+ if(!team.includes(selected))selected='Everyone'
  const rows=visits(offset), paid=rows.filter(v=>v.done), total=sales(rows)
  const average=paid.length?pounds(total/paid.length):'—'
  const label=offset===0?'Today’s':'Daily'
  $('#date').textContent=format(dayAt(offset))
- $('#hello').textContent=offset===0?`Good ${today.getHours()<12?'morning':today.getHours()<18?'afternoon':'evening'}, ${team[0]}`:'Business overview'
+ $('#hello').textContent=offset===0?`Good ${today.getHours()<12?'morning':today.getHours()<18?'afternoon':'evening'}, ${records.Employees[0].name}`:'Business overview'
  const metrics=[['Appointments',label+' appointments',rows.length,'View calendar'],['Financials',label+' revenue',pounds(total),paid.length+' served'],['Customers','Customers',new Set(rows.map(v=>v.name)).size,'On the diary'],['Reports','Average spend',average,'Per served visit'],['Shop','Shop orders','—','Isolated app only']]
  $('#metrics').innerHTML=metrics.map(([key,title,value,note])=>`<button data-panel="${key}">${icon(key)}<span>${title}<strong>${value}</strong><small>${note}</small></span></button>`).join('')
  const status=row('Served',paid.length+' / '+rows.length)+`<progress aria-label="Appointments served" value="${paid.length}" max="${rows.length}"></progress>`+row('Upcoming',rows.length-paid.length)+row('Revenue',pounds(total))+row('Average spend',average)
- const mix=model.services.map(s=>row(s.name,rows.filter(v=>v.service===s).length)).join('')
- const share=Math.round(rows.filter(v=>v.service===model.services[0]).length/rows.length*100)
+ const treatments = [...new Set(rows.map(v=>v.service.name))]
+ const mix=treatments.map(name=>row(name,rows.filter(v=>v.service.name===name).length)).join('')
+ const share=rows.length?Math.round(rows.filter(v=>v.service.name===treatments[0]).length/rows.length*100):0
  const split=`<div class="split"><svg viewBox="0 0 112 112" aria-hidden="true"><circle cx="56" cy="56" r="46" stroke="#87dacc"/><circle cx="56" cy="56" r="46" stroke="#007b72" stroke-dasharray="${share} 100" pathLength="100" transform="rotate(-90 56 56)"/><text x="56" y="55">${rows.length}</text><text x="56" y="72">visits</text></svg><div>${mix}</div></div>`
  const staff=team.map(p=>row(p,rows.filter(v=>v.staff===p).length+' visits')).join('')
  const recent=(paid.length ? paid.slice(-3).reverse() : rows.slice(0,3))
@@ -121,7 +119,7 @@ function draw() {
    +card('recent','Appointments',paid.length?'Recent activity':'Coming up',recent.map(visit).join(''),info('Activity','All'))
    +chart()
    +card('performance','Reports','Business performance',split+row('Booked value',pounds(rows.reduce((n,v)=>n+v.service.price,0))))
-   +card('insights','Customers','Customer spotlight',`<button class="spot" data-visit="${feature.index}"><span class="avatar">${initials(feature.name)}</span>${feature.name} · ${feature.time} ›</button>`+row('Customers',rows.length))
+   +card('insights','Customers','Customer spotlight',feature?`<button class="spot" data-visit="${feature.index}"><span class="avatar">${initials(feature.name)}</span>${feature.name} · ${feature.time} ›</button>`+row('Customers',rows.length):'<p>No appointments for this date.</p>')
    +card('attendance','Employees','Staff schedule',staff+`<p>Attendance · Isolated app only</p>`,info('Employees','Team'))
    +card('campaigns','Marketing','Campaigns','<p>Campaign tools are in the isolated app. No messages are sent.</p>')
    +card('stock','Inventory','Stock alerts','<p>Stock levels are available in the isolated shop.</p>'+info('Inventory','Inventory'))
@@ -136,24 +134,25 @@ function draw() {
 const modal=$('dialog')
 function openPanel(key, index) {
  const rows=visits(offset)
- const v=rows[index]
+ const v=rows.find(item=>item.index===index)
  const sections={
   Menu:link('Search','Search')+menu, Search:'<label>Search this preview<input type="text" inputmode="search" id="query" autocomplete="off"></label><div id="results" aria-live="polite"></div>',
   Help:'<p>Explore sample visits, staff and sales. Choose a date with the arrows or select the date to return to today. New appointment opens the customer booking preview.</p>',
   Account:row('Business',model.business)+row('Bookings',model.bookingStatus)+row('Registration',model.registrationStatus),
   Premium:'<p>Planned Premium price · £24.99 per month with commission-free direct bookings. Subscriptions are unavailable in this preview.</p>',
   Settings:row('Publishing',model.publishingStatus)+row('Online bookings',model.bookingStatus)+info('Account','Account details'),
-  Appointments:rows.map(visit).join('')+'<a class="primary" href="/book/">New appointment</a>',
+  Appointments:'<p class="practice">'+format(dayAt(offset))+' · Changes reset on reload</p>'+action('Appointments','Add appointment','','primary')+rows.map(visit).join('')+'<a class="primary" href="/book/">New appointment</a>',
   Activity:rows.filter(r=>r.done).reverse().map(visit).join('')||'<p>No completed appointments on this date.</p>',
-  Customers:rows.slice().sort((a,b)=>a.name.localeCompare(b.name)).map(visit).join(''),
-  Services:model.services.map(s=>row(s.name+' · '+s.duration+' min',pounds(s.price))).join(''),
-  Employees:team.map(p=>row(p,rows.filter(r=>r.staff===p).length+' visits')).join(''),
+  Customers:'<h3>Visits on '+format(dayAt(offset))+'</h3>'+rows.slice().sort((a,b)=>a.name.localeCompare(b.name)).map(visit).join('')+'<h3>Customer directory</h3>'+directory('Customers'),
+  Services:directory('Services'),
+  Employees:directory('Employees')+team.map(p=>row(p,rows.filter(r=>r.staff===p).length+' visits')).join(''),
   Financials:row('Revenue',pounds(sales(rows)))+rows.filter(r=>r.done).map(r=>row(r.name,pounds(r.service.price))).join(''),
   Reports:Array.from({length:duration},(_,i)=>row(format(dayAt(offset-i)),visits(offset-i).length+' visits · '+pounds(sales(visits(offset-i))))).join(''),
-  Visit:v?row('Customer',v.name)+row('Appointment',v.time+' · '+v.service.name)+row('Staff',v.staff)+row('Price',pounds(v.service.price)):''
+  Visit:v?row('Date',format(dayAt(offset)))+row('Customer',v.name)+row('Appointment',v.time+' · '+v.service.name)+row('Staff',v.staff)+row('Price',pounds(v.service.price))+action('Appointments','Edit appointment',v.index,'primary')+action('Cancel','Cancel appointment',v.index):''
  }
  $('#heading').textContent=tools[key]||({Visit:'Appointment details',Activity:'Recent activity'}[key]||key)
  $('#details').innerHTML=sections[key]??'<p>This feature is available in the isolated Boustio app only. No live actions are available here.</p>'
+ modal.scrollTop=0
  if(!modal.open) modal.showModal()
  $('#close').focus()
  if(key==='Search'){
@@ -173,6 +172,16 @@ document.addEventListener('click',event=>{
  if(!control)return
  const d=control.dataset
  if(control.id==='close'||control.hash==='#main') modal.close()
+ else if(d.edit){
+   if(!modal.open)modal.showModal()
+   studio.edit(d.edit,d.record===''?null:Number(d.record),offset,(key,destination)=>{
+     offset=destination
+     selected='Everyone'
+     draw()
+     openPanel(key)
+   })
+   modal.scrollTop=0
+ }
  else if(d.panel) openPanel(d.panel)
  else if(d.visit!==undefined) openPanel('Visit',Number(d.visit))
  else if(d.day!==undefined){offset=Number(d.day)?offset+Number(d.day):0;draw()}
@@ -181,10 +190,11 @@ document.addEventListener('click',event=>{
 })
 document.addEventListener('change',({target})=>{
  if(target.id==='period')duration=Number(target.value)
- else if(target.id==='staff')selected=target.value
+ else if(target.id==='staff')selected=text(target.value)
  else return
  draw()
  $('#'+target.id).focus()
 })
 draw()
+
 
