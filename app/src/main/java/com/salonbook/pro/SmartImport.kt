@@ -177,6 +177,111 @@ internal object SmartImport {
 
     data class Batch(val lines: List<String>, val count: Int, val updated: String?)
 
+    data class DiarySource(val bookings: String, val clients: String, val staff: String,
+                           val services: String, val waiting: String) {
+        fun links() = listOf(clients, staff, services, waiting).joinToString(":") { fingerprint(it) }
+    }
+
+    fun undoDiary(source: DiarySource, token: String, paid: Set<String>): String {
+        val previous = undo(source.bookings, source.links(), token)
+        val start = JSONArray(previous).length()
+        val current = JSONArray(source.bookings)
+        require(start < current.length())
+        for (i in start until current.length()) require(current.getJSONObject(i).getString("id") !in paid)
+        return previous
+    }
+
+    fun appointments(csv: String, source: DiarySource): Batch {
+        val rows = parse(csv)
+        val header = rows.first().map { key(it) }
+        require(header.sorted() == listOf("customer", "date", "service", "staff", "time"))
+        fun records(raw: String): List<JSONObject> {
+            require(raw.trim().let { it.startsWith("[") && it.endsWith("]") })
+            val array = JSONArray(raw)
+            return (0 until array.length()).map { array.getJSONObject(it) }
+        }
+        fun index(raw: String, idsRequired: Boolean = true): Map<String, List<JSONObject>> {
+            val ids = mutableSetOf<String>()
+            return records(raw).groupBy {
+                if (idsRequired) require(it.optString("id").isNotBlank() && ids.add(it.getString("id")))
+                key(it.get("name") as String).also { name -> require(name.isNotBlank()) }
+            }
+        }
+        val clients = index(source.clients, false)
+        val staff = index(source.staff)
+        val services = index(source.services)
+        val diary = records(source.bookings)
+        val days = diary.groupBy {
+            val date = it.getString("date")
+            require(java.time.LocalDate.parse(date).toString() == date && it.getString("client").isNotBlank())
+            date
+        }
+        data class Slot(val record: JSONObject, val staffId: String, val customer: String,
+                        val date: String, val start: Int, val end: Int)
+        val pending = mutableMapOf<Int, Slot>()
+        val lines = MutableList(rows.size - 1) { "Skip • Wrong column count" }
+        rows.drop(1).forEachIndexed { i, row ->
+            if (row.size != header.size) return@forEachIndexed
+            fun field(name: String) = row[header.indexOf(name)]
+            val client = clients[key(field("customer"))]?.singleOrNull()
+            val member = staff[key(field("staff"))]?.singleOrNull()
+            val service = services[key(field("service"))]?.singleOrNull()
+            val date = field("date")
+            val time = field("time")
+            val issue = when {
+                client == null -> "Missing or ambiguous customer"
+                member == null -> "Missing or ambiguous staff"
+                service == null -> "Missing or ambiguous service"
+                !Regex("[0-9]{4}-[0-9]{2}-[0-9]{2}").matches(date) ||
+                    runCatching { java.time.LocalDate.parse(date) }.isFailure -> "Invalid date"
+                !Regex("([01][0-9]|2[0-3]):[0-5][0-9]").matches(time) -> "Invalid time"
+                service.optString("duration").toIntOrNull() == null -> "Invalid service duration"
+                !Regex("[0-9]{1,7}([.][0-9]{1,2})?").matches(service.optString("price")) -> "Invalid service price"
+                else -> null
+            }
+            if (issue != null) {
+                lines[i] = "Skip • $issue"
+                return@forEachIndexed
+            }
+            val customer = requireNotNull(client).getString("name")
+            val staffId = requireNotNull(member).getString("id")
+            val serviceId = requireNotNull(service).getString("id")
+            // Treat the customer's other appointments as busy even with different staff.
+            val busy = JSONArray()
+            days[date].orEmpty().forEach { saved ->
+                if (key(saved.getString("client")) == key(customer))
+                    busy.put(JSONObject(saved.toString()).put("staffId", staffId))
+                else busy.put(saved)
+            }
+            val check = AvailabilityEngine.checkAvailability(date, time, staffId, serviceId,
+                source.services, source.staff, busy.toString())
+            if (!check.available) {
+                lines[i] = "Skip • ${check.reason}"
+                return@forEachIndexed
+            }
+            val minutes = service.getInt("duration")
+            val start = time.take(2).toInt() * 60 + time.takeLast(2).toInt()
+            val price = service.optString("price").toBigDecimal().setScale(2).toPlainString()
+            val treatment = service.getString("name")
+            val record = JSONObject().put("id", UUID.randomUUID().toString()).put("client", customer)
+                .put("staffId", staffId).put("serviceId", serviceId).put("service", treatment)
+                .put("date", date).put("time", time).put("price", price).put("duration", minutes).put("notes", "")
+            pending[i] = Slot(record, staffId, customer, date, start, start + minutes)
+            lines[i] = "$date $time • $customer • ${member.getString("name")} • $treatment • $minutes min • £$price"
+        }
+        val accepted = pending.mapNotNull { (i, slot) ->
+            if (pending.values.any { other -> other !== slot && other.date == slot.date &&
+                    (other.staffId == slot.staffId || other.customer == slot.customer) &&
+                    other.start < slot.end && slot.start < other.end }) {
+                lines[i] = "Skip • Staff or customer overlap in CSV"
+                null
+            } else slot.record
+        }
+        val updated = if (accepted.isEmpty()) null else source.bookings.trimEnd().dropLast(1) +
+            (if (diary.isEmpty()) "" else ",") + accepted.joinToString(",") + "]"
+        return Batch(lines, accepted.size, updated)
+    }
+
     fun serviceBatch(csv: String, original: String): Batch {
         val preview = services(csv, original)
         val lines = preview.rows.map { row ->

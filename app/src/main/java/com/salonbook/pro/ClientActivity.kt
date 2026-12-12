@@ -77,6 +77,63 @@ class ClientActivity : Activity() {
         super.onSaveInstanceState(outState)
     }
 
+    private val diaryRequest = 7314
+    private val diaryUndo = "appointment_import_undo_v1"
+
+    private fun diarySource() = SmartImport.DiarySource(storedDiary(), storedClients(),
+        requireNotNull(prefs.getString("staff", "[]")), requireNotNull(prefs.getString("services", "[]")),
+        requireNotNull(prefs.getString("local_waiting_list_v1", "[]")))
+
+    private fun reviewDiary(uri: android.net.Uri) {
+        kotlin.concurrent.thread(name = "appointment-csv") {
+            try {
+                val source = diarySource()
+                val csv = requireNotNull(contentResolver.openInputStream(uri)).use { SmartImport.read(it) }
+                val batch = SmartImport.appointments(csv, source)
+                val detail = batch.lines.mapIndexed { i, line -> "${i + 1}. $line" }.joinToString("\n")
+                runOnUiThread {
+                    if (isFinishing || isDestroyed) return@runOnUiThread
+                    val dialog = AlertDialog.Builder(this)
+                        .setTitle("${batch.count} ready • ${batch.lines.size - batch.count} skipped")
+                        .setMessage("Current prices and durations apply. Only the latest appointment batch can be undone.\n\n$detail")
+                        .setNegativeButton("Cancel", null)
+                    if (batch.count > 0) dialog.setPositiveButton("Import ${batch.count}") { _, _ ->
+                        changeDiary(source, requireNotNull(batch.updated))
+                    }
+                    dialog.show()
+                }
+            } catch (_: Exception) {
+                runOnUiThread {
+                    if (!isFinishing && !isDestroyed) notice("Cannot preview. Check CSV headings, file size and saved records.")
+                }
+            }
+        }
+    }
+
+    private fun changeDiary(source: SmartImport.DiarySource, addition: String?) {
+        try {
+            synchronized(PracticeLedger::class.java) {
+                require(packageName == "com.salonbook.pro.isolated" && clientDataReadable && source == diarySource())
+                val oldToken = prefs.getString(diaryUndo, null)
+                val updated = addition ?: SmartImport.undoDiary(source, requireNotNull(oldToken),
+                    PracticeLedger(noBackupFilesDir).history().map { it.bookingId }.toSet())
+                val token = addition?.let { SmartImport.token(source.bookings, it, source.links()) }
+                if (!prefs.edit().putString("bookings", updated).putString(diaryUndo, token).commit()) {
+                    val restored = prefs.edit().putString("bookings", source.bookings).putString(diaryUndo, oldToken).commit()
+                    notice(if (restored) "Save failed. Diary restored." else "Storage error. Check device storage.")
+                    if (!restored) finish()
+                    return
+                }
+            }
+        } catch (_: Exception) {
+            notice("Diary unchanged. Check for changed records or linked payments.")
+            return
+        }
+        load()
+        render()
+        notice(if (addition == null) "Appointment import undone" else "Appointments added")
+    }
+
     private val templateRequest = 7313
     private val importRequest = 7312
     private val undoKey = "smart_import_undo_v1"
@@ -86,10 +143,11 @@ class ClientActivity : Activity() {
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode !in listOf(importRequest, templateRequest) || resultCode != RESULT_OK ||
+        if (requestCode !in listOf(importRequest, templateRequest, diaryRequest) || resultCode != RESULT_OK ||
             packageName != "com.salonbook.pro.isolated" || !clientDataReadable) return
         val uri = data?.data ?: return
         if (uri.scheme != "content") return
+        if (requestCode == diaryRequest) return reviewDiary(uri)
         if (requestCode == templateRequest) {
             kotlin.concurrent.thread(name = "customer-template") {
                 val saved = runCatching {
@@ -359,6 +417,26 @@ class ClientActivity : Activity() {
                         putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("text/csv", "text/plain", "application/csv", "application/vnd.ms-excel"))
                     }, importRequest)
                 } catch (_: android.content.ActivityNotFoundException) { notice("No file picker available") }
+            }
+            card("Import appointments", "Match saved customers, staff and services • Check availability") {
+                AlertDialog.Builder(this).setTitle("Appointment CSV")
+                    .setMessage("Use these five headings and exact saved names. Up to 500 rows in a 1 MB UTF-8 file.\n\nCustomer,Staff,Service,Date,Time\nSam,Alex,Cut,2027-01-04,09:30\n\nUse local time. Set staff hours first. No payments are imported.")
+                    .setNegativeButton("Cancel", null)
+                    .setPositiveButton("Choose CSV") { _, _ ->
+                        try {
+                            startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                                addCategory(Intent.CATEGORY_OPENABLE)
+                                type = "*/*"
+                                putExtra(Intent.EXTRA_LOCAL_ONLY, true)
+                            }, diaryRequest)
+                        } catch (_: android.content.ActivityNotFoundException) { notice("No file picker available") }
+                    }.show()
+            }
+            if (prefs.contains(diaryUndo)) card("Undo appointment import", "Last batch only • Unchanged records without payments") {
+                val source = diarySource()
+                AlertDialog.Builder(this).setTitle("Remove the last imported appointments?")
+                    .setNegativeButton("Cancel", null)
+                    .setPositiveButton("Undo") { _, _ -> changeDiary(source, null) }.show()
             }
             card("Save CSV template", "Blank customer headings • Fill in one customer per row") {
                 try {

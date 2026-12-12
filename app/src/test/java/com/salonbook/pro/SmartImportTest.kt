@@ -5,6 +5,55 @@ import org.junit.Test
 import org.json.JSONArray
 
 class SmartImportTest {
+    private val heading = "Customer,Staff,Service,Date,Time\n"
+    private val source = SmartImport.DiarySource(
+        """[{"id":"old","client":"Sam","staffId":"a","date":"2027-01-04","time":"09:00","duration":30,"extra":true}]""",
+        """[{"name":"Sam"},{"name":"Pat"}]""",
+        """[{"id":"a","name":"Alex","serviceIds":["c"],"weeklySchedule":{"monday":{"open":"09:00","close":"17:00"}},"weeklyBreaks":[{"day":"monday","start":"12:00","end":"13:00"}]},
+            {"id":"b","name":"Jo","serviceIds":["c"],"weeklySchedule":{"monday":{"open":"09:00","close":"17:00"}}}]""",
+        """[{"id":"c","name":"Cut","duration":30,"price":"22.50"}]""", "[]")
+
+    @Test fun respectsSavedStaffAndCustomerClashesAndBreaks() {
+        val rows = "Sam,Jo,Cut,2027-01-04,09:15\nPat,Alex,Cut,2027-01-04,09:00\n" +
+            "Pat,Alex,Cut,2027-01-04,11:45\nSam,Alex,Cut,2027-01-04,16:45\n" +
+            "sam,alex,cut,2027-01-04,09:30\nPat,Alex,Cut,2027-01-04,10:00"
+        val batch = SmartImport.appointments(heading + rows, source)
+        assertEquals(2, batch.count)
+        val updated = requireNotNull(batch.updated)
+        val diaryRows = JSONArray(updated)
+        assertTrue(diaryRows.getJSONObject(0).getBoolean("extra"))
+        val saved = diaryRows.getJSONObject(1)
+        assertEquals("Sam", saved.getString("client"))
+        assertEquals("a", saved.getString("staffId"))
+        assertEquals("c", saved.getString("serviceId"))
+        assertEquals("22.50", saved.getString("price"))
+        assertEquals(30, saved.getInt("duration"))
+        val token = SmartImport.token(source.bookings, updated, source.links())
+        val after = source.copy(bookings = updated)
+        assertEquals(source.bookings, SmartImport.undoDiary(after, token, emptySet()))
+        assertTrue(runCatching { SmartImport.undoDiary(after, token, setOf(saved.getString("id"))) }.isFailure)
+        assertTrue(runCatching { SmartImport.undoDiary(after.copy(staff = "[]"), token, emptySet()) }.isFailure)
+        assertNull(SmartImport.appointments(heading + rows, after).updated)
+    }
+
+    @Test fun rejectsEveryParticipantInBatchOverlaps() {
+        val rows = "Sam,Jo,Cut,2027-01-04,10:00\nSam,Alex,Cut,2027-01-04,10:15\nPat,Alex,Cut,2027-01-04,10:30"
+        val batch = SmartImport.appointments(heading + rows, source)
+        assertNull(batch.updated)
+        assertTrue(batch.lines.all { "overlap in CSV" in it })
+    }
+
+    @Test fun rejectsAmbiguityUnknownNamesAndBadDates() {
+        val row = "Sam,Jo,Cut,2027-01-04,10:00"
+        val ambiguous = source.copy(clients = """[{"name":"Sam"},{"name":"SAM"}]""")
+        assertNull(SmartImport.appointments(heading + row, ambiguous).updated)
+        for (bad in listOf("Unknown,Jo,Cut,2027-01-04,10:00", row.replace("Jo", "XX"),
+                row.replace("Cut", "XX"), row.replace("01-04", "02-30"), row.replace("10:00", "24:01"))) {
+            assertNull(SmartImport.appointments(heading + bad, source).updated)
+        }
+        assertTrue(runCatching { SmartImport.appointments(heading.replace("Time", "Date") + row, source) }.isFailure)
+    }
+
     private val catalogue = """[{"name":"Cut","id":"a"},{"name":"Colour","id":"b"}]"""
 
     @Test fun staffImportResolvesServicesWithoutCreatingAvailability() {
