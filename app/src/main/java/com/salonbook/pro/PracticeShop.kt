@@ -621,6 +621,80 @@ internal class ShopReports(private val state: PracticeShop.State) {
             payments.sumOf { it.amount }, state.profit(range).gross, all.size + payments.size + overheads.size, overheads.sumOf { it })
     }
 
+    data class AccountantPack(val totals: ActivityTotals, val files: Map<String, String>) {
+        fun fingerprint(): String {
+            val digest = java.security.MessageDigest.getInstance("SHA-256")
+            files.toSortedMap().forEach { (name, text) ->
+                digest.update(name.toByteArray())
+                digest.update(text.toByteArray())
+            }
+            return digest.digest().joinToString("") { "%02x".format(it) }
+        }
+
+        fun writeZip(destination: java.io.OutputStream) {
+            java.util.zip.ZipOutputStream(destination).use { zip ->
+                files.forEach { (name, contents) ->
+                    zip.putNextEntry(java.util.zip.ZipEntry(name))
+                    zip.write(contents.toByteArray(Charsets.UTF_8))
+                    zip.closeEntry()
+                }
+            }
+        }
+    }
+
+    fun accountantPack(appointments: List<PracticeLedger.Receipt>, start: LocalDate, end: LocalDate,
+                       today: LocalDate = LocalDate.now()): AccountantPack? {
+        require(start.year >= 1900 && start <= end && end <= today)
+        val range = DiaryReporting.Window(start, end.plusDays(1))
+        val totals = activity(appointments, range)
+        if (totals.entries == 0) return null
+        val files = linkedMapOf<String, String>()
+        fun inRange(day: LocalDate) = day >= start && day <= end
+        files["summary.csv"] = buildString {
+            append("Mode,Start,End,Metric,GBP\r\n")
+            fun metric(label: String, value: BigDecimal?) {
+                append("Practice,$start,$end,$label,${cell(value)}\r\n")
+            }
+            metric("Gross cash", totals.cash)
+            metric("Gross card", totals.card)
+            metric("Refunds", totals.refunds)
+            metric("Net appointments", totals.appointments)
+            metric("Net retail", totals.retail)
+            metric("Net receipts", totals.netReceipts)
+            metric("Supplier payments", totals.supplierPaid)
+            metric("Paid overheads", totals.overheads)
+            metric("Recorded cash flow", totals.cashFlow)
+            metric("Retail gross profit", totals.retailProfit)
+            metric("Estimated operating result", totals.operatingEstimate)
+        }
+        PracticeLedger.dailyCsv(appointments, range)?.let { files["appointments.csv"] = it }
+        PracticeLedger.dailyCsv(retailReceipts, range)?.let { files["retail.csv"] = it }
+        files["supplier-payments.csv"] = buildString {
+            append("Mode,Payment date,Amount GBP\r\n")
+            state.invoices.flatMap { it.payments }.filter { inRange(it.day) }.sortedBy { it.day }.forEach {
+                append("Practice,${it.day},${cell(it.amount)}\r\n")
+            }
+        }
+        files["overheads.csv"] = buildString {
+            append("Mode,Payment date,Category,Amount GBP\r\n")
+            state.expenses.flatMap { item ->
+                item.paid.values.filter { inRange(it) }.map { day -> day to item }
+            }.sortedBy { it.first }.forEach { (day, item) ->
+                append("Practice,$day,${cell(item.category.label)},${cell(item.amount)}\r\n")
+            }
+        }
+        files["README.txt"] = listOf(
+            "Boustio practice records in GBP, $start through $end inclusive.",
+            "Daily receipt files appear only for channels with activity. Voids are excluded. Refunds use their own dates.",
+            "Supplier payments and overheads use payment dates. Unpaid invoices and planned expenses are excluded.",
+            "Cash flow = net receipts minus recorded supplier payments and paid overheads.",
+            "Operating estimate = net appointments plus retail gross profit minus paid overheads.",
+            "Unknown indicates missing retail costs. No tax calculation or unrecorded costs are included.",
+            "This unencrypted package contains financial information. Keep it private."
+        ).joinToString("\r\n")
+        return AccountantPack(totals, files)
+    }
+
     data class Reminder(val due: LocalDate, val description: String, val amount: BigDecimal)
 
     fun reminders(today: LocalDate): List<Reminder> {

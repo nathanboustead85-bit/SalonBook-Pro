@@ -81,6 +81,7 @@ class MainActivity : Activity() {
     }
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
+        outState.putStringArray("accountant_request", pendingAccountant)
         outState.putString("practice_csv_start", pendingReportStart)
         outState.putInt("practice_csv_period", pendingReportPeriod)
         // Never place client names or unfinished appointment fields in this navigation bundle.
@@ -121,6 +122,7 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        pendingAccountant = savedInstanceState?.getStringArray("accountant_request")
         pendingReportStart = savedInstanceState?.getString("practice_csv_start")
         pendingReportPeriod = savedInstanceState?.getInt("practice_csv_period", -1) ?: -1
         loadBookings()
@@ -883,6 +885,123 @@ class MainActivity : Activity() {
                     reopen(month)
                 }
             }
+        }
+    }
+
+    private val accountantRequest = 7203
+    private var pendingAccountant: Array<String>? = null
+
+    private fun accountantData(start: java.time.LocalDate, end: java.time.LocalDate): ShopReports.AccountantPack? {
+        require(packageName == "com.salonbook.pro.isolated")
+        val shop = PracticeShop(noBackupFilesDir).read()
+        return ShopReports(shop).accountantPack(PracticeLedger(noBackupFilesDir).read(), start, end)
+    }
+
+    private fun showAccountantExport() {
+        if (packageName != "com.salonbook.pro.isolated") return
+        val today = java.time.LocalDate.now()
+        val form = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(12), dp(20), dp(12))
+        }
+        fun dateButton(title: String, initial: java.time.LocalDate): Button {
+            val button = Button(this)
+            fun setDate(day: java.time.LocalDate) {
+                button.tag = day
+                button.text = "$title • $day"
+                button.setTextColor(BoustioDesign.deepTeal)
+            }
+            setDate(initial)
+            button.setOnClickListener {
+                val value = button.tag as java.time.LocalDate
+                android.app.DatePickerDialog(this, { _, year, month, day ->
+                    setDate(java.time.LocalDate.of(year, month + 1, day))
+                }, value.year, value.monthValue - 1, value.dayOfMonth).apply {
+                    datePicker.maxDate = System.currentTimeMillis()
+                }.show()
+            }
+            form.addView(button)
+            return button
+        }
+        val from = dateButton("From", today.withDayOfMonth(1))
+        val through = dateButton("Through", today)
+        form.addView(TextView(this).apply { text = "Includes both dates. Only recorded practice activity is included." })
+        val dialog = AlertDialog.Builder(this).setTitle("Custom financial report")
+            .setView(form).setNegativeButton("Cancel", null).setPositiveButton("Preview", null).show()
+        val next = dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+        next.setOnClickListener {
+            val start = from.tag as java.time.LocalDate
+            val end = through.tag as java.time.LocalDate
+            if (start > end) {
+                message("Choose an end date on or after the start date.")
+                return@setOnClickListener
+            }
+            next.isEnabled = false
+            from.isEnabled = false
+            through.isEnabled = false
+            kotlin.concurrent.thread(name = "accountant-preview") {
+                val result = runCatching { accountantData(start, end)?.let { it to it.fingerprint() } }
+                runOnUiThread {
+                    if (!dialog.isShowing || isFinishing || isDestroyed) return@runOnUiThread
+                    next.isEnabled = true
+                    from.isEnabled = true
+                    through.isEnabled = true
+                    val snapshot = result.getOrNull()
+                    if (snapshot == null) {
+                        message(if (result.isFailure) "Cannot read practice records." else "No recorded activity for these dates.")
+                        return@runOnUiThread
+                    }
+                    val (pack, hash) = snapshot
+                    val a = pack.totals
+                    fun money(value: java.math.BigDecimal?) = if (value == null) "Unknown"
+                        else (if (value.signum() < 0) "−£" else "£") + value.abs().setScale(2).toPlainString()
+                    val details = listOf(
+                        a.range.label(), "Net appointments ${money(a.appointments)}", "Net retail ${money(a.retail)}",
+                        "Refunds already deducted ${money(a.refunds)}", "Net receipts ${money(a.netReceipts)}",
+                        "Supplier payments ${money(a.supplierPaid)}", "Paid overheads ${money(a.overheads)}",
+                        "Recorded cash flow ${money(a.cashFlow)}", "Operating estimate ${money(a.operatingEstimate)}",
+                        "", "ZIP contents", pack.files.keys.joinToString(", "), "",
+                        "Practice figures only. No tax calculation. The ZIP is unencrypted. Save it in a private local folder."
+                    ).joinToString("\n")
+                    AlertDialog.Builder(this).setTitle("Accountant export").setMessage(details)
+                        .setNegativeButton("Edit dates", null).setPositiveButton("Save ZIP") { _, _ ->
+                            pendingAccountant = arrayOf(start.toString(), end.toString(), hash)
+                            try {
+                                startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                                    addCategory(Intent.CATEGORY_OPENABLE)
+                                    type = "application/zip"
+                                    putExtra(Intent.EXTRA_LOCAL_ONLY, true)
+                                    putExtra(Intent.EXTRA_TITLE, "Boustio-practice-$start-to-$end.zip")
+                                }, accountantRequest)
+                                dialog.dismiss()
+                            } catch (_: android.content.ActivityNotFoundException) {
+                                pendingAccountant = null
+                                message("No file picker available")
+                            }
+                        }.show()
+                }
+            }
+        }
+    }
+
+    private fun finishAccountantExport(resultCode: Int, uri: android.net.Uri?) {
+        val request = pendingAccountant
+        pendingAccountant = null
+        if (packageName != "com.salonbook.pro.isolated" || resultCode != RESULT_OK) return
+        if (request == null || request.size != 3 || uri == null || uri.scheme != "content") {
+            message("Export cancelled. Preview the report again.")
+            return
+        }
+        kotlin.concurrent.thread(name = "accountant-zip") {
+            val status = runCatching {
+                val pack = accountantData(java.time.LocalDate.parse(request[0]), java.time.LocalDate.parse(request[1]))
+                if (pack == null || pack.fingerprint() != request[2]) "Records changed. Preview again before exporting."
+                else {
+                    pack.writeZip(requireNotNull(contentResolver.openOutputStream(uri, "wt")))
+                    "Practice ZIP saved"
+                }
+            }.getOrDefault("Export failed. Check the destination for an incomplete file.")
+            runOnUiThread { if (!isDestroyed) message(status) }
         }
     }
 
@@ -2466,6 +2585,10 @@ class MainActivity : Activity() {
             }
             return
         }
+        if (requestCode == accountantRequest) {
+            finishAccountantExport(resultCode, data?.data)
+            return
+        }
         if (requestCode == practiceCsvRequest) {
             finishPracticeExport(resultCode, data?.data)
             return
@@ -2601,6 +2724,7 @@ class MainActivity : Activity() {
             premiumCard("›", "Boustio Shop", "Products, stock alerts and practice sales") { showShop() }
             premiumCard("›", "Suppliers & orders", "Local purchase orders and partial deliveries") { showPurchasing() }
             premiumCard("›", "Business expenses", "Schedule monthly overheads and record practice payments") { showExpenses() }
+            premiumCard("›", "Accountant export", "Custom date range • Preview and save practice reports") { showAccountantExport() }
             premiumCard("›", "Trends & payments", "Six-month cash flow, due dates and UK personal tax years") { showFinancialOverview() }
             premiumCard("›", "Business performance", "Compare monthly receipts, supplier payments and cash flow") { showBusinessPerformance() }
             premiumCard("›", "Supplier invoices", "Practice payments, due dates and balances") { showSupplierInvoices() }

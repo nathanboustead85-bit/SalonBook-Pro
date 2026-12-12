@@ -632,4 +632,55 @@ class PracticeShopTest {
         assertEquals(listOf("30.00", "100.00", "50.00"), reminders.map { it.amount.toPlainString() })
         assertTrue(reminders.none { it.description.contains(supplier.contact) })
     }
+
+    @Test fun accountantZipReopensWithInclusiveDatesAndNoPrivateFields() {
+        val end = day.plusDays(1)
+        val zero = "0.00".toBigDecimal()
+        val earlier = PracticeLedger.Receipt("private-booking", "private-staff", day.minusDays(1),
+            "30.00".toBigDecimal(), zero, listOf(PracticeLedger.Refund(day, "1.00".toBigDecimal(), zero)))
+        val service = PracticeLedger.Receipt("private-service", "", end, zero, "10.00".toBigDecimal())
+        val sale = PracticeShop.Sale("private-sale", day, product.id, product.name, product.price, 2, true,
+            cost = "1.00".toBigDecimal())
+        val invoice = PracticeShop.Invoice(supplier.id, "private-invoice", day, end, "90.00".toBigDecimal(),
+            payments = listOf(PracticeShop.Payment(day, "2.00".toBigDecimal()),
+                PracticeShop.Payment(end.plusDays(1), "80.00".toBigDecimal())))
+        val overhead = PracticeShop.Expense("private-id", "private-label", PracticeShop.Category.RENT,
+            day, "3.00".toBigDecimal(), false, paid = mapOf(java.time.YearMonth.from(day) to end))
+        val reports = ShopReports(PracticeShop.State(listOf(product), listOf(sale), suppliers = listOf(supplier),
+            invoices = listOf(invoice), expenses = listOf(overhead)))
+        val pack = requireNotNull(reports.accountantPack(listOf(earlier, service), day, end, end))
+        val output = java.io.ByteArrayOutputStream()
+        pack.writeZip(output)
+        val files = mutableMapOf<String, String>()
+        java.util.zip.ZipInputStream(output.toByteArray().inputStream()).use { zip ->
+            while (true) {
+                val entry = zip.nextEntry ?: break
+                files[entry.name] = String(zip.readBytes(), Charsets.UTF_8)
+            }
+        }
+        assertEquals(setOf("summary.csv", "appointments.csv", "retail.csv", "supplier-payments.csv",
+            "overheads.csv", "README.txt"), files.keys)
+        assertEquals(pack.files, files)
+        assertTrue(files.getValue("summary.csv").contains("Recorded cash flow,14.50"))
+        assertTrue(files.getValue("summary.csv").contains("Estimated operating result,14.50"))
+        assertTrue(files.getValue("appointments.csv").contains(",-1.00"))
+        assertFalse(files.getValue("supplier-payments.csv").contains("80.00"))
+        for (value in listOf("private-", supplier.name, supplier.contact, product.name))
+            assertFalse(files.values.any { it.contains(value) })
+        assertEquals(pack.fingerprint(), requireNotNull(reports.accountantPack(listOf(earlier, service), day, end, end)).fingerprint())
+        assertNotEquals(pack.fingerprint(), requireNotNull(reports.accountantPack(listOf(earlier), day, end, end)).fingerprint())
+    }
+
+    @Test fun customRangeRejectsInvalidDatesAndAllowsOneDay() {
+        val reports = ShopReports(PracticeShop.State(emptyList(), emptyList()))
+        val next = day.plusDays(1)
+        assertThrows(IllegalArgumentException::class.java) { reports.accountantPack(emptyList(), next, day, next) }
+        assertThrows(IllegalArgumentException::class.java) { reports.accountantPack(emptyList(), day, next, day) }
+        assertNull(reports.accountantPack(emptyList(), day, day, day))
+        val row = PracticeLedger.Receipt("a", "", day, "5.00".toBigDecimal(), "0.00".toBigDecimal())
+        val pack = requireNotNull(reports.accountantPack(listOf(row), day, day, day))
+        assertEquals("5.00", pack.totals.netReceipts.toPlainString())
+        assertFalse("retail.csv" in pack.files)
+        assertNull(reports.accountantPack(listOf(row.copy(voided = day)), day, day, day))
+    }
 }
