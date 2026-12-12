@@ -828,7 +828,7 @@ class PracticeShopTest {
         val receipt = PracticeLedger.Receipt("booking", "staff", day, "10.00".toBigDecimal(), zero,
             listOf(PracticeLedger.Refund(day, "2.00".toBigDecimal(), zero)), customerId = "a")
         val services = listOf(receipt, receipt.copy(bookingId = "old", customerId = null),
-            receipt.copy(bookingId = "void", voided = day))
+            receipt.copy(bookingId = "void", refunds = emptyList(), voided = day))
         val (rows, excluded) = reports.purchases(services, setOf("a", "b"), day)
         assertEquals(1, excluded)
         assertEquals(2, rows.first().orders.size)
