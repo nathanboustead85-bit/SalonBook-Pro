@@ -4128,6 +4128,12 @@ class MainActivity : Activity() {
     @Suppress("DEPRECATION")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == diaryRequest) {
+            val uri = data?.data
+            if (packageName == "com.salonbook.pro.isolated" && resultCode == RESULT_OK &&
+                uri != null && uri.scheme == "content") reviewDiary(uri)
+            return
+        }
         if (requestCode == statementRequest) {
             val csv = pendingStatement
             pendingStatement = null
@@ -4564,11 +4570,91 @@ class MainActivity : Activity() {
         }
     }
 
+    private val diaryRequest = 7314
+    private val diaryUndo = "appointment_import_undo_v1"
+
+    private fun diarySource() = SmartImport.DiarySource(requireNotNull(prefs.getString("bookings", "[]")),
+        requireNotNull(prefs.getString("client_records_v1", "[]")),
+        requireNotNull(prefs.getString("staff", "[]")), requireNotNull(prefs.getString("services", "[]")),
+        requireNotNull(prefs.getString("local_waiting_list_v1", "[]")))
+
+    private fun reviewDiary(uri: android.net.Uri) {
+        kotlin.concurrent.thread(name = "appointment-csv") {
+            try {
+                val source = diarySource()
+                val csv = requireNotNull(contentResolver.openInputStream(uri)).use { SmartImport.read(it) }
+                val batch = SmartImport.appointments(csv, source)
+                val detail = batch.lines.mapIndexed { i, line -> "${i + 1}. $line" }.joinToString("\n")
+                runOnUiThread {
+                    if (isFinishing || isDestroyed) return@runOnUiThread
+                    val dialog = AlertDialog.Builder(this)
+                        .setTitle("${batch.count} ready • ${batch.lines.size - batch.count} skipped")
+                        .setMessage("Current prices and durations apply. Only the latest appointment batch can be undone.\n\n$detail")
+                        .setNegativeButton("Cancel", null)
+                    if (batch.count > 0) dialog.setPositiveButton("Import ${batch.count}") { _, _ ->
+                        changeDiary(source, requireNotNull(batch.updated))
+                    }
+                    dialog.show()
+                }
+            } catch (_: Exception) {
+                runOnUiThread {
+                    if (!isFinishing && !isDestroyed) message("Cannot preview. Check CSV headings, file size and saved records.")
+                }
+            }
+        }
+    }
+
+    private fun changeDiary(source: SmartImport.DiarySource, addition: String?) {
+        try {
+            synchronized(PracticeLedger::class.java) {
+                require(packageName == "com.salonbook.pro.isolated" && source == diarySource())
+                val oldToken = prefs.getString(diaryUndo, null)
+                val updated = addition ?: SmartImport.undoDiary(source, requireNotNull(oldToken),
+                    PracticeLedger(noBackupFilesDir).history().map { it.bookingId }.toSet())
+                val token = addition?.let { SmartImport.token(source.bookings, it, source.links()) }
+                if (!prefs.edit().putString("bookings", updated).putString(diaryUndo, token).commit()) {
+                    val restored = prefs.edit().putString("bookings", source.bookings).putString(diaryUndo, oldToken).commit()
+                    message(if (restored) "Save failed. Diary restored." else "Storage error. Check device storage.")
+                    if (!restored) finish()
+                    return
+                }
+            }
+        } catch (_: Exception) {
+            message("Diary unchanged. Check for changed records or linked payments.")
+            return
+        }
+        loadBookings()
+        showAppointments()
+        message(if (addition == null) "Appointment import undone" else "Appointments added")
+    }
+
     private fun showAppointments() {
         activeScreen = "Appointments"
         activePreview = ""
         screen("All Appointments")
         text("Your complete diary, organised by date and time.")
+        if (packageName == "com.salonbook.pro.isolated") {
+            homeAction("Import appointments", "Match saved customers, staff and services • Check availability") {
+                AlertDialog.Builder(this).setTitle("Appointment CSV")
+                    .setMessage("Use these five headings and exact saved names. Up to 500 rows in a 1 MB UTF-8 file.\n\nCustomer,Staff,Service,Date,Time\nSam,Alex,Cut,2027-01-04,09:30\n\nUse local time. Set staff hours first. No payments are imported.")
+                    .setNegativeButton("Cancel", null)
+                    .setPositiveButton("Choose CSV") { _, _ ->
+                        try {
+                            startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                                addCategory(Intent.CATEGORY_OPENABLE)
+                                type = "*/*"
+                                putExtra(Intent.EXTRA_LOCAL_ONLY, true)
+                            }, diaryRequest)
+                        } catch (_: android.content.ActivityNotFoundException) { message("No file picker available") }
+                    }.show()
+            }
+            if (prefs.contains(diaryUndo)) homeAction("Undo appointment import", "Last batch only • Unchanged records without payments") {
+                val source = diarySource()
+                AlertDialog.Builder(this).setTitle("Remove the last imported appointments?")
+                    .setNegativeButton("Cancel", null)
+                    .setPositiveButton("Undo") { _, _ -> changeDiary(source, null) }.show()
+            }
+        }
         sectionLabel("${bookings.size} saved appointments")
 
         val sorted = bookings.sortedWith(
