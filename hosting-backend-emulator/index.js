@@ -48,7 +48,7 @@ exports.previewApi=onRequest({region:'us-central1'},async (req,res)=>{
         });
         return result===null?fail(404):res.json({synthetic:true,acceptingBookings:false,appointments:result});
       }
-      if(req.method==='GET'){if(Object.keys(req.query).length)return fail(400);const d=await ref.get();return res.json({synthetic:true,acceptingBookings:false,setup:d.exists?{name:d.data().name,...(d.data().details?{details:d.data().details,slug:testSlug(uid)}:{})}:null});}
+      if(req.method==='GET'){if(Object.keys(req.query).length)return fail(400);const d=await ref.get();return res.json({synthetic:true,acceptingBookings:false,setup:d.exists?{name:d.data().name,...(d.data().paymentPreference?{paymentPreference:d.data().paymentPreference}:{}),...(d.data().details?{details:d.data().details,slug:testSlug(uid)}:{})}:null});}
       const b=req.body;
       if(b?.action==='complete'){
         if(Object.keys(b).length!==4||typeof b.service!=='string'||b.service.trim().length<2||b.service.trim().length>80||!Number.isInteger(b.duration)||b.duration<15||b.duration>480||!Array.isArray(b.hours)||b.hours.length!==2||b.hours.some(h=>!Number.isFinite(minutes(h)))||minutes(b.hours[0])>=minutes(b.hours[1])||b.duration>minutes(b.hours[1])-minutes(b.hours[0]))return fail(400);
@@ -58,15 +58,18 @@ exports.previewApi=onRequest({region:'us-central1'},async (req,res)=>{
         await require('./subscriber-shop.cjs').provision(tx,catalogue,uid,!old.details&&!existing.exists);
         if(!old.details)tx.update(ref,{details});
         if(!existing.exists)tx.create(catalogue,{syntheticOwner:uid,business:{slug,name:old.name,published:true,acceptingBookings:false},services:[{id:'initial-service',name:details.service,durationMinutes:details.duration,price:0,active:true}],staff:[{id:'initial-staff',name:'Test professional',active:true,serviceIds:['initial-service']}],workingHours:Object.fromEntries(days.map(day=>[day,{open:details.hours[0],close:details.hours[1]}]))});
-        return {status:200,setup:{name:old.name,details,slug}};});
+        return {status:200,setup:{name:old.name,...(old.paymentPreference?{paymentPreference:old.paymentPreference}:{}),details,slug}};});
         if(result.status!==200)return fail(result.status);
         return res.json({synthetic:true,acceptingBookings:false,setup:result.setup});
       }
-      if(!b||Object.keys(b).length!==1||typeof b.name!=='string'||b.name.trim().length<2||b.name.trim().length>80)return fail(400);
+      if(!b||Object.keys(b).some(key=>!['name','paymentPreference'].includes(key))||typeof b.name!=='string'||b.name.trim().length<2||b.name.trim().length>80)return fail(400);
       const name=b.name.trim();
-      const result=await db.runTransaction(async tx=>{const d=await tx.get(ref);if(d.exists)return d.data().name===name?200:409;tx.create(ref,{name,synthetic:true,acceptingBookings:false});return 201;});
+      const preference=b.paymentPreference;
+      if(preference!==undefined&&!["later","existing","stripe","square","sumup","paypal","worldpay","other","cash","bank"].includes(preference))return fail(400);
+      const savedPreference=preference===undefined?{}:{paymentPreference:preference};
+      const result=await db.runTransaction(async tx=>{const d=await tx.get(ref);if(d.exists)return d.data().name===name&&(d.data().paymentPreference??'later')===(preference??'later')?200:409;tx.create(ref,{name,...savedPreference,synthetic:true,acceptingBookings:false});return 201;});
       if(result===409)return fail(409);
-      return res.status(result).json({synthetic:true,acceptingBookings:false,setup:{name}});
+      return res.status(result).json({synthetic:true,acceptingBookings:false,setup:{name,...savedPreference}});
     }catch{return fail(503);}
   }
   if(['/api/business-booking','/api/business-manage'].includes(req.path)){

@@ -293,6 +293,52 @@ def storefront(browser, width, height):
     page.close()
 
 
+def payment_preference(browser, width, height):
+    page = browser.new_page(viewport={"width": width, "height": height})
+    base = "http://127.0.0.1:5000"
+    saved = []
+
+    def fixture(route):
+        url = route.request.url
+        if url == base + "/business-setup/":
+            return route.fulfill(path=root / "business-setup" / "index.html")
+        if url == "http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=demo-key":
+            return route.fulfill(headers={"Access-Control-Allow-Origin": base,
+                "Access-Control-Allow-Methods": "POST", "Access-Control-Allow-Headers": "content-type"},
+                json={"idToken": "practice", "expiresIn": "3600"})
+        if url == base + "/api/business-setup":
+            assert route.request.headers["authorization"] == "Bearer practice"
+            if route.request.method == "POST":
+                saved.append(route.request.post_data_json)
+                assert saved == [{"name": "Sample Cuts", "paymentPreference": "sumup"}]
+            return route.fulfill(json={"synthetic": True, "acceptingBookings": False,
+                "setup": saved[0] if saved else None})
+        errors.append(url)
+        return route.abort()
+
+    page.route("**/*", fixture)
+    page.goto(base + "/business-setup/")
+    choice = page.locator("#preference")
+    expect(choice).to_be_disabled()
+    page.click("#login")
+    expect(choice).to_be_enabled()
+    expect(choice).to_have_value("later")
+    assert choice.locator("option").evaluate_all("options => options.map(o => o.value)") == ["later","existing","stripe","square","sumup","paypal","worldpay","other","cash","bank"]
+    page.fill("#name", "Sample Cuts")
+    choice.select_option("sumup")
+    expect(page.locator("#availability")).to_contain_text("No provider is connected")
+    layout(page, width)
+    page.screenshot(path=out / f"payments-{width}.png", full_page=True)
+    page.click("#save")
+    expect(page.locator("#details")).to_be_visible()
+    page.click("#logout")
+    expect(choice).to_have_value("later")
+    page.click("#login")
+    expect(choice).to_have_value("sumup")
+    expect(choice).to_be_disabled()
+    page.close()
+
+
 def subscriber_page(browser, width, height):
     page = browser.new_page(viewport={"width": width, "height": height})
     slug = "test-" + "a" * 32
@@ -465,6 +511,7 @@ with sync_playwright() as p:
     for size in [(1280, 900), (768, 1024), (390, 844), (320, 650)]:
         storefront(browser, *size)
         subscriber_page(browser, *size)
+        payment_preference(browser, *size)
     assert not errors, errors
     browser.close()
 

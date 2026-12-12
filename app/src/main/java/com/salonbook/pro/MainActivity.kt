@@ -420,6 +420,29 @@ class MainActivity : Activity() {
                 form.addView(this)
             }
         }
+        val paymentOptions = linkedMapOf(
+            "later" to "Set up payments later",
+            "existing" to "Keep my provider or card terminal",
+            "stripe" to "Stripe",
+            "square" to "Square",
+            "sumup" to "SumUp",
+            "paypal" to "PayPal",
+            "worldpay" to "Worldpay",
+            "other" to "Another external provider",
+            "cash" to "Cash",
+            "bank" to "Bank transfer"
+        )
+        val paymentChoice = android.widget.Spinner(this).apply {
+            adapter = android.widget.ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, paymentOptions.values.toList())
+            setSelection(paymentOptions.keys.indexOf(saved.optString("paymentPreference")).coerceAtLeast(0))
+            contentDescription = "Customer payment preference"
+            minimumHeight = dp(48)
+        }
+        form.addView(dashboardLabel("Customer payments", 16f, true))
+        form.addView(dashboardLabel("Your business. Your money. Your choice.", 14f))
+        form.addView(paymentChoice)
+        form.addView(dashboardLabel("Preference only. No provider is connected. External payments require manual recording. Stripe Connect is planned.", 13f))
+        form.addView(dashboardLabel("Zero Boustio booking and shop commission. Provider fees may apply. Premium is separate at £24.99 monthly after a 30-day free trial.", 13f))
         form.addView(dashboardLabel("Saved on this TEST device only. Public publishing and registration are disabled.", 13f))
         val scroll = ScrollView(this).apply { addView(form) }
         val dialog = AlertDialog.Builder(this).setTitle("Business profile").setView(scroll)
@@ -431,6 +454,7 @@ class MainActivity : Activity() {
             if (error != null) { message(error); return@setOnClickListener }
             if (prefs.getString(key, null) != original) { message("Profile changed. Reopen before saving."); return@setOnClickListener }
             val updated = JSONObject(saved.toString())
+            updated.put("paymentPreference", paymentOptions.keys.elementAt(paymentChoice.selectedItemPosition.coerceAtLeast(0)))
             values.forEach { (field, value) -> updated.put(field, value) }
             if (prefs.edit().putString(key, updated.toString()).commit()) { dialog.dismiss(); message("Business profile saved locally.") }
             else message("Profile save failed. Please try again.")

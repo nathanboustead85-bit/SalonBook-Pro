@@ -1,3 +1,4 @@
+require('../tests/payment-architecture.test.cjs');
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const { initializeApp, deleteApp } = require('firebase-admin/app');
@@ -59,7 +60,14 @@ test('customer booking and employee calendar enforce independent identities and 
       const details={action:'complete',service:'Haircut',duration:30,hours:['09:00','17:00']};
       const setup=async account=>(await request('business-setup',account.token,200,details)).setup.slug;
       await request('business-setup',owner.token,201,{name:'Sample Cuts'});
-      await request('business-setup',other.token,201,{name:'Second Salon'});
+      const choice={name:'Second Salon',paymentPreference:'square'};
+      await request('business-setup',other.token,400,{...choice,paymentPreference:'connected'});
+      await request('business-setup',other.token,400,{...choice,paid:true});
+      await request('business-setup',other.token,201,choice);
+      await request('business-setup',other.token,200,choice);
+      await request('business-setup',other.token,409,{...choice,paymentPreference:'stripe'});
+      assert.equal((await request('business-setup',other.token,200)).setup.paymentPreference,'square');
+      assert.equal((await request('business-setup',owner.token,200)).setup.paymentPreference,undefined);
       const slug=await setup(owner), second=await setup(other);
       assert.notEqual(slug,second);
       const ref=db.collection('previewBusinesses').doc(slug);

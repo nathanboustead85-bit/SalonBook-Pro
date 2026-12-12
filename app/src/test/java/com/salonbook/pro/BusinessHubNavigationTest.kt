@@ -46,4 +46,28 @@ class BusinessHubNavigationTest {
         assertEquals(records,prefs.getString("bookings",null))
         assertEquals(clients,prefs.getString("client_records_v1",null))
     }
+    @Test fun paymentPreferenceIsOptionalAndLocal() {
+        val a=Robolectric.buildActivity(MainActivity::class.java).setup().get()
+        val prefs=a.getSharedPreferences("salonbook_data",Context.MODE_PRIVATE)
+        val key="local_business_profile_v1"
+        prefs.edit().putString(key,"""{"name":"Test studio","other":"preserved"}""").commit()
+        fun openProfile(): android.app.AlertDialog {
+            MainActivity::class.java.getDeclaredMethod("businessProfile").apply {
+                isAccessible=true
+                invoke(a)
+            }
+            return org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog()
+        }
+        fun choice(dialog: android.app.AlertDialog) = views(dialog.window!!.decorView)
+            .filterIsInstance<android.widget.Spinner>().single()
+        val first=openProfile()
+        assertEquals("Set up payments later",choice(first).selectedItem.toString())
+        assertEquals(10,choice(first).count)
+        choice(first).setSelection(3)
+        first.getButton(android.content.DialogInterface.BUTTON_POSITIVE).performClick()
+        val saved=org.json.JSONObject(prefs.getString(key,null)!!)
+        assertEquals("square",saved.getString("paymentPreference"))
+        assertEquals("preserved",saved.getString("other"))
+        assertEquals("Square",choice(openProfile()).selectedItem.toString())
+    }
 }
