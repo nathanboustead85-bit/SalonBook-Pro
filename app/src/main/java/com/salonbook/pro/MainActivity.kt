@@ -345,7 +345,11 @@ class MainActivity : Activity() {
     }
 
     private fun premiumCard(
-        symbol: String, title: String, description: String, photo: String = "", action: () -> Unit
+        symbol: String, title: String, description: String, action: () -> Unit
+    ) = premiumCard(symbol, title, description, "", action)
+
+    private fun premiumCard(
+        symbol: String, title: String, description: String, photo: String, action: () -> Unit
     ) {
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -583,7 +587,7 @@ class MainActivity : Activity() {
         }
 
     private fun homeAction(label: String, detail: String, action: () -> Unit) {
-        premiumCard("›", label, detail, action = action)
+        premiumCard("›", label, detail, action)
     }
 
     private fun showDashboard() {
@@ -2052,7 +2056,7 @@ class MainActivity : Activity() {
                         units.error = "Choose 1 to ${item.remaining}"
                         return@review
                     }
-                    val amount = item.sellingPrice.multiply(count.toBigDecimal())
+                    val amount = item.price.multiply(count.toBigDecimal())
                     val replenish = restock.isChecked
                     AlertDialog.Builder(this).setTitle("Refund £${amount.toPlainString()}?")
                         .setMessage("Practice ${if (item.byCard) "card" else "cash"} refund for $count × ${item.name}. " +
