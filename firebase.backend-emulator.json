@@ -17,6 +17,10 @@
         }
       },
       {
+        "source": "/shop/test-*",
+        "destination": "/shop/subscriber.html"
+      },
+      {
         "source": "/book/**",
         "destination": "/book/index.html"
       }

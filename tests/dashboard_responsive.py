@@ -293,6 +293,42 @@ def storefront(browser, width, height):
     page.close()
 
 
+def subscriber_page(browser, width, height):
+    page = browser.new_page(viewport={"width": width, "height": height})
+    slug = "test-" + "a" * 32
+    base = "http://127.0.0.1:5000"
+    assets = {"/shop/" + slug: "subscriber.html", "/shop/subscriber.mjs": "subscriber.mjs",
+              "/shop/shop.css": "shop.css"}
+
+    def fixture(route):
+        url = route.request.url
+        if url == base + "/api/shop-preview?slug=" + slug:
+            return route.fulfill(json={"slug": slug, "name": "Sample Cuts", "synthetic": True,
+                "acceptingOrders": False, "products": [
+                    {"name": "Hydrating shampoo", "description": "Gentle daily care · 250 ml",
+                     "price": 1200, "inStock": True},
+                    {"name": "Conditioner", "description": "Repair & shine",
+                     "price": 950, "inStock": False}]})
+        for path, asset in assets.items():
+            if url == base + path:
+                return route.fulfill(path=root / "shop" / asset)
+        errors.append(url)
+        return route.abort()
+
+    page.route("**/*", fixture)
+    page.goto(base + "/shop/" + slug)
+    expect(page.locator("h1")).to_have_text("Sample Cuts")
+    assert page.locator("h1").evaluate("e => e.offsetHeight <= 2 * parseFloat(getComputedStyle(e).lineHeight) + 1")
+    expect(page.locator("#book")).to_have_attribute("href", "/book/" + slug)
+    expect(page.locator("article")).to_have_count(2)
+    expect(page.locator("article").first).to_contain_text("£12.00")
+    expect(page.locator("article").last).to_contain_text("Sold out")
+    expect(page.locator("article").last).to_contain_text("Repair & shine")
+    layout(page, width)
+    page.screenshot(path=out / f"subscriber-{width}.png", full_page=True)
+    page.close()
+
+
 with sync_playwright() as p:
     browser = p.chromium.launch(executable_path=os.getenv("CHROMIUM"))
     page = browser.new_page(locale="en-GB", timezone_id="Europe/London", service_workers="block")
@@ -383,8 +419,8 @@ with sync_playwright() as p:
     expect(page.locator("#metrics")).to_be_visible()
     for size in [(1280, 900), (768, 1024), (390, 844), (320, 650)]:
         storefront(browser, *size)
+        subscriber_page(browser, *size)
     assert not errors, errors
     browser.close()
-
 
 

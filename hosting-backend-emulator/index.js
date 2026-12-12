@@ -14,12 +14,21 @@ exports.previewApi=onRequest({region:'us-central1'},async (req,res)=>{
   const fail=(status)=>res.status(status).json({error:'Unavailable'});
   if(process.env.FUNCTIONS_EMULATOR!=='true'||process.env.GCLOUD_PROJECT!=='demo-boustio-backend'||process.env.FIRESTORE_EMULATOR_HOST!=='127.0.0.1:8080')return fail(503);
   let uid,claims;
-  if(['/api/business-setup','/api/synthetic-manage','/api/synthetic-booking','/api/customer-history','/api/business-calendar','/api/business-booking','/api/business-manage','/api/business-customers'].includes(req.path)){
+  if(['/api/business-shop','/api/business-setup','/api/synthetic-manage','/api/synthetic-booking','/api/customer-history','/api/business-calendar','/api/business-booking','/api/business-manage','/api/business-customers'].includes(req.path)){
     if(req.get('X-Boustio-Synthetic')!=='emulator-test'||(req.path==='/api/business-setup'? !['GET','POST'].includes(req.method)||(req.method==='POST'&&!req.is('application/json')) : ['/api/customer-history','/api/business-calendar','/api/business-customers'].includes(req.path)?req.method!=='GET':req.method!=='POST'||!req.is('application/json')))return fail(403);
     if(process.env.FIREBASE_AUTH_EMULATOR_HOST!=='127.0.0.1:9099')return fail(503);
     const match=/^Bearer ([^\s]+)$/.exec(req.get('Authorization')||'');
     if(!match)return fail(401);
     try{const token=await getAuth().verifyIdToken(match[1],true);if(!token.uid)return fail(401);uid=token.uid;claims=token;}catch{return fail(401);}
+  }
+  if(req.path==='/api/business-shop'||req.path==='/api/shop-preview'){
+    const publicView=req.path==='/api/shop-preview';
+    if(publicView&&(req.method!=='GET'||Object.keys(req.query).length!==1))return fail(400);
+    try{
+      const result=await require('./subscriber-shop.cjs').access(getFirestore(),
+        publicView?{action:'public',slug:req.query.slug}:req.body,publicView?null:claims);
+      return result.status===200?res.json(result.body):fail(result.status);
+    }catch{return fail(503);}
   }
   if(req.path==='/api/business-setup'){
     if(claims.firebase?.sign_in_provider!=='password'||claims.previewBusiness)return fail(403);
@@ -42,8 +51,9 @@ exports.previewApi=onRequest({region:'us-central1'},async (req,res)=>{
       if(b?.action==='complete'){
         if(Object.keys(b).length!==4||typeof b.service!=='string'||b.service.trim().length<2||b.service.trim().length>80||!Number.isInteger(b.duration)||b.duration<15||b.duration>480||!Array.isArray(b.hours)||b.hours.length!==2||b.hours.some(h=>!Number.isFinite(minutes(h)))||minutes(b.hours[0])>=minutes(b.hours[1])||b.duration>minutes(b.hours[1])-minutes(b.hours[0]))return fail(400);
         const details={service:b.service.trim(),duration:b.duration,hours:b.hours};
-        const result=await db.runTransaction(async tx=>{const d=await tx.get(ref);if(!d.exists)return {status:409};const old=d.data();if(old.details&&JSON.stringify(old.details)!==JSON.stringify(details))return {status:409};const slug=testSlug(uid),catalogue=db.collection('previewBusinesses').doc(slug),existing=await tx.get(catalogue);
+        const result=await db.runTransaction(async tx=>{const d=await tx.get(ref);if(!d.exists)return {status:409};const old=d.data();if(old.details&&(old.details.service!==details.service||old.details.duration!==details.duration||JSON.stringify(old.details.hours)!==JSON.stringify(details.hours)))return {status:409};const slug=testSlug(uid),catalogue=db.collection('previewBusinesses').doc(slug),existing=await tx.get(catalogue);
         if(existing.exists&&existing.data().syntheticOwner!==uid)return {status:409};
+        await require('./subscriber-shop.cjs').provision(tx,catalogue,uid,!old.details&&!existing.exists);
         if(!old.details)tx.update(ref,{details});
         if(!existing.exists)tx.create(catalogue,{syntheticOwner:uid,business:{slug,name:old.name,published:true,acceptingBookings:false},services:[{id:'initial-service',name:details.service,durationMinutes:details.duration,price:0,active:true}],staff:[{id:'initial-staff',name:'Test professional',active:true,serviceIds:['initial-service']}],workingHours:Object.fromEntries(days.map(day=>[day,{open:details.hours[0],close:details.hours[1]}]))});
         return {status:200,setup:{name:old.name,details,slug}};});

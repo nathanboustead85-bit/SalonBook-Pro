@@ -53,6 +53,65 @@ test('customer booking and employee calendar enforce independent identities and 
   }
 
   try {
+    {
+      const owner=await createIdentity('shop-owner');
+      const other=await createIdentity('shop-other');
+      const details={action:'complete',service:'Haircut',duration:30,hours:['09:00','17:00']};
+      const setup=async account=>(await request('business-setup',account.token,200,details)).setup.slug;
+      await request('business-setup',owner.token,201,{name:'Sample Cuts'});
+      await request('business-setup',other.token,201,{name:'Second Salon'});
+      const slug=await setup(owner), second=await setup(other);
+      assert.notEqual(slug,second);
+      const ref=db.collection('previewBusinesses').doc(slug);
+      const plan=ref.collection('privatePreview').doc('subscription');
+      const trial=(await plan.get()).data();
+      assert.equal(trial.status,'trial');
+      const shop=(account,status,fields={})=>request('business-shop',account.token,status,{slug,action:'read',...fields});
+      const preview='shop-preview?slug='+slug;
+      const initial=await shop(owner,200);
+      assert.equal(initial.owner,true);
+      assert.equal(initial.listed,false);
+      assert.equal(initial.revision,0);
+      await shop({token:''},401);
+      await shop(other,403);
+      await shop(owner,403,{slug:second});
+      await request(preview,owner.token,404);
+      const staff=await createIdentity('shop-staff',slug);
+      const member=ref.collection('memberships').doc(staff.uid);
+      await shop(staff,403);
+      await member.set({synthetic:true,uid:staff.uid,business:slug,role:'EMPLOYEE',active:true,grants:['SHOP_READ']});
+      assert.equal((await shop(staff,200)).edit,false);
+      const product={id:'care',name:'Care',description:'Shampoo',price:1200,stock:4,visible:true};
+      const add={action:'product',revision:0,product};
+      await shop(staff,403,add);
+      await member.update({grants:['SHOP_READ','SHOP_PRODUCTS']});
+      await shop(staff,403,{...add,slug:second});
+      await shop(staff,400,{...add,owner:staff.uid});
+      await shop(staff,400,{...add,product:{...product,stock:-1}});
+      await shop(staff,200,add);
+      await shop(owner,409,add);
+      await shop(owner,200,{...add,revision:1,product:{...product,id:'hidden',visible:false}});
+      const publish={action:'visibility',revision:2,listed:true};
+      await shop(staff,403,publish);
+      await member.update({active:false});
+      await shop(staff,403);
+      await shop(owner,200,publish);
+      const response=await fetch('http://127.0.0.1:5000/api/'+preview);
+      assert.equal(response.status,200);
+      assert.deepEqual(await response.json(),{slug,name:'Sample Cuts',synthetic:true,acceptingOrders:false,
+        products:[{id:'care',name:'Care',description:'Shampoo',price:1200,inStock:true}]});
+      assert.deepEqual((await shop(other,200,{slug:second})).products,[]);
+      assert.equal(await setup(owner),slug);
+      assert.deepEqual((await plan.get()).data(),trial);
+      await plan.update({endsAt:Date.now()-1});
+      await setup(owner);
+      await shop(owner,403);
+      await request(preview,owner.token,404);
+      await plan.update({status:'active',endsAt:trial.endsAt});
+      assert.equal((await shop(owner,200)).revision,3);
+      await shop(owner,200,{...publish,revision:3,listed:false});
+      await request(preview,owner.token,404);
+    }
     const customer = await createIdentity('customer');
     const employee = await createIdentity('employee', slug);
     const foreign = await createIdentity('foreign-employee', 'demo-boustio');

@@ -106,6 +106,7 @@ async function updateTimes(){
 }
 function updateStaff(){reset(staff,"Select a professional");const [s]=selected();if(s)for(const m of catalogue.staff.filter(m=>m.serviceIds.includes(s.id)))staff.add(new Option(m.name,m.id));staff.disabled=staff.options.length<2;updateTimes();}
 async function loadCatalogue(){
+ $('businessShop').hidden=true;
  const token=++catalogueGeneration;catalogue=null;clearTimes();reset(service,"Loading services...");reset(staff,"Select a service first");date.disabled=true;retry.hidden=true;
  $("bookingContent").classList.add("hidden");$("businessName").textContent="Loading salon...";
  const controller=new AbortController();const timeout=setTimeout(()=>controller.abort(),10000);
@@ -114,6 +115,14 @@ async function loadCatalogue(){
  const c=await api("catalogue",{slug},controller.signal);
  if(token!==catalogueGeneration)return;
  if(c.business?.slug!==slug||c.business.acceptingBookings!==false||typeof c.business.name!=="string"||!Array.isArray(c.services)||!Array.isArray(c.staff)||!c.services.every(s=>typeof s.id==="string"&&typeof s.name==="string"&&Number.isFinite(s.price)&&Number.isInteger(s.durationMinutes)&&s.durationMinutes>0)||!c.staff.every(m=>typeof m.id==="string"&&typeof m.name==="string"&&Array.isArray(m.serviceIds)))throw Error("Invalid catalogue");
+ if(location.origin==='http://127.0.0.1:5000' && /^test-[a-f0-9]{32}$/.test(slug)){
+   fetch('/api/shop-preview?slug='+slug,{cache:'no-store',credentials:'omit',redirect:'error'})
+     .then(r=>r.ok?r.json():null).then(shop=>{
+       if(token!==catalogueGeneration||shop?.synthetic!==true||shop.slug!==slug||shop.acceptingOrders!==false)return;
+       $('businessShop').href='/shop/'+slug;
+       $('businessShop').hidden=false;
+     }).catch(()=>{});
+ }
  if(['kody-blends','demo-boustio'].includes(slug)){
    $('businessShop').href='/shop/'+slug+'/'
    $('businessShop').hidden=false
