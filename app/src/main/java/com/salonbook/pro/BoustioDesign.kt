@@ -14,11 +14,41 @@ internal object BoustioDesign {
     val mint = Color.rgb(231,244,239)
     val page = Color.rgb(249,250,248)
     val deepTeal = Color.rgb(0,105,100)
+    fun primaryButton(button: android.widget.Button) = with(button) {
+        fun px(value: Int) = (value * resources.displayMetrics.density + 0.5f).toInt()
+        isAllCaps = false
+        textSize = 15f
+        typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
+        minHeight = px(48)
+        setSingleLine(false)
+        setPadding(px(16), px(12), px(16), px(12))
+        setTextColor(Color.WHITE)
+        backgroundTintList = null
+        val shape = android.graphics.drawable.GradientDrawable().apply {
+            cornerRadius = px(14).toFloat()
+            setColor(deepTeal)
+        }
+        background = android.graphics.drawable.RippleDrawable(
+            android.content.res.ColorStateList.valueOf(0x33FFFFFF), shape, null)
+    }
+
+    fun navigationTab(tab: View, selected: Boolean) {
+        tab.isSelected = selected
+        tab.minimumHeight = (60 * tab.resources.displayMetrics.density + 0.5f).toInt()
+        tab.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
+    }
+
     data class Tile(val kind: String, val background: Int, val foreground: Int)
     private fun tile(kind: String, bg: String, fg: String) = Tile(kind, Color.parseColor(bg), Color.parseColor(fg))
     fun tileFor(title: String): Tile {
         val t = title.lowercase(java.util.Locale.ROOT)
         return when {
+            t in setOf("financial dashboard", "business performance", "employee performance", "profitability",
+                "monthly forecast", "shop reports", "shop reconciliation", "customer retention") -> tile("chart","#E0F3ED","#006964")
+            t in setOf("boustio shop", "balances and policies", "business expenses", "supplier invoices",
+                "suppliers & orders", "accountant export", "staff costs", "customer purchases") -> tile("wallet","#E0F3ED","#006964")
+            t in setOf("customer segments", "waiting list", "marketing preferences") -> tile("people","#E0F3ED","#006964")
+            t == "practice loyalty" -> tile("star","#E0F3ED","#006964")
             t.contains("settings") && !t.startsWith("back") -> tile("gear","#E0F3ED","#168579")
             t.contains("appointment clients") -> tile("history","#F0E9F8","#79559F")
             t.contains("client directory") -> tile("contact","#F0E9F8","#79559F")

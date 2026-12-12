@@ -69,8 +69,8 @@ class ManagementActivity : Activity() {
         super.onCreate(savedInstanceState)
         window.statusBarColor = backgroundColor
         @Suppress("DEPRECATION")
-        window.decorView.systemUiVisibility = android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
-        window.navigationBarColor = backgroundColor
+        window.decorView.systemUiVisibility = android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or android.view.View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+        window.navigationBarColor = Color.WHITE
         load()
         render()
     }
@@ -106,14 +106,7 @@ class ManagementActivity : Activity() {
     }
 
     private fun styleButton(button: Button) {
-        button.isAllCaps = false
-        button.textSize = 15f
-        button.minHeight = dp(48)
-        button.background = rounded(teal, 14)
-        button.typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-        button.setTextColor(white)
-        button.backgroundTintList =
-            ColorStateList.valueOf(teal)
+        BoustioDesign.primaryButton(button)
     }
 
     private fun makeText(

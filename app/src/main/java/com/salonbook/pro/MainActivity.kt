@@ -319,19 +319,21 @@ class MainActivity : Activity() {
                 }, LinearLayout.LayoutParams(dp(25), dp(25)))
                 item.addView(TextView(this@MainActivity).apply {
                     text = label
-                    textSize = 11f
+                    textSize = 12f
                     gravity = Gravity.CENTER
                     typeface = if (selected) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
-                    setTextColor(if (selected) purple else muted)
+                    setTextColor(if (selected) BoustioDesign.deepTeal else muted)
                 })
-                addView(item, LinearLayout.LayoutParams(0, dp(60), 1f))
+                BoustioDesign.navigationTab(item, selected)
+                addView(item, LinearLayout.LayoutParams(0, -2, 1f))
             }
         }
 
     private fun sectionLabel(label: String) {
         container.addView(TextView(this).apply {
             text = label.uppercase(Locale.UK)
-            textSize = 12f
+            if (android.os.Build.VERSION.SDK_INT >= 28) isAccessibilityHeading = true
+            textSize = 13f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(muted)
         }, LinearLayout.LayoutParams(-1, -2).apply {
@@ -351,7 +353,7 @@ class MainActivity : Activity() {
             elevation = dp(2).toFloat()
             isClickable = true
             isFocusable = true
-            contentDescription = title
+            contentDescription = "$title. $description"
             setOnClickListener { action() }
         }
         val tile = BoustioDesign.tileFor(title)
@@ -365,7 +367,7 @@ class MainActivity : Activity() {
         labels.addView(dashboardLabel(title, 16f, true))
         labels.addView(TextView(this).apply {
             text = description
-            textSize = 12f
+            textSize = 14f
             setTextColor(muted)
         })
         card.addView(labels, LinearLayout.LayoutParams(0, -2, 1f))
@@ -543,13 +545,7 @@ class MainActivity : Activity() {
     private fun button(label: String, action: () -> Unit) {
         val b = Button(this).apply {
             text = label
-            isAllCaps = false
-            textSize = 15f
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Color.WHITE)
-            background = rounded(purple, 24f)
-            elevation = 3f
-            setPadding(16, 14, 16, 14)
+            BoustioDesign.primaryButton(this)
             setOnClickListener { action() }
         }
         container.addView(b, LinearLayout.LayoutParams(
@@ -4306,34 +4302,39 @@ class MainActivity : Activity() {
         activePreview = ""
         screen("Business hub")
         text("Manage your local business tools. Online services remain isolated previews.")
-        sectionLabel("Available on this device")
         if (packageName == "com.salonbook.pro.isolated") {
+            sectionLabel("Diary and payments")
             premiumCard("›", "Waiting list", "Find openings and review practice availability notices") { showFeaturePreview("intelligence") }
             premiumCard("›", "Rebooking follow-ups", "Suggested return dates and practice reminder previews") { showRebookingFollowUps() }
-            premiumCard("›", "Campaign calendar", "Plan offers and review practice results") { showCampaignCalendar() }
-            premiumCard("›", "Marketing preferences", "Email and SMS choices, withdrawal and history") { showMarketingPreferences() }
-            premiumCard("›", "Customer segments", "VIP customers, purchase patterns and practice offer drafts") { showCustomerSegments() }
-            premiumCard("›", "Practice loyalty", "Points, reward settings and redemption history") { showPracticeLoyalty() }
+            premiumCard("›", "Appointment payments", "Deposits, outstanding balances and cancellation refunds") { showPracticePayments(2) }
+            premiumCard("›", "Balances and policies", "Deposit targets, cancellations and no-shows") { showBookingBalances() }
+            sectionLabel("Customers and marketing")
             premiumCard("›", "Customer purchases", "Service and Shop history, returns and lifetime value") { showCustomerPurchases() }
             premiumCard("›", "Customer retention", "Returning customers, inactivity and lifetime service value") { showCustomerRetention() }
-            premiumCard("›", "Balances and policies", "Deposit targets, cancellations and no-shows") { showBookingBalances() }
-            premiumCard("›", "Appointment payments", "Deposits, outstanding balances and cancellation refunds") { showPracticePayments(2) }
-            premiumCard("›", "Financial dashboard", "Sales trends, profit, target progress and payments due") { showFinancialDashboard() }
+            premiumCard("›", "Practice loyalty", "Points, reward settings and redemption history") { showPracticeLoyalty() }
+            premiumCard("›", "Customer segments", "VIP customers, purchase patterns and practice offer drafts") { showCustomerSegments() }
+            premiumCard("›", "Marketing preferences", "Email and SMS choices, withdrawal and history") { showMarketingPreferences() }
+            premiumCard("›", "Campaign calendar", "Plan offers and review practice results") { showCampaignCalendar() }
+            sectionLabel("Shop and suppliers")
             premiumCard("›", "Boustio Shop", "Products, stock alerts and practice sales") { showShop() }
             premiumCard("›", "Shop reconciliation", "Check stock movements, receipts, gross profit and supplier balances") { showShopReconciliation() }
+            premiumCard("›", "Shop reports", "Best sellers, stock review, delivery costs and CSV exports") { showShopReports() }
             premiumCard("›", "Suppliers & orders", "Local purchase orders and partial deliveries") { showPurchasing() }
-            premiumCard("›", "Business expenses", "Schedule monthly overheads and record practice payments") { showExpenses() }
-            premiumCard("›", "Accountant export", "Custom date range • Preview and save practice reports") { showAccountantExport() }
-            premiumCard("›", "Trends & payments", "Six-month cash flow, due dates and UK personal tax years") { showFinancialOverview() }
+            premiumCard("›", "Supplier invoices", "Practice payments, due dates and balances") { showSupplierInvoices() }
+            sectionLabel("Finance and reports")
+            premiumCard("›", "Financial dashboard", "Sales trends, profit, target progress and payments due") { showFinancialDashboard() }
             premiumCard("›", "Monthly forecast", "Revenue target, projected profit and break-even sales") { showMonthlyForecast() }
             premiumCard("›", "Profitability", "Service and Shop income after product, operating and staff costs") { showProfitability() }
-            premiumCard("›", "Staff costs", "Saved hourly rates, wages and commission estimates") { showStaffCosts() }
+            premiumCard("›", "Business performance", "Compare monthly receipts, supplier payments and cash flow") { showBusinessPerformance() }
+            premiumCard("›", "Trends & payments", "Six-month cash flow, due dates and UK personal tax years") { showFinancialOverview() }
+            premiumCard("›", "Business expenses", "Schedule monthly overheads and record practice payments") { showExpenses() }
+            premiumCard("›", "Accountant export", "Custom date range • Preview and save practice reports") { showAccountantExport() }
+            sectionLabel("Team")
             premiumCard("›", "Staff attendance", "Clock in, record breaks and review working hours") { showAttendance() }
             premiumCard("›", "Employee performance", "Appointment values, receipts and practice commission rates") { showEmployeePerformance() }
-            premiumCard("›", "Business performance", "Compare monthly receipts, supplier payments and cash flow") { showBusinessPerformance() }
-            premiumCard("›", "Supplier invoices", "Practice payments, due dates and balances") { showSupplierInvoices() }
-            premiumCard("›", "Shop reports", "Best sellers, stock review, delivery costs and CSV exports") { showShopReports() }
+            premiumCard("›", "Staff costs", "Saved hourly rates, wages and commission estimates") { showStaffCosts() }
         }
+        sectionLabel("Available on this device")
         premiumCard("›", "Business profile", "Edit local business details") { businessProfile() }
         premiumCard("▤", "Services & Prices", "Manage your local service catalogue") {
             openChild(Intent(this, ManagementActivity::class.java).putExtra("staff", false))

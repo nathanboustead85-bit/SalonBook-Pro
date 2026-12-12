@@ -289,7 +289,7 @@ class ClientActivity : Activity() {
             setOnClickListener { click() }
         }
         panel.addView(label(title, 18f, true))
-        panel.addView(label(subtitle, 13f).apply { setTextColor(muted) })
+        panel.addView(label(subtitle, 14f).apply { setTextColor(muted) })
         content.addView(panel, LinearLayout.LayoutParams(-1, -2).apply {
             bottomMargin = dp(10)
         })
@@ -478,7 +478,6 @@ class ClientActivity : Activity() {
             text = "Reset search and sorting"
             isAllCaps = false
             contentDescription = "Show all clients sorted by name"
-            setTextColor(teal)
             setOnClickListener {
                 search.setText("")
                 search.clearFocus()
@@ -504,7 +503,7 @@ class ClientActivity : Activity() {
             text = "Check possible duplicate clients"
             isAllCaps = false
             setOnClickListener { showPossibleDuplicates() }
-        }, LinearLayout.LayoutParams(-1, dp(52)).apply { bottomMargin = dp(12) })
+        }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) })
         content.addView(Button(this).apply {
             background = surface(mint)
             setTextColor(BoustioDesign.deepTeal)
@@ -512,7 +511,7 @@ class ClientActivity : Activity() {
             text = "Client data integrity check"
             isAllCaps = false
             setOnClickListener { showClientIntegrityCheck() }
-        }, LinearLayout.LayoutParams(-1, dp(52)).apply { bottomMargin = dp(12) })
+        }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) })
 
     }
 
@@ -774,7 +773,7 @@ class ClientActivity : Activity() {
     private fun bottomNavigation(): LinearLayout = LinearLayout(this).apply {
         orientation = LinearLayout.HORIZONTAL
         setBackgroundColor(Color.WHITE)
-        setPadding(dp(6), dp(6), dp(6), dp(6))
+        setPadding(dp(9), dp(8), dp(9), dp(8))
         elevation = dp(8).toFloat()
         listOf(
             Triple(R.drawable.nav_home, "Home", false),
@@ -786,7 +785,7 @@ class ClientActivity : Activity() {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER
                 background = surface(if (selected) mint else Color.WHITE)
-                setPadding(0, dp(3), 0, dp(3))
+                setPadding(0, dp(6), 0, dp(6))
                 isClickable = true
                 isFocusable = true
                 contentDescription = title
@@ -803,12 +802,13 @@ class ClientActivity : Activity() {
                 setImageResource(icon)
                 setColorFilter(if (selected) teal else muted)
             }, LinearLayout.LayoutParams(dp(25), dp(25)))
-            tab.addView(label(title, 11f, selected).apply {
+            tab.addView(label(title, 12f, selected).apply {
                 gravity = Gravity.CENTER
                 setPadding(0, dp(3), 0, 0)
-                setTextColor(if (selected) teal else muted)
+                setTextColor(if (selected) BoustioDesign.deepTeal else muted)
             })
-            addView(tab, LinearLayout.LayoutParams(0, dp(60), 1f))
+            BoustioDesign.navigationTab(tab, selected)
+            addView(tab, LinearLayout.LayoutParams(0, -2, 1f))
         }
     }
 

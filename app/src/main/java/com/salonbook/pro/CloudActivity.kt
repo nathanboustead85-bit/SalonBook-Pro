@@ -33,7 +33,7 @@ class CloudActivity : Activity() {
 
     private lateinit var layout: LinearLayout
 
-    private val purple = Color.rgb(0, 105, 100)
+    private val purple = BoustioDesign.deepTeal
 
     private fun dp(n: Int) = (n * resources.displayMetrics.density).toInt()
     private fun rounded(color: Int) = android.graphics.drawable.GradientDrawable().apply { setColor(color); cornerRadius = dp(16).toFloat() }
@@ -44,7 +44,7 @@ class CloudActivity : Activity() {
     }
 
     private fun render() {
-        window.statusBarColor = Color.rgb(244, 250, 249)
+        window.statusBarColor = BoustioDesign.page
         window.navigationBarColor = Color.WHITE
         @Suppress("DEPRECATION")
         window.decorView.systemUiVisibility = android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or android.view.View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
@@ -55,7 +55,7 @@ class CloudActivity : Activity() {
                 view.setPadding(0, bars.top, 0, bars.bottom)
                 insets
             }
-            setBackgroundColor(Color.rgb(244, 250, 249))
+            setBackgroundColor(BoustioDesign.page)
         }
 
         layout = LinearLayout(this).apply {
@@ -81,7 +81,7 @@ class CloudActivity : Activity() {
         brand.addView(TextView(this).apply {
             text = "Boustio"
             textSize = 24f
-            setTextColor(Color.rgb(20, 49, 52))
+            setTextColor(BoustioDesign.ink)
             typeface = android.graphics.Typeface.DEFAULT_BOLD
         })
         brand.addView(TextView(this).apply {
@@ -474,7 +474,7 @@ class CloudActivity : Activity() {
         layout.addView(TextView(this).apply {
             text = value
             textSize = size
-            setTextColor(Color.rgb(20, 49, 52))
+            setTextColor(BoustioDesign.ink)
             setPadding(8, 12, 8, 12)
         })
     }
@@ -485,13 +485,7 @@ class CloudActivity : Activity() {
     ) {
         val button = Button(this).apply {
             text = label
-            isAllCaps = false
-            setTextColor(Color.WHITE)
-
-            background = rounded(purple)
-            minHeight = dp(48)
-            setPadding(dp(12), dp(8), dp(12), dp(8))
-
+            BoustioDesign.primaryButton(this)
             setOnClickListener {
                 action()
             }
