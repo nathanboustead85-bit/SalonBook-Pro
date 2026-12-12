@@ -1182,6 +1182,50 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun showShopReconciliation() {
+        if (packageName != "com.salonbook.pro.isolated") return
+        val today = java.time.LocalDate.now()
+        kotlin.concurrent.thread(name = "shop-reconciliation") {
+            val data = runCatching {
+                val state = PracticeShop(noBackupFilesDir).read()
+                state.products.associate { it.id to it.name } to ShopReports(state).reconcileShop(today)
+            }.getOrNull()
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                if (data == null) { message("Unable to reconcile Shop records. No data changed."); return@runOnUiThread }
+                val (names, result) = data
+                fun money(amount: java.math.BigDecimal?) = amount?.let { "£" + it.setScale(2).toPlainString() } ?: "Unavailable"
+                val list = ListView(this)
+                list.addHeaderView(TextView(this).apply {
+                    setTextColor(BoustioDesign.deepTeal)
+                    setPadding(dp(18), dp(12), dp(18), dp(12))
+                    textSize = 16f
+                    text = buildString {
+                        append("Month to date • $today")
+                        append("\nNet Shop receipts " + money(result.receiptNet))
+                        append("\nNet sales after returns " + money(result.profit.netSales))
+                        append(if (result.salesAgree) "\nSales and receipts agree" else "\nReview sales and receipts")
+                        append("\nCost of sales " + money(result.profit.costOfSales))
+                        append("\nGross profit " + money(result.profit.gross))
+                        if (result.profit.missingLines > 0) append("\nMissing costs on ${result.profit.missingLines} lines")
+                        append("\n\nSupplier payments this month " + money(result.supplierPaid))
+                        append("\nOutstanding across issued invoices " + money(result.payable))
+                        append("\nSupplier payments affect cash flow. Gross profit uses costs recorded at sale.")
+                        append("\n\nAll recorded sales and restocks")
+                        append("\nMovement discrepancies • ${result.differences.size}")
+                        append("\nProducts without opening history • ${result.missingOpening}")
+                        append("\nReview missing or mismatched records against physical stock. This check makes no adjustments.")
+                    }
+                }, null, false)
+                list.adapter = ArrayAdapter(this, android.R.layout.simple_list_item_1, result.differences.map {
+                    "${names[it.key.product]} • ${it.key.reason.label} • ${it.key.day}\nOrder …${it.key.order.takeLast(8)} • Expected ${it.expected} units • Logged ${it.recorded}"
+                })
+                AlertDialog.Builder(this).setTitle("Practice Shop reconciliation").setView(list)
+                    .setPositiveButton("Close", null).show()
+            }
+        }
+    }
+
     private fun showShopReports() {
         if (packageName != "com.salonbook.pro.isolated") return
         val state = runCatching { PracticeShop(noBackupFilesDir).read() }.getOrElse {
@@ -4276,6 +4320,7 @@ class MainActivity : Activity() {
             premiumCard("›", "Appointment payments", "Deposits, outstanding balances and cancellation refunds") { showPracticePayments(2) }
             premiumCard("›", "Financial dashboard", "Sales trends, profit, target progress and payments due") { showFinancialDashboard() }
             premiumCard("›", "Boustio Shop", "Products, stock alerts and practice sales") { showShop() }
+            premiumCard("›", "Shop reconciliation", "Check stock movements, receipts, gross profit and supplier balances") { showShopReconciliation() }
             premiumCard("›", "Suppliers & orders", "Local purchase orders and partial deliveries") { showPurchasing() }
             premiumCard("›", "Business expenses", "Schedule monthly overheads and record practice payments") { showExpenses() }
             premiumCard("›", "Accountant export", "Custom date range • Preview and save practice reports") { showAccountantExport() }

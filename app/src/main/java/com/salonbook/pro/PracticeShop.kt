@@ -105,11 +105,14 @@ internal class PracticeShop(directory: File) {
             require(due >= issued && amount.scale() == 2 && amount.signum() > 0 && amount <= BigDecimal("999999999.99"))
             require(balance.signum() >= 0 && payments.all { it.day >= issued })
         }
+        fun paidThrough(day: LocalDate) = payments.filter { it.day <= day }.fold(BigDecimal("0.00")) { n, p -> n + p.amount }
+        fun balanceThrough(day: LocalDate) = amount - paidThrough(day)
         fun status(today: LocalDate) = when {
-            balance.signum() == 0 -> "Paid"
+            issued > today -> "Not issued"
+            balanceThrough(today).signum() == 0 -> "Paid"
             due < today -> "Overdue"
             due == today -> "Due today"
-            paid.signum() > 0 -> "Part paid"
+            paidThrough(today).signum() > 0 -> "Part paid"
             else -> "Unpaid"
         }
     }
@@ -887,20 +890,59 @@ internal class ShopReports(private val state: PracticeShop.State) {
         return AccountantPack(totals, files)
     }
 
+    data class StockKey(val product: String, val order: String, val day: LocalDate, val reason: PracticeShop.Reason)
+    data class StockDifference(val key: StockKey, val expected: Long, val recorded: Long)
+    data class Reconciliation(val differences: List<StockDifference>, val missingOpening: Int,
+                              val profit: PracticeShop.Profit, val receiptNet: BigDecimal,
+                              val supplierPaid: BigDecimal, val payable: BigDecimal) {
+        val salesAgree = receiptNet.compareTo(profit.netSales) == 0
+    }
+
+    fun reconcileShop(today: LocalDate): Reconciliation {
+        val expected = mutableMapOf<StockKey, Long>()
+        val actual = mutableMapOf<StockKey, Long>()
+        for (sale in state.sales) {
+            val key = StockKey(sale.productId, sale.orderId, sale.date, PracticeShop.Reason.SALE)
+            expected[key] = -sale.quantity.toLong()
+            for (event in sale.returns.filter { it.restock }) {
+                val returned = key.copy(day = event.day, reason = PracticeShop.Reason.RETURN)
+                expected[returned] = (expected[returned] ?: 0L) + event.units
+            }
+        }
+        val opened = mutableSetOf<String>()
+        for (move in state.movements) {
+            if (move.reason == PracticeShop.Reason.OPENING) opened.add(move.productId)
+            if (move.reason != PracticeShop.Reason.SALE && move.reason != PracticeShop.Reason.RETURN) continue
+            val key = StockKey(move.productId, move.order, move.day, move.reason)
+            actual[key] = (actual[key] ?: 0L) + move.after - move.before
+        }
+        val differences = (expected.keys + actual.keys).mapNotNull { key ->
+            val target = expected[key] ?: 0L
+            val logged = actual[key] ?: 0L
+            if (target == logged) null else StockDifference(key, target, logged)
+        }
+        val range = DiaryReporting.Window(today.withDayOfMonth(1), today.plusDays(1))
+        val sales = PracticeLedger.totals(state.receipts(), range).sumOf { it.net }
+        val bills = state.invoices.filter { it.issued <= today }
+        return Reconciliation(differences, state.products.count { it.id !in opened }, state.profit(range), sales,
+            bills.sumOf { it.paidThrough(today) - it.paidThrough(range.start.minusDays(1)) },
+            bills.sumOf { it.balanceThrough(today) })
+    }
+
     data class Reminder(val due: LocalDate, val description: String, val amount: BigDecimal)
 
     fun reminders(today: LocalDate): List<Reminder> {
         val cutoff = today.plusDays(14)
         val names = state.suppliers.associate { it.id to it.name }
         val pending = mutableListOf<Reminder>()
-        state.invoices.filter { it.balance.signum() > 0 && it.due <= cutoff }.forEach {
-            pending.add(Reminder(it.due, "Supplier • ${names.getValue(it.supplierId)} • ${it.number}", it.balance))
+        state.invoices.filter { it.issued <= today && it.balanceThrough(today).signum() > 0 && it.due <= cutoff }.forEach {
+            pending.add(Reminder(it.due, "Supplier • ${names.getValue(it.supplierId)} • ${it.number}", it.balanceThrough(today)))
         }
         for (expense in state.expenses) {
             var month = YearMonth.from(expense.start)
             while (month <= YearMonth.from(cutoff)) {
                 val due = expense.due(month) ?: break
-                if (due <= cutoff && month !in expense.paid) {
+                if (due <= cutoff && expense.paid[month]?.let { it <= today } != true) {
                     pending.add(Reminder(due, "${expense.category.label} • ${expense.label}", expense.amount))
                 }
                 if (!expense.monthly) break
@@ -1012,9 +1054,9 @@ internal class ShopReports(private val state: PracticeShop.State) {
             Report.INVOICES -> {
                 out.append("Mode,Supplier,Invoice,Order,Issued,Due,Amount GBP,Paid GBP,Balance GBP,Status,As of\r\n")
                 val names = state.suppliers.associate { it.id to it.name }
-                state.invoices.forEach { bill ->
+                state.invoices.filter { it.issued <= today }.forEach { bill ->
                     row(names.getValue(bill.supplierId), bill.number, bill.order, bill.issued, bill.due,
-                        bill.amount, bill.paid, bill.balance, bill.status(today), today)
+                        bill.amount, bill.paidThrough(today), bill.balanceThrough(today), bill.status(today), today)
                 }
             }
             Report.PERFORMANCE -> {

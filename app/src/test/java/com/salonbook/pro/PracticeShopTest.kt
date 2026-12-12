@@ -1149,4 +1149,45 @@ class PracticeShopTest {
         assertThrows(IllegalArgumentException::class.java) { PracticeLedger.BookingPolicy(101, 24) }
         assertThrows(IllegalArgumentException::class.java) { PracticeLedger.BookingPolicy(50, -1) }
     }
+
+    @Test fun reconciliationFindsWrongOrderEvenWhenClosingStockIsCorrect() {
+        val shop = PracticeShop(storage.root)
+        val item = product.copy(cost = "2.00".toBigDecimal())
+        shop.update(null, item)
+        shop.sell(item, 3, true, day)
+        shop.refund(shop.read().sales.single(), 1, true, day)
+        shop.refund(shop.read().sales.single(), 1, false, day)
+        val state = shop.read()
+        val report = ShopReports(state).reconcileShop(day)
+        assertTrue(report.salesAgree)
+        assertEquals("5.25", report.receiptNet.toPlainString())
+        assertEquals("1.25", report.profit.gross?.toPlainString())
+        assertTrue(report.differences.isEmpty())
+        assertEquals(0, report.missingOpening)
+        val wrong = state.copy(movements = state.movements.map {
+            if (it.reason == PracticeShop.Reason.RETURN) it.copy(order = "wrong") else it
+        })
+        assertEquals(2, ShopReports(wrong).reconcileShop(day).differences.size)
+        assertEquals(1, ShopReports(state.copy(movements = emptyList())).reconcileShop(day).missingOpening)
+        assertEquals(state, shop.read())
+    }
+
+    @Test fun supplierCutoffReconcilesRemindersInvoiceExportAndCashFlow() {
+        val bill = PracticeShop.Invoice(supplier.id, "cutoff", day.minusDays(20), day, "50.00".toBigDecimal(),
+            payments = listOf(PracticeShop.Payment(day.minusDays(15), "10.00".toBigDecimal()),
+                PracticeShop.Payment(day, "15.00".toBigDecimal()), PracticeShop.Payment(day.plusDays(1), "25.00".toBigDecimal())))
+        val later = bill.copy(number = "future", issued = day.plusDays(1), due = day.plusDays(2), payments = emptyList())
+        val reports = ShopReports(PracticeShop.State(emptyList(), emptyList(), suppliers = listOf(supplier), invoices = listOf(bill, later)))
+        val result = reports.reconcileShop(day)
+        assertEquals("15.00", result.supplierPaid.toPlainString())
+        assertEquals("25.00", result.payable.toPlainString())
+        assertEquals(result.payable, reports.reminders(day).single().amount)
+        assertEquals("Due today", bill.status(day))
+        assertEquals("Paid", bill.status(day.plusDays(1)))
+        val csv = requireNotNull(reports.csv(ShopReports.Report.INVOICES, day))
+        assertTrue(csv.contains(",50.00,25.00,25.00,Due today,"))
+        assertFalse(csv.contains("future"))
+        val period = DiaryReporting.Window(day.withDayOfMonth(1), day.plusDays(1))
+        assertEquals(result.supplierPaid, reports.activity(emptyList(), period).supplierPaid)
+    }
 }
