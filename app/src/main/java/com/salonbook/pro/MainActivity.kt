@@ -1262,6 +1262,7 @@ class MainActivity : Activity() {
                 ShopReports.Report.INVOICES -> state.invoices.isNotEmpty()
                 ShopReports.Report.SUPPLIERS -> state.suppliers.isNotEmpty()
                 ShopReports.Report.ORDERS -> state.orders.isNotEmpty()
+                ShopReports.Report.RETAIL -> reports.csv(report) != null
                 ShopReports.Report.MONTHS -> months.isNotEmpty()
             }
             if (!available) { message("No records for this report"); return }
@@ -3598,6 +3599,25 @@ class MainActivity : Activity() {
                     retail.margin?.let { append("\nGross margin: ${it.toPlainString()}%") }
                 }
                 append("\nUses recorded prices and costs before overheads. No tax adjustments.")
+            }
+            val channels = ShopReports(records.second).channels(range)
+            for (channel in channels) {
+                val result = channel.profit
+                append("\n\n${channel.name} • ${channel.receipts} receipt(s)")
+                append("\nNet sales ${money(result.netSales)} • Refunds ${money(channel.refunds)}")
+                append("\nDiscounts ${channel.discounts?.let { money(it) } ?: "Unknown"}")
+                append(" • Reversed ${channel.reversed?.let { money(it) } ?: "Unknown"}")
+                append("\nNet discounts ${channel.netDiscount?.let { money(it) } ?: "Unknown"}")
+                append("\nGross profit ${result.gross?.let { money(it) } ?: "Unknown"}")
+                append(" • Margin ${result.margin?.let { it.toPlainString() + "%" } ?: "Unavailable"}")
+            }
+            if (channels.any { it.netDiscount == null }) {
+                append("\nSome regular prices were never recorded. Discount totals are incomplete.")
+            }
+            val held = records.second.pickups.filter { it.active }
+            if (held.isNotEmpty()) {
+                append("\n\nOpen collections now • ${held.size} orders • ${held.count { it.stage == PracticeShop.Stage.READY }} ready")
+                append("\n${money(held.sumOf { it.total })} reserved • Excluded from revenue")
             }
             if (totals.isEmpty()) append("\nNo practice receipts in this period.")
             totals.forEach { row ->

@@ -40,7 +40,9 @@ internal class PracticeShop(directory: File) {
     data class Sale(val id: String, val date: LocalDate, val productId: String, val name: String,
                     val price: BigDecimal, val quantity: Int, val byCard: Boolean,
                     val orderId: String = id, val returns: List<Return> = emptyList(),
-                    val cost: BigDecimal? = null, val customerId: String? = null) {
+                    val cost: BigDecimal? = null, val customerId: String? = null,
+                    val regularPrice: BigDecimal? = null) {
+        init { require(validRegularPrice(regularPrice, price)) }
         val remaining = quantity - returns.sumOf { it.units.toLong() }
         val total = price.multiply(quantity.toBigDecimal())
         init {
@@ -182,8 +184,10 @@ internal class PracticeShop(directory: File) {
 
     enum class Stage { PLACED, READY, COLLECTED, CANCELLED }
 
-    data class PickupLine(val id: String, val name: String, val price: BigDecimal, val units: Int) {
+    data class PickupLine(val id: String, val name: String, val price: BigDecimal, val units: Int,
+                          val regularPrice: BigDecimal? = null) {
         init {
+            require(validRegularPrice(regularPrice, price))
             require(id.isNotBlank() && name.isNotBlank() && units in 1..999999)
             require(price.scale() == 2 && price.signum() > 0 && price <= BigDecimal("999999.99"))
         }
@@ -211,7 +215,7 @@ internal class PracticeShop(directory: File) {
             for (order in pickups) {
                 val sold = receipts[order.id].orEmpty()
                 if (order.stage == Stage.COLLECTED) {
-                    require(sold.map { PickupLine(it.productId, it.name, it.price, it.quantity) } == order.lines)
+                    require(sold.map { PickupLine(it.productId, it.name, it.price, it.quantity, it.regularPrice) } == order.lines)
                 } else require(sold.isEmpty())
                 if (order.active) for (line in order.lines) {
                     val product = requireNotNull(catalogue[line.id])
@@ -315,6 +319,9 @@ internal class PracticeShop(directory: File) {
 
     companion object {
         const val RETAIL = "boustio:practice:retail"
+        private fun validRegularPrice(value: BigDecimal?, paid: BigDecimal) =
+            value == null || (value.scale() == 2 && value >= paid && value <= BigDecimal("999999.99"))
+
         private fun validCost(n: BigDecimal?) = n == null ||
             (n.signum() >= 0 && n.scale() == 2 && n <= BigDecimal("999999.99"))
     }
@@ -375,7 +382,8 @@ internal class PracticeShop(directory: File) {
             val lines = order.getJSONArray("lines")
             Pickup(order.getString("id"), LocalDate.parse(order.getString("day")), List(lines.length()) { j ->
                 val item = lines.getJSONObject(j)
-                PickupLine(item.getString("product"), item.getString("name"), item.amount(), item.get("units") as Int)
+                PickupLine(item.getString("product"), item.getString("name"), item.amount(), item.get("units") as Int,
+                    if (item.has("regularPrice")) BigDecimal(item.get("regularPrice") as String) else null)
             }, Stage.valueOf(order.getString("stage")))
         }
         return State(List(products.length()) { i ->
@@ -397,7 +405,8 @@ internal class PracticeShop(directory: File) {
                 Sale(get("id") as String, LocalDate.parse(get("day") as String), get("product") as String,
                     get("name") as String, amount(), get("quantity") as Int, get("card") as Boolean,
                     if (has("order")) get("order") as String else get("id") as String, returns, unitCost(),
-                    if (has("customerId")) get("customerId") as String else null)
+                    if (has("customerId")) get("customerId") as String else null,
+                    if (has("regularPrice")) BigDecimal(get("regularPrice") as String) else null)
             }
         }, movements, suppliers, orders, invoices, expenses, pickups)
     }
@@ -445,7 +454,7 @@ internal class PracticeShop(directory: File) {
         val state = read()
         val lines = basket.map { (item, count) ->
             require(item.visible && item in state.products && count in 1..state.available(item))
-            PickupLine(item.id, item.name, item.sellingPrice, count)
+            PickupLine(item.id, item.name, item.sellingPrice, count, item.price)
         }
         val order = Pickup(UUID.randomUUID().toString(), LocalDate.now(), lines, Stage.PLACED)
         write(state.copy(pickups = state.pickups + order))
@@ -464,7 +473,7 @@ internal class PracticeShop(directory: File) {
             val items = state.products.associateBy { it.id }
             val lines = order.lines.map {
                 Sale(UUID.randomUUID().toString(), date, it.id, it.name, it.price, it.units,
-                    requireNotNull(card), order.id, cost = items.getValue(it.id).cost)
+                    requireNotNull(card), order.id, cost = items.getValue(it.id).cost, regularPrice = it.regularPrice)
             }
             val changes = order.lines.map {
                 val item = items.getValue(it.id)
@@ -489,7 +498,7 @@ internal class PracticeShop(directory: File) {
             val order = UUID.randomUUID().toString()
             val lines = basket.map { (product, count) ->
                 require(product in state.products && count in 1..state.available(product))
-                Sale(UUID.randomUUID().toString(), date, product.id, product.name, product.sellingPrice, count, byCard, order, cost = product.cost, customerId = customerId)
+                Sale(UUID.randomUUID().toString(), date, product.id, product.name, product.sellingPrice, count, byCard, order, cost = product.cost, customerId = customerId, regularPrice = product.price)
             }
             val products = state.products.map { it.copy(stock = it.stock - (basket[it] ?: 0)) }
             val changes = basket.map { (product, count) ->
@@ -630,6 +639,7 @@ internal class PracticeShop(directory: File) {
                 events.put(JSONObject().put("day", it.day.toString()).put("units", it.units).put("restock", it.restock))
             }
             sales.put(JSONObject().put("customerId", s.customerId).put("cost", s.cost?.toPlainString()).put("order", s.orderId).put("returns", events).put("id", s.id).put("day", s.date.toString()).put("product", s.productId)
+                .put("regularPrice", s.regularPrice?.toPlainString())
                 .put("name", s.name).put("price", s.price.toPlainString()).put("quantity", s.quantity).put("card", s.byCard))
         }
         val log = JSONArray()
@@ -643,6 +653,7 @@ internal class PracticeShop(directory: File) {
             val lines = JSONArray()
             order.lines.forEach {
                 lines.put(JSONObject().put("product", it.id).put("name", it.name)
+                    .put("regularPrice", it.regularPrice?.toPlainString())
                     .put("price", it.price.toPlainString()).put("units", it.units))
             }
             queue.put(JSONObject().put("id", order.id).put("day", order.day.toString())
@@ -668,7 +679,8 @@ internal class ShopReports(private val state: PracticeShop.State) {
         PERFORMANCE("Product performance • 30 days", 7196), INVOICES("Supplier invoices", 7197),
         PAYMENTS("Supplier payment history", 7198), SUMMARY("Monthly business summary", 7199),
         EXPENSES("Paid operating expenses", 7200), ANNUAL("Calendar year summaries", 7201),
-        UK_TAX("UK personal tax year summaries", 7202)
+        UK_TAX("UK personal tax year summaries", 7202),
+        RETAIL("Till and collection margins • 30 days", 7205)
     }
 
     data class Month(val month: java.time.YearMonth, val units: Long,
@@ -725,6 +737,41 @@ internal class ShopReports(private val state: PracticeShop.State) {
             Performance(product, sold, returned, state.profit(range, lines), status)
         }.sortedWith(compareByDescending<Performance> { it.netUnits }
             .thenByDescending { it.profit.netSales }.thenBy { it.product.name.lowercase(Locale.ROOT) })
+    }
+
+    data class Channel(val name: String, val receipts: Int, val refunds: BigDecimal,
+                       val discounts: BigDecimal?, val reversed: BigDecimal?, val profit: PracticeShop.Profit) {
+        val netDiscount get() = if (discounts != null && reversed != null) discounts - reversed else null
+    }
+
+    fun channels(range: DiaryReporting.Window): List<Channel> {
+        fun inside(d: LocalDate) = d >= range.start && d < range.endExclusive
+        val collected = state.pickups.filter { it.stage == PracticeShop.Stage.COLLECTED }.map { it.id }.toSet()
+        val groups = state.sales.filter { inside(it.date) || it.returns.any { r -> inside(r.day) } }
+            .groupBy { it.orderId in collected }
+        return listOf(false, true).mapNotNull { pickup ->
+            val lines = groups[pickup] ?: return@mapNotNull null
+            val sold = lines.filter { inside(it.date) }
+            var discounts = BigDecimal("0.00")
+            var reversed = BigDecimal("0.00")
+            var missingSales = false
+            var missingReturns = false
+            var refunds = BigDecimal("0.00")
+            for (line in lines) {
+                val returned = line.returns.filter { inside(it.day) }.sumOf { it.units }
+                refunds += line.price * returned.toBigDecimal()
+                val saving = line.regularPrice?.minus(line.price)
+                if (inside(line.date)) {
+                    if (saving == null) missingSales = true else discounts += saving * line.quantity.toBigDecimal()
+                }
+                if (returned > 0) {
+                    if (saving == null) missingReturns = true else reversed += saving * returned.toBigDecimal()
+                }
+            }
+            Channel(if (pickup) "Collection" else "Till", sold.distinctBy { it.orderId }.size,
+                refunds, discounts.takeUnless { missingSales }, reversed.takeUnless { missingReturns },
+                state.profit(range, lines))
+        }
     }
 
     private fun cell(value: Any?): String {
@@ -1119,6 +1166,14 @@ internal class ShopReports(private val state: PracticeShop.State) {
         fun cost(line: PracticeShop.Purchase, units: Int) =
             if (units == 0) BigDecimal.ZERO else line.unitCost?.multiply(units.toBigDecimal())
         when (report) {
+            Report.RETAIL -> {
+                val range = DiaryReporting.Window(today.minusDays(29), today.plusDays(1))
+                out.append("Mode,From,Through,Channel,Receipts,Refunds GBP,Discounts GBP,Reversed discounts GBP,Net discounts GBP,Net sales GBP,Cost of sales GBP,Gross profit GBP,Margin percent,Missing cost lines\r\n")
+                for (c in channels(range)) {
+                    row(range.start, today, c.name, c.receipts, c.refunds, c.discounts, c.reversed,
+                        c.netDiscount, c.profit.netSales, c.profit.costOfSales, c.profit.gross, c.profit.margin, c.profit.missingLines)
+                }
+            }
             Report.STOCK -> {
                 out.append("Mode,Product,Category,Barcode,Stock,Low threshold,On order,Suggested,Unit price GBP,Unit cost GBP,Retail GBP,Stock cost GBP\r\n")
                 state.products.forEach { p ->
