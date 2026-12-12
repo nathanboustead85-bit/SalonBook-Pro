@@ -80,3 +80,9 @@ h3{font-size:15px}
 .practice input {box-sizing:border-box;width:100%;min-width:0;font:inherit;min-height:44px;padding:10px;border:1px solid #87aaa7;border-radius:10px}
 .practice input:focus {outline:2px solid var(--teal)}
 .practice #result:empty {display:none}
+
+#tracking {border-top:1px solid var(--line);padding-top:12px;overflow-wrap:anywhere;min-width:0}
+#tracking summary {color:var(--deep);font-weight:700;cursor:pointer;padding:10px 0}
+#receipts section {margin-top:14px;border-radius:12px;background:var(--mint);padding:12px;display:grid;gap:8px}
+#receipts section p:first-child {font-weight:700}
+#receipts section p:nth-child(2) {font:12px monospace;word-break:break-all}

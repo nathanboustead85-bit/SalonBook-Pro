@@ -106,5 +106,62 @@ form.onsubmit=async event=>{
   }catch{result.textContent='Order unconfirmed. Retry with the same account and basket.'}
   finally{busy=false;render()}
 }
-window.addEventListener('pagehide',()=>{form.reset();basket.hidden=true;cart.clear();result.textContent=''})
+const tracking=byId('tracking'),lookup=byId('lookup'),receipts=byId('receipts')
+let generation=0,timeout
+function clearHistory(){
+  generation++
+  clearTimeout(timeout)
+  receipts.replaceChildren()
+  lookup.reset()
+  lookup.querySelector('button').disabled=false
+}
+tracking.ontoggle=()=>{if(!tracking.open)clearHistory()}
+lookup.oninput=()=>{generation++;receipts.replaceChildren();lookup.querySelector('button').disabled=false}
+function receiptCard(order,name){
+  const card=document.createElement('section')
+  const date=n=>new Date(n).toLocaleString('en-GB',{timeZone:'Europe/London'})+' UK'
+  const lines=[name+' · Practice receipt',order.id,'Ordered '+date(order.createdAt),
+    order.status+(order.resolvedAt?' · '+date(order.resolvedAt):''),
+    ...order.lines.map(line=>line.quantity+' × '+line.name+' at '+pounds(line.price)+' = '+pounds(line.quantity*line.price)),
+    'Order total '+pounds(order.total),'No payment collected']
+  for(const line of lines)card.append(element('p',line))
+  const save=element('button','Download receipt')
+  save.onclick=()=>{
+    const a=document.createElement('a')
+    a.download='boustio-'+order.id+'.txt'
+    a.href=URL.createObjectURL(new Blob([lines.join('\\n')],{type:'text/plain;charset=utf-8'}))
+    a.click()
+    setTimeout(()=>URL.revokeObjectURL(a.href),1000)
+  }
+  card.append(save)
+  return card
+}
+lookup.onsubmit=async event=>{
+  event.preventDefault()
+  if(location.origin!=='http://127.0.0.1:5000'||!tracking.open)return
+  const [email,password]=lookup.querySelectorAll('input')
+  result.textContent=''
+  const credentials={email:email.value,password:password.value,returnSecureToken:true}
+  clearHistory()
+  const current=generation
+  lookup.querySelector('button').disabled=true
+  receipts.textContent='Checking orders…'
+  try{
+    const auth=await post('http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=demo-key',credentials)
+    if(!auth.ok)throw Error()
+    const {idToken}=await auth.json()
+    if(!idToken||current!==generation)throw Error()
+    const response=await post('/api/business-shop',{action:'history',slug},
+      {Authorization:'Bearer '+idToken,'X-Boustio-Synthetic':'emulator-test'})
+    if(!response.ok)throw Error()
+    const data=await response.json()
+    if(current!==generation||!tracking.open)return
+    if(data.slug!==slug||data.synthetic!==true||data.acceptingOrders!==false)throw Error()
+    receipts.replaceChildren(...data.history.map(order=>receiptCard(order,data.name)))
+    if(!data.history.length)receipts.textContent='No orders at this shop yet.'
+    timeout=setTimeout(clearHistory,120000)
+  }catch{if(current===generation)receipts.textContent='Unable to load orders. Check your test sign-in.'}
+  finally{if(current===generation)lookup.querySelector('button').disabled=false}
+}
+window.addEventListener('pagehide',()=>{clearHistory();tracking.open=false;form.reset();basket.hidden=true;cart.clear();result.textContent=''})
 window.addEventListener('pageshow',load)

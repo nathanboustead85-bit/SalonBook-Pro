@@ -308,6 +308,13 @@ def subscriber_page(browser, width, height):
                 json={"idToken": "practice"})
         if url == base + "/api/business-shop":
             payload = route.request.post_data_json
+            if payload["action"] == "history":
+                assert payload == {"action": "history", "slug": slug}
+                assert route.request.headers["authorization"] == "Bearer practice"
+                return route.fulfill(json={"slug": slug, "synthetic": True, "acceptingOrders": False,
+                    "name": "Sample Cuts", "history": [{"id": "a"*64, "status": "fulfilled",
+                    "createdAt": 1797000000000, "resolvedAt": 1797000600000, "total": 1200,
+                    "lines": [{"name": "Hydrating shampoo", "price": 1200, "quantity": 1}]}]})
             assert payload["slug"] == slug and payload["action"] == "checkout"
             assert payload["items"] == [{"id": "care", "price": 1200, "quantity": 1}]
             return route.fulfill(json={"slug": slug, "synthetic": True, "acceptingOrders": False,
@@ -349,6 +356,21 @@ def subscriber_page(browser, width, height):
     page.click("#checkout button")
     expect(page.locator("#result")).to_contain_text("abc12345")
     expect(page.locator("#checkout")).to_be_hidden()
+    page.click("#tracking summary")
+    page.fill("#lookup input[type=email]", "buyer@example.test")
+    page.fill("#lookup input[type=password]", "practice")
+    page.click("#lookup button")
+    expect(page.locator("#receipts")).to_contain_text("fulfilled")
+    expect(page.locator("#lookup input[type=password]")).to_have_value("")
+    layout(page, width)
+    with page.expect_download() as download:
+        page.click("#receipts button")
+    receipt = download.value.path().read_text()
+    assert "Order total £12.00" in receipt and "No payment collected" in receipt
+    assert "buyer@example.test" not in receipt
+    page.screenshot(path=out / f"receipt-{width}.png", full_page=True)
+    page.click("#tracking summary")
+    expect(page.locator("#receipts")).to_be_empty()
     page.close()
 
 

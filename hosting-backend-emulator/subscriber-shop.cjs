@@ -41,7 +41,7 @@ async function access(db,body,actor){
   if(!validSlug(body?.slug))return invalid;
   const {slug,action}=body;
   if(!actor && action!=='public')return denied;
-  const checkout=action==='checkout';
+  const checkout=action==='checkout'||action==='history';
   if(checkout && (!actor || actor.previewBusiness || actor.firebase?.sign_in_provider!=='password' ||
       slugFor(actor.uid)===slug))return denied;
   if(actor && !checkout && (actor.firebase?.sign_in_provider!=='password' ||
@@ -68,6 +68,15 @@ async function access(db,body,actor){
     }
     const orders=business.collection('practiceOrders');
     const conflict={status:409};
+    if(action==='history'){
+      if(!exact(body,['action','slug']))return invalid;
+      const rows=await tx.get(orders.where('customer','==',actor.uid));
+      const history=rows.docs.map(doc=>{
+        const {lines,total,status,createdAt,resolvedAt}=doc.data();
+        return {id:doc.id,lines,total,status,createdAt,resolvedAt:resolvedAt??null};
+      }).sort((a,b)=>b.createdAt-a.createdAt||a.id.localeCompare(b.id));
+      return {status:200,body:{...summary,history}};
+    }
     if(checkout){
       if(!state.listed||profile.business.published!==true)return absent;
       const {key,items}=body;
@@ -110,8 +119,26 @@ async function access(db,body,actor){
          !member.grants.includes('SHOP_READ'))return denied;
       edit=member.grants.includes('SHOP_PRODUCTS');
     }
-    const pending=owner?(await tx.get(orders.where('status','==','pending').limit(50))).docs
-      .map(doc=>({id:doc.id,total:doc.data().total,lines:doc.data().lines})):[];
+    // Only an authenticated owner receives business-wide practice figures.
+    const report={fulfilled:0,sales:0,units:0,pending:0,cancelled:0};
+    function count(order){
+      if(order.status==='fulfilled'){
+        report.fulfilled++;
+        report.sales+=order.total;
+        report.units+=order.lines.reduce((sum,line)=>sum+line.quantity,0);
+      }else if(order.status==='cancelled')report.cancelled++;
+      else if(order.status==='pending')report.pending++;
+    }
+    const pending=[];
+    if(owner){
+      const snapshot=await tx.get(orders);
+      for(const doc of snapshot.docs){
+        const order=doc.data();
+        count(order);
+        if(order.status==='pending'&&pending.length<50)
+          pending.push({id:doc.id,total:order.total,lines:order.lines});
+      }
+    }
     if(action==='read'){
       if(!exact(body,['slug','action']))return invalid;
     }else{
@@ -129,6 +156,8 @@ async function access(db,body,actor){
           }
         }
         tx.update(orders.doc(body.id),{status:body.status,resolvedAt:Date.now()});
+        report.pending--;
+        count({...pending[index],status:body.status});
         pending.splice(index,1);
       }else if(action==='visibility'){
         if(!owner)return denied;
@@ -147,7 +176,7 @@ async function access(db,body,actor){
       state.revision++;
       tx.update(shop,{listed:state.listed,products:state.products,revision:state.revision});
     }
-    return {status:200,body:{...summary,...(owner?{pending}:{}),owner,edit,revision:state.revision,listed:state.listed,products:state.products}};
+    return {status:200,body:{...summary,...(owner?{pending,report}:{}),owner,edit,revision:state.revision,listed:state.listed,products:state.products}};
   });
 }
 module.exports={provision,access};
