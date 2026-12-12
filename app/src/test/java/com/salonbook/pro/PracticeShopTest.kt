@@ -1122,4 +1122,31 @@ class PracticeShopTest {
         assertEquals(1, updated.returning)
         assertEquals(2, reports.purchases(ledger.read(), ids, day).first.single().orders.size)
     }
+
+    @Test fun practicePolicyCalculatesShortfallsNoticeBoundariesAndRefundReview() {
+        val rule = PracticeLedger.BookingPolicy(25, 24, true)
+        val start = java.time.Instant.parse("2026-12-12T12:00:00Z")
+        val zero = "0.00".toBigDecimal()
+        val price = "30.02".toBigDecimal()
+        assertEquals("7.51", rule.required(price).toPlainString())
+        assertEquals("2.51", rule.shortfall(price, "5.00".toBigDecimal()).toPlainString())
+        assertEquals(zero, rule.shortfall(price, price))
+        assertEquals("On time", rule.notice(start, start.minusSeconds(86400)))
+        assertEquals("Late", rule.notice(start, start.minusSeconds(86399)))
+        assertFalse(rule.canMarkAbsent(start, 60, start.plusSeconds(3599)))
+        assertTrue(rule.canMarkAbsent(start, 60, start.plusSeconds(3600)))
+        assertFalse(rule.canMarkAbsent(null, 60, start))
+        assertFalse(rule.canMarkAbsent(start, 0, start))
+        val deposit = PracticeLedger.Receipt("appointment", "", day, "7.51".toBigDecimal(), zero,
+            paymentId = "first", agreed = price, deposit = true)
+        val part = deposit.copy(paymentId = "second", deposit = false,
+            refunds = listOf(PracticeLedger.Refund(day, "2.00".toBigDecimal(), zero)))
+        val rows = listOf(deposit, part, deposit.copy(paymentId = "void", voided = day))
+        assertEquals("5.51", rule.suggestedRefund(rows, "Late")?.toPlainString())
+        assertEquals("13.02", rule.suggestedRefund(rows, "On time")?.toPlainString())
+        assertNull(rule.suggestedRefund(rows, rule.notice(null, start)))
+        assertEquals("13.02", PracticeLedger.BookingPolicy().suggestedRefund(rows, "Late")?.toPlainString())
+        assertThrows(IllegalArgumentException::class.java) { PracticeLedger.BookingPolicy(101, 24) }
+        assertThrows(IllegalArgumentException::class.java) { PracticeLedger.BookingPolicy(50, -1) }
+    }
 }

@@ -2082,7 +2082,7 @@ class MainActivity : Activity() {
         if (packageName != "com.salonbook.pro.isolated") return
         val day = java.time.LocalDate.now()
         val names = customerDirectory()
-        val visits = bookings.mapNotNull { b ->
+        val visits = bookings.filterNot { isAbsent(it) }.mapNotNull { b ->
             runCatching { PracticeLedger.DiaryVisit(b.id, b.client, java.time.LocalDate.parse(b.date)) }.getOrNull()
         }
         val fallback = prefs.getInt("practice_rebook_days", 42)
@@ -3197,6 +3197,117 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun bookingPolicy() = PracticeLedger.BookingPolicy(
+        prefs.getInt("practice_deposit_percent", 0), prefs.getInt("practice_notice_hours", 0),
+        prefs.getBoolean("practice_keep_late_deposit", false))
+
+    private fun bookingStart(b: Booking): java.time.Instant? = runCatching {
+        val local = java.time.LocalDateTime.parse(b.date + "T" + b.time)
+        local.toInstant(java.time.ZoneId.systemDefault().rules.getValidOffsets(local).single())
+    }.getOrNull()
+
+    private fun absentStamp(b: Booking) = "${b.date}T${b.time}/${b.duration}"
+    private fun isAbsent(b: Booking) = prefs.getString("practice_absent_v1_${b.id}", null) == absentStamp(b)
+
+    private fun showBookingBalances() {
+        if (packageName != "com.salonbook.pro.isolated") return
+        val rule = bookingPolicy()
+        val payments = runCatching { PracticeLedger(noBackupFilesDir).read().groupBy { it.bookingId } }.getOrElse {
+            message("Cannot read payments.")
+            return
+        }
+        val active = bookings.groupBy { it.id }.filter { it.key.isNotBlank() && it.value.size == 1 }
+            .values.map { it.single() }.sortedBy { it.date + it.time }
+        val cancelled = prefs.all.keys.filter { it.startsWith("practice_cancelled_v1_") }
+            .map { it.removePrefix("practice_cancelled_v1_") }.sortedByDescending { prefs.getString("practice_cancelled_v1_$it", "") }
+        fun net(id: String) = payments[id].orEmpty().sumOf { it.cashLeft + it.cardLeft }.setScale(2)
+        fun price(b: Booking) = payments[b.id]?.firstNotNullOfOrNull { it.agreed }
+            ?: DiaryReporting.tillAmount(b.price.trim().removePrefix("£").trim())?.takeIf { it.signum() > 0 }
+        val due = active.filterNot { isAbsent(it) }.mapNotNull { b ->
+            price(b)?.let { (it - net(b.id)).max(java.math.BigDecimal.ZERO) }
+        }.sumOf { it }.setScale(2)
+        val labels = active.map { b ->
+            val paid = net(b.id)
+            val amount = price(b)
+            val status = when {
+                isAbsent(b) -> "No-show • Review retained £$paid"
+                amount == null -> "Price unknown • Paid £$paid"
+                else -> "Due £${(amount - paid).max(java.math.BigDecimal.ZERO).setScale(2)} • Deposit shortfall £${rule.shortfall(amount, paid)}"
+            }
+            "${b.date} ${b.time} • ${b.client}\n${b.service} • $status"
+        } + cancelled.map { id ->
+            val snapshot = runCatching { JSONObject(prefs.getString("practice_notice_v1_$id", null) ?: "{}") }.getOrNull()
+            val notice = snapshot?.optString("notice", "Unknown notice") ?: "Unknown notice"
+            val saved = runCatching { PracticeLedger.BookingPolicy(0, requireNotNull(snapshot).getInt("hours"), snapshot.getBoolean("retain")) }.getOrNull()
+            val refund = saved?.suggestedRefund(payments[id].orEmpty(), notice)
+            "Cancelled ${prefs.getString("practice_cancelled_v1_$id", "")} • ${id.takeLast(8)}\n$notice" +
+                (if (saved == null) "" else " • ${saved.hours}h rule") +
+                "\nNet retained £${net(id)} • Refund review " + (refund?.let { "£$it" } ?: "Manual")
+        }
+        val list = ListView(this)
+        list.addHeaderView(TextView(this).apply {
+            setTextColor(BoustioDesign.deepTeal)
+            setPadding(dp(18), dp(12), dp(18), dp(12))
+            text = "All dates • Known balances £$due\nNo-shows ${active.count { isAbsent(it) }} • Cancellations ${cancelled.size}" +
+                "\nCurrent deposit target ${rule.percent}% • Notice ${rule.hours}h" +
+                "\nTap an ended appointment to mark or clear a no-show. Review refunds in Payments → History. No automatic charges or refunds."
+        }, null, false)
+        list.adapter = ArrayAdapter(this, android.R.layout.simple_list_item_1, labels)
+        val dialog = AlertDialog.Builder(this).setTitle("Practice balances").setView(list)
+            .setNegativeButton("Close", null).setNeutralButton("Payments") { _, _ -> showPracticePayments(2) }
+            .setPositiveButton("Policy", null).show()
+        fun refresh() { dialog.dismiss(); showBookingBalances() }
+        list.setOnItemClickListener { _, _, index, _ ->
+            val b = active.getOrNull(index - 1)
+            if (b == null) { message("Use Payments → History to review cancellation refunds."); return@setOnItemClickListener }
+            val marked = isAbsent(b)
+            if (!marked && !rule.canMarkAbsent(bookingStart(b), b.duration, java.time.Instant.now())) {
+                message("A confirmed end time in the past is required.")
+                return@setOnItemClickListener
+            }
+            AlertDialog.Builder(this).setTitle(if (marked) "Clear no-show?" else "Mark no-show?")
+                .setMessage(labels[index - 1] + "\nPractice tracking only. The appointment and payments stay unchanged.")
+                .setNegativeButton("Cancel", null).setPositiveButton("Confirm") { _, _ ->
+                    val editor = prefs.edit()
+                    val key = "practice_absent_v1_${b.id}"
+                    if (marked) editor.remove(key) else editor.putString(key, absentStamp(b))
+                    if (editor.commit()) refresh() else message("Status could not be saved.")
+                }.show()
+        }
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            val form = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            fun number(title: String, n: Int): EditText {
+                form.addView(TextView(this).apply { text = title })
+                return EditText(this).apply {
+                    inputType = android.text.InputType.TYPE_CLASS_NUMBER
+                    setText(n.toString())
+                    form.addView(this)
+                }
+            }
+            val percent = number("Deposit target (%) • 0 to 100", rule.percent)
+            val hours = number("Cancellation notice (hours) • 0 to 720", rule.hours)
+            val retain = CheckBox(this).apply {
+                text = "Suggest retaining marked deposits for late cancellations"
+                isChecked = rule.retainLateDeposit
+                form.addView(this)
+            }
+            val editor = AlertDialog.Builder(this).setTitle("Practice policy")
+                .setMessage("Zero disables a rule. Any payment reduces the target. Cancellation rules apply when a cancellation is recorded. Suggestions only.")
+                .setView(ScrollView(this).apply { addView(form) }).setNegativeButton("Cancel", null)
+                .setPositiveButton("Save", null).show()
+            editor.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val next = runCatching { PracticeLedger.BookingPolicy(percent.text.toString().toInt(),
+                    hours.text.toString().toInt(), retain.isChecked) }.getOrNull()
+                if (next == null) message("Check the percentage and notice hours.")
+                else if (prefs.edit().putInt("practice_deposit_percent", next.percent)
+                    .putInt("practice_notice_hours", next.hours).putBoolean("practice_keep_late_deposit", next.retainLateDeposit).commit()) {
+                    editor.dismiss()
+                    refresh()
+                } else message("Policy could not be saved.")
+            }
+        }
+    }
+
     private fun showPracticePayments(period: Int) {
         if (packageName != "com.salonbook.pro.isolated") return
         val ledger = PracticeLedger(noBackupFilesDir)
@@ -3247,7 +3358,7 @@ class MainActivity : Activity() {
             ?: DiaryReporting.tillAmount(b.price.trim().removePrefix("£").trim())?.takeIf { it.signum() > 0 }
         fun cancelled(id: String) = prefs.getString("practice_cancelled_v1_$id", null)
         val available = unique.values.filter { b ->
-            cancelled(b.id) == null && (price(b)?.let { it > net(b.id) } ?: payments(b.id).isEmpty())
+            cancelled(b.id) == null && !isAbsent(b) && (price(b)?.let { it > net(b.id) } ?: payments(b.id).isEmpty())
         }.sortedByDescending { it.date + it.time }
         val outstanding = available.sumOf { b -> price(b)?.minus(net(b.id)) ?: java.math.BigDecimal.ZERO }
         val cancellationReview = active.keys.filter { cancelled(it) != null }.sumOf { net(it) }
@@ -3373,6 +3484,11 @@ class MainActivity : Activity() {
                     }
                     val cashField = amount("Cash (£)")
                     val cardField = amount("Card (£)")
+                    if (agreed != null) form.addView(TextView(this).apply {
+                        val policy = bookingPolicy()
+                        text = "Deposit target " + money(policy.required(agreed)) +
+                            " • Still needed " + money(policy.shortfall(agreed, net(booking.id)))
+                    })
                     val deposit = CheckBox(this).apply {
                         text = "Record as deposit"
                         visibility = if (prior.isEmpty() && agreed != null) View.VISIBLE else View.GONE
@@ -3402,7 +3518,7 @@ class MainActivity : Activity() {
                             return@save
                         }
                         if (due != null && (a + b > due || (deposit.isChecked && a + b >= due))) {
-                            cardField.error = "Payment cannot exceed the balance. A deposit must leave a balance."
+                            cardField.error = "Payment cannot exceed the balance. Record full payment without the deposit flag."
                             return@save
                         }
                         runCatching {
@@ -4156,6 +4272,7 @@ class MainActivity : Activity() {
             premiumCard("›", "Practice loyalty", "Points, reward settings and redemption history") { showPracticeLoyalty() }
             premiumCard("›", "Customer purchases", "Service and Shop history, returns and lifetime value") { showCustomerPurchases() }
             premiumCard("›", "Customer retention", "Returning customers, inactivity and lifetime service value") { showCustomerRetention() }
+            premiumCard("›", "Balances and policies", "Deposit targets, cancellations and no-shows") { showBookingBalances() }
             premiumCard("›", "Appointment payments", "Deposits, outstanding balances and cancellation refunds") { showPracticePayments(2) }
             premiumCard("›", "Financial dashboard", "Sales trends, profit, target progress and payments due") { showFinancialDashboard() }
             premiumCard("›", "Boustio Shop", "Products, stock alerts and practice sales") { showShop() }
@@ -4550,7 +4667,7 @@ class MainActivity : Activity() {
                     it.id == booking.id
                 }
 
-                saveBookings(booking.id)
+                saveBookings(booking)
                 restoreScreen(if (activeScreen == "ClientDetails") "Clients" else activeScreen, activePreview)
 
                 message(
@@ -5196,7 +5313,7 @@ class MainActivity : Activity() {
         homeAction("Back to clients", "Return to client directory") { showClients() }
     }
 
-    private fun saveBookings(cancelledId: String? = null) {
+    private fun saveBookings(cancelledBooking: Booking? = null) {
         val array = JSONArray()
 
         bookings.forEach { booking ->
@@ -5229,8 +5346,16 @@ class MainActivity : Activity() {
         }
 
         val editor = prefs.edit()
-        if (packageName == "com.salonbook.pro.isolated" && !cancelledId.isNullOrBlank())
-            editor.putString("practice_cancelled_v1_$cancelledId", today())
+        if (packageName == "com.salonbook.pro.isolated" && cancelledBooking != null && cancelledBooking.id.isNotBlank()) {
+            val id = cancelledBooking.id
+            val now = java.time.Instant.now()
+            val rule = bookingPolicy()
+            val snapshot = JSONObject().put("at", now.toString()).put("hours", rule.hours)
+                .put("retain", rule.retainLateDeposit).put("notice", rule.notice(bookingStart(cancelledBooking), now))
+            editor.putString("practice_cancelled_v1_$id", today())
+                .putString("practice_notice_v1_$id", snapshot.toString())
+                .remove("practice_absent_v1_$id")
+        }
         editor.putString(
                 "bookings",
                 array.toString()

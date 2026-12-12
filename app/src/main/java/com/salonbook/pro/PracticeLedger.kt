@@ -68,6 +68,31 @@ internal class PracticeLedger(directory: File) {
             .divide(customers.size.toBigDecimal(), 2, java.math.RoundingMode.HALF_UP)
     }
 
+    data class BookingPolicy(val percent: Int = 0, val hours: Int = 0, val retainLateDeposit: Boolean = false) {
+        init { require(percent in 0..100 && hours in 0..720) }
+
+        fun required(price: BigDecimal) = price.multiply(percent.toBigDecimal()).movePointLeft(2)
+            .setScale(2, java.math.RoundingMode.HALF_UP)
+
+        fun shortfall(price: BigDecimal, paid: BigDecimal) = (required(price) - paid).max(BigDecimal("0.00"))
+
+        fun notice(start: java.time.Instant?, cancelled: java.time.Instant): String = when {
+            hours == 0 -> "No notice rule"
+            start == null -> "Unknown notice"
+            cancelled.isAfter(start.minusSeconds(hours * 3600L)) -> "Late"
+            else -> "On time"
+        }
+
+        fun suggestedRefund(receipts: List<Receipt>, notice: String): BigDecimal? {
+            if (notice !in listOf("No notice rule", "Late", "On time")) return null
+            return receipts.filter { it.voided == null && !(notice == "Late" && retainLateDeposit && it.deposit) }
+                .sumOf { it.cashLeft + it.cardLeft }.setScale(2)
+        }
+
+        fun canMarkAbsent(start: java.time.Instant?, minutes: Int, now: java.time.Instant) =
+            start != null && minutes in 1..1440 && !now.isBefore(start.plusSeconds(minutes * 60L))
+    }
+
     data class Vacancy(val day: String, val start: String, val minutes: Int, val staff: String) {
         fun fits(requestDay: String, earliest: String, slot: AvailabilityEngine.Slot, now: java.time.LocalDateTime): Boolean {
             if (requestDay != day || slot.date != day || staff.isBlank() || slot.staffId != staff ||
