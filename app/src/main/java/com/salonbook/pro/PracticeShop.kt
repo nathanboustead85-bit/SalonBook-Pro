@@ -460,7 +460,8 @@ internal class ShopReports(private val state: PracticeShop.State) {
     enum class Report(val title: String, val request: Int) {
         STOCK("Stock valuation", 7192), SUPPLIERS("Supplier summary", 7193),
         ORDERS("Purchase order lines", 7194), MONTHS("Monthly delivery costs", 7195),
-        PERFORMANCE("Product performance • 30 days", 7196), INVOICES("Supplier invoices", 7197)
+        PERFORMANCE("Product performance • 30 days", 7196), INVOICES("Supplier invoices", 7197),
+        PAYMENTS("Supplier payment history", 7198), SUMMARY("Monthly business summary", 7199)
     }
 
     data class Month(val month: java.time.YearMonth, val units: Long,
@@ -529,7 +530,35 @@ internal class ShopReports(private val state: PracticeShop.State) {
         return "\"" + safe.replace("\"", "\"\"") + "\""
     }
 
-    fun csv(report: Report, today: LocalDate = LocalDate.now()): String? {
+    data class ActivityTotals(val range: DiaryReporting.Window, val appointments: BigDecimal,
+                              val retail: BigDecimal, val cash: BigDecimal, val card: BigDecimal,
+                              val refunds: BigDecimal, val supplierPaid: BigDecimal,
+                              val retailProfit: BigDecimal?, val entries: Int) {
+        val netReceipts = appointments + retail
+        val cashFlow = netReceipts - supplierPaid
+    }
+
+    private val retailReceipts by lazy { state.receipts() }
+
+    fun activity(appointments: List<PracticeLedger.Receipt>, range: DiaryReporting.Window): ActivityTotals {
+        val services = PracticeLedger.totals(appointments, range)
+        val shop = PracticeLedger.totals(retailReceipts, range)
+        val all = services + shop
+        val payments = state.invoices.flatMap { it.payments }.filter {
+            it.day >= range.start && it.day < range.endExclusive
+        }
+        return ActivityTotals(range, services.sumOf { it.net }, shop.sumOf { it.net },
+            all.sumOf { it.cash }, all.sumOf { it.card }, all.sumOf { it.cashRefunds + it.cardRefunds },
+            payments.sumOf { it.amount }, state.profit(range).gross, all.size + payments.size)
+    }
+
+    fun comparison(appointments: List<PracticeLedger.Receipt>, today: LocalDate): Pair<ActivityTotals, ActivityTotals> {
+        fun through(end: LocalDate) = activity(appointments, DiaryReporting.Window(end.withDayOfMonth(1), end.plusDays(1)))
+        return through(today) to through(today.minusMonths(1))
+    }
+
+    fun csv(report: Report, today: LocalDate = LocalDate.now(),
+            appointments: List<PracticeLedger.Receipt>? = null): String? {
         val out = StringBuilder()
         var count = 0
         fun row(vararg data: Any?) {
@@ -571,6 +600,29 @@ internal class ShopReports(private val state: PracticeShop.State) {
                     row(line.reference, line.day, suppliers.getValue(line.supplierId), products.getValue(line.productId),
                         line.units, line.received, line.outstanding, line.units - line.received - line.outstanding,
                         line.unitCost, cost(line, line.units), cost(line, line.received), cost(line, line.outstanding))
+                }
+            }
+            Report.PAYMENTS -> {
+                out.append("Mode,Payment date,Supplier,Invoice,Order,Payment GBP\r\n")
+                val names = state.suppliers.associate { it.id to it.name }
+                state.invoices.flatMap { bill -> bill.payments.map { bill to it } }
+                    .sortedByDescending { it.second.day }.forEach { (bill, payment) ->
+                        row(payment.day, names.getValue(bill.supplierId), bill.number, bill.order, payment.amount)
+                    }
+            }
+            Report.SUMMARY -> {
+                val services = appointments ?: return null
+                val periods = (11 downTo 0).map { offset ->
+                    val start = today.withDayOfMonth(1).minusMonths(offset.toLong())
+                    activity(services, DiaryReporting.Window(start,
+                        if (offset == 0) today.plusDays(1) else start.plusMonths(1)))
+                }
+                if (periods.none { it.entries > 0 }) return null
+                out.append("Mode,Start,End,Cash gross GBP,Card gross GBP,Refunds GBP,Appointment net GBP,Retail net GBP,Total net receipts GBP,Supplier payments GBP,Recorded cash flow GBP,Retail gross profit GBP,Activity\r\n")
+                periods.forEach { a ->
+                    row(a.range.start, a.range.endExclusive.minusDays(1), a.cash, a.card, a.refunds,
+                        a.appointments, a.retail, a.netReceipts, a.supplierPaid, a.cashFlow, a.retailProfit,
+                        if (a.entries > 0) "Recorded" else "No entries")
                 }
             }
             Report.INVOICES -> {

@@ -489,4 +489,49 @@ class PracticeShopTest {
         shop.addInvoice(bill.copy(supplierId = other.id))
         assertEquals(2, shop.read().invoices.size)
     }
+
+    @Test fun dashboardUsesPaymentAndRefundDatesWithoutCountingVoidsOrInvoiceFaceValues() {
+        val prior = day.minusMonths(1)
+        val zero = "0.00".toBigDecimal()
+        val service = PracticeLedger.Receipt("private-booking", "private-staff", prior,
+            "30.00".toBigDecimal(), zero, listOf(PracticeLedger.Refund(day, "2.50".toBigDecimal(), zero)))
+        val void = PracticeLedger.Receipt("void", "a", day, "50.00".toBigDecimal(), zero, voided = day)
+        val sale = PracticeShop.Sale("sale", day, product.id, product.name, product.price, 2, true,
+            cost = "2.00".toBigDecimal())
+        val bill = PracticeShop.Invoice(supplier.id, "private-number", prior, day, "100.00".toBigDecimal(),
+            payments = listOf(PracticeShop.Payment(prior, "5.00".toBigDecimal()), PracticeShop.Payment(day, "7.00".toBigDecimal())))
+        val reports = ShopReports(PracticeShop.State(listOf(product), listOf(sale),
+            suppliers = listOf(supplier), invoices = listOf(bill)))
+        val services = listOf(service, void)
+        val (now, before) = reports.comparison(services, day)
+        assertEquals("25.00", before.cashFlow.toPlainString())
+        assertEquals("-2.50", now.appointments.toPlainString())
+        assertEquals("10.50", now.retail.toPlainString())
+        assertEquals("6.50", now.retailProfit?.toPlainString())
+        assertEquals("8.00", now.netReceipts.toPlainString())
+        assertEquals("1.00", now.cashFlow.toPlainString())
+        val csv = requireNotNull(reports.csv(ShopReports.Report.SUMMARY, day, services))
+        assertEquals(13, csv.trim().lines().size)
+        assertTrue(csv.contains(",0.00,10.50,2.50,-2.50,10.50,8.00,7.00,1.00,6.50,"))
+        assertFalse(csv.contains("private"))
+        assertFalse(csv.contains(supplier.name))
+        val payments = requireNotNull(reports.csv(ShopReports.Report.PAYMENTS, day))
+        assertEquals(3, payments.trim().lines().size)
+        assertTrue(payments.lines()[1].endsWith(",7.00"))
+        assertFalse(payments.contains(supplier.contact))
+    }
+
+    @Test fun comparisonCapsAtLeapDayAndExcludesLaterEntries() {
+        val reports = ShopReports(PracticeShop.State(emptyList(), emptyList()))
+        val march = LocalDate.parse("2024-03-31")
+        val (now, before) = reports.comparison(emptyList(), march)
+        assertEquals(LocalDate.parse("2024-03-01"), before.range.endExclusive)
+        assertEquals(LocalDate.parse("2024-02-01"), before.range.start)
+        assertEquals(0, now.entries)
+        assertNull(reports.csv(ShopReports.Report.SUMMARY, march, emptyList()))
+        val future = PracticeLedger.Receipt("future", "", march.plusDays(1), "1.00".toBigDecimal(), "0.00".toBigDecimal())
+        assertNull(reports.csv(ShopReports.Report.SUMMARY, march, listOf(future)))
+        val january = reports.comparison(emptyList(), LocalDate.parse("2025-01-04")).second
+        assertEquals(LocalDate.parse("2024-12-05"), january.range.endExclusive)
+    }
 }

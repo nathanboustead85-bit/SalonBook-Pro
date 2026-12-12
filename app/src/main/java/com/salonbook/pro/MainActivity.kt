@@ -753,6 +753,90 @@ class MainActivity : Activity() {
 
     private fun shopReceipts() = PracticeShop(noBackupFilesDir).read().receipts()
 
+    private fun chooseShopExport(report: ShopReports.Report) {
+        if (packageName != "com.salonbook.pro.isolated") return
+        AlertDialog.Builder(this).setTitle("Export ${report.title.lowercase(Locale.UK)}?")
+            .setMessage("Practice data only. CSV files can include product or supplier names and costs. Contact details are excluded. Choose a private local folder as the file is unencrypted.")
+            .setNegativeButton("Cancel", null).setPositiveButton("Choose location") { _, _ ->
+                try {
+                    startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                        addCategory(Intent.CATEGORY_OPENABLE)
+                        type = "text/csv"
+                        putExtra(Intent.EXTRA_LOCAL_ONLY, true)
+                        putExtra(Intent.EXTRA_TITLE, "Boustio-practice-${report.name.lowercase(Locale.UK)}-${today()}.csv")
+                    }, report.request)
+                } catch (_: android.content.ActivityNotFoundException) { message("No file picker available") }
+            }.show()
+    }
+
+    private fun showBusinessPerformance() {
+        if (packageName != "com.salonbook.pro.isolated") return
+        val date = java.time.LocalDate.now()
+        kotlin.concurrent.thread(name = "business-performance") {
+            val snapshot = runCatching {
+                val state = PracticeShop(noBackupFilesDir).read()
+                val reports = ShopReports(state)
+                val services = PracticeLedger(noBackupFilesDir).read()
+                Triple(state, reports.comparison(services, date),
+                    reports.csv(ShopReports.Report.SUMMARY, date, services) != null)
+            }.getOrNull()
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                if (snapshot == null) {
+                    message("Cannot read practice records. Dashboard unavailable.")
+                    return@runOnUiThread
+                }
+                val (state, periods, canExport) = snapshot
+                val (current, previous) = periods
+                val panel = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(dp(20), dp(12), dp(20), dp(16))
+                }
+                fun money(value: java.math.BigDecimal?) = if (value == null) "Unknown"
+                    else (if (value.signum() < 0) "−£" else "£") + value.abs().setScale(2).toPlainString()
+                fun line(value: String, emphasis: Boolean = false) {
+                    panel.addView(TextView(this).apply {
+                        text = value
+                        textSize = if (emphasis) 18f else 15f
+                        setTextColor(if (emphasis) BoustioDesign.deepTeal else BoustioDesign.ink)
+                        if (emphasis) setTypeface(typeface, android.graphics.Typeface.BOLD)
+                        setPadding(0, dp(if (emphasis) 12 else 4), 0, dp(3))
+                    })
+                }
+                line("Practice records only. Cash flow deducts recorded supplier payments from net receipts. Other expenses and taxes are excluded.")
+                fun period(a: ShopReports.ActivityTotals) {
+                    line(a.range.label(), true)
+                    if (a.entries == 0) { line("No recorded activity"); return }
+                    line("Cash ${money(a.cash)} • Card ${money(a.card)}")
+                    line("Refunds ${money(a.refunds)}")
+                    line("Net appointments ${money(a.appointments)} • Net retail ${money(a.retail)}")
+                    line("Net receipts ${money(a.netReceipts)}")
+                    line("Supplier payments ${money(a.supplierPaid)}")
+                    line("Recorded cash flow ${money(a.cashFlow)}", true)
+                    line("Retail gross profit ${money(a.retailProfit)}")
+                }
+                period(current)
+                period(previous)
+                if (current.entries > 0 && previous.entries > 0) {
+                    line("Change from previous period", true)
+                    fun delta(n: java.math.BigDecimal) = (if (n.signum() > 0) "+" else "") + money(n)
+                    line("Net receipts ${delta(current.netReceipts - previous.netReceipts)}")
+                    line("Supplier payments ${delta(current.supplierPaid - previous.supplierPaid)}")
+                    line("Recorded cash flow ${delta(current.cashFlow - previous.cashFlow)}")
+                }
+                line("Open supplier balances today", true)
+                line("Outstanding ${money(state.invoices.sumOf { it.balance })} • Overdue ${money(state.invoices.filter { it.due < date }.sumOf { it.balance })}")
+                line("The summary covers 11 complete months and this month through today.")
+                val builder = AlertDialog.Builder(this).setTitle("Business performance")
+                    .setView(ScrollView(this).apply { addView(panel) }).setNegativeButton("Close", null)
+                if (canExport) builder.setPositiveButton("Summary CSV") { _, _ -> chooseShopExport(ShopReports.Report.SUMMARY) }
+                if (state.invoices.any { it.payments.isNotEmpty() })
+                    builder.setNeutralButton("Payments CSV") { _, _ -> chooseShopExport(ShopReports.Report.PAYMENTS) }
+                builder.show()
+            }
+        }
+    }
+
     private fun showShopReports() {
         if (packageName != "com.salonbook.pro.isolated") return
         val state = runCatching { PracticeShop(noBackupFilesDir).read() }.getOrElse {
@@ -765,24 +849,18 @@ class MainActivity : Activity() {
         fun export(report: ShopReports.Report) {
             val available = when (report) {
                 ShopReports.Report.STOCK, ShopReports.Report.PERFORMANCE -> state.products.isNotEmpty()
+                ShopReports.Report.PAYMENTS -> state.invoices.any { it.payments.isNotEmpty() }
+                ShopReports.Report.SUMMARY -> {
+                    showBusinessPerformance()
+                    return
+                }
                 ShopReports.Report.INVOICES -> state.invoices.isNotEmpty()
                 ShopReports.Report.SUPPLIERS -> state.suppliers.isNotEmpty()
                 ShopReports.Report.ORDERS -> state.orders.isNotEmpty()
                 ShopReports.Report.MONTHS -> months.isNotEmpty()
             }
             if (!available) { message("No records for this report"); return }
-            AlertDialog.Builder(this).setTitle("Export ${report.title.lowercase(Locale.UK)}?")
-                .setMessage("Practice data only. CSV files can include product or supplier names and costs. Contact details are excluded. Choose a private local folder as the file is unencrypted.")
-                .setNegativeButton("Cancel", null).setPositiveButton("Choose location") { _, _ ->
-                    try {
-                        startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
-                            addCategory(Intent.CATEGORY_OPENABLE)
-                            type = "text/csv"
-                            putExtra(Intent.EXTRA_LOCAL_ONLY, true)
-                            putExtra(Intent.EXTRA_TITLE, "Boustio-practice-${report.name.lowercase(Locale.UK)}-${today()}.csv")
-                        }, report.request)
-                    } catch (_: android.content.ActivityNotFoundException) { message("No file picker available") }
-                }.show()
+            chooseShopExport(report)
         }
         val summary = buildString {
             append("Practice estimates use the unit cost saved at order time and the month each delivery arrived. See Supplier invoices for separately recorded practice payments.")
@@ -2143,7 +2221,10 @@ class MainActivity : Activity() {
             if (packageName == "com.salonbook.pro.isolated" && resultCode == RESULT_OK && uri?.scheme == "content") {
                 kotlin.concurrent.thread(name = "shop-csv") {
                     val saved = runCatching {
-                        val csv = requireNotNull(ShopReports(PracticeShop(noBackupFilesDir).read()).csv(shopReport))
+                        val services = if (shopReport == ShopReports.Report.SUMMARY)
+                            PracticeLedger(noBackupFilesDir).read() else null
+                        val csv = requireNotNull(ShopReports(PracticeShop(noBackupFilesDir).read())
+                            .csv(shopReport, appointments = services))
                         requireNotNull(contentResolver.openOutputStream(uri, "wt")).use {
                             it.write(csv.toByteArray(Charsets.UTF_8))
                         }
@@ -2289,6 +2370,7 @@ class MainActivity : Activity() {
         if (packageName == "com.salonbook.pro.isolated") {
             premiumCard("›", "Boustio Shop", "Products, stock alerts and practice sales") { showShop() }
             premiumCard("›", "Suppliers & orders", "Local purchase orders and partial deliveries") { showPurchasing() }
+            premiumCard("›", "Business performance", "Compare monthly receipts, supplier payments and cash flow") { showBusinessPerformance() }
             premiumCard("›", "Supplier invoices", "Practice payments, due dates and balances") { showSupplierInvoices() }
             premiumCard("›", "Shop reports", "Best sellers, stock review, delivery costs and CSV exports") { showShopReports() }
         }
