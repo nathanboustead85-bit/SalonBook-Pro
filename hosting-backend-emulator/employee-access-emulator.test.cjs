@@ -115,9 +115,24 @@ test('customer booking and employee calendar enforce independent identities and 
         await assert.rejects(receiveFixture(db,second,...event));
         for(const patch of [{currency:'usd'},{amount_paid:1},{subscription:'sub_other'},{customer:'cus_other'}])
           await assert.rejects(receiveFixture(db,slug,...sign('evt_bad',true,patch)));
+        const overview=async()=>api(owner,200,{action:'overview'});
+        const before=await overview();
+        assert.equal(before.invoiceStatus,'pending');
+        await api(owner,403,{action:'recover',version:before.version});
+        await api(other,403,{action:'overview'});
+        await api(owner,400,{action:'cancel'});
         const failure=sign('evt_fail',false);
         assert.equal((await receiveFixture(db,slug,...failure)).status,'failed');
         assert.equal((await api(owner,200)).status,'failed');
+        await api(owner,409,{action:'cancel',version:before.version});
+        const failed=await overview();
+        assert.equal(failed.history[0].status,'failed');
+        const recovery={action:'recover',version:failed.version};
+        const requested=await api(owner,200,recovery);
+        assert.equal(requested.recoveryRequested,true);
+        assert.equal(requested.invoiceStatus,'failed');
+        await api(owner,409,recovery);
+        assert.equal((await ledger.collection('recovery').get()).size,1);
         await assert.rejects(receiveFixture(db,slug,...sign('evt_fail',true)));
         // Discard the first successful response and resume from Firestore using a new client.
         const freshApp=initializeApp({projectId:'demo-boustio-backend'},'billing-restart');
@@ -131,6 +146,20 @@ test('customer booking and employee calendar enforce independent identities and 
         const recovered=await api(owner,200,{action:'read'});
         assert.deepEqual(recovered,{...first,status:'paid',revision:3});
         assert.equal((await ledger.collection('audit').get()).size,4);
+        const paid=await overview();
+        assert.deepEqual(paid.history.map(h=>h.status),['paid','failed','pending']);
+        assert.equal(paid.recoveryRequested,false);
+        for(const sensitive of [owner.uid,ids.customer,ids.invoice,ids.subscription,key])
+          assert.equal(JSON.stringify(paid).includes(sensitive),false);
+        const stop={action:'cancel',version:paid.version};
+        const ending=await api(owner,200,stop);
+        assert.equal(ending.cancelAtEnd,true);
+        assert.equal(ending.endsAt,trial.endsAt);
+        assert.equal((await plan.get()).data().cancelAtEnd,true);
+        await api(owner,409,stop);
+        const resumed=await api(owner,200,{action:'resume',version:ending.version});
+        assert.equal(resumed.cancelAtEnd,false);
+        assert.deepEqual(resumed.history,paid.history);
         assert.equal((await ledger.get()).data().idempotencyKey,key);
         assert.deepEqual((await plan.get()).data(),trial);
         assert.equal((await api(other,200,{slug:second})).status,'prepared');
@@ -150,6 +179,7 @@ test('customer booking and employee calendar enforce independent identities and 
       await request(preview,owner.token,404);
       const staff=await createIdentity('shop-staff',slug);
       await request('premium-billing',staff.token,403,{slug,action:'read'});
+      await request('premium-billing',staff.token,403,{slug,action:'overview'});
       const member=ref.collection('memberships').doc(staff.uid);
       await shop(staff,403);
       await member.set({synthetic:true,uid:staff.uid,business:slug,role:'EMPLOYEE',active:true,grants:['SHOP_READ']});

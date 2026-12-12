@@ -15,6 +15,25 @@ main button:disabled{color:#465f5e;background:#e2eeec}
 #arrangement p{margin:8px 0;font-size:14px}
 #arrangement svg{flex:none}
 #shopTools{box-sizing:border-box}
+#premium{border:1px solid #cbe4e1;border-radius:18px;margin:20px 0;overflow:hidden;box-shadow:0 6px 14px #00534f0a}
+#premium header{background:linear-gradient(110deg,#00484b,#00776c);color:white;padding:20px}
+#premium h3,#premium h4,#premium p{margin:0}
+#premium h3{display:flex;align-items:center;gap:10px;font-size:21px}
+#premium header p{margin:6px 0 12px}
+#premium header button{background:white;color:#005550;margin:0}
+#billingMessage:empty{display:none}
+#billingMessage{padding:12px 18px;background:#eaf7f5;color:#164844}
+#billingBody{padding:18px;overflow-wrap:anywhere}
+#billStats{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+#billStats div{padding:12px;background:#eff9f7;border-radius:12px}
+#billStats strong{display:block;font-size:18px;color:#005551}
+#premium h4{margin-top:18px}
+#premium ol{padding:0;list-style:none;margin:8px 0}
+#premium li{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 12px;padding:10px 0;border-top:1px solid #dcebe9}
+#premium small{display:block;color:#42615f}
+#premium .secondary{color:#005751;background:#e1f4f1}
+#billConfirm{border:1px solid #a8d9d1;border-radius:12px;padding:12px;margin-top:12px}
+@media(max-width:480px){#billStats{grid-template-columns:1fr}#premium button{width:100%;margin:4px 0}}
 </style><main><h1>Test business setup</h1><p>Isolated emulator only. No live business or booking link is created.</p><label>Test email <input id="email" type="email"></label><label>Password <input id="password" type="password"></label><button id="login">Sign in</button><button id="logout" disabled>Sign out</button><label>Business name <input id="name" maxlength="80" disabled></label><section id="arrangement">
 <h2><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="3"/><path d="M2 10h20M6 15h5"/></svg>Customer payments</h2>
 <p><strong>Your business. Your money. Your choice.</strong></p>
@@ -34,7 +53,23 @@ main button:disabled{color:#465f5e;background:#e2eeec}
 <p id="availability">Preference only. No provider is connected. External payments require manual recording. Stripe Connect is planned.</p>
 <p>Zero Boustio commission on bookings and shop sales. Provider fees may apply.</p>
 <p>Premium is separate · £24.99 monthly after a 30-day free trial. No billing in this test.</p>
-</section><button id="save" disabled>Save test setup</button><button id="resume" disabled>Check saved setup</button><section id="details" hidden><h2>Complete test setup</h2><label>Service <input id="service" maxlength="80"></label><label>Duration in minutes <input id="duration" type="number" min="15" max="480" value="30"></label><label>Opening time <input id="open" type="time" value="09:00"></label><label>Closing time <input id="close" type="time" value="17:00"></label><button id="complete">Complete setup</button></section><section id="dashboard" hidden><h2>Test business dashboard</h2><p id="summary"></p><a id="bookingLink" hidden>Open test booking page</a><p>Live bookings disabled</p><section id="shopTools" hidden>
+</section><button id="save" disabled>Save test setup</button><button id="resume" disabled>Check saved setup</button><section id="details" hidden><h2>Complete test setup</h2><label>Service <input id="service" maxlength="80"></label><label>Duration in minutes <input id="duration" type="number" min="15" max="480" value="30"></label><label>Opening time <input id="open" type="time" value="09:00"></label><label>Closing time <input id="close" type="time" value="17:00"></label><button id="complete">Complete setup</button></section><section id="dashboard" hidden><h2>Test business dashboard</h2><p id="summary"></p><a id="bookingLink" hidden>Open test booking page</a><p>Live bookings disabled</p><section id="premium" hidden>
+<header><h3><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="3"/><path d="M2 10h20M6 15h5"/></svg>Boustio Premium</h3>
+<p>£24.99 per month · 30-day free trial</p>
+<button id="billOpen">Manage practice subscription</button></header>
+<p id="billingMessage" role="status"></p>
+<div id="billingBody" hidden>
+<div id="billStats"><div>Subscription<strong id="billState"></strong></div><div id="billPeriod">Period end<strong id="billEnd"></strong></div></div>
+<h4>Invoice history</h4><small>Activity for your practice subscription · UK time</small>
+<ol id="billHistory"></ol>
+<p id="billHelp"></p>
+<button id="billRecover" hidden>Request recovery review</button>
+<button id="billPrepare" hidden>Prepare practice billing</button>
+<button id="billChange" class="secondary" hidden></button>
+<div id="billConfirm" hidden><p id="billQuestion"></p>
+<button id="billYes">Confirm cancellation</button>
+<button id="billNo" class="secondary">Keep subscription</button></div>
+</div></section><section id="shopTools" hidden>
 <h3>My Boustio Shop</h3><p>Isolated catalogue only. No real sales or payments.</p>
 <button id="visibility">Enable shop preview</button> <a id="shopLink" hidden>View my shop</a>
 <h4 id="shop-financials">Shop financials · All time</h4>
@@ -52,8 +87,8 @@ main button:disabled{color:#465f5e;background:#e2eeec}
 const $=id=>document.getElementById(id),local=location.origin==='http://127.0.0.1:5000';
 let calendarGeneration=0,calendarTimer;let token='',busy=false,saved=false,unknown=false,completed=false,generation=0,expiry=0,timer;
 function controls(){$('details').hidden=!token||!saved||completed;$('dashboard').hidden=!token||!completed;for(const id of ['service','duration','open','close','complete'])$(id).disabled=busy||unknown||completed||!token;for(const id of ['login','email','password'])$(id).disabled=!local||busy||!!token;$('logout').disabled=!token;$('name').disabled=!token||busy||saved||unknown;$('save').disabled=$('name').disabled;$('preference').disabled=$('name').disabled;$('resume').disabled=!token||busy;}
-function clear(){resetShop();calendarGeneration++;clearInterval(calendarTimer);$('calendar').replaceChildren();$('calendarStatus').textContent='';clearTimeout(timer);expiry=0;generation++;token='';busy=false;saved=false;unknown=false;completed=false;$('summary').textContent='';$('bookingLink').hidden=true;$('bookingLink').removeAttribute('href');$('service').value='';$('duration').value='30';$('open').value='09:00';$('close').value='17:00';$('password').value='';$('email').value='';$('name').value='';$('preference').value='later';$('status').textContent='Signed out';controls();}
-async function setup(method,body){if(!local||!token||busy)return;if(Date.now()>=expiry){clear();return;}busy=true;controls();const g=generation;try{const r=await fetch('/api/business-setup',{method,headers:{Authorization:'Bearer '+token,'X-Boustio-Synthetic':'emulator-test','Content-Type':'application/json'},...(method==='POST'?{body:JSON.stringify(body||{name:$('name').value,...($('preference').value==='later'?{}:{paymentPreference:$('preference').value})})}:{}),signal:AbortSignal.timeout(10000)});if(g!==generation)return;if(r.status===401){clear();return;}if(!r.ok)throw Error();const d=await r.json();if(g!==generation)return;if(d.synthetic!==true||d.acceptingBookings!==false)throw Error();saved=!!d.setup;completed=!!d.setup?.details;unknown=false;if(completed){const x=d.setup.details;if(/^test-[a-f0-9]{32}$/.test(d.setup.slug||'')){$('bookingLink').href='/book/'+d.setup.slug;$('bookingLink').hidden=false;loadShop(d.setup.slug);}$('summary').textContent=[d.setup.name,x.service,x.duration+' minutes',x.hours.join('–')].join(' · ');}if(completed){refreshCalendar();clearInterval(calendarTimer);calendarTimer=setInterval(refreshCalendar,15000);}if(saved){$('name').value=d.setup.name;$('preference').value=d.setup.paymentPreference||'later';}$('status').textContent=completed?'Test setup complete':saved?'Test setup saved':'No saved setup';}catch{if(g===generation){unknown=true;$('status').textContent='Setup not confirmed — check saved setup before retrying';}}finally{if(g===generation){busy=false;controls();}}}
+function clear(){resetBilling();resetShop();calendarGeneration++;clearInterval(calendarTimer);$('calendar').replaceChildren();$('calendarStatus').textContent='';clearTimeout(timer);expiry=0;generation++;token='';busy=false;saved=false;unknown=false;completed=false;$('summary').textContent='';$('bookingLink').hidden=true;$('bookingLink').removeAttribute('href');$('service').value='';$('duration').value='30';$('open').value='09:00';$('close').value='17:00';$('password').value='';$('email').value='';$('name').value='';$('preference').value='later';$('status').textContent='Signed out';controls();}
+async function setup(method,body){if(!local||!token||busy)return;if(Date.now()>=expiry){clear();return;}busy=true;controls();const g=generation;try{const r=await fetch('/api/business-setup',{method,headers:{Authorization:'Bearer '+token,'X-Boustio-Synthetic':'emulator-test','Content-Type':'application/json'},...(method==='POST'?{body:JSON.stringify(body||{name:$('name').value,...($('preference').value==='later'?{}:{paymentPreference:$('preference').value})})}:{}),signal:AbortSignal.timeout(10000)});if(g!==generation)return;if(r.status===401){clear();return;}if(!r.ok)throw Error();const d=await r.json();if(g!==generation)return;if(d.synthetic!==true||d.acceptingBookings!==false)throw Error();saved=!!d.setup;completed=!!d.setup?.details;unknown=false;if(completed){const x=d.setup.details;if(/^test-[a-f0-9]{32}$/.test(d.setup.slug||'')){$('bookingLink').href='/book/'+d.setup.slug;$('bookingLink').hidden=false;if(billingSlug!==d.setup.slug){resetBilling();billingSlug=d.setup.slug;$('premium').hidden=false;}loadShop(d.setup.slug);}$('summary').textContent=[d.setup.name,x.service,x.duration+' minutes',x.hours.join('–')].join(' · ');}if(completed){refreshCalendar();clearInterval(calendarTimer);calendarTimer=setInterval(refreshCalendar,15000);}if(saved){$('name').value=d.setup.name;$('preference').value=d.setup.paymentPreference||'later';}$('status').textContent=completed?'Test setup complete':saved?'Test setup saved':'No saved setup';}catch{if(g===generation){unknown=true;$('status').textContent='Setup not confirmed — check saved setup before retrying';}}finally{if(g===generation){busy=false;controls();}}}
 $('login').onclick=async()=>{if(!local||busy||token)return;busy=true;controls();const g=generation,email=$('email').value,password=$('password').value;$('password').value='';try{const r=await fetch('http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=demo-key',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email,password,returnSecureToken:true}),signal:AbortSignal.timeout(10000)});if(!r.ok)throw Error();const d=await r.json();if(g!==generation)return;const seconds=Number(d.expiresIn);if(!d.idToken||!Number.isFinite(seconds)||seconds<=0)throw Error();token=d.idToken;expiry=Date.now()+seconds*1000;timer=setTimeout(clear,seconds*1000);busy=false;await setup('GET');}catch{if(g===generation)$('status').textContent='Sign in unavailable';}finally{if(g===generation){busy=false;controls();}}};
 async function refreshCalendar(){if(!local||!token||!completed)return;if(Date.now()>=expiry){clear();return;}if(!navigator.onLine){calendarGeneration++;$('calendar').replaceChildren();$('calendarStatus').textContent='Connection lost';return;}const g=generation,cg=++calendarGeneration;$('calendar').replaceChildren();$('calendarStatus').textContent='Checking test appointments';try{const r=await fetch('/api/business-setup?calendar=1',{headers:{Authorization:'Bearer '+token,'X-Boustio-Synthetic':'emulator-test'},signal:AbortSignal.timeout(10000)});if(g!==generation||cg!==calendarGeneration)return;if(r.status===401){clear();return;}if(!r.ok)throw Error();const d=await r.json();if(g!==generation||cg!==calendarGeneration)return;if(d.synthetic!==true||d.acceptingBookings!==false||!Array.isArray(d.appointments))throw Error();for(const a of d.appointments){const li=document.createElement('li');li.textContent=[a.date,a.start+'–'+a.end,a.service,a.staff,a.status].join(' · ');$('calendar').append(li);}$('calendarStatus').textContent=d.appointments.length+' test appointments';}catch{if(g===generation&&cg===calendarGeneration){$('calendar').replaceChildren();$('calendarStatus').textContent='Appointments unavailable — refresh when connected';}}}
 $('refreshCalendar').onclick=refreshCalendar;window.addEventListener('online',refreshCalendar);window.addEventListener('offline',()=>{calendarGeneration++;$('calendar').replaceChildren();$('calendarStatus').textContent='Connection lost';});
@@ -124,4 +159,83 @@ $('productForm').onsubmit=e=>{
     price:Math.round(Number($('productPrice').value)*100),stock:Number($('productStock').value),visible:$('productVisible').checked};
   loadShop(activeShop.slug,{action:'product',revision:activeShop.revision,product});
 };
+let billingSlug='',billingGeneration=0,billing=null;
+function resetBilling(){
+  billingGeneration++;billingSlug='';billing=null;
+  $('premium').hidden=true;$('billingBody').hidden=true;$('billConfirm').hidden=true;
+  $('billOpen').disabled=false;$('billOpen').textContent='Manage practice subscription';
+  $('billHistory').replaceChildren();
+  for(const id of ['billingMessage','billHelp','billEnd','billState','billQuestion'])$(id).textContent='';
+}
+function showBilling(data){
+  const states={trial:'Free trial',active:'Active',cancelled:'Cancelled',expired:'Expired'};
+  const date=new Date(data.endsAt).toLocaleString('en-GB',{timeZone:'Europe/London',dateStyle:'medium',timeStyle:'short'});
+  const open=['trial','active'].includes(data.state);
+  $('billState').textContent=open&&data.cancelAtEnd?'Ending soon':states[data.state];
+  $('billEnd').textContent=date;
+  $('billHistory').replaceChildren();
+  for(const row of data.history){
+    const li=document.createElement('li'),label=document.createElement('span'),detail=document.createElement('small');
+    label.textContent='Invoice '+row.reference;
+    detail.textContent=new Date(row.at).toLocaleString('en-GB',{timeZone:'Europe/London'});
+    label.append(detail);
+    const value=document.createElement('strong');
+    value.textContent='£'+(row.amountMinor/100).toFixed(2)+' · '+row.status;
+    li.append(label,value);$('billHistory').append(li);
+  }
+  if(!data.history.length)$('billHistory').textContent='No practice invoices yet.';
+  $('billPrepare').hidden=!open||data.state!=='trial'||data.cancelAtEnd||data.invoiceStatus!=='unprepared';
+  $('billRecover').hidden=!open||data.cancelAtEnd||data.invoiceStatus!=='failed'||data.recoveryRequested;
+  $('billHelp').textContent=data.recoveryRequested?'Review requested. Refresh to check for a verified test payment.':
+    data.invoiceStatus==='failed'?'Payment failed. A review does not charge a card.':
+    data.invoiceStatus==='prepared'?'Prepared. Waiting for a test invoice.':'';
+  $('billChange').hidden=!open;
+  $('billChange').textContent=data.cancelAtEnd?'Undo cancellation':'Cancel at period end';
+  $('billQuestion').textContent='End this practice subscription on '+date+' UK time? Your records will be kept.';
+  $('billingMessage').textContent='Practice only · No charges or live subscription changes.';
+  $('billingBody').hidden=false;
+  $('billOpen').textContent='Refresh subscription';
+  billing=data;
+}
+async function bill(action='overview'){
+  if(!local||!token||!completed||!billingSlug||$('billOpen').disabled)return;
+  if(Date.now()>=expiry){clear();return;}
+  const id=++billingGeneration,slug=billingSlug;
+  const body={action,slug};
+  if(['cancel','resume','recover'].includes(action)){
+    if(!billing)return;
+    body.version=billing.version;
+  }
+  $('billOpen').disabled=true;$('billingBody').hidden=true;$('billConfirm').hidden=true;
+  $('billingMessage').textContent='Checking subscription…';
+  try{
+    const r=await fetch('/api/premium-billing',{method:'POST',cache:'no-store',redirect:'error',
+      headers:{Authorization:'Bearer '+token,'X-Boustio-Synthetic':'emulator-test','Content-Type':'application/json'},
+      body:JSON.stringify(body),signal:AbortSignal.timeout(10000)});
+    if(id!==billingGeneration)return;
+    if(r.status===401){clear();return;}
+    if(!r.ok)throw Error();
+    const data=await r.json();
+    if(id!==billingGeneration)return;
+    if(Date.now()>=expiry){clear();return;}
+    if(data.synthetic!==true||data.liveBillingEnabled!==false||data.slug!==slug)throw Error();
+    if(action==='prepare'){$('billOpen').disabled=false;return bill();}
+    if(!Array.isArray(data.history)||!data.version||data.amountMinor!==2499||data.currency!=='GBP')throw Error();
+    showBilling(data);
+  }catch{
+    if(id===billingGeneration){
+      billing=null;$('billHistory').replaceChildren();
+      $('billingMessage').textContent='Subscription unconfirmed. Refresh before trying again.';
+    }
+  }finally{if(id===billingGeneration)$('billOpen').disabled=false;}
+}
+$('billOpen').onclick=()=>bill();
+$('billPrepare').onclick=()=>bill('prepare');
+$('billRecover').onclick=()=>bill('recover');
+$('billChange').onclick=()=>{
+  if(billing?.cancelAtEnd)return bill('resume');
+  $('billConfirm').hidden=false;$('billNo').focus();
+};
+$('billNo').onclick=()=>{$('billConfirm').hidden=true;$('billChange').focus();};
+$('billYes').onclick=()=>bill('cancel');
 </script></html>

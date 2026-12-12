@@ -20,3 +20,7 @@ The isolated hosting emulator stores one initial Premium attempt per synthetic b
 The regression suite uses two Firestore clients, concurrent deliveries, failure followed by recovery, stale and conflicting events, an independent second business and unchanged trial data. Persistence is limited to the lifetime of the emulator data. No provider network request or real webhook endpoint is enabled.
 
 Next, verify Stripe test-mode Checkout, portal and invoice metadata against a pinned API version. Exercise separate renewal cycles, out-of-order reconciliation, cancellation and interrupted provider requests before connecting any entitlement changes.
+
+## Owner subscription controls · 12 December 2026
+
+In the local business setup dashboard, choose **Manage practice subscription**. The view shows the current period and the initial invoice's activity. The owner can prepare the billing record, request one recovery review per failed invoice, schedule cancellation at period end and reverse it before expiry. Refresh after an interrupted request. Updates use a version check and write an audit entry. Requests for recovery are recorded locally. No automatic retry, provider portal, live charge or paid entitlement is enabled. Multiple invoice cycles and provider reconciliation remain outstanding.

@@ -16,13 +16,57 @@ function scope(db,slug){
   const privateData=business.collection('privatePreview');
   return {business,plan:privateData.doc('subscription'),ledger:privateData.doc('premiumBilling')};
 }
+const {cancel,statusAt}=require('../commercial/subscription-lifecycle.cjs');
+
+// Private management state is independent of invoice settlement and cannot mark an invoice paid.
+async function manage(tx,{ledger,plan},trial,current,uid,action,version){
+  const now=Date.now();
+  const ref=ledger.collection('management').doc('settings');
+  const [settings,events]=await Promise.all([tx.get(ref),tx.get(ledger.collection('audit'))]);
+  const control=settings.data()??{sequence:0};
+  const state=statusAt(trial,now);
+  const open=['trial','active'].includes(state);
+  const invoiceStatus=current?.status??'unprepared';
+  const failed=invoiceStatus==='failed';
+  const stamp=()=>hash(JSON.stringify([trial.businessId,trial.endsAt,trial.cancelAtEnd,state,
+    current?.revision??-1,control.sequence]));
+  if(action!=='overview'){
+    if(version!==stamp())return {conflict:true};
+    if(!open)return null;
+    if(action==='cancel'&&trial.cancelAtEnd===false){
+      trial=cancel(trial,now);
+      tx.update(plan,{cancelAtEnd:true});
+    }else if(action==='resume'&&trial.cancelAtEnd===true){
+      trial={...trial,cancelAtEnd:false};
+      tx.update(plan,{cancelAtEnd:false});
+    }else if(action==='recover'&&failed&&!trial.cancelAtEnd&&control.requestedFor!==current.invoice){
+      control.requestedFor=current.invoice;
+      // Internal review request only. A signed event is still required for settlement.
+      tx.create(ledger.collection('recovery').doc(current.invoice),{
+        requestedAt:now,actor:uid,invoiceRevision:current.revision
+      });
+    }else return null;
+    control.sequence++;
+    tx.set(ref,control);
+    tx.create(ref.collection('changes').doc(String(control.sequence)),{action,actor:uid,at:now});
+  }
+  const history=events.docs.map(doc=>doc.data()).filter(row=>row.invoice&&
+    ['pending','failed','paid'].includes(row.status)).map(row=>({
+      reference:hash(trial.businessId+':'+row.invoice).slice(0,12),
+      at:row.at,status:row.status,amountMinor:current.amountMinor,revision:row.revision??1
+    })).sort((a,b)=>b.revision-a.revision);
+  const {amountMinor,currency}=sandboxCheckout(trial.businessId);
+  return {synthetic:true,liveBillingEnabled:false,slug:trial.businessId,amountMinor,currency,
+    state,endsAt:trial.endsAt,cancelAtEnd:trial.cancelAtEnd,invoiceStatus,history,version:stamp(),
+    recoveryRequested:failed&&control.requestedFor===current.invoice};
+}
 function summary(record){
   const {slug,status,trialEndsAt,amountMinor,currency,revision}=record;
   return {synthetic:true,liveBillingEnabled:false,slug,status,trialEndsAt,amountMinor,currency,revision};
 }
 
 // Called by the authenticated emulator route. Never accepts a price or provider ID.
-async function ownerState(db,uid,slug,action){
+async function ownerState(db,uid,slug,action,version){
   const {business,plan,ledger}=scope(db,slug);
   if('test-'+hash(uid).slice(0,32)!==slug)return null;
   return db.runTransaction(async tx=>{
@@ -32,6 +76,10 @@ async function ownerState(db,uid,slug,action){
        trial?.businessId!==slug)return null;
     if(current){
       requireValid(current.slug===slug&&current.owner===uid&&current.synthetic===true);
+    }
+    if(['overview','cancel','resume','recover'].includes(action))
+      return manage(tx,{ledger,plan},trial,current,uid,action,version);
+    if(current){
       return summary(current);
     }
     if(action==='read')return {synthetic:true,liveBillingEnabled:false,slug,status:'unprepared'};

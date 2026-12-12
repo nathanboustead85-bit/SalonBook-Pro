@@ -24,11 +24,14 @@ exports.previewApi=onRequest({region:'us-central1'},async (req,res)=>{
   if(req.path==='/api/premium-billing'){
     if(claims.firebase?.sign_in_provider!=='password'||claims.previewBusiness)return fail(403);
     const b=req.body;
-    if(!b||Object.keys(req.query).length||Object.keys(b).length!==2||
-       !['prepare','read'].includes(b.action)||typeof b.slug!=='string')return fail(400);
+    const change=['cancel','resume','recover'].includes(b?.action);
+    if(!b||Object.keys(req.query).length||Object.keys(b).length!==(change?3:2)||
+       (change?typeof b.version!=='string'||!/^[a-f0-9]{64}$/.test(b.version):
+         !['prepare','read','overview'].includes(b.action))||typeof b.slug!=='string')return fail(400);
     if(b.slug!==testSlug(uid))return fail(403);
     try{
-      const state=await require('./premium-ledger.cjs').ownerState(getFirestore(),uid,b.slug,b.action);
+      const state=await require('./premium-ledger.cjs').ownerState(getFirestore(),uid,b.slug,b.action,b.version);
+      if(state?.conflict)return fail(409);
       return state?res.json(state):fail(403);
     }catch{return fail(503);}
   }

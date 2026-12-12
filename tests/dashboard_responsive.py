@@ -293,6 +293,74 @@ def storefront(browser, width, height):
     page.close()
 
 
+def premium_controls(browser, width, height):
+    page = browser.new_page(viewport={"width": width, "height": height})
+    base = "http://127.0.0.1:5000"
+    slug = "test-" + "b"*32
+    actions = []
+    state = dict(synthetic=True, liveBillingEnabled=False, slug=slug, amountMinor=2499,
+                 currency="GBP", state="trial", endsAt=1800000000000, cancelAtEnd=False,
+                 invoiceStatus="failed", recoveryRequested=False, version="a"*64,
+                 history=[dict(at=1799000000000, amountMinor=2499, status="failed", reference="ab13ab13ab13")])
+
+    def fixture(route):
+        url = route.request.url
+        if url == base + "/business-setup/":
+            return route.fulfill(path=root / "business-setup" / "index.html")
+        if url == "http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=demo-key":
+            return route.fulfill(headers={"Access-Control-Allow-Origin": base,
+                "Access-Control-Allow-Methods": "POST", "Access-Control-Allow-Headers": "content-type"},
+                json={"idToken": "practice", "expiresIn": "3600"})
+        if url.startswith(base + "/api/"):
+            assert route.request.headers["authorization"] == "Bearer practice"
+        if url == base + "/api/business-setup":
+            return route.fulfill(json=dict(synthetic=True, acceptingBookings=False,
+                setup=dict(name="Sample Cuts", slug=slug, details=dict(service="Cut", duration=30, hours=["09:00", "17:00"]))))
+        if url.endswith("/api/business-setup?calendar=1"):
+            return route.fulfill(json=dict(appointments=[], synthetic=True, acceptingBookings=False))
+        if url == base + "/api/business-shop?slug=" + slug:
+            return route.fulfill(status=403, json={"error": "Unavailable"})
+        if url == base + "/api/premium-billing":
+            body = route.request.post_data_json
+            action = body["action"]
+            assert body["slug"] == slug
+            if action != "overview":
+                assert body["version"] == state["version"]
+                state["version"] = str(len(actions))*64
+            actions.append(action)
+            if action == "recover":
+                state["recoveryRequested"] = True
+            if action in ("cancel", "resume"):
+                state["cancelAtEnd"] = action == "cancel"
+            return route.fulfill(json=state)
+        errors.append(url)
+        return route.abort()
+
+    page.route("**/*", fixture)
+    page.goto(base + "/business-setup/")
+    page.click("#login")
+    page.click("#billOpen")
+    expect(page.locator("#billHistory")).to_contain_text("£24.99 · failed")
+    layout(page, width)
+    page.locator("#premium").screenshot(path=out / f"premium-{width}.png")
+    page.click("#billRecover")
+    expect(page.locator("#billHelp")).to_contain_text("Review requested")
+    page.click("#billChange")
+    page.click("#billNo")
+    assert actions == ["overview", "recover"]
+    page.click("#billChange")
+    layout(page, width)
+    page.click("#billYes")
+    expect(page.locator("#billState")).to_have_text("Ending soon")
+    page.click("#billChange")
+    expect(page.locator("#billState")).to_have_text("Free trial")
+    assert actions == ["overview", "recover", "cancel", "resume"]
+    page.click("#logout")
+    expect(page.locator("#premium")).to_be_hidden()
+    expect(page.locator("#billHistory")).to_be_empty()
+    page.close()
+
+
 def payment_preference(browser, width, height):
     page = browser.new_page(viewport={"width": width, "height": height})
     base = "http://127.0.0.1:5000"
@@ -512,6 +580,7 @@ with sync_playwright() as p:
         storefront(browser, *size)
         subscriber_page(browser, *size)
         payment_preference(browser, *size)
+        premium_controls(browser, *size)
     assert not errors, errors
     browser.close()
 
