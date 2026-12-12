@@ -87,4 +87,49 @@ Wrong,too,many,fields""", existing, diary)
         assertEquals(listOf(2, 3), preview.rows.map { it.row })
         assertEquals(listOf("Record 3: Name already listed"), preview.issues)
     }
+
+    @get:org.junit.Rule val storage = org.junit.rules.TemporaryFolder()
+
+    @Test fun ukTrunkPrefixesAndEquivalentUnicodeNamesCannotBypassReview() {
+        val csv = "Name,Phone\nOther,+44 (0)7123 456789\nAnother,0044 (0)7123456789\nZoë Lee,\nZoe\u0308\u00a0Lee,"
+        val rows = SmartImport.preview(csv, existing, diary)
+        assertEquals(listOf("Zoë Lee"), rows.ready.map { it.name })
+        assertEquals(listOf("Phone already listed", "Phone already listed", null, "Name already listed"),
+            rows.rows.map { it.issue })
+    }
+
+    @Test fun undoProtectsLinkedProfilesButAllowsUnrelatedActivity() {
+        val current = SmartImport.append(existing, SmartImport.preview("Name\nNew", existing, diary))
+        val id = JSONArray(current).getJSONObject(1).getString("id")
+        val token = SmartImport.token(existing, current, diary)
+        fun undo(waiting: String = "[]") = SmartImport.checkedUndo(current, diary, token, waiting, storage.root)
+        val ledger = PracticeLedger(storage.root)
+        val receipt = PracticeLedger.Receipt("one", "", java.time.LocalDate.now(), "10.00".toBigDecimal(),
+            "0.00".toBigDecimal(), customerId = "1")
+        ledger.save(receipt)
+        assertEquals(existing, undo())
+        assertThrows(SmartImport.LinkedProfile::class.java) { undo("""[{"customerId":"$id"}]""") }
+        val linked = receipt.copy(bookingId = "two", customerId = id)
+        ledger.save(linked)
+        ledger.remove(linked)
+        assertThrows(SmartImport.LinkedProfile::class.java) { undo() }
+        assertThrows(IllegalArgumentException::class.java) { SmartImport.checkedUndo(current, "[]", token, "[]", storage.root) }
+    }
+
+    @Test fun refundedRetailAndWithdrawnPreferencesRemainProtectedDuringRecovery() {
+        val current = SmartImport.append(existing, SmartImport.preview("Name\nNew", existing, diary))
+        val id = JSONArray(current).getJSONObject(1).getString("id")
+        val token = SmartImport.token(existing, current, diary)
+        val retail = storage.newFolder()
+        val shop = PracticeShop(retail)
+        val product = PracticeShop.Product("p", "Shampoo", "5.00".toBigDecimal(), 2, 1)
+        shop.update(null, product)
+        shop.sell(product, 1, false, customerId = id)
+        shop.refund(shop.read().sales.single(), 1, true)
+        assertThrows(SmartImport.LinkedProfile::class.java) { SmartImport.checkedUndo(current, diary, token, "[]", retail) }
+        val choices = storage.newFolder()
+        PracticeLedger(choices).recordPreference(id, null, "", PracticeLedger.MarketingChoice.WITHDRAWN,
+            PracticeLedger.MarketingSource.PERSON, 0)
+        assertThrows(SmartImport.LinkedProfile::class.java) { SmartImport.checkedUndo(current, diary, token, "[]", choices) }
+    }
 }

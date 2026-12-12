@@ -277,8 +277,7 @@ internal class PracticeLedger(directory: File) {
     private val loyaltyFile = File(directory, "practice-loyalty-v1.json")
     private fun loyaltyRows() = if (Files.notExists(loyaltyFile.toPath())) JSONArray() else JSONArray(loyaltyFile.readText())
 
-    private fun loyaltyState(rows: JSONArray, ids: Set<String>, today: LocalDate): Loyalty {
-        require(ids.none { it.isBlank() })
+    private fun redemptionHistory(rows: JSONArray): Pair<Reward?, Map<String, List<Redemption>>> {
         var reward: Reward? = null
         val history = mutableMapOf<String, MutableList<Redemption>>()
         for (i in 0 until rows.length()) {
@@ -294,6 +293,14 @@ internal class PracticeLedger(directory: File) {
                 else -> error("Unknown practice reward entry")
             }
         }
+        return reward to history
+    }
+
+    fun hasRedemptions(ids: Set<String>) = redemptionHistory(loyaltyRows()).second.keys.any { it in ids }
+
+    private fun loyaltyState(rows: JSONArray, ids: Set<String>, today: LocalDate): Loyalty {
+        require(ids.none { it.isBlank() })
+        val (reward, history) = redemptionHistory(rows)
         val purchases = ShopReports(PracticeShop(targetDirectory).read()).purchases(read(), ids, today).first
             .associateBy { it.id }
         val accounts = ids.map { id ->

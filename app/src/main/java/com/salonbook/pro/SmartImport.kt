@@ -70,10 +70,15 @@ internal object SmartImport {
         return rows
     }
 
-    private fun key(s: String) = s.trim().lowercase(Locale.ROOT).replace(Regex("\\s+"), " ")
+    private fun key(s: String) = java.text.Normalizer.normalize(s, java.text.Normalizer.Form.NFC)
+        .trim().lowercase(Locale.ROOT).replace(Regex("[\\s\\p{Z}]+"), " ")
     private fun phoneKey(s: String): String {
         val digits = s.filter { it in '0'..'9' }.removePrefix("00")
-        return if (digits.startsWith("0")) "44" + digits.drop(1) else digits
+        return when {
+            digits.startsWith("440") -> "44" + digits.drop(3)
+            digits.startsWith("0") -> "44" + digits.drop(1)
+            else -> digits
+        }
     }
 
     fun source(text: String): Source {
@@ -176,6 +181,29 @@ internal object SmartImport {
     fun token(original: String, updated: String, bookings: String) =
         listOf(original.trimEnd().length - 1, fingerprint(updated), fingerprint(bookings),
             fingerprint(original.trimEnd())).joinToString(":")
+
+    class LinkedProfile : IllegalStateException()
+
+    fun checkedUndo(current: String, bookings: String, token: String, waiting: String,
+                    directory: java.io.File): String {
+        val restored = undo(current, bookings, token)
+        val rows = JSONArray(current)
+        val offset = JSONArray(restored).length()
+        require(offset < rows.length())
+        val imported = (offset until rows.length()).map { rows.getJSONObject(it).get("id") as String }.toSet()
+        require(imported.size == rows.length() - offset && imported.none { it.isBlank() })
+        require((0 until offset).none { rows.getJSONObject(it).optString("id") in imported })
+        val queue = JSONArray(waiting)
+        val ledger = PracticeLedger(directory)
+        if ((0 until queue.length()).any { queue.getJSONObject(it).optString("customerId") in imported } ||
+            ledger.history().any { it.customerId in imported } ||
+            PracticeShop(directory).read().sales.any { it.customerId in imported } ||
+            ledger.preferences().events.any { it.id in imported } ||
+            ledger.hasRedemptions(imported)) {
+            throw LinkedProfile()
+        }
+        return restored
+    }
 
     fun undo(current: String, bookings: String, token: String): String {
         val fields = token.split(":")

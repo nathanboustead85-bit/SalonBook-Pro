@@ -370,15 +370,25 @@ class ClientActivity : Activity() {
                     }, templateRequest)
                 } catch (_: android.content.ActivityNotFoundException) { notice("No file picker available") }
             }
-            if (prefs.contains(undoKey)) card("Undo last import", "Available until customers or bookings change") {
+            if (prefs.contains(undoKey)) card("Undo last import", "Requires unchanged profiles, bookings and no new links to imported customers") {
                 AlertDialog.Builder(this).setTitle("Undo the last import?")
-                    .setMessage("Only profiles added by the most recent import will be removed.")
+                    .setMessage("Only profiles added by the most recent import will be removed. Linked records block undo.")
                     .setNegativeButton("Cancel", null).setPositiveButton("Undo") { _, _ ->
                         runCatching {
-                            val original = storedClients()
-                            val restored = SmartImport.undo(original, storedDiary(), requireNotNull(prefs.getString(undoKey, null)))
-                            updateImport(original, restored, null)
-                        }.onFailure { notice("Undo unavailable. Check for changes to customers or bookings.") }
+                            synchronized(PracticeLedger::class.java) {
+                                synchronized(PracticeShop::class.java) {
+                                    val original = storedClients()
+                                    val restored = SmartImport.checkedUndo(original, storedDiary(),
+                                        requireNotNull(prefs.getString(undoKey, null)),
+                                        requireNotNull(prefs.getString("local_waiting_list_v1", "[]")), noBackupFilesDir)
+                                    updateImport(original, restored, null)
+                                }
+                            }
+                        }.onFailure {
+                            notice(if (it is SmartImport.LinkedProfile)
+                                "Undo blocked. Imported customers have linked payments, Shop sales, preferences, rewards or waiting entries."
+                            else "Undo unavailable. Check for changed customers, bookings or unreadable records.")
+                        }
                     }.show()
             }
         }
