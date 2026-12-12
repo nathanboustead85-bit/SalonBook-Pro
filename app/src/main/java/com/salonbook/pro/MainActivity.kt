@@ -1970,6 +1970,77 @@ class MainActivity : Activity() {
         dialog.show()
     }
 
+    private fun showMonthlyForecast() {
+        if (packageName != "com.salonbook.pro.isolated") return
+        val ledger = PracticeLedger(noBackupFilesDir)
+        val now = java.time.ZonedDateTime.now()
+        val month = java.time.YearMonth.from(now)
+        kotlin.concurrent.thread(name = "monthly-forecast") {
+            val plan = runCatching { ShopReports(PracticeShop(noBackupFilesDir).read()).forecast(ledger, now) }.getOrNull()
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                if (plan == null) { message("Forecast unavailable. Check saved records and device time."); return@runOnUiThread }
+                fun money(value: java.math.BigDecimal?) = if (value == null) "Unavailable" else
+                    (if (value.signum() < 0) "−£" else "£") + value.abs().setScale(2).toPlainString()
+                val view = TextView(this).apply {
+                    setPadding(dp(20), dp(12), dp(20), dp(16))
+                    setTextColor(BoustioDesign.deepTeal)
+                    textSize = 16f
+                    text = buildString {
+                        append("Net sales through ${plan.day} • " + money(plan.actual))
+                        append("\nProjected month-end sales " + money(plan.revenue))
+                        if (plan.goal == null) append("\nNo target for $month") else {
+                            append("\nMonthly target " + money(plan.goal))
+                            if (plan.remaining?.signum() == 0) append("\nTarget reached") else {
+                                append("\nStill needed " + money(plan.remaining))
+                                if (plan.dailyGoal != null) append("\nPer day from tomorrow " + money(plan.dailyGoal))
+                            }
+                            append("\nProjected sales minus target " + money(plan.revenue - plan.goal))
+                        }
+                        append("\n\nExpenses due excluding payroll " + money(plan.overhead))
+                        append(if (plan.scheduledPayroll) "\nScheduled payroll " else "\nProjected hourly wages ")
+                        append(money(plan.labour))
+                        append(if (plan.scheduledPayroll) "\nShop costs so far " else "\nShop costs and commission so far ")
+                        append(money(plan.variableCosts))
+                        append("\nProjected profit " + money(plan.profit))
+                        append("\nBreak-even net sales " + money(plan.breakEven))
+                        if (plan.fixed == null) append("\nCheck staff activity and hourly rates.")
+                        if (plan.variableCosts == null) append("\nCheck product costs, returns and applicable commission rates.")
+                        if (plan.breakEven == null) append("\nBreak-even requires complete costs and positive sales and contribution.")
+                        append("\n\nPractice estimate. Today's partial sales count as one full day. The forecast assumes the same calendar-day pace and sales mix. Expenses due this month count once, paid or unpaid.")
+                        append(if (plan.scheduledPayroll) " Scheduled payroll replaces all attendance and commission estimates."
+                            else " Wages follow attendance pace. Commission varies with sales.")
+                        append(" Break-even treats monthly wages and overheads as fixed. Check for unrecorded costs. Excludes tax and overtime adjustments.")
+                    }
+                }
+                AlertDialog.Builder(this).setTitle("Forecast • $month").setView(ScrollView(this).apply { addView(view) })
+                    .setNegativeButton("Close", null).setPositiveButton("Set target") { _, _ ->
+                        val field = EditText(this).apply {
+                            inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL
+                            hint = "Net revenue in GBP"
+                            setText(plan.goal?.toPlainString().orEmpty())
+                            isSaveEnabled = false
+                        }
+                        val editor = AlertDialog.Builder(this).setTitle("Revenue target • $month")
+                            .setMessage("Services and Shop sales after refunds. Clear to remove this month's target.")
+                            .setView(field).setNegativeButton("Cancel", null).setPositiveButton("Save", null).show()
+                        editor.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                            val raw = field.text.toString().trim()
+                            val amount = DiaryReporting.tillAmount(raw)
+                            if (raw.isNotEmpty() && (amount == null || amount.signum() <= 0))
+                                field.error = "Enter a positive amount with up to two decimal places"
+                            else if (runCatching { ledger.setBusinessGoal(month, amount) }.isFailure)
+                                message("Could not save target")
+                            else {
+                                editor.dismiss()
+                                showMonthlyForecast()
+                            }
+                        }
+                    }.show()
+            }
+        }
+    }
+
     private fun showProfitability(period: Int = 2) {
         if (packageName != "com.salonbook.pro.isolated") return
         val now = java.time.ZonedDateTime.now().withNano(0)
@@ -3224,6 +3295,7 @@ class MainActivity : Activity() {
             premiumCard("›", "Business expenses", "Schedule monthly overheads and record practice payments") { showExpenses() }
             premiumCard("›", "Accountant export", "Custom date range • Preview and save practice reports") { showAccountantExport() }
             premiumCard("›", "Trends & payments", "Six-month cash flow, due dates and UK personal tax years") { showFinancialOverview() }
+            premiumCard("›", "Monthly forecast", "Revenue target, projected profit and break-even sales") { showMonthlyForecast() }
             premiumCard("›", "Profitability", "Service and Shop income after product, operating and staff costs") { showProfitability() }
             premiumCard("›", "Staff costs", "Saved hourly rates, wages and commission estimates") { showStaffCosts() }
             premiumCard("›", "Staff attendance", "Clock in, record breaks and review working hours") { showAttendance() }

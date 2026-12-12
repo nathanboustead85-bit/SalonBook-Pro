@@ -642,6 +642,46 @@ internal class ShopReports(private val state: PracticeShop.State) {
         return Profitability(activity(receipts, range), payroll, state.profit(range).missingLines, staff, costs.isNotEmpty())
     }
 
+    data class Forecast(val day: LocalDate, val actual: BigDecimal, val goal: BigDecimal?,
+                        val overhead: BigDecimal, val labour: BigDecimal?, val scheduledPayroll: Boolean,
+                        val variableCosts: BigDecimal?) {
+        private val days = day.lengthOfMonth().toBigDecimal()
+        private fun project(value: BigDecimal) = value.multiply(days)
+            .divide(day.dayOfMonth.toBigDecimal(), 2, java.math.RoundingMode.HALF_UP)
+        val revenue = project(actual)
+        val remaining = goal?.minus(actual)?.max(BigDecimal.ZERO)
+        val dailyGoal = remaining?.takeIf { day.dayOfMonth < day.lengthOfMonth() }
+            ?.divide((day.lengthOfMonth() - day.dayOfMonth).toBigDecimal(), 2, java.math.RoundingMode.CEILING)
+        val fixed = labour?.plus(overhead)
+        val contribution = variableCosts?.let { actual - it }
+        val profit = if (contribution != null && fixed != null) project(contribution) - fixed else null
+        val breakEven = if (contribution != null && contribution.signum() > 0 && actual.signum() > 0 && fixed != null)
+            fixed.multiply(actual).divide(contribution, 2, java.math.RoundingMode.CEILING) else null
+    }
+
+    fun forecast(ledger: PracticeLedger, now: java.time.ZonedDateTime): Forecast {
+        val day = now.toLocalDate()
+        val month = YearMonth.from(day)
+        val range = DiaryReporting.Window(month.atDay(1), day.plusDays(1))
+        val receipts = ledger.read()
+        val report = profitability(receipts, range, ledger.staffCosts(range, now, receipts).values)
+        val due = state.expenses.filter { it.due(month) != null }
+        val payroll = due.filter { it.category == PracticeShop.Category.PAYROLL }.sumOf { it.amount }
+        val overhead = due.filter { it.category != PracticeShop.Category.PAYROLL }.sumOf { it.amount }
+        val scheduled = payroll.signum() > 0
+        val labour = if (scheduled) payroll else report.staff.wages
+            .takeIf { report.hasStaff && report.staff.missingSeconds == 0L }
+            ?.multiply(month.lengthOfMonth().toBigDecimal())
+            ?.divide(day.dayOfMonth.toBigDecimal(), 2, java.math.RoundingMode.HALF_UP)
+        val variable = when {
+            scheduled -> report.productCosts
+            report.staff.commission.missing > 0 -> null
+            else -> report.productCosts?.plus(report.staff.commission.estimated)
+        }
+        return Forecast(day, report.activity.netReceipts, ledger.businessGoals()[month], overhead,
+            labour, scheduled, variable?.takeIf { it.signum() >= 0 })
+    }
+
     fun profitTrend(ledger: PracticeLedger, now: java.time.ZonedDateTime, period: Int): ProfitTrend {
         require(period in 0..3)
         val day = now.toLocalDate()

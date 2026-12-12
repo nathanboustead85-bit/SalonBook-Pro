@@ -125,6 +125,35 @@ internal class PracticeLedger(directory: File) {
         }
     }
 
+    private val businessGoalFile = File(directory, "practice-business-goals-v1.json")
+
+    fun businessGoals(): Map<java.time.YearMonth, BigDecimal> {
+        if (Files.notExists(businessGoalFile.toPath())) return emptyMap()
+        val rows = JSONArray(businessGoalFile.readText())
+        val goals = mutableMapOf<java.time.YearMonth, BigDecimal>()
+        for (i in 0 until rows.length()) {
+            val row = rows.getJSONObject(i)
+            val month = java.time.YearMonth.parse(row.get("month") as String)
+            val amount = requireNotNull(DiaryReporting.tillAmount(row.get("amount") as String))
+            require(month !in goals && amount.signum() > 0)
+            goals[month] = amount
+        }
+        return goals
+    }
+
+    fun setBusinessGoal(month: java.time.YearMonth, amount: BigDecimal?) = synchronized(PracticeLedger::class.java) {
+        val goals = businessGoals().toMutableMap()
+        if (amount == null) goals.remove(month) else {
+            require(amount.signum() > 0 && DiaryReporting.tillAmount(amount.toPlainString()) != null)
+            goals[month] = amount.setScale(2)
+        }
+        val rows = JSONArray()
+        goals.forEach { (key, value) ->
+            rows.put(JSONObject().put("month", key.toString()).put("amount", value.toPlainString()))
+        }
+        writeAtomic(businessGoalFile, rows)
+    }
+
     private val targetDirectory = directory
 
     private fun targetFile(period: Int): File {

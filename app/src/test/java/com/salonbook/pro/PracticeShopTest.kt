@@ -754,4 +754,33 @@ class PracticeShopTest {
         assertEquals("", unknown.csv().lines()[1].split(",")[15])
         assertEquals(1, unknown.current.missingLines)
     }
+
+    @Test fun forecastUsesMonthlyDueCostsOnceAndTargetsStaySeparate() {
+        val now = java.time.ZonedDateTime.parse("2024-02-10T12:00:00Z")
+        val date = now.toLocalDate()
+        val month = java.time.YearMonth.from(date)
+        val ledger = PracticeLedger(storage.root)
+        ledger.setBusinessGoal(month, "200.00".toBigDecimal())
+        ledger.setBusinessGoal(month.plusMonths(1), "350.00".toBigDecimal())
+        val rent = PracticeShop.Expense("rent", "Rent", PracticeShop.Category.RENT, date,
+            "30.00".toBigDecimal(), true, paid = mapOf(month to date))
+        val payroll = rent.copy(id = "pay", category = PracticeShop.Category.PAYROLL,
+            start = month.atEndOfMonth(), amount = "50.00".toBigDecimal(), paid = emptyMap())
+        val sale = PracticeShop.Sale("order", date, product.id, product.name, "100.00".toBigDecimal(),
+            1, true, cost = "25.00".toBigDecimal())
+        val state = PracticeShop.State(listOf(product), listOf(sale), expenses = listOf(rent, payroll))
+        val plan = ShopReports(state).forecast(PracticeLedger(storage.root), now)
+        assertEquals("290.00", plan.revenue.toPlainString())
+        assertEquals("5.27", plan.dailyGoal?.toPlainString())
+        assertEquals("137.50", plan.profit?.toPlainString())
+        assertEquals("106.67", plan.breakEven?.toPlainString())
+        assertTrue(plan.scheduledPayroll)
+        assertNull(ShopReports(state.copy(expenses = listOf(rent))).forecast(ledger, now).profit)
+        assertNull(ShopReports(state.copy(sales = emptyList())).forecast(ledger, now).breakEven)
+        assertNull(ShopReports(state.copy(sales = listOf(sale.copy(cost = null)))).forecast(ledger, now).profit)
+        assertNull(ShopReports(state).forecast(ledger, now.plusDays(19)).dailyGoal)
+        ledger.setBusinessGoal(month, null)
+        assertEquals(setOf(month.plusMonths(1)), ledger.businessGoals().keys)
+        assertThrows(IllegalArgumentException::class.java) { ledger.setBusinessGoal(month, "0".toBigDecimal()) }
+    }
 }
