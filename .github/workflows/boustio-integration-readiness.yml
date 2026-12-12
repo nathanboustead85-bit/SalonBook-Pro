@@ -1,0 +1,48 @@
+name: Boustio integration readiness
+on:
+  workflow_dispatch:
+  push:
+    branches: [boustio-release-integration]
+    paths:
+      - '.github/workflows/**'
+      - 'docs/integration-readiness.md'
+      - 'security/**'
+      - 'tests/phase51*'
+      - 'tests/phase77*'
+      - 'tests/phase78*'
+      - 'app/build.gradle.kts'
+permissions:
+  contents: read
+jobs:
+  offline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - name: Inventory Android variant references in workflow sources
+        run: |
+          node <<'NODE'
+          const fs = require('node:fs')
+          const files = fs.readdirSync('.github/workflows').filter(f => /\.ya?ml$/.test(f))
+          let flagged = 0
+          for (const file of files) {
+            const lines = fs.readFileSync('.github/workflows/' + file,'utf8').split('\n')
+            const tasks = lines.filter(l => !l.trimStart().startsWith('#')).join('\n')
+              .match(/\b(?:compile(?:Release|Debug)Kotlin|test(?:Debug|Release)UnitTest|assemble(?:Debug|Release))\b/g)
+            if (tasks) {
+              flagged++
+              console.log('Review task:', file, [...new Set(tasks)].join(', '))
+            }
+          }
+          console.log('Inventory:', files.length, 'workflow files,', flagged, 'with unqualified task references')
+          NODE
+      - name: Verify offline safeguards and independent evidence requirements
+        run: |
+          node --test tests/phase51_consolidated_security.test.cjs \
+            tests/phase77-9-launch-readiness.test.cjs tests/phase77-10-final-signoff.test.cjs \
+            tests/phase78*.test.cjs
