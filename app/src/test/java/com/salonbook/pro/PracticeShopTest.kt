@@ -1185,7 +1185,7 @@ class PracticeShopTest {
         assertEquals("Due today", bill.status(day))
         assertEquals("Paid", bill.status(day.plusDays(1)))
         val csv = requireNotNull(reports.csv(ShopReports.Report.INVOICES, day))
-        assertTrue(csv.contains(",50.00,25.00,25.00,Due today,"))
+        assertTrue(csv.contains(",50.00,25.00,25.00,\"Due today\","))
         assertFalse(csv.contains("future"))
         val period = DiaryReporting.Window(day.withDayOfMonth(1), day.plusDays(1))
         assertEquals(result.supplierPaid, reports.activity(emptyList(), period).supplierPaid)
