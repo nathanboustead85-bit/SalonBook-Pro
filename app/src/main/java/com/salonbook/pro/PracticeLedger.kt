@@ -305,21 +305,57 @@ internal class PracticeLedger(directory: File) {
         writeAtomic(attendanceFile, rows)
     }
 
-    fun hours(range: DiaryReporting.Window, zone: java.time.ZoneId, now: Long): Map<String, Hours> {
+    fun hours(range: DiaryReporting.Window, zone: java.time.ZoneId, now: Long): Map<String, Hours> =
+        events(attendanceRows()).mapValues { (_, history) -> interval(history, range, zone, now) }
+
+    private fun interval(history: List<Pair<Long, Duty>>, range: DiaryReporting.Window,
+                         zone: java.time.ZoneId, now: Long): Hours {
+        if (history.isEmpty()) return Hours()
         val start = range.start.atStartOfDay(zone).toEpochSecond()
         val end = minOf(now, range.endExclusive.atStartOfDay(zone).toEpochSecond())
-        return events(attendanceRows()).mapValues { (_, history) ->
-            var work = 0L
-            var breaks = 0L
-            history.forEachIndexed { index, (time, state) ->
-                require(time <= now)
-                val until = minOf(end, history.getOrNull(index + 1)?.first ?: now)
-                val seconds = (until - maxOf(time, start)).coerceAtLeast(0L)
-                if (state == Duty.WORK) work += seconds
-                if (state == Duty.BREAK) breaks += seconds
-            }
-            Hours(history.last().second, history.last().first, work, breaks, history.size)
+        var work = 0L
+        var breaks = 0L
+        history.forEachIndexed { index, (time, state) ->
+            require(time <= now)
+            val until = minOf(end, history.getOrNull(index + 1)?.first ?: now)
+            val seconds = (until - maxOf(time, start)).coerceAtLeast(0L)
+            if (state == Duty.WORK) work += seconds
+            if (state == Duty.BREAK) breaks += seconds
         }
+        return Hours(history.last().second, history.last().first, work, breaks, history.size)
+    }
+
+    data class Timesheet(val hours: Hours, val wages: BigDecimal?, val commission: Commission,
+                         val combined: BigDecimal?, val csv: String)
+
+    fun timesheet(id: String, range: DiaryReporting.Window, asOf: java.time.ZonedDateTime,
+                  hourly: BigDecimal?): Timesheet {
+        require(id.isNotBlank() && id != PracticeShop.RETAIL)
+        require(hourly == null || (hourly.signum() >= 0 && DiaryReporting.tillAmount(hourly.toPlainString()) != null))
+        val history = events(attendanceRows())[id].orEmpty()
+        val now = asOf.toEpochSecond()
+        val totals = interval(history, range, asOf.zone, now)
+        val commission = commissions(read(), range)[id] ?: Commission(BigDecimal("0.00"), 0)
+        val wages = hourly?.multiply(BigDecimal.valueOf(totals.worked))
+            ?.divide(BigDecimal.valueOf(3600L), 2, java.math.RoundingMode.HALF_UP)
+        val combined = if (commission.missing == 0) wages?.plus(commission.estimated) else null
+        val ref = staffReference(id)
+        val csv = buildString {
+            append("Practice timesheet,Date,Work seconds,Break seconds,From,Through,As of,Shift status,Hourly GBP,Wage estimate GBP,Known commission GBP,Missing rates,Combined estimate GBP\r\n")
+            var day = range.start
+            while (day < range.endExclusive && day <= asOf.toLocalDate()) {
+                val row = interval(history, DiaryReporting.Window(day, day.plusDays(1)), asOf.zone, now)
+                if (row.worked + row.paused > 0)
+                    append("$ref,$day,${row.worked},${row.paused},,,,,,,,,\r\n")
+                day = day.plusDays(1)
+            }
+            append(listOf(ref, "Total", totals.worked, totals.paused, range.start, range.endExclusive.minusDays(1),
+                asOf.withNano(0), totals.state.label, hourly?.setScale(2)?.toPlainString().orEmpty(),
+                wages?.toPlainString().orEmpty(), commission.estimated.toPlainString(), commission.missing,
+                combined?.toPlainString().orEmpty()).joinToString(","))
+            append("\r\n")
+        }
+        return Timesheet(totals, wages, commission, combined, csv)
     }
 
     private val cashUpFile = File(file.parentFile, "practice-cash-ups-v1.json")

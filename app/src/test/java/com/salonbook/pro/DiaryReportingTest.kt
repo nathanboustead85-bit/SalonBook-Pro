@@ -340,4 +340,30 @@ class DiaryReportingTest {
         assertEquals(10L, row.worked)
         assertEquals(20L, row.paused)
     }
+
+    @Test fun timesheetSplitsDaysAndRoundsWagesOnceWithCommission() {
+        val ledger = PracticeLedger(storage.root)
+        val now = java.time.ZonedDateTime.parse("2026-12-12T00:01:00Z")
+        val range = DiaryReporting.Window(now.toLocalDate().minusDays(1), now.toLocalDate().plusDays(1))
+        val end = now.toEpochSecond()
+        ledger.punch("a", 0, PracticeLedger.Duty.WORK, end - 61)
+        ledger.punch("a", 1, PracticeLedger.Duty.BREAK, end - 59)
+        ledger.setRate("a", "20.00".toBigDecimal())
+        ledger.save(receipt("private-client"))
+        ledger.save(receipt("other-client", "b"))
+        val sheet = ledger.timesheet("a", range, now, "12.00".toBigDecimal())
+        assertEquals("0.01", sheet.wages?.toPlainString())
+        assertEquals("2.96", sheet.combined?.toPlainString())
+        val lines = sheet.csv.trim().lines()
+        assertEquals(4, lines.size)
+        assertTrue(lines.all { it.split(",").size == 13 })
+        assertTrue(lines[1].contains(",2026-12-11,1,0,"))
+        assertTrue(lines[2].contains(",2026-12-12,1,59,"))
+        assertFalse(sheet.csv.contains("client"))
+        assertNull(ledger.timesheet("a", range, now, null).combined)
+        val incomplete = ledger.timesheet("b", range, now, "0.00".toBigDecimal())
+        assertEquals(1, incomplete.commission.missing)
+        assertNull(incomplete.combined)
+        assertThrows(IllegalArgumentException::class.java) { ledger.timesheet("a", range, now, "-1".toBigDecimal()) }
+    }
 }

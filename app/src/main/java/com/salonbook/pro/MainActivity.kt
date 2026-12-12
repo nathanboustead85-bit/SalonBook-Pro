@@ -1909,6 +1909,67 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun savePracticeStatement(csv: String, filename: String) {
+        if (packageName != "com.salonbook.pro.isolated") return
+        pendingStatement = csv
+        runCatching {
+            startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE)
+                type = "text/csv"
+                putExtra(Intent.EXTRA_TITLE, filename)
+            }, statementRequest)
+        }.onFailure {
+            pendingStatement = null
+            message("Document picker unavailable")
+        }
+    }
+
+    private fun showTimesheet(id: String, employee: String, range: DiaryReporting.Window,
+                              now: java.time.ZonedDateTime) {
+        if (packageName != "com.salonbook.pro.isolated") return
+        val field = EditText(this).apply {
+            hint = "Hourly rate in GBP"
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL
+            isSaveEnabled = false
+        }
+        val editor = AlertDialog.Builder(this).setTitle(employee)
+            .setMessage(range.label() + "\nOne rate applies to all worked time for this preview only. Leave blank to omit wages. Enter 0 for commission only.")
+            .setView(field).setNegativeButton("Cancel", null).setPositiveButton("Preview", null).show()
+        editor.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            val raw = field.text.toString().trim()
+            val hourly = DiaryReporting.tillAmount(raw)
+            if (raw.isNotEmpty() && hourly == null) {
+                field.error = "Enter a non-negative amount with up to two decimal places"
+                return@setOnClickListener
+            }
+            editor.dismiss()
+            kotlin.concurrent.thread(name = "practice-timesheet") {
+                val sheet = runCatching { PracticeLedger(noBackupFilesDir).timesheet(id, range, now, hourly) }.getOrNull()
+                runOnUiThread {
+                    if (isFinishing || isDestroyed) return@runOnUiThread
+                    if (sheet == null) { message("Timesheet unavailable. Refresh attendance and try again."); return@runOnUiThread }
+                    fun amount(value: java.math.BigDecimal?) = value?.let { "£" + it.toPlainString() } ?: "Unavailable"
+                    fun duration(s: Long) = "${s / 3600}h ${s / 60 % 60}m ${s % 60}s"
+                    val preview = buildString {
+                        append(employee + "\n" + PracticeLedger.staffReference(id) + "\n" + range.label())
+                        append("\nAttendance through " + now.withNano(0).toString())
+                        if (sheet.hours.state != PracticeLedger.Duty.OFF) append("\nOpen shift included")
+                        append("\nWorked " + duration(sheet.hours.worked) + " • Breaks " + duration(sheet.hours.paused))
+                        append("\nHourly rate " + amount(hourly) + " • Wages " + amount(sheet.wages))
+                        append("\nKnown commission " + amount(sheet.commission.estimated))
+                        if (sheet.commission.missing > 0) append("\nMissing rates on ${sheet.commission.missing} receipt(s)")
+                        append("\nCombined estimate " + amount(sheet.combined))
+                        append("\n\nPractice only. No tax, overtime adjustments or payments. CSV includes daily seconds and these financial totals. Save privately.")
+                    }
+                    AlertDialog.Builder(this).setTitle("Timesheet estimate").setMessage(preview)
+                        .setNegativeButton("Cancel", null).setPositiveButton("Save CSV") { _, _ ->
+                            savePracticeStatement(sheet.csv, "practice-timesheet-${range.start}.csv")
+                        }.show()
+                }
+            }
+        }
+    }
+
     private fun showAttendance(period: Int = 0) {
         if (packageName != "com.salonbook.pro.isolated") return
         val staff = readRecords("staff").groupBy { it.optString("id") }
@@ -1934,7 +1995,7 @@ class MainActivity : Activity() {
                     setPadding(dp(18), dp(12), dp(18), dp(12))
                     text = range.label() + "\nAs of " + now.format(format) + " • " + now.zone.id +
                         "\nIncludes open shifts through this time. Breaks are excluded from work." +
-                        if (ids.isEmpty()) "\nNo staff available." else "\nTap an employee to record attendance."
+                        if (ids.isEmpty()) "\nNo staff available." else "\nTap an employee for attendance or a timesheet."
                 }, null, false)
                 list.adapter = ArrayAdapter(this, android.R.layout.simple_list_item_1, ids.map { id ->
                     val row = report[id] ?: PracticeLedger.Hours()
@@ -1962,9 +2023,12 @@ class MainActivity : Activity() {
                             else "End break" to PracticeLedger.Duty.WORK,
                             "Clock out" to PracticeLedger.Duty.OFF)
                     }
-                    if (actions.isEmpty()) { message("Historical attendance only"); return@setOnItemClickListener }
                     AlertDialog.Builder(this).setTitle(name(id)).setNegativeButton("Cancel", null)
-                        .setItems(actions.map { it.first }.toTypedArray()) { _, choice ->
+                        .setItems((actions.map { it.first } + "Timesheet & pay estimate").toTypedArray()) { _, choice ->
+                            if (choice == actions.size) {
+                                showTimesheet(id, name(id), range, now)
+                                return@setItems
+                            }
                             kotlin.concurrent.thread(name = "attendance-save") {
                                 val saved = runCatching {
                                     ledger.punch(id, row.revision, actions[choice].second, java.time.Instant.now().epochSecond)
@@ -2093,17 +2157,7 @@ class MainActivity : Activity() {
                                 "\n\nCSV includes receipt totals and estimated commission only. Employee reference " +
                                 PracticeLedger.staffReference(id) + ". Save privately. No payroll payment is made.")
                             .setNegativeButton("Cancel", null).setPositiveButton("Save CSV") { _, _ ->
-                                pendingStatement = csv
-                                runCatching {
-                                    startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
-                                        addCategory(Intent.CATEGORY_OPENABLE)
-                                        type = "text/csv"
-                                        putExtra(Intent.EXTRA_TITLE, "practice-commission-${range.start}.csv")
-                                    }, statementRequest)
-                                }.onFailure {
-                                    pendingStatement = null
-                                    message("Document picker unavailable")
-                                }
+                                savePracticeStatement(csv, "practice-commission-${range.start}.csv")
                             }.show()
                     }.show()
                 }
