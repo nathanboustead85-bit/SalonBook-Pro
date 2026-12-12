@@ -5,6 +5,7 @@ import java.math.BigDecimal
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.time.LocalDate
+import java.time.YearMonth
 import java.util.Locale
 import java.util.UUID
 import org.json.JSONArray
@@ -145,9 +146,32 @@ internal class PracticeShop(directory: File) {
         val outstandingCost = cost { it.outstanding }
     }
 
+    enum class Category(val label: String) {
+        RENT("Rent"), UTILITIES("Utilities"), PAYROLL("Payroll"), INSURANCE("Insurance"),
+        SOFTWARE("Software"), MARKETING("Marketing"), SUPPLIES("Service supplies"), OTHER("Other")
+    }
+
+    data class Expense(val id: String, val label: String, val category: Category, val start: LocalDate,
+                       val amount: BigDecimal, val monthly: Boolean, val end: YearMonth? = null,
+                       val paid: Map<YearMonth, LocalDate> = emptyMap()) {
+        fun due(month: YearMonth): LocalDate? {
+            if (month < YearMonth.from(start) || (!monthly && month != YearMonth.from(start)) ||
+                (end != null && month >= end)) return null
+            return month.atDay(minOf(start.dayOfMonth, month.lengthOfMonth()))
+        }
+
+        init {
+            require(id.isNotBlank() && label.isNotBlank() && label.length <= 80 && label.none { it.isISOControl() })
+            require(amount.signum() > 0 && amount.scale() == 2 && amount <= BigDecimal("999999999.99"))
+            require(end == null || end >= YearMonth.from(start))
+            require(paid.keys.all { due(it) != null })
+        }
+    }
+
     data class State(val products: List<Product>, val sales: List<Sale>, val movements: List<Movement> = emptyList(),
                      val suppliers: List<Supplier> = emptyList(), val orders: List<Purchase> = emptyList(),
-                     val invoices: List<Invoice> = emptyList()) {
+                     val invoices: List<Invoice> = emptyList(), val expenses: List<Expense> = emptyList()) {
+        init { require(expenses.distinctBy { it.id }.size == expenses.size) }
         val groups = orders.groupBy { it.reference }.values.map { PurchaseGroup(it) }
         fun suggested(product: Product): Int {
             val target = minOf(999999, product.threshold + 1)
@@ -250,6 +274,15 @@ internal class PracticeShop(directory: File) {
         val root = JSONObject(file.readText())
         val bills = if (root.has("invoices")) root.getJSONArray("invoices") else JSONArray()
         fun JSONObject.pounds() = requireNotNull(DiaryReporting.tillAmount(get("amount") as String))
+        val costs = if (root.has("expenses")) root.getJSONArray("expenses") else JSONArray()
+        val expenses = List(costs.length()) { i ->
+            val item = costs.getJSONObject(i)
+            val paid = item.getJSONObject("paid")
+            Expense(item.getString("id"), item.getString("label"), Category.valueOf(item.getString("category")),
+                LocalDate.parse(item.getString("start")), item.pounds(), item.get("monthly") as Boolean,
+                if (item.has("end")) YearMonth.parse(item.getString("end")) else null,
+                paid.keys().asSequence().associate { YearMonth.parse(it) to LocalDate.parse(paid.getString(it)) })
+        }
         val invoices = List(bills.length()) { i ->
             val bill = bills.getJSONObject(i)
             val entries = bill.getJSONArray("payments")
@@ -302,7 +335,7 @@ internal class PracticeShop(directory: File) {
                     get("name") as String, amount(), get("quantity") as Int, get("card") as Boolean,
                     if (has("order")) get("order") as String else get("id") as String, returns, unitCost())
             }
-        }, movements, suppliers, orders, invoices)
+        }, movements, suppliers, orders, invoices, expenses)
     }
 
     fun update(previous: Product?, product: Product, reason: Reason = Reason.COUNT) = synchronized(PracticeShop::class.java) {
@@ -401,7 +434,37 @@ internal class PracticeShop(directory: File) {
         write(state.copy(invoices = state.invoices.map { if (it == invoice) updated else it }))
     }
 
+    fun addExpense(item: Expense) = synchronized(PracticeShop::class.java) {
+        val state = read()
+        require(item.end == null && item.paid.isEmpty())
+        write(state.copy(expenses = state.expenses + item))
+    }
+
+    fun payExpense(item: Expense, month: YearMonth, day: LocalDate) {
+        require(day <= LocalDate.now() && item.due(month) != null && month !in item.paid)
+        replaceExpense(item, item.copy(paid = item.paid + (month to day)))
+    }
+
+    fun stopExpense(item: Expense, month: YearMonth) {
+        require(item.due(month) != null && item.paid.keys.none { it >= month })
+        replaceExpense(item, item.copy(end = month))
+    }
+
+    private fun replaceExpense(item: Expense, updated: Expense) = synchronized(PracticeShop::class.java) {
+        val state = read()
+        require(item in state.expenses)
+        write(state.copy(expenses = state.expenses.map { if (it == item) updated else it }))
+    }
+
     private fun write(state: State) {
+        val costs = JSONArray()
+        state.expenses.forEach { item ->
+            val paid = JSONObject()
+            item.paid.forEach { (month, date) -> paid.put(month.toString(), date.toString()) }
+            costs.put(JSONObject().put("id", item.id).put("label", item.label).put("category", item.category.name)
+                .put("start", item.start.toString()).put("amount", item.amount.toPlainString())
+                .put("monthly", item.monthly).put("end", item.end?.toString()).put("paid", paid))
+        }
         val bills = JSONArray()
         state.invoices.forEach { invoice ->
             val payments = JSONArray()
@@ -444,7 +507,7 @@ internal class PracticeShop(directory: File) {
                 .put("reason", event.reason.name).put("order", event.order))
         }
         val json = JSONObject().put("products", products).put("sales", sales).put("movements", log)
-            .put("suppliers", vendors).put("orders", purchases).put("invoices", bills)
+            .put("suppliers", vendors).put("orders", purchases).put("invoices", bills).put("expenses", costs)
         val temp = File.createTempFile("shop-", ".tmp", file.parentFile)
         try {
             temp.outputStream().use { it.write(json.toString().toByteArray()); it.fd.sync() }
@@ -461,7 +524,8 @@ internal class ShopReports(private val state: PracticeShop.State) {
         STOCK("Stock valuation", 7192), SUPPLIERS("Supplier summary", 7193),
         ORDERS("Purchase order lines", 7194), MONTHS("Monthly delivery costs", 7195),
         PERFORMANCE("Product performance • 30 days", 7196), INVOICES("Supplier invoices", 7197),
-        PAYMENTS("Supplier payment history", 7198), SUMMARY("Monthly business summary", 7199)
+        PAYMENTS("Supplier payment history", 7198), SUMMARY("Monthly business summary", 7199),
+        EXPENSES("Paid operating expenses", 7200), ANNUAL("Calendar year summaries", 7201)
     }
 
     data class Month(val month: java.time.YearMonth, val units: Long,
@@ -533,9 +597,10 @@ internal class ShopReports(private val state: PracticeShop.State) {
     data class ActivityTotals(val range: DiaryReporting.Window, val appointments: BigDecimal,
                               val retail: BigDecimal, val cash: BigDecimal, val card: BigDecimal,
                               val refunds: BigDecimal, val supplierPaid: BigDecimal,
-                              val retailProfit: BigDecimal?, val entries: Int) {
+                              val retailProfit: BigDecimal?, val entries: Int, val overheads: BigDecimal) {
         val netReceipts = appointments + retail
-        val cashFlow = netReceipts - supplierPaid
+        val cashFlow = netReceipts - supplierPaid - overheads
+        val operatingEstimate = retailProfit?.let { appointments + it - overheads }
     }
 
     private val retailReceipts by lazy { state.receipts() }
@@ -547,9 +612,12 @@ internal class ShopReports(private val state: PracticeShop.State) {
         val payments = state.invoices.flatMap { it.payments }.filter {
             it.day >= range.start && it.day < range.endExclusive
         }
+        val overheads = state.expenses.flatMap { item ->
+            item.paid.values.filter { it >= range.start && it < range.endExclusive }.map { item.amount }
+        }
         return ActivityTotals(range, services.sumOf { it.net }, shop.sumOf { it.net },
             all.sumOf { it.cash }, all.sumOf { it.card }, all.sumOf { it.cashRefunds + it.cardRefunds },
-            payments.sumOf { it.amount }, state.profit(range).gross, all.size + payments.size)
+            payments.sumOf { it.amount }, state.profit(range).gross, all.size + payments.size + overheads.size, overheads.sumOf { it })
     }
 
     fun comparison(appointments: List<PracticeLedger.Receipt>, today: LocalDate): Pair<ActivityTotals, ActivityTotals> {
@@ -610,18 +678,30 @@ internal class ShopReports(private val state: PracticeShop.State) {
                         row(payment.day, names.getValue(bill.supplierId), bill.number, bill.order, payment.amount)
                     }
             }
-            Report.SUMMARY -> {
+            Report.EXPENSES -> {
+                out.append("Mode,Category,Due,Paid,Amount GBP\r\n")
+                state.expenses.flatMap { item -> item.paid.map { (month, day) ->
+                    Triple(item, month, day)
+                } }.sortedByDescending { it.third }.forEach { (item, month, day) ->
+                    row(item.category.label, item.due(month), day, item.amount)
+                }
+            }
+            Report.SUMMARY, Report.ANNUAL -> {
                 val services = appointments ?: return null
-                val periods = (11 downTo 0).map { offset ->
+                val periods = if (report == Report.ANNUAL) {
+                    val start = today.withDayOfYear(1)
+                    listOf(activity(services, DiaryReporting.Window(start.minusYears(1), start)),
+                        activity(services, DiaryReporting.Window(start, today.plusDays(1))))
+                } else (11 downTo 0).map { offset ->
                     val start = today.withDayOfMonth(1).minusMonths(offset.toLong())
                     activity(services, DiaryReporting.Window(start,
                         if (offset == 0) today.plusDays(1) else start.plusMonths(1)))
                 }
                 if (periods.none { it.entries > 0 }) return null
-                out.append("Mode,Start,End,Cash gross GBP,Card gross GBP,Refunds GBP,Appointment net GBP,Retail net GBP,Total net receipts GBP,Supplier payments GBP,Recorded cash flow GBP,Retail gross profit GBP,Activity\r\n")
+                out.append("Mode,Start,End,Cash gross GBP,Card gross GBP,Refunds GBP,Appointment net GBP,Retail net GBP,Total net receipts GBP,Supplier payments GBP,Recorded cash flow GBP,Retail gross profit GBP,Paid overheads GBP,Estimated operating result GBP,Activity\r\n")
                 periods.forEach { a ->
                     row(a.range.start, a.range.endExclusive.minusDays(1), a.cash, a.card, a.refunds,
-                        a.appointments, a.retail, a.netReceipts, a.supplierPaid, a.cashFlow, a.retailProfit,
+                        a.appointments, a.retail, a.netReceipts, a.supplierPaid, a.cashFlow, a.retailProfit, a.overheads, a.operatingEstimate,
                         if (a.entries > 0) "Recorded" else "No entries")
                 }
             }

@@ -769,6 +769,123 @@ class MainActivity : Activity() {
             }.show()
     }
 
+    private fun showExpenses(month: java.time.YearMonth = java.time.YearMonth.now()) {
+        if (packageName != "com.salonbook.pro.isolated") return
+        val shop = PracticeShop(noBackupFilesDir)
+        val state = runCatching { shop.read() }.getOrElse {
+            message("Cannot read practice expenses. Changes are blocked.")
+            return
+        }
+        val today = java.time.LocalDate.now()
+        val rows = state.expenses.filter { it.due(month) != null }.sortedBy { it.due(month) }
+        val unpaid = rows.filter { month !in it.paid }.sumOf { it.amount }
+        val paid = state.expenses.sumOf { item ->
+            item.amount.multiply(item.paid.values.count { java.time.YearMonth.from(it) == month }.toBigDecimal())
+        }
+        val panel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val navigation = LinearLayout(this)
+        panel.addView(navigation)
+        panel.addView(TextView(this).apply {
+            text = "Paid in month £${paid.setScale(2).toPlainString()}\nUnpaid due this month £${unpaid.setScale(2).toPlainString()}\n" +
+                if (rows.isEmpty()) "No expenses scheduled." else "Tap a scheduled expense to review it."
+            setTextColor(BoustioDesign.deepTeal)
+            setPadding(dp(18), dp(8), dp(18), dp(8))
+        })
+        val list = ListView(this)
+        list.adapter = ArrayAdapter(this, android.R.layout.simple_list_item_1, rows.map { item ->
+            val status = item.paid[month]?.let { "Paid $it" } ?: "Due ${item.due(month)}"
+            "${item.label} • £${item.amount.toPlainString()}\n${item.category.label} • $status" +
+                if (item.monthly) " • Monthly" else ""
+        })
+        panel.addView(list, LinearLayout.LayoutParams(-1, -2))
+        val builder = AlertDialog.Builder(this).setTitle("Practice expenses • $month").setView(panel)
+            .setPositiveButton("Add", null).setNegativeButton("Close", null)
+        if (state.expenses.any { it.paid.isNotEmpty() })
+            builder.setNeutralButton("Paid CSV") { _, _ -> chooseShopExport(ShopReports.Report.EXPENSES) }
+        val dialog = builder.show()
+        fun reopen(target: java.time.YearMonth) { dialog.dismiss(); showExpenses(target) }
+        for (step in listOf(-1L, 1L)) navigation.addView(Button(this).apply {
+            text = if (step < 0) "Previous" else "Next"
+            setOnClickListener { reopen(month.plusMonths(step)) }
+        }, LinearLayout.LayoutParams(0, -2, 1f))
+        fun dateField(date: java.time.LocalDate) = EditText(this).apply {
+            setSingleLine()
+            hint = "YYYY-MM-DD"
+            setText(date.toString())
+        }
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            val form = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(18), dp(8), dp(18), dp(8))
+            }
+            val title = EditText(this).apply { hint = "Expense name"; setSingleLine() }
+            val categories = PracticeShop.Category.values()
+            val category = Spinner(this).apply {
+                adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, categories.map { it.label })
+            }
+            val amount = EditText(this).apply {
+                hint = "Amount (£)"
+                inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL
+            }
+            val start = dateField(if (month == java.time.YearMonth.from(today)) today else month.atDay(1))
+            val monthly = CheckBox(this).apply { text = "Repeat monthly" }
+            form.addView(TextView(this).apply { text = "Schedule practice overheads only. Exclude stock purchases and any payments already recorded under supplier invoices." })
+            form.addView(title)
+            form.addView(category)
+            form.addView(amount)
+            form.addView(TextView(this).apply { text = "First due date (YYYY-MM-DD)" })
+            form.addView(start)
+            form.addView(monthly)
+            val editor = AlertDialog.Builder(this).setTitle("Schedule expense")
+                .setView(ScrollView(this).apply { addView(form) }).setNegativeButton("Cancel", null)
+                .setPositiveButton("Schedule", null).show()
+            editor.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val label = title.text.toString().trim()
+                val date = runCatching { java.time.LocalDate.parse(start.text.toString().trim()) }.getOrNull()
+                val value = DiaryReporting.tillAmount(amount.text.toString())
+                when {
+                    label.isBlank() || label.length > 80 -> title.error = "Enter up to 80 characters"
+                    value == null || value.signum() <= 0 -> amount.error = "Enter a positive amount"
+                    date == null || date.year !in 1900..9999 -> start.error = "Enter a valid YYYY-MM-DD date"
+                    else -> runCatching {
+                        shop.addExpense(PracticeShop.Expense(UUID.randomUUID().toString(), label,
+                            categories[category.selectedItemPosition], date, value, monthly.isChecked))
+                    }.onSuccess { editor.dismiss(); reopen(java.time.YearMonth.from(date)) }
+                        .onFailure { message("Could not save expense") }
+                }
+            }
+        }
+        list.setOnItemClickListener { _, _, index, _ ->
+            val item = rows[index]
+            val whenPaid = dateField(today)
+            val detail = AlertDialog.Builder(this).setTitle(item.label).setNegativeButton("Close", null)
+            val info = "£${item.amount.toPlainString()} due ${item.due(month)}"
+            if (month in item.paid) detail.setMessage("$info\nPaid ${item.paid[month]}")
+            else {
+                detail.setMessage("$info\nEnter payment date (YYYY-MM-DD). No money moves.")
+                    .setView(whenPaid).setPositiveButton("Mark paid", null)
+                if (item.paid.keys.none { it >= month }) detail.setNeutralButton("Stop") { _, _ ->
+                    AlertDialog.Builder(this).setTitle("Stop from $month?")
+                        .setMessage("Remove this and later scheduled amounts. Earlier records stay unchanged.")
+                        .setNegativeButton("Back", null).setPositiveButton("Stop") { _, _ ->
+                            runCatching { shop.stopExpense(item, month) }.onFailure { message("Could not stop expense") }
+                            reopen(month)
+                        }.show()
+                }
+            }
+            val entry = detail.show()
+            if (month !in item.paid) entry.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val date = runCatching { java.time.LocalDate.parse(whenPaid.text.toString().trim()) }.getOrNull()
+                if (date == null || date > today || date.year < 1900) whenPaid.error = "Enter a valid date up to today"
+                else {
+                    runCatching { shop.payExpense(item, month, date) }.onFailure { message("Could not record payment") }
+                    entry.dismiss()
+                    reopen(month)
+                }
+            }
+        }
+    }
+
     private fun showBusinessPerformance() {
         if (packageName != "com.salonbook.pro.isolated") return
         val date = java.time.LocalDate.now()
@@ -803,7 +920,7 @@ class MainActivity : Activity() {
                         setPadding(0, dp(if (emphasis) 12 else 4), 0, dp(3))
                     })
                 }
-                line("Practice records only. Cash flow deducts recorded supplier payments from net receipts. Other expenses and taxes are excluded.")
+                line("Practice records only. Cash flow deducts supplier payments and paid overheads. The operating estimate uses net appointment receipts plus retail gross profit less paid overheads. It excludes taxes and unrecorded costs.")
                 fun period(a: ShopReports.ActivityTotals) {
                     line(a.range.label(), true)
                     if (a.entries == 0) { line("No recorded activity"); return }
@@ -812,7 +929,9 @@ class MainActivity : Activity() {
                     line("Net appointments ${money(a.appointments)} • Net retail ${money(a.retail)}")
                     line("Net receipts ${money(a.netReceipts)}")
                     line("Supplier payments ${money(a.supplierPaid)}")
+                    line("Paid overheads ${money(a.overheads)}")
                     line("Recorded cash flow ${money(a.cashFlow)}", true)
+                    line("Operating estimate ${money(a.operatingEstimate)}")
                     line("Retail gross profit ${money(a.retailProfit)}")
                 }
                 period(current)
@@ -822,6 +941,7 @@ class MainActivity : Activity() {
                     fun delta(n: java.math.BigDecimal) = (if (n.signum() > 0) "+" else "") + money(n)
                     line("Net receipts ${delta(current.netReceipts - previous.netReceipts)}")
                     line("Supplier payments ${delta(current.supplierPaid - previous.supplierPaid)}")
+                    line("Paid overheads ${delta(current.overheads - previous.overheads)}")
                     line("Recorded cash flow ${delta(current.cashFlow - previous.cashFlow)}")
                 }
                 line("Open supplier balances today", true)
@@ -850,6 +970,13 @@ class MainActivity : Activity() {
             val available = when (report) {
                 ShopReports.Report.STOCK, ShopReports.Report.PERFORMANCE -> state.products.isNotEmpty()
                 ShopReports.Report.PAYMENTS -> state.invoices.any { it.payments.isNotEmpty() }
+                ShopReports.Report.EXPENSES -> state.expenses.any { it.paid.isNotEmpty() }
+                ShopReports.Report.ANNUAL -> {
+                    val available = runCatching {
+                        reports.csv(report, appointments = PracticeLedger(noBackupFilesDir).read()) != null
+                    }.getOrElse { message("Cannot read practice receipts"); return }
+                    available
+                }
                 ShopReports.Report.SUMMARY -> {
                     showBusinessPerformance()
                     return
@@ -2221,7 +2348,7 @@ class MainActivity : Activity() {
             if (packageName == "com.salonbook.pro.isolated" && resultCode == RESULT_OK && uri?.scheme == "content") {
                 kotlin.concurrent.thread(name = "shop-csv") {
                     val saved = runCatching {
-                        val services = if (shopReport == ShopReports.Report.SUMMARY)
+                        val services = if (shopReport == ShopReports.Report.SUMMARY || shopReport == ShopReports.Report.ANNUAL)
                             PracticeLedger(noBackupFilesDir).read() else null
                         val csv = requireNotNull(ShopReports(PracticeShop(noBackupFilesDir).read())
                             .csv(shopReport, appointments = services))
@@ -2370,6 +2497,7 @@ class MainActivity : Activity() {
         if (packageName == "com.salonbook.pro.isolated") {
             premiumCard("›", "Boustio Shop", "Products, stock alerts and practice sales") { showShop() }
             premiumCard("›", "Suppliers & orders", "Local purchase orders and partial deliveries") { showPurchasing() }
+            premiumCard("›", "Business expenses", "Schedule monthly overheads and record practice payments") { showExpenses() }
             premiumCard("›", "Business performance", "Compare monthly receipts, supplier payments and cash flow") { showBusinessPerformance() }
             premiumCard("›", "Supplier invoices", "Practice payments, due dates and balances") { showSupplierInvoices() }
             premiumCard("›", "Shop reports", "Best sellers, stock review, delivery costs and CSV exports") { showShopReports() }

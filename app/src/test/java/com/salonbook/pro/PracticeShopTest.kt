@@ -534,4 +534,59 @@ class PracticeShopTest {
         val january = reports.comparison(emptyList(), LocalDate.parse("2025-01-04")).second
         assertEquals(LocalDate.parse("2024-12-05"), january.range.endExclusive)
     }
+
+    @Test fun monthlyOverheadsClampWithoutDriftingAndOnlyRecordedPaymentsAffectReports() {
+        val shop = PracticeShop(storage.root)
+        val jan = java.time.YearMonth.of(2024, 1)
+        val feb = jan.plusMonths(1)
+        val march = feb.plusMonths(1)
+        val rent = PracticeShop.Expense("rent", "private premises", PracticeShop.Category.RENT,
+            jan.atEndOfMonth(), "50.25".toBigDecimal(), true)
+        shop.addExpense(rent)
+        assertEquals(feb.atEndOfMonth(), rent.due(feb))
+        assertEquals(march.atEndOfMonth(), rent.due(march))
+        assertNull(rent.due(jan.minusMonths(1)))
+        assertNull(ShopReports(shop.read()).csv(ShopReports.Report.EXPENSES))
+        shop.payExpense(rent, feb, march.atDay(2))
+        assertThrows(IllegalArgumentException::class.java) { shop.payExpense(rent, feb, march.atDay(2)) }
+        val saved = PracticeShop(storage.root).read().expenses.single()
+        assertThrows(IllegalArgumentException::class.java) { shop.payExpense(saved, feb, march.atDay(3)) }
+        assertThrows(IllegalArgumentException::class.java) { shop.stopExpense(saved, feb) }
+        shop.stopExpense(saved, march)
+        val state = shop.read()
+        assertNull(state.expenses.single().due(march))
+        val reports = ShopReports(state)
+        val (now, prior) = reports.comparison(emptyList(), march.atEndOfMonth())
+        assertEquals(0, prior.entries)
+        assertEquals("-50.25", now.cashFlow.toPlainString())
+        assertEquals("-50.25", now.operatingEstimate?.toPlainString())
+        val csv = requireNotNull(reports.csv(ShopReports.Report.EXPENSES))
+        assertTrue(csv.contains("2024-02-29"))
+        assertTrue(csv.contains("2024-03-02"))
+        assertFalse(csv.contains("private premises"))
+    }
+
+    @Test fun calendarSummaryDistinguishesSupplierCashOutFromCostOfSales() {
+        val date = LocalDate.parse("2025-01-02")
+        val month = java.time.YearMonth.from(date)
+        val expense = PracticeShop.Expense("expense", "Utilities", PracticeShop.Category.UTILITIES,
+            date, "2.00".toBigDecimal(), false, paid = mapOf(month to date))
+        assertNull(expense.due(month.plusMonths(1)))
+        val invoice = PracticeShop.Invoice(supplier.id, "vendor1", date, date, "20.00".toBigDecimal(),
+            payments = listOf(PracticeShop.Payment(date, "10.00".toBigDecimal())))
+        val sale = PracticeShop.Sale("sale", date, product.id, product.name, product.price, 2, true,
+            cost = "1.50".toBigDecimal())
+        val state = PracticeShop.State(listOf(product), listOf(sale), suppliers = listOf(supplier),
+            invoices = listOf(invoice), expenses = listOf(expense))
+        val reports = ShopReports(state)
+        val current = reports.comparison(emptyList(), date).first
+        assertEquals("-1.50", current.cashFlow.toPlainString())
+        assertEquals("5.50", current.operatingEstimate?.toPlainString())
+        val csv = requireNotNull(reports.csv(ShopReports.Report.ANNUAL, date, emptyList()))
+        assertEquals(3, csv.trim().lines().size)
+        assertTrue(csv.contains("2024-12-31"))
+        assertTrue(csv.contains(",10.00,-1.50,7.50,2.00,5.50,"))
+        assertNull(ShopReports(state.copy(sales = listOf(sale.copy(cost = null))))
+            .comparison(emptyList(), date).first.operatingEstimate)
+    }
 }
