@@ -914,4 +914,37 @@ class PracticeShopTest {
             assertThrows(IllegalArgumentException::class.java) { segment.preview("x".repeat(501)) }
         }
     }
+
+    @Test fun practiceMarketingIsChannelSpecificAndWithdrawalSurvivesContactChanges() {
+        val ledger = PracticeLedger(storage.root)
+        val email = PracticeLedger.MarketingChannel.EMAIL
+        val sms = PracticeLedger.MarketingChannel.SMS
+        val source = PracticeLedger.MarketingSource.WRITTEN
+        val grant = PracticeLedger.MarketingChoice.GRANTED
+        val unknown = PracticeLedger.MarketingChoice.UNKNOWN
+        val withdraw = PracticeLedger.MarketingChoice.WITHDRAWN
+        val address = "sample@example.invalid"
+        assertEquals(unknown, ledger.preferences().status("a", email, address))
+        assertThrows(IllegalArgumentException::class.java) { ledger.recordPreference("a", null, address, grant, source, 0) }
+        assertThrows(IllegalArgumentException::class.java) { ledger.recordPreference("a", sms, "", grant, source, 0) }
+        ledger.recordPreference("a", email, address, grant, source, 0)
+        val first = PracticeLedger(storage.root).preferences()
+        assertEquals(grant, first.status("a", email, address))
+        assertEquals(unknown, first.status("b", email, address))
+        assertEquals(unknown, first.status("a", sms, address))
+        assertEquals(unknown, first.status("a", email, "changed@example.invalid"))
+        ledger.recordPreference("a", sms, "012345", grant, source, 1)
+        ledger.recordPreference("a", null, "", withdraw, source, 2)
+        val all = ledger.preferences()
+        assertEquals(4, all.events.size)
+        assertEquals(withdraw, all.status("a", sms, "987654"))
+        assertEquals(withdraw, all.status("a", email, address))
+        assertThrows(IllegalArgumentException::class.java) { ledger.recordPreference("a", email, address, grant, source, 2) }
+        ledger.recordPreference("a", email, address, grant, source, 4)
+        assertEquals(withdraw, ledger.preferences().status("a", sms, "012345"))
+        assertEquals(source, first.events.single().source)
+        val raw = storage.root.resolve("practice-marketing-preferences-v1.json").readText()
+        assertFalse(raw.contains(address))
+        assertFalse(raw.contains("\"012345\""))
+    }
 }

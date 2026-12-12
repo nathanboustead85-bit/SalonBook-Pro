@@ -56,6 +56,11 @@ internal class PracticeLedger(directory: File) {
     }
 
     companion object {
+        private fun contactKey(id: String, channel: MarketingChannel, contact: String): String =
+            java.security.MessageDigest.getInstance("SHA-256")
+                .digest("${id.length}:$id:${channel.name}:${contact.trim()}".toByteArray(Charsets.UTF_8))
+                .joinToString("") { "%02x".format(it) }
+
         fun retention(rows: List<Receipt>, ids: Set<String>, today: LocalDate): Retention {
             val start = today.minusDays(89)
             val prior = start.minusDays(90)
@@ -225,6 +230,62 @@ internal class PracticeLedger(directory: File) {
             rows.put(JSONObject().put("type", "redeem").put("customer", id).put("date", today.toString()))
             writeAtomic(loyaltyFile, rows)
         }
+    }
+
+    enum class MarketingChannel(val label: String, val field: String) {
+        EMAIL("Email", "email"), SMS("SMS", "phone")
+    }
+    enum class MarketingChoice(val label: String) {
+        UNKNOWN("Unconfirmed"), GRANTED("Opt-in recorded"), WITHDRAWN("Withdrawn")
+    }
+    enum class MarketingSource(val label: String) {
+        PERSON("In person"), WRITTEN("Written request"), PHONE("Phone request")
+    }
+    data class MarketingEvent(val id: String, val channel: MarketingChannel, val choice: MarketingChoice,
+                              val source: MarketingSource, val recorded: java.time.Instant, val fingerprint: String)
+    data class Preferences(val events: List<MarketingEvent>) {
+        fun status(id: String, channel: MarketingChannel, contact: String): MarketingChoice {
+            val last = events.lastOrNull { it.id == id && it.channel == channel } ?: return MarketingChoice.UNKNOWN
+            if (last.choice == MarketingChoice.WITHDRAWN) return last.choice
+            return if (contact.isNotBlank() && last.fingerprint == contactKey(id, channel, contact))
+                MarketingChoice.GRANTED else MarketingChoice.UNKNOWN
+        }
+    }
+
+    private val preferencesFile = File(directory, "practice-marketing-preferences-v1.json")
+    private fun preferenceRows() = if (Files.notExists(preferencesFile.toPath())) JSONArray()
+        else JSONArray(preferencesFile.readText())
+
+    private fun parsePreferences(rows: JSONArray) = Preferences((0 until rows.length()).map { i ->
+        val row = rows.getJSONObject(i)
+        fun field(key: String) = row.get(key) as String
+        MarketingEvent(field("id"), MarketingChannel.valueOf(field("channel")), MarketingChoice.valueOf(field("choice")),
+            MarketingSource.valueOf(field("source")), java.time.Instant.parse(field("recorded")), field("fingerprint")).also {
+            require(it.id.isNotBlank() && it.choice != MarketingChoice.UNKNOWN)
+            require(if (it.choice == MarketingChoice.GRANTED) it.fingerprint.matches(Regex("[a-f0-9]{64}"))
+                else it.fingerprint.isEmpty())
+        }
+    })
+
+    fun preferences() = parsePreferences(preferenceRows())
+
+    fun recordPreference(id: String, channel: MarketingChannel?, contact: String, choice: MarketingChoice,
+                         source: MarketingSource, revision: Int) = synchronized(PracticeLedger::class.java) {
+        require(id.isNotBlank() && choice != MarketingChoice.UNKNOWN)
+        require(choice == MarketingChoice.WITHDRAWN || (channel != null && contact.isNotBlank()))
+        val rows = preferenceRows()
+        val before = parsePreferences(rows)
+        require(before.events.size == revision)
+        val now = java.time.Instant.now().toString()
+        val channels = if (channel == null) MarketingChannel.values().toList() else listOf(channel)
+        for (item in channels) {
+            if (before.status(id, item, contact) == choice) continue
+            val key = if (choice == MarketingChoice.GRANTED) contactKey(id, item, contact) else ""
+            rows.put(JSONObject().put("id", id).put("channel", item.name).put("choice", choice.name)
+                .put("source", source.name).put("recorded", now).put("fingerprint", key))
+        }
+        require(rows.length() > revision)
+        writeAtomic(preferencesFile, rows)
     }
 
     private val businessGoalFile = File(directory, "practice-business-goals-v1.json")

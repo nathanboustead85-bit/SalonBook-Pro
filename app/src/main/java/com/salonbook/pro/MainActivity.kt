@@ -1989,6 +1989,95 @@ class MainActivity : Activity() {
         return picker to { options.getOrNull(picker.selectedItemPosition - 1)?.key }
     }
 
+    private fun showMarketingPreferences() {
+        if (packageName != "com.salonbook.pro.isolated") return
+        val customers = readRecords("client_records_v1").groupBy { it.optString("id") }
+            .filter { (id, rows) -> id.isNotBlank() && rows.size == 1 && rows.single().optString("name").isNotBlank() }
+            .mapValues { it.value.single() }
+        val ledger = PracticeLedger(noBackupFilesDir)
+        kotlin.concurrent.thread(name = "practice-preferences") {
+            val state = runCatching { ledger.preferences() }.getOrNull()
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                if (state == null) { message("Preference history unavailable. Delivery remains blocked."); return@runOnUiThread }
+                val ids = customers.keys.sortedBy { customers.getValue(it).optString("name").lowercase() }
+                val channels = PracticeLedger.MarketingChannel.values()
+                val grant = PracticeLedger.MarketingChoice.GRANTED
+                val withdraw = PracticeLedger.MarketingChoice.WITHDRAWN
+                fun name(id: String) = customers.getValue(id).optString("name") + " • " + id.takeLast(6)
+                fun contact(row: JSONObject, c: PracticeLedger.MarketingChannel) = (row.opt(c.field) as? String)?.trim().orEmpty()
+                fun status(id: String, c: PracticeLedger.MarketingChannel) =
+                    state.status(id, c, contact(customers.getValue(id), c))
+                val list = ListView(this)
+                list.addHeaderView(TextView(this).apply {
+                    setTextColor(BoustioDesign.deepTeal)
+                    setPadding(dp(18), dp(12), dp(18), dp(12))
+                    text = "Practice marketing only. Choices are manually recorded and unverified. No delivery or campaign recipients. Appointment reminders are unaffected." +
+                        if (ids.isEmpty()) "\nNo customers with a unique ID." else "\nTap a customer to review or change preferences."
+                }, null, false)
+                list.adapter = ArrayAdapter(this, android.R.layout.simple_list_item_1, ids.map { id ->
+                    name(id) + "\n" + channels.joinToString("\n") { it.label + " • " + status(id, it).label }
+                })
+                val dialog = AlertDialog.Builder(this).setTitle("Marketing preferences").setView(list)
+                    .setNegativeButton("Close", null).show()
+                list.setOnItemClickListener { _, _, position, _ ->
+                    val id = ids.getOrNull(position - 1) ?: return@setOnItemClickListener
+                    val row = customers.getValue(id)
+                    fun record(channel: PracticeLedger.MarketingChannel?, choice: PracticeLedger.MarketingChoice) {
+                        val sources = PracticeLedger.MarketingSource.values()
+                        val target = channel?.label ?: "Email and SMS"
+                        AlertDialog.Builder(this).setTitle("Source of customer request")
+                            .setItems(sources.map { it.label }.toTypedArray()) { _, index ->
+                                val source = sources[index]
+                                val detail = if (channel == null) "" else contact(row, channel)
+                                val action = if (choice == grant) "Record explicit marketing opt-in" else "Withdraw marketing permission"
+                                AlertDialog.Builder(this).setTitle(action)
+                                    .setMessage(name(id) + "\n" + target + " • " + source.label +
+                                        (if (choice == grant) "\n$detail\nConfirm the customer explicitly requested marketing on this channel." else "") +
+                                        "\nPractice history only. No message will be sent.")
+                                    .setNegativeButton("Cancel", null).setPositiveButton("Confirm") { _, _ ->
+                                        dialog.dismiss()
+                                        kotlin.concurrent.thread(name = "preference-save") {
+                                            val saved = runCatching {
+                                                val current = readRecords("client_records_v1").single { it.optString("id") == id }
+                                                if (choice == grant) require(contact(current, requireNotNull(channel)) == detail)
+                                                ledger.recordPreference(id, channel, detail, choice, source, state.events.size)
+                                            }.isSuccess
+                                            runOnUiThread {
+                                                if (!isFinishing && !isDestroyed) {
+                                                    message(if (saved) "Preference recorded" else "No change saved. Review the latest preferences.")
+                                                    showMarketingPreferences()
+                                                }
+                                            }
+                                        }
+                                    }.show()
+                            }.show()
+                    }
+                    val options = mutableListOf<Pair<String, () -> Unit>>()
+                    for (c in channels) {
+                        if (contact(row, c).isNotBlank() && status(id, c) != grant)
+                            options.add("Record ${c.label} opt-in" to { record(c, grant) })
+                        if (status(id, c) != withdraw)
+                            options.add("Withdraw ${c.label}" to { record(c, withdraw) })
+                    }
+                    if (channels.any { status(id, it) != withdraw })
+                        options.add("Withdraw all marketing" to { record(null, withdraw) })
+                    options.add("View history" to {
+                        val history = state.events.asReversed().filter { it.id == id }.joinToString("\n\n") {
+                            it.recorded.atZone(java.time.ZoneId.systemDefault()).toOffsetDateTime().toString() +
+                                "\n${it.channel.label} • ${it.choice.label} • ${it.source.label}"
+                        }
+                        AlertDialog.Builder(this).setTitle(name(id)).setMessage(history.ifEmpty { "No recorded choices." })
+                            .setPositiveButton("Close", null).show()
+                        Unit
+                    })
+                    AlertDialog.Builder(this).setTitle(name(id)).setNegativeButton("Cancel", null)
+                        .setItems(options.map { it.first }.toTypedArray()) { _, index -> options[index].second() }.show()
+                }
+            }
+        }
+    }
+
     private fun showOfferDraft(segment: ShopReports.Segment) {
         if (packageName != "com.salonbook.pro.isolated") return
         val key = "practice_offer_v1_" + segment.name
@@ -3663,6 +3752,7 @@ class MainActivity : Activity() {
         text("Manage your local business tools. Online services remain isolated previews.")
         sectionLabel("Available on this device")
         if (packageName == "com.salonbook.pro.isolated") {
+            premiumCard("›", "Marketing preferences", "Email and SMS choices, withdrawal and history") { showMarketingPreferences() }
             premiumCard("›", "Customer segments", "VIP customers, purchase patterns and practice offer drafts") { showCustomerSegments() }
             premiumCard("›", "Practice loyalty", "Points, reward settings and redemption history") { showPracticeLoyalty() }
             premiumCard("›", "Customer purchases", "Service and Shop history, returns and lifetime value") { showCustomerPurchases() }
