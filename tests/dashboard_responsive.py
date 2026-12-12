@@ -141,6 +141,68 @@ def management(page, width):
     close()
 
 
+def reports_and_recovery(page, width):
+    def panel(key):
+        if width <= 700:
+            page.locator(".tabs [data-panel=Menu]").click()
+        nav = "dialog" if width <= 700 else "#rail"
+        page.locator(f"{nav} [data-panel={key}]").click()
+
+    panel("Financials")
+    expect(page.locator("#earned")).to_have_text("£144.00")
+    page.select_option("#treatment", label="Haircut")
+    page.select_option("#employee", label="Kody")
+    amount = page.locator("#earned").inner_text()
+    assert amount != "£144.00"
+    with page.expect_download() as downloaded:
+        page.locator("#download").click()
+    contents = downloaded.value.path().read_text()
+    assert len(contents.splitlines()) == 2
+    assert "Kody" not in contents and "Maya" not in contents
+    assert "£" + contents.splitlines()[1].split(",")[4] == amount
+    page.locator("#close").click()
+    panel("Reports")
+    page.select_option("#range", "30")
+    expect(page.locator(".daily")).to_have_count(30)
+    page.select_option("#range", "7")
+    layout(page, width)
+    page.mouse.move(0, 0)
+    page.screenshot(path=out / f"reports-{width}.png")
+    page.locator("#close").click()
+    panel("Settings")
+    page.locator("#sessionToggle").click()
+    expect(page.locator("#sessionToggle")).to_have_text("Clear saved copy")
+    page.locator("#close").click()
+    panel("Customers")
+    page.locator("dialog [data-edit=Customers].primary").click()
+    page.fill("[name=name]", "Sample & Test")
+    page.locator("form [type=submit]").click()
+    page.locator("#close").click()
+    panel("Appointments")
+    page.locator("dialog [data-edit=Appointments]").click()
+    page.select_option("[name=customer]", label="Sample & Test")
+    page.select_option("[name=employee]", label="Kody")
+    page.select_option("[name=serviceId]", index=1)
+    page.select_option("[name=slot]", label="16:30")
+    page.locator("form [type=submit]").click()
+    page.reload()
+    panel("Appointments")
+    expect(page.locator("dialog .visit").filter(has_text="Sample & Test")).to_have_count(1)
+    page.locator("#close").click()
+    panel("Settings")
+    page.locator("#sessionToggle").click()
+    page.reload()
+    panel("Customers")
+    expect(page.locator("#details")).not_to_contain_text("Sample & Test")
+    page.evaluate("sessionStorage.setItem('boustio.dashboard.practice.v1','{}')")
+    page.reload()
+    panel("Settings")
+    expect(page.locator("dialog [role=alert]")).to_contain_text("could not be restored")
+    page.locator("#sessionToggle").click()
+    page.reload()
+    expect(page.locator(".intro p")).to_contain_text("reset on reload")
+
+
 with sync_playwright() as p:
     browser = p.chromium.launch(executable_path=os.getenv("CHROMIUM"))
     page = browser.new_page(locale="en-GB", timezone_id="Europe/London", service_workers="block")
@@ -215,6 +277,7 @@ with sync_playwright() as p:
         layout(page, width)
         if width in (390, 768, 1280):
             management(page, width)
+            reports_and_recovery(page, width)
             page.locator("a[href='/book/']:visible").first.click()
             expect(page.locator("#service")).to_be_enabled()
             page.select_option("#service", "cut")
@@ -230,4 +293,5 @@ with sync_playwright() as p:
     expect(page.locator("#metrics")).to_be_visible()
     assert not errors, errors
     browser.close()
+
 

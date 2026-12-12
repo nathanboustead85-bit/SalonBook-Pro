@@ -227,3 +227,24 @@ dialog::backdrop{background:#00262580}
 .visit time,.visit .badge{flex:none}
 #details .visit.active{outline:2px solid var(--teal)}
 
+
+.filters{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:8px 0}
+.filters select{display:block;width:100%;font-size:14px;min-height:42px;margin-top:5px;background:white;color:var(--ink);border-color:#87aaa7}
+.balance{background:linear-gradient(125deg,var(--deep),var(--teal));color:white;border-radius:14px;padding:16px;display:grid;gap:2px;margin-bottom:8px}
+.balance small{color:#e0f8f3}
+.balance strong{font-size:27px;line-height:1.3}
+#statement details{margin:10px 0}
+#statement summary{padding:9px 0;font-weight:650;cursor:pointer;color:var(--teal)}
+.daily{display:grid;grid-template-columns:58px minmax(36px,1fr) auto;align-items:center;gap:10px;padding:6px 0}
+#details #download{justify-content:center}
+@media(max-width:480px){
+ .filters{grid-template-columns:1fr 1fr}
+ .filters label:first-child{grid-column:1/-1}
+ .filters select{font-size:16px}
+ .daily{font-size:12px}
+}
+
+.dialogTitle{position:sticky;top:-20px;background:white;z-index:1;padding-block:4px}
+#details #download{min-height:44px}
+#details .filters select{scroll-margin-top:64px}
+

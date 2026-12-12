@@ -1,10 +1,11 @@
+import {practiceSession} from './session.mjs'
 // Temporary, per-tab business records. Never read or write a live diary.
 const fields = {Customers:'customer', Employees:'employee', Services:'service'}
 const text = value => String(value).replaceAll('&','&amp;').replaceAll('<','&lt;')
   .replaceAll('>','&gt;').replaceAll('"','&quot;')
 const isoDay = date => [date.getFullYear(),String(date.getMonth()+1).padStart(2,'0'),String(date.getDate()).padStart(2,'0')].join('-')
 const timeAt = slot => String(9+Math.floor(slot/2)).padStart(2,'0') + (slot%2 ? ':30' : ':00')
-const note = '<p class="practice">Sample details only · Changes reset on reload</p>'
+
 const option = (id, label, current) => `<option value="${id}" ${id===current?'selected':''}>${text(label)}</option>`
 const action = (key, label, id='', cls='') => `<button type="button" class="${cls}" data-edit="${key}" data-record="${id}">${label}</button>`
 
@@ -17,6 +18,23 @@ export function createStudio(model, names, today, dayAt, format, pounds) {
   const originals = model.services.map(service=>({...service}))
   const changes = new Map()
   let serial = names.length
+
+  const session=practiceSession(records,()=>({
+    records, serial,
+    days:Array.from(changes,([n,rows])=>[isoDay(dayAt(n)),rows.map(v=>({
+      index:v.index,customer:v.customer,employee:v.employee,serviceId:v.serviceId,
+      slot:v.slot,service:v.snapshot??v.service
+    }))])
+  }))
+  const restored=session.restore()
+  if(restored){
+    Object.assign(records,restored.records)
+    serial=restored.serial
+    for(const [day,rows] of restored.calendar){
+      changes.set((Date.parse(day)-Date.parse(isoDay(today)))/86400000,rows)
+    }
+  }
+  const note=()=>'<p class="practice">Sample details only · '+session.label+'</p>'
 
   function visits(n) {
     const date = dayAt(n)
@@ -36,7 +54,7 @@ export function createStudio(model, names, today, dayAt, format, pounds) {
   }
 
   function directory(key) {
-    return note+action(key,'Add '+fields[key],'','primary')+records[key].map((item,i)=>{
+    return note()+action(key,'Add '+fields[key],'','primary')+records[key].map((item,i)=>{
       const extra = key==='Services' ? pounds(item.price)+' · '+item.duration+' min' : item.role||''
       return `<div class="row"><span><strong>${text(item.name)}</strong><small>${text(extra)}</small></span>
         ${action(key,'Edit',i)}</div>`
@@ -72,7 +90,7 @@ export function createStudio(model, names, today, dayAt, format, pounds) {
         <label>Duration in minutes<input type="number" name="duration" min="15" max="480" step="15" required value="${current?.duration??30}"></label>
         <p>Changes apply to new appointments.</p>`
     }
-    details.innerHTML=note+`<form autocomplete="off">${fieldsHtml}<p role="alert"></p>
+    details.innerHTML=note()+`<form autocomplete="off">${fieldsHtml}<p role="alert"></p>
       <button type="submit" class="primary">${key==='Cancel'?'Confirm cancellation':'Save changes'}</button>
       <button type="button" data-panel="${appointment?'Appointments':key}">Back</button></form>`
     const form=details.querySelector('form')
@@ -124,9 +142,11 @@ export function createStudio(model, names, today, dayAt, format, pounds) {
         }
         records[key][id??records[key].length]=item
       }
+      session.changed()
       refresh(appointment?'Appointments':key,destination)
     }
   }
-  return {visits,records,edit,directory,action,text}
+  return {session,visits,records,edit,directory,action,text}
 }
+
 

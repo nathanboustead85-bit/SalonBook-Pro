@@ -1,3 +1,4 @@
+import {financialPanel,revenue} from './financials.mjs'
 import {createStudio} from './studio.mjs'
 import {dashboardModel} from '../business/dashboard/dashboard.mjs'
 
@@ -48,7 +49,7 @@ const names = ['Maya Jones','Rory Clark','Tara Patel','Alex Green','Noah Lee','E
 const initials = name => name.split(' ').slice(0,2).map(x=>x[0]).join('')
 const studio = createStudio(model,names,today,dayAt,format,pounds)
 const {visits,records,action,directory,text} = studio
-const sales = rows=>rows.filter(v=>v.done).reduce((n,v)=>n+v.service.price,0)
+const sales = revenue
 const add = '<a class="primary" href="/book/">+ Add</a>'
 const row = (a,b)=>`<div class="row"><span>${a}</span><strong>${b}</strong></div>`
 const card = (cls,name,title,body,action='')=>`<section class="card ${cls}"><div class="title"><h2>${icon(name)}${title}</h2>${action}</div>${body}</section>`
@@ -95,6 +96,7 @@ function chart(){
  `<select aria-label="Report period" id="period"><option value="7">7 days</option><option value="14" ${duration===14?'selected':''}>14 days</option></select>`)
 }
 function draw() {
+ $('.intro p').textContent='Sample data only · '+(studio.session.warning||studio.session.label)
  team=records.Employees.map(person=>text(person.name))
  if(!team.includes(selected))selected='Everyone'
  const rows=visits(offset), paid=rows.filter(v=>v.done), total=sales(rows)
@@ -140,19 +142,28 @@ function openPanel(key, index) {
   Help:'<p>Explore sample visits, staff and sales. Choose a date with the arrows or select the date to return to today. New appointment opens the customer booking preview.</p>',
   Account:row('Business',model.business)+row('Bookings',model.bookingStatus)+row('Registration',model.registrationStatus),
   Premium:'<p>Planned Premium price · £24.99 per month with commission-free direct bookings. Subscriptions are unavailable in this preview.</p>',
-  Settings:row('Publishing',model.publishingStatus)+row('Online bookings',model.bookingStatus)+info('Account','Account details'),
-  Appointments:'<p class="practice">'+format(dayAt(offset))+' · Changes reset on reload</p>'+action('Appointments','Add appointment','','primary')+rows.map(visit).join('')+'<a class="primary" href="/book/">New appointment</a>',
+  Settings:studio.session.settings()+row('Publishing',model.publishingStatus)+row('Online bookings',model.bookingStatus)+info('Account','Account details'),
+  Appointments:'<p class="practice">'+format(dayAt(offset))+' · '+studio.session.label+'</p>'+action('Appointments','Add appointment','','primary')+rows.map(visit).join('')+'<a class="primary" href="/book/">New appointment</a>',
   Activity:rows.filter(r=>r.done).reverse().map(visit).join('')||'<p>No completed appointments on this date.</p>',
   Customers:'<h3>Visits on '+format(dayAt(offset))+'</h3>'+rows.slice().sort((a,b)=>a.name.localeCompare(b.name)).map(visit).join('')+'<h3>Customer directory</h3>'+directory('Customers'),
   Services:directory('Services'),
   Employees:directory('Employees')+team.map(p=>row(p,rows.filter(r=>r.staff===p).length+' visits')).join(''),
-  Financials:row('Revenue',pounds(sales(rows)))+rows.filter(r=>r.done).map(r=>row(r.name,pounds(r.service.price))).join(''),
-  Reports:Array.from({length:duration},(_,i)=>row(format(dayAt(offset-i)),visits(offset-i).length+' visits · '+pounds(sales(visits(offset-i))))).join(''),
+
+
   Visit:v?row('Date',format(dayAt(offset)))+row('Customer',v.name)+row('Appointment',v.time+' · '+v.service.name)+row('Staff',v.staff)+row('Price',pounds(v.service.price))+action('Appointments','Edit appointment',v.index,'primary')+action('Cancel','Cancel appointment',v.index):''
  }
  $('#heading').textContent=tools[key]||({Visit:'Appointment details',Activity:'Recent activity'}[key]||key)
  $('#details').innerHTML=sections[key]??'<p>This feature is available in the isolated Boustio app only. No live actions are available here.</p>'
  modal.scrollTop=0
+ if(key==='Financials'||key==='Reports'){
+   financialPanel({studio,offset,dayAt,format,pounds,row,period:duration,analytics:key==='Reports'})
+ }
+ if(studio.session.warning){
+   const warning=document.createElement('p')
+   warning.setAttribute('role','alert')
+   warning.textContent=studio.session.warning
+   $('#details').prepend(warning)
+ }
  if(!modal.open) modal.showModal()
  $('#close').focus()
  if(key==='Search'){
@@ -172,6 +183,12 @@ document.addEventListener('click',event=>{
  if(!control)return
  const d=control.dataset
  if(control.id==='close'||control.hash==='#main') modal.close()
+ else if(control.id==='sessionToggle'){
+   studio.session.toggle()
+   draw()
+   openPanel('Settings')
+   $('#sessionToggle').focus()
+ }
  else if(d.edit){
    if(!modal.open)modal.showModal()
    studio.edit(d.edit,d.record===''?null:Number(d.record),offset,(key,destination)=>{
@@ -196,5 +213,6 @@ document.addEventListener('change',({target})=>{
  $('#'+target.id).focus()
 })
 draw()
+
 
 
