@@ -366,4 +366,36 @@ class DiaryReportingTest {
         assertNull(incomplete.combined)
         assertThrows(IllegalArgumentException::class.java) { ledger.timesheet("a", range, now, "-1".toBigDecimal()) }
     }
+
+    @Test fun savedRatesSplitOpenShiftsExcludeBreaksAndMatchStaffCosts() {
+        val ledger = PracticeLedger(storage.root)
+        val now = java.time.ZonedDateTime.parse("2026-12-11T12:00:00Z")
+        val range = DiaryReporting.Window(now.toLocalDate(), now.toLocalDate().plusDays(1))
+        val start = now.toEpochSecond() - 7200
+        ledger.changeHourly("a", "10".toBigDecimal(), 0, start)
+        ledger.punch("a", 0, PracticeLedger.Duty.WORK, start)
+        ledger.changeHourly("a", "20".toBigDecimal(), 1, start + 1800)
+        ledger.punch("a", 1, PracticeLedger.Duty.BREAK, start + 3600)
+        ledger.changeHourly("a", "30".toBigDecimal(), 2, start + 4500)
+        ledger.punch("a", 2, PracticeLedger.Duty.WORK, start + 5400)
+        ledger.setRate("a", "20.00".toBigDecimal())
+        ledger.save(receipt("one"))
+        ledger.punch("b", 0, PracticeLedger.Duty.WORK, start)
+        ledger.changeHourly("b", "0".toBigDecimal(), 0, start + 60)
+        val reopened = PracticeLedger(storage.root)
+        val costs = reopened.staffCosts(range, now)
+        assertEquals("30.00", costs.getValue("a").wages.toPlainString())
+        assertEquals("32.95", costs.getValue("a").combined?.toPlainString())
+        assertEquals(60L, costs.getValue("b").missingSeconds)
+        assertNull(costs.getValue("b").combined)
+        val sheet = reopened.timesheet("a", range, now, null, true)
+        assertEquals(costs.getValue("a").combined, sheet.combined)
+        assertNull(reopened.timesheet("b", range, now, null, true).wages)
+        reopened.changeHourly("a", null, 3, now.toEpochSecond())
+        assertEquals(costs, reopened.staffCosts(range, now))
+        assertEquals(120L, reopened.staffCosts(range, now.plusMinutes(2)).getValue("a").missingSeconds)
+        assertThrows(IllegalArgumentException::class.java) { reopened.changeHourly("a", "2".toBigDecimal(), 3, now.toEpochSecond() + 2) }
+        assertThrows(IllegalArgumentException::class.java) { reopened.changeHourly("a", "2".toBigDecimal(), 4, start) }
+        assertThrows(IllegalArgumentException::class.java) { reopened.changeHourly("b", "-1".toBigDecimal(), 1, now.toEpochSecond()) }
+    }
 }

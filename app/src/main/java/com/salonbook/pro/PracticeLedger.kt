@@ -325,18 +325,93 @@ internal class PracticeLedger(directory: File) {
         return Hours(history.last().second, history.last().first, work, breaks, history.size)
     }
 
+    data class HourlyChange(val at: Long, val rate: BigDecimal?)
+    private val hourlyFile = File(directory, "practice-hourly-history-v1.json")
+    private fun hourlyRows() = if (Files.notExists(hourlyFile.toPath())) JSONArray() else JSONArray(hourlyFile.readText())
+
+    private fun changes(rows: JSONArray): Map<String, List<HourlyChange>> {
+        val result = mutableMapOf<String, MutableList<HourlyChange>>()
+        for (i in 0 until rows.length()) {
+            val row = rows.getJSONObject(i)
+            val id = row.get("staff") as String
+            val at = (row.get("at") as String).toLong()
+            val raw = row.get("rate") as String
+            val rate = if (raw.isEmpty()) null else requireNotNull(DiaryReporting.tillAmount(raw))
+            val list = result.getOrPut(id) { mutableListOf() }
+            require(id.isNotBlank() && id != PracticeShop.RETAIL && at > (list.lastOrNull()?.at ?: 0L))
+            list.add(HourlyChange(at, rate))
+        }
+        return result
+    }
+
+    fun hourlyHistory(id: String) = changes(hourlyRows())[id].orEmpty()
+
+    fun changeHourly(id: String, rate: BigDecimal?, revision: Int, at: Long) = synchronized(PracticeLedger::class.java) {
+        val rows = hourlyRows()
+        val list = changes(rows)[id].orEmpty()
+        require(id.isNotBlank() && id != PracticeShop.RETAIL && list.size == revision)
+        require(at > (list.lastOrNull()?.at ?: 0L))
+        require(at >= (events(attendanceRows())[id]?.lastOrNull()?.first ?: 0L))
+        require(rate == null || DiaryReporting.tillAmount(rate.toPlainString()) != null)
+        val normalized = rate?.setScale(2)
+        require(normalized != list.lastOrNull()?.rate)
+        rows.put(JSONObject().put("staff", id).put("at", at.toString()).put("rate", normalized?.toPlainString().orEmpty()))
+        writeAtomic(hourlyFile, rows)
+    }
+
+    data class StaffCost(val wages: BigDecimal, val missingSeconds: Long, val commission: Commission) {
+        val combined = if (missingSeconds == 0L && commission.missing == 0) wages + commission.estimated else null
+    }
+
+    private fun cost(history: List<Pair<Long, Duty>>, rates: List<HourlyChange>, range: DiaryReporting.Window,
+                     asOf: java.time.ZonedDateTime, commission: Commission): StaffCost {
+        val start = range.start.atStartOfDay(asOf.zone).toEpochSecond()
+        val end = minOf(asOf.toEpochSecond(), range.endExclusive.atStartOfDay(asOf.zone).toEpochSecond())
+        var weighted = BigDecimal.ZERO
+        var missing = 0L
+        var index = 0
+        history.forEachIndexed { i, (time, state) ->
+            require(time <= asOf.toEpochSecond())
+            if (state != Duty.WORK) return@forEachIndexed
+            var cursor = maxOf(start, time)
+            val until = minOf(end, history.getOrNull(i + 1)?.first ?: end)
+            while (cursor < until) {
+                while (index < rates.size && rates[index].at <= cursor) index++
+                val rate = rates.getOrNull(index - 1)?.rate
+                val next = minOf(until, rates.getOrNull(index)?.at ?: until)
+                if (rate == null) missing += next - cursor
+                else weighted += rate.multiply(BigDecimal.valueOf(next - cursor))
+                cursor = next
+            }
+        }
+        return StaffCost(weighted.divide(BigDecimal.valueOf(3600L), 2, java.math.RoundingMode.HALF_UP), missing, commission)
+    }
+
+    fun staffCosts(range: DiaryReporting.Window, asOf: java.time.ZonedDateTime): Map<String, StaffCost> {
+        val shifts = events(attendanceRows())
+        val rates = changes(hourlyRows())
+        val estimates = commissions(read(), range)
+        return (shifts.keys + estimates.keys).mapNotNull { id ->
+            val history = shifts[id].orEmpty()
+            if (id !in estimates && interval(history, range, asOf.zone, asOf.toEpochSecond()).worked == 0L) null
+            else id to cost(history, rates[id].orEmpty(), range, asOf, estimates[id] ?: Commission(BigDecimal("0.00"), 0))
+        }.toMap()
+    }
+
     data class Timesheet(val hours: Hours, val wages: BigDecimal?, val commission: Commission,
                          val combined: BigDecimal?, val csv: String)
 
     fun timesheet(id: String, range: DiaryReporting.Window, asOf: java.time.ZonedDateTime,
-                  hourly: BigDecimal?): Timesheet {
+                  hourly: BigDecimal?, useHistory: Boolean = false): Timesheet {
+        require(!useHistory || hourly == null)
         require(id.isNotBlank() && id != PracticeShop.RETAIL)
         require(hourly == null || (hourly.signum() >= 0 && DiaryReporting.tillAmount(hourly.toPlainString()) != null))
         val history = events(attendanceRows())[id].orEmpty()
         val now = asOf.toEpochSecond()
         val totals = interval(history, range, asOf.zone, now)
         val commission = commissions(read(), range)[id] ?: Commission(BigDecimal("0.00"), 0)
-        val wages = hourly?.multiply(BigDecimal.valueOf(totals.worked))
+        val saved = if (useHistory) cost(history, hourlyHistory(id), range, asOf, commission) else null
+        val wages = if (saved != null) saved.wages.takeIf { saved.missingSeconds == 0L } else hourly?.multiply(BigDecimal.valueOf(totals.worked))
             ?.divide(BigDecimal.valueOf(3600L), 2, java.math.RoundingMode.HALF_UP)
         val combined = if (commission.missing == 0) wages?.plus(commission.estimated) else null
         val ref = staffReference(id)
@@ -350,7 +425,7 @@ internal class PracticeLedger(directory: File) {
                 day = day.plusDays(1)
             }
             append(listOf(ref, "Total", totals.worked, totals.paused, range.start, range.endExclusive.minusDays(1),
-                asOf.withNano(0), totals.state.label, hourly?.setScale(2)?.toPlainString().orEmpty(),
+                asOf.withNano(0), totals.state.label, if (useHistory) "Saved rates (missing ${saved?.missingSeconds} seconds)" else hourly?.setScale(2)?.toPlainString().orEmpty(),
                 wages?.toPlainString().orEmpty(), commission.estimated.toPlainString(), commission.missing,
                 combined?.toPlainString().orEmpty()).joinToString(","))
             append("\r\n")

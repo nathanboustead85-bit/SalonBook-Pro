@@ -1924,6 +1924,92 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun showHourlyHistory(id: String, employee: String, editable: Boolean) {
+        if (packageName != "com.salonbook.pro.isolated") return
+        val ledger = PracticeLedger(noBackupFilesDir)
+        val changes = runCatching { ledger.hourlyHistory(id) }.getOrElse {
+            message("Hourly history unavailable")
+            return
+        }
+        val zone = java.time.ZoneId.systemDefault()
+        val history = changes.asReversed().joinToString("\n") {
+            java.time.Instant.ofEpochSecond(it.at).atZone(zone).toOffsetDateTime().toString() +
+                " • " + (it.rate?.let { value -> "£$value/h" } ?: "Unset")
+        }
+        val dialog = AlertDialog.Builder(this).setTitle(employee)
+            .setMessage("Hourly rates • newest first\n" + history.ifEmpty { "No saved rate" })
+            .setNegativeButton("Close", null)
+        if (editable) dialog.setPositiveButton("Change rate") { _, _ ->
+            val field = EditText(this).apply {
+                hint = "GBP per hour"
+                inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL
+                isSaveEnabled = false
+            }
+            val editor = AlertDialog.Builder(this).setTitle(employee).setView(field)
+                .setMessage("Applies from the time you save, including during an open shift. Enter 0 for commission only. Clear the field to unset the rate.")
+                .setNegativeButton("Cancel", null).setPositiveButton("Save", null).show()
+            editor.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val raw = field.text.toString().trim()
+                val rate = DiaryReporting.tillAmount(raw)
+                if (raw.isNotEmpty() && rate == null) field.error = "Use a non-negative amount with up to two decimal places"
+                else if (rate == changes.lastOrNull()?.rate) field.error = "Rate unchanged"
+                else {
+                    editor.dismiss()
+                    kotlin.concurrent.thread(name = "hourly-save") {
+                        val saved = runCatching { ledger.changeHourly(id, rate, changes.size, java.time.Instant.now().epochSecond) }.isSuccess
+                        runOnUiThread {
+                            if (!isFinishing && !isDestroyed) {
+                                if (!saved) message("Rate unchanged. Review history and device time.")
+                                showHourlyHistory(id, employee, editable)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        dialog.show()
+    }
+
+    private fun showStaffCosts(period: Int = 2) {
+        if (packageName != "com.salonbook.pro.isolated") return
+        val now = java.time.ZonedDateTime.now().withNano(0)
+        val range = requireNotNull(DiaryReporting.window(now.toLocalDate().toString(), period))
+        val staff = readRecords("staff").groupBy { it.optString("id") }
+        kotlin.concurrent.thread(name = "staff-costs") {
+            val costs = runCatching { PracticeLedger(noBackupFilesDir).staffCosts(range, now) }.getOrNull()
+            runOnUiThread {
+                if (isDestroyed || isFinishing) return@runOnUiThread
+                if (costs == null) { message("Staff costs unavailable. Check records and device time."); return@runOnUiThread }
+                fun summary(c: PracticeLedger.StaffCost) = buildString {
+                    append("Known wages £${c.wages} • Commission £${c.commission.estimated}")
+                    if (c.missingSeconds > 0) append("\nNo hourly rate for ${c.missingSeconds / 3600}h ${c.missingSeconds / 60 % 60}m ${c.missingSeconds % 60}s")
+                    if (c.commission.missing > 0) append("\nMissing rates on ${c.commission.missing} receipt(s)")
+                    append(if (c.combined == null) "\nIncomplete estimate" else "\nCombined £${c.combined}")
+                }
+                val rows = costs.values
+                val total = PracticeLedger.StaffCost(rows.sumOf { it.wages }, rows.sumOf { it.missingSeconds },
+                    PracticeLedger.Commission(rows.sumOf { it.commission.estimated }, rows.sumOf { it.commission.missing }))
+                val list = ListView(this)
+                list.addHeaderView(TextView(this).apply {
+                    setPadding(dp(18), dp(12), dp(18), dp(12))
+                    setTextColor(BoustioDesign.deepTeal)
+                    text = range.label() + "\nThrough $now • Includes open shifts\n" +
+                        (if (rows.isEmpty()) "No hours or commission activity" else summary(total)) +
+                        "\nPractice estimates exclude tax and overtime adjustments. Set rates in Staff attendance."
+                }, null, false)
+                list.adapter = ArrayAdapter(this, android.R.layout.simple_list_item_1, costs.map { (id, cost) ->
+                    (staff[id]?.singleOrNull()?.optString("name") ?: "Unavailable staff") + " • " + id.takeLast(6) + "\n" + summary(cost)
+                })
+                AlertDialog.Builder(this).setTitle("Practice staff costs").setView(list)
+                    .setNegativeButton("Close", null).setPositiveButton("Period") { _, _ ->
+                        AlertDialog.Builder(this).setItems(arrayOf("Today", "This week", "This month", "This year")) { _, p ->
+                            showStaffCosts(p)
+                        }.show()
+                    }.show()
+            }
+        }
+    }
+
     private fun showTimesheet(id: String, employee: String, range: DiaryReporting.Window,
                               now: java.time.ZonedDateTime) {
         if (packageName != "com.salonbook.pro.isolated") return
@@ -1934,17 +2020,18 @@ class MainActivity : Activity() {
         }
         val editor = AlertDialog.Builder(this).setTitle(employee)
             .setMessage(range.label() + "\nOne rate applies to all worked time for this preview only. Leave blank to omit wages. Enter 0 for commission only.")
-            .setView(field).setNegativeButton("Cancel", null).setPositiveButton("Preview", null).show()
-        editor.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-            val raw = field.text.toString().trim()
+            .setView(field).setNegativeButton("Cancel", null).setPositiveButton("Preview", null)
+            .setNeutralButton("Saved rates", null).show()
+        fun previewSheet(savedRates: Boolean) {
+            val raw = if (savedRates) "" else field.text.toString().trim()
             val hourly = DiaryReporting.tillAmount(raw)
             if (raw.isNotEmpty() && hourly == null) {
                 field.error = "Enter a non-negative amount with up to two decimal places"
-                return@setOnClickListener
+                return
             }
             editor.dismiss()
             kotlin.concurrent.thread(name = "practice-timesheet") {
-                val sheet = runCatching { PracticeLedger(noBackupFilesDir).timesheet(id, range, now, hourly) }.getOrNull()
+                val sheet = runCatching { PracticeLedger(noBackupFilesDir).timesheet(id, range, now, hourly, savedRates) }.getOrNull()
                 runOnUiThread {
                     if (isFinishing || isDestroyed) return@runOnUiThread
                     if (sheet == null) { message("Timesheet unavailable. Refresh attendance and try again."); return@runOnUiThread }
@@ -1955,7 +2042,8 @@ class MainActivity : Activity() {
                         append("\nAttendance through " + now.withNano(0).toString())
                         if (sheet.hours.state != PracticeLedger.Duty.OFF) append("\nOpen shift included")
                         append("\nWorked " + duration(sheet.hours.worked) + " • Breaks " + duration(sheet.hours.paused))
-                        append("\nHourly rate " + amount(hourly) + " • Wages " + amount(sheet.wages))
+                        append("\n" + (if (savedRates) "Saved rates" else "Hourly rate " + amount(hourly)) + " • Wages " + amount(sheet.wages))
+                        if (savedRates && sheet.wages == null) append("\nSome worked time has no saved rate.")
                         append("\nKnown commission " + amount(sheet.commission.estimated))
                         if (sheet.commission.missing > 0) append("\nMissing rates on ${sheet.commission.missing} receipt(s)")
                         append("\nCombined estimate " + amount(sheet.combined))
@@ -1968,6 +2056,8 @@ class MainActivity : Activity() {
                 }
             }
         }
+        editor.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener { previewSheet(true) }
+        editor.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener { previewSheet(false) }
     }
 
     private fun showAttendance(period: Int = 0) {
@@ -2024,7 +2114,11 @@ class MainActivity : Activity() {
                             "Clock out" to PracticeLedger.Duty.OFF)
                     }
                     AlertDialog.Builder(this).setTitle(name(id)).setNegativeButton("Cancel", null)
-                        .setItems((actions.map { it.first } + "Timesheet & pay estimate").toTypedArray()) { _, choice ->
+                        .setItems((actions.map { it.first } + "Timesheet & pay estimate" + "Hourly rate history").toTypedArray()) { _, choice ->
+                            if (choice > actions.size) {
+                                showHourlyHistory(id, name(id), id in staff)
+                                return@setItems
+                            }
                             if (choice == actions.size) {
                                 showTimesheet(id, name(id), range, now)
                                 return@setItems
@@ -3064,6 +3158,7 @@ class MainActivity : Activity() {
             premiumCard("›", "Business expenses", "Schedule monthly overheads and record practice payments") { showExpenses() }
             premiumCard("›", "Accountant export", "Custom date range • Preview and save practice reports") { showAccountantExport() }
             premiumCard("›", "Trends & payments", "Six-month cash flow, due dates and UK personal tax years") { showFinancialOverview() }
+            premiumCard("›", "Staff costs", "Saved hourly rates, wages and commission estimates") { showStaffCosts() }
             premiumCard("›", "Staff attendance", "Clock in, record breaks and review working hours") { showAttendance() }
             premiumCard("›", "Employee performance", "Appointment values, receipts and practice commission rates") { showEmployeePerformance() }
             premiumCard("›", "Business performance", "Compare monthly receipts, supplier payments and cash flow") { showBusinessPerformance() }
