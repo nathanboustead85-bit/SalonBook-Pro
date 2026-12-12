@@ -50,6 +50,14 @@ internal class PracticeLedger(directory: File) {
 
     data class Commission(val estimated: BigDecimal, val missing: Int)
 
+    data class ServiceOrder(val payments: List<Receipt>, val through: LocalDate) {
+        val customerId = payments.first().customerId
+        val day = payments.first().date
+        val gross = payments.sumOf { it.cash + it.card }
+        val refunds = payments.flatMap { it.refunds }.filter { it.date <= through }.sortedBy { it.date }
+        val net = gross - refunds.sumOf { it.cash + it.card }
+    }
+
     data class CustomerValue(val id: String, val days: Int, val last: LocalDate, val value: BigDecimal)
     data class Retention(val customers: List<CustomerValue>, val excluded: Int, val active: Int,
                          val returning: Int, val previous: Int, val retained: Int, val start: LocalDate) {
@@ -117,21 +125,24 @@ internal class PracticeLedger(directory: File) {
                 .digest("${id.length}:$id:${channel.name}:${contact.trim()}".toByteArray(Charsets.UTF_8))
                 .joinToString("") { "%02x".format(it) }
 
+        // Customer activity counts an appointment once. Cash reports still use each receipt date.
+        fun serviceOrders(rows: List<Receipt>, today: LocalDate): List<ServiceOrder> =
+            rows.filter { it.voided == null && it.staffId != PracticeShop.RETAIL && it.date <= today }
+                .groupBy { it.bookingId to it.customerId }.values.map { payments ->
+                    ServiceOrder(payments.sortedBy { it.date }, today)
+                }
+
         fun retention(rows: List<Receipt>, ids: Set<String>, today: LocalDate): Retention {
             val start = today.minusDays(89)
             val prior = start.minusDays(90)
-            val paid = rows.filter { it.voided == null && it.staffId != PracticeShop.RETAIL && it.date <= today }
-                .mapNotNull { row ->
-                    val net = row.refunds.filter { it.date <= today }.fold(row.cash + row.card) { n, r -> n - r.cash - r.card }
-                    if (net.signum() > 0) row to net else null
-                }
-            val linked = paid.filter { !it.first.customerId.isNullOrBlank() && it.first.customerId in ids }
+            val paid = serviceOrders(rows, today).filter { it.net.signum() > 0 }
+            val linked = paid.filter { !it.customerId.isNullOrBlank() && it.customerId in ids }
             var active = 0
             var returning = 0
             var previous = 0
             var retained = 0
-            val customers = linked.groupBy { requireNotNull(it.first.customerId) }.map { (id, entries) ->
-                val dates = entries.map { it.first.date }.toSet()
+            val customers = linked.groupBy { requireNotNull(it.customerId) }.map { (id, entries) ->
+                val dates = entries.map { it.day }.toSet()
                 val last = dates.maxOrNull()!!
                 val recent = last >= start
                 if (recent) {
@@ -142,7 +153,7 @@ internal class PracticeLedger(directory: File) {
                     previous++
                     if (recent) retained++
                 }
-                CustomerValue(id, dates.size, last, entries.sumOf { it.second })
+                CustomerValue(id, dates.size, last, entries.sumOf { it.net })
             }.sortedByDescending { it.value }
             return Retention(customers, paid.size - linked.size, active, returning, previous, retained, start)
         }

@@ -735,20 +735,21 @@ internal class ShopReports(private val state: PracticeShop.State) {
         val lines = state.sales.groupBy { "shop:" + it.orderId }
         val linked = mutableMapOf<String, MutableList<Purchase>>()
         var excluded = 0
-        fun add(row: PracticeLedger.Receipt, retail: Boolean) {
-            if (row.voided != null || row.date > today) return
-            val id = row.customerId
-            if (id.isNullOrBlank() || id !in ids) {
-                excluded++
-                return
-            }
-            val label = if (retail) lines.getValue(row.bookingId).joinToString("\n") { "${it.quantity} × ${it.name} • £${it.total}" }
-                else "Service payment"
-            linked.getOrPut(id) { mutableListOf() }.add(Purchase(row.date, retail, label, row.cash + row.card,
-                row.refunds.filter { it.date <= today }))
+        fun add(id: String?, purchase: Purchase) {
+            if (id.isNullOrBlank() || id !in ids) excluded++
+            else linked.getOrPut(id) { mutableListOf() }.add(purchase)
         }
-        services.filterNot { it.staffId == PracticeShop.RETAIL }.forEach { add(it, false) }
-        state.receipts().forEach { add(it, true) }
+        PracticeLedger.serviceOrders(services, today).forEach { order ->
+            val label = order.payments.joinToString("\n") { payment ->
+                val kind = if (payment.deposit) "Deposit" else "Service payment"
+                "$kind • ${payment.date} • £${(payment.cash + payment.card).setScale(2)}"
+            }
+            add(order.customerId, Purchase(order.day, false, label, order.gross, order.refunds))
+        }
+        state.receipts().filter { it.date <= today && it.voided == null }.forEach { row ->
+            val label = lines.getValue(row.bookingId).joinToString("\n") { "${it.quantity} × ${it.name} • £${it.total}" }
+            add(row.customerId, Purchase(row.date, true, label, row.cash + row.card, row.refunds.filter { it.date <= today }))
+        }
         return linked.map { (id, entries) -> CustomerPurchases(id, entries.sortedByDescending { it.day }) }
             .sortedByDescending { it.lifetime } to excluded
     }

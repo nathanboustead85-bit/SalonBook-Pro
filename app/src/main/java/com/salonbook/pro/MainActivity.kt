@@ -2562,7 +2562,7 @@ class MainActivity : Activity() {
                 list.addHeaderView(TextView(this).apply {
                     setTextColor(BoustioDesign.deepTeal)
                     setPadding(dp(18), dp(12), dp(18), dp(12))
-                    text = "Lifetime revenue after refunds through $today\nUnlinked or unavailable orders excluded • $excluded\n" +
+                    text = "Lifetime revenue after refunds through $today\nEach appointment counts once on its first payment date.\nUnlinked or unavailable orders excluded • $excluded\n" +
                         if (customers.isEmpty()) "Select a customer when recording a practice sale or service payment."
                         else "Tap a customer to review purchases and refunds."
                 }, null, false)
@@ -2609,14 +2609,14 @@ class MainActivity : Activity() {
                         append("\nRetained from prior 90 days ${result.retained} of ${result.previous} (${result.percent(result.retained, result.previous)})")
                         append("\nInactive for 90+ days • ${result.inactive.size}")
                         append("\nAverage lifetime service value " + (result.average?.let { "£$it" } ?: "Unavailable"))
-                        append("\n\nReturning customers paid on at least two distinct dates, including one in this period. Values cover linked practice service payments after refunds. Fully refunded payments and Shop orders are excluded.")
-                        append("\nUnlinked or unavailable receipts excluded • ${result.excluded}")
+                        append("\n\nReturning customers have orders on at least two dates, including one in this period. Each appointment counts on its first payment date. Values include later instalments and refunds. Fully refunded orders and Shop sales are excluded.")
+                        append("\nUnlinked or unavailable orders excluded • ${result.excluded}")
                         if (shown.isEmpty()) append("\nNo matching customers. Link customers when saving practice receipts.")
                     }
                 }, null, false)
                 list.adapter = ArrayAdapter(this, android.R.layout.simple_list_item_1, shown.map {
                     directory.getValue(it.id) + " • " + it.id.takeLast(6) +
-                        "\nLifetime £${it.value.setScale(2)} • ${it.days} payment days\nLast paid ${it.last}"
+                        "\nLifetime £${it.value.setScale(2)} • ${it.days} order days\nLast order ${it.last}"
                 })
                 AlertDialog.Builder(this).setTitle(if (inactiveOnly) "Inactive customers" else "Customer retention")
                     .setView(list).setNegativeButton("Close", null)
