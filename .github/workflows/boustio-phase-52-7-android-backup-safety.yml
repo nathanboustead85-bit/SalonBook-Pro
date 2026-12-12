@@ -29,4 +29,4 @@ jobs:
       - name: Run all relevant Android source safeguards
         run: node --test tests/phase524_android_restore_safety.test.cjs tests/phase525_android_build_safety.test.cjs tests/phase527_android_backup_isolation.test.cjs
       - name: Compile Android release Kotlin without publishing or installing
-        run: gradle --no-daemon :app:compileReleaseKotlin
+        run: gradle --no-daemon :app:compileStandardReleaseKotlin :app:compileIsolatedReleaseKotlin
