@@ -765,6 +765,7 @@ class MainActivity : Activity() {
         fun export(report: ShopReports.Report) {
             val available = when (report) {
                 ShopReports.Report.STOCK, ShopReports.Report.PERFORMANCE -> state.products.isNotEmpty()
+                ShopReports.Report.INVOICES -> state.invoices.isNotEmpty()
                 ShopReports.Report.SUPPLIERS -> state.suppliers.isNotEmpty()
                 ShopReports.Report.ORDERS -> state.orders.isNotEmpty()
                 ShopReports.Report.MONTHS -> months.isNotEmpty()
@@ -784,7 +785,7 @@ class MainActivity : Activity() {
                 }.show()
         }
         val summary = buildString {
-            append("Practice estimates use the unit cost saved at order time and the month each delivery arrived. Supplier payments are not tracked.")
+            append("Practice estimates use the unit cost saved at order time and the month each delivery arrived. See Supplier invoices for separately recorded practice payments.")
             if (months.isEmpty()) append("\n\nNo purchase order deliveries recorded.")
             val format = java.time.format.DateTimeFormatter.ofPattern("MMMM yyyy", Locale.UK)
             months.forEach { month ->
@@ -848,6 +849,131 @@ class MainActivity : Activity() {
                     else -> AlertDialog.Builder(this).setTitle("Choose a Shop report")
                         .setItems(options.map { it.title }.toTypedArray()) { _, selected -> export(options[selected]) }
                         .setNegativeButton("Cancel", null).show()
+                }
+            }.setNegativeButton("Close", null).show()
+    }
+
+    private fun showSupplierInvoices() {
+        if (packageName != "com.salonbook.pro.isolated") return
+        val shop = PracticeShop(noBackupFilesDir)
+        val state = runCatching { shop.read() }.getOrElse {
+            message("Unable to read Shop data. No changes made.")
+            return
+        }
+        val day = java.time.LocalDate.now()
+        fun money(value: java.math.BigDecimal) = "£" + value.setScale(2).toPlainString()
+        fun summary(rows: List<PracticeShop.Invoice>): String {
+            val balance = rows.sumOf { it.balance }
+            val overdue = rows.filter { it.due < day }.sumOf { it.balance }
+            return "${money(balance)} due • ${money(overdue)} overdue"
+        }
+        val vendors = state.suppliers.sortedBy { it.name.lowercase(Locale.UK) }
+        if (vendors.isEmpty()) {
+            message("Add a supplier in Suppliers & orders first.")
+            return
+        }
+        val invoices = state.invoices.groupBy { it.supplierId }
+        val vendorLabels = vendors.map { vendor ->
+            "${vendor.name}\n${summary(invoices[vendor.id].orEmpty())}"
+        }
+        AlertDialog.Builder(this).setTitle("Practice invoices\n" + summary(state.invoices))
+            .setItems(vendorLabels.toTypedArray()) { _, selected ->
+                val vendor = vendors[selected]
+                val rows = invoices[vendor.id].orEmpty().sortedWith(
+                    compareBy<PracticeShop.Invoice> { it.balance.signum() == 0 }.thenBy { it.due })
+                val orders = state.groups.filter { it.lines.first().supplierId == vendor.id }.reversed()
+                val list = ListView(this)
+                val panel = AlertDialog.Builder(this).setTitle(vendor.name)
+                    .setNegativeButton("Close", null).setPositiveButton("Add invoice", null)
+                if (rows.isEmpty()) panel.setMessage("No invoices recorded. Practice only. No payments are sent.")
+                else {
+                    list.adapter = ArrayAdapter(this, android.R.layout.simple_list_item_1, rows.map {
+                        "${it.number} • ${it.status(day)} • Due ${it.due}\n${money(it.balance)} remaining of ${money(it.amount)}"
+                    })
+                    panel.setView(list)
+                }
+                val dialog = panel.show()
+                fun refresh() { dialog.dismiss(); showSupplierInvoices() }
+                fun amountField() = EditText(this).apply {
+                    hint = "Amount (£)"
+                    inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL
+                    isSaveEnabled = false
+                }
+                dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                    val form = LinearLayout(this).apply {
+                        orientation = LinearLayout.VERTICAL
+                        setPadding(dp(18), dp(10), dp(18), dp(10))
+                    }
+                    fun field(caption: String, value: String = ""): EditText {
+                        form.addView(TextView(this).apply { text = caption; setTextColor(BoustioDesign.deepTeal) })
+                        return EditText(this).apply { setSingleLine(); setText(value); form.addView(this) }
+                    }
+                    val number = field("Invoice number")
+                    val issued = field("Issued (YYYY-MM-DD)", day.toString())
+                    val due = field("Due (YYYY-MM-DD)")
+                    val amount = amountField()
+                    form.addView(amount)
+                    val options = listOf("No linked order") + orders.map {
+                        val line = it.lines.first()
+                        "#${line.reference.take(8)} • ${line.day} • ${it.lines.size} product(s)"
+                    }
+                    val link = Spinner(this).apply {
+                        adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, options)
+                        form.addView(this)
+                    }
+                    val editor = AlertDialog.Builder(this).setTitle("Practice invoice")
+                        .setView(ScrollView(this).apply { addView(form) }).setNegativeButton("Cancel", null)
+                        .setPositiveButton("Save", null).show()
+                    editor.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener save@{
+                        val code = number.text.toString().trim()
+                        val start = runCatching { java.time.LocalDate.parse(issued.text.toString().trim()) }.getOrNull()
+                        val end = runCatching { java.time.LocalDate.parse(due.text.toString().trim()) }.getOrNull()
+                        val total = DiaryReporting.tillAmount(amount.text.toString())
+                        when {
+                            code.isBlank() || code.length > 80 -> number.error = "Enter up to 80 characters"
+                            rows.any { it.number.equals(code, true) } -> number.error = "Already recorded for this supplier"
+                            start == null || start > day -> issued.error = "Enter a valid date up to today"
+                            end == null || end < start -> due.error = "Enter a date on or after issue"
+                            total == null || total.signum() <= 0 -> amount.error = "Enter a positive amount in pounds"
+                            else -> {
+                                val order = orders.getOrNull(link.selectedItemPosition - 1)?.lines?.first()?.reference.orEmpty()
+                                runCatching { shop.addInvoice(PracticeShop.Invoice(vendor.id, code, start, end, total, order)) }
+                                    .onFailure { message("Unable to save. Check existing invoices."); return@save }
+                                editor.dismiss()
+                                refresh()
+                            }
+                        }
+                    }
+                }
+                list.setOnItemClickListener { _, _, index, _ ->
+                    val invoice = rows[index]
+                    val details = buildString {
+                        append("Issued ${invoice.issued} • Due ${invoice.due}")
+                        if (invoice.order.isNotEmpty()) append("\nOrder #${invoice.order.take(8)}")
+                        append("\nTotal ${money(invoice.amount)} • Paid ${money(invoice.paid)}")
+                        invoice.payments.sortedBy { it.day }.forEach { append("\n${it.day} • ${money(it.amount)}") }
+                        append("\nBalance ${money(invoice.balance)}")
+                    }
+                    val entry = AlertDialog.Builder(this).setTitle(invoice.number).setMessage(details)
+                        .setNegativeButton("Close", null)
+                    if (invoice.balance.signum() > 0) entry.setPositiveButton("Record payment") { _, _ ->
+                        val amount = amountField()
+                        val payment = AlertDialog.Builder(this).setTitle("Practice payment")
+                            .setMessage("${vendor.name} • ${invoice.number}\nBalance ${money(invoice.balance)}\nRecorded for $day. No money moves.")
+                            .setView(amount).setNegativeButton("Cancel", null).setPositiveButton("Record", null).show()
+                        payment.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                            val value = DiaryReporting.tillAmount(amount.text.toString())
+                            if (value == null || value.signum() <= 0 || value > invoice.balance) {
+                                amount.error = "Enter £0.01 to ${money(invoice.balance)}"
+                            } else {
+                                runCatching { shop.recordPayment(invoice, PracticeShop.Payment(day, value)) }
+                                    .onFailure { message("Payment not recorded. Check the current balance.") }
+                                payment.dismiss()
+                                refresh()
+                            }
+                        }
+                    }
+                    entry.show()
                 }
             }.setNegativeButton("Close", null).show()
     }
@@ -2163,6 +2289,7 @@ class MainActivity : Activity() {
         if (packageName == "com.salonbook.pro.isolated") {
             premiumCard("›", "Boustio Shop", "Products, stock alerts and practice sales") { showShop() }
             premiumCard("›", "Suppliers & orders", "Local purchase orders and partial deliveries") { showPurchasing() }
+            premiumCard("›", "Supplier invoices", "Practice payments, due dates and balances") { showSupplierInvoices() }
             premiumCard("›", "Shop reports", "Best sellers, stock review, delivery costs and CSV exports") { showShopReports() }
         }
         premiumCard("›", "Business profile", "Edit local business details") { businessProfile() }

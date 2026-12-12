@@ -427,4 +427,66 @@ class PracticeShopTest {
         assertEquals(ShopReports.Availability.SLOW, score(5, listOf(opening), 1))
         assertEquals(ShopReports.Availability.ACTIVE, score(5, listOf(opening), 2))
     }
+
+    @Test fun practiceInvoicePaymentsPersistAndStaySeparateFromSalesAndStock() {
+        val shop = PracticeShop(storage.root)
+        shop.saveSupplier(null, supplier)
+        shop.update(null, product)
+        shop.order(supplier, product, 2)
+        val original = shop.read()
+        assertTrue(original.invoices.isEmpty())
+        val date = LocalDate.now()
+        val bill = PracticeShop.Invoice(supplier.id, "INV-10", date.minusDays(5), date,
+            "30.10".toBigDecimal(), original.orders.single().reference)
+        shop.addInvoice(bill)
+        assertEquals("Due today", bill.status(date))
+        val first = PracticeShop.Payment(date.minusDays(1), "10.05".toBigDecimal())
+        shop.recordPayment(bill, first)
+        val partial = PracticeShop(storage.root).read().invoices.single()
+        assertEquals("20.05", partial.balance.toPlainString())
+        assertEquals("Overdue", partial.status(date.plusDays(1)))
+        assertEquals("Part paid", partial.status(date.minusDays(1)))
+        assertThrows(IllegalArgumentException::class.java) { shop.recordPayment(bill, first) }
+        assertThrows(IllegalArgumentException::class.java) {
+            shop.recordPayment(partial, PracticeShop.Payment(date, "20.06".toBigDecimal()))
+        }
+        assertEquals(partial, shop.read().invoices.single())
+        shop.recordPayment(partial, PracticeShop.Payment(date, partial.balance))
+        shop.receive(original.orders.single(), 1)
+        val result = shop.read()
+        val paid = result.invoices.single()
+        assertEquals("Paid", paid.status(date.plusDays(1)))
+        assertEquals("0.00", paid.balance.toPlainString())
+        assertEquals(2, paid.payments.size)
+        assertEquals(6, result.products.single().stock)
+        assertTrue(result.receipts().isEmpty())
+        val csv = requireNotNull(ShopReports(result).csv(ShopReports.Report.INVOICES, date))
+        assertTrue(csv.contains(",30.10,30.10,0.00,"))
+        assertFalse(csv.contains(supplier.contact))
+    }
+
+    @Test fun supplierInvoiceOwnershipAndDatesAreValidated() {
+        val shop = PracticeShop(storage.root)
+        val other = supplier.copy(id = "second", name = "Other")
+        shop.saveSupplier(null, supplier)
+        shop.saveSupplier(null, other)
+        shop.update(null, product)
+        shop.order(supplier, product, 1)
+        val date = LocalDate.now()
+        val bill = PracticeShop.Invoice(supplier.id, "ABC", date, date, "5.00".toBigDecimal())
+        shop.addInvoice(bill)
+        assertThrows(IllegalArgumentException::class.java) { shop.addInvoice(bill.copy(number = "abc")) }
+        assertThrows(IllegalArgumentException::class.java) { bill.copy(due = date.minusDays(1)) }
+        assertThrows(IllegalArgumentException::class.java) {
+            shop.addInvoice(bill.copy(supplierId = other.id, order = shop.read().orders.single().reference))
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            shop.recordPayment(bill, PracticeShop.Payment(date.minusDays(1), bill.amount))
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            shop.recordPayment(bill, PracticeShop.Payment(date.plusDays(1), bill.amount))
+        }
+        shop.addInvoice(bill.copy(supplierId = other.id))
+        assertEquals(2, shop.read().invoices.size)
+    }
 }

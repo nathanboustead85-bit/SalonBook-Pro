@@ -89,6 +89,29 @@ internal class PracticeShop(directory: File) {
         }
     }
 
+    data class Payment(val day: LocalDate, val amount: BigDecimal) {
+        init { require(amount.signum() > 0 && amount.scale() == 2 && amount <= BigDecimal("999999999.99")) }
+    }
+
+    data class Invoice(val supplierId: String, val number: String, val issued: LocalDate,
+                       val due: LocalDate, val amount: BigDecimal, val order: String = "",
+                       val payments: List<Payment> = emptyList()) {
+        val paid = payments.fold(BigDecimal("0.00")) { total, payment -> total + payment.amount }
+        val balance = amount - paid
+        init {
+            require(number.isNotBlank() && number == number.trim() && number.length <= 80 && number.none { it.isISOControl() })
+            require(due >= issued && amount.scale() == 2 && amount.signum() > 0 && amount <= BigDecimal("999999999.99"))
+            require(balance.signum() >= 0 && payments.all { it.day >= issued })
+        }
+        fun status(today: LocalDate) = when {
+            balance.signum() == 0 -> "Paid"
+            due < today -> "Overdue"
+            due == today -> "Due today"
+            paid.signum() > 0 -> "Part paid"
+            else -> "Unpaid"
+        }
+    }
+
     data class Purchase(val id: String, val day: LocalDate, val supplierId: String, val productId: String,
                         val units: Int, val received: Int = 0, val cancelled: Boolean = false,
                         val reference: String = id, val unitCost: BigDecimal? = null) {
@@ -123,7 +146,8 @@ internal class PracticeShop(directory: File) {
     }
 
     data class State(val products: List<Product>, val sales: List<Sale>, val movements: List<Movement> = emptyList(),
-                     val suppliers: List<Supplier> = emptyList(), val orders: List<Purchase> = emptyList()) {
+                     val suppliers: List<Supplier> = emptyList(), val orders: List<Purchase> = emptyList(),
+                     val invoices: List<Invoice> = emptyList()) {
         val groups = orders.groupBy { it.reference }.values.map { PurchaseGroup(it) }
         fun suggested(product: Product): Int {
             val target = minOf(999999, product.threshold + 1)
@@ -134,6 +158,11 @@ internal class PracticeShop(directory: File) {
         init {
             val vendors = suppliers.map { it.id }.toSet()
             require(vendors.size == suppliers.size)
+            val orderOwners = orders.associate { it.reference to it.supplierId }
+            require(invoices.distinctBy { it.supplierId to it.number.lowercase(Locale.ROOT) }.size == invoices.size)
+            invoices.forEach {
+                require(it.supplierId in vendors && (it.order.isEmpty() || orderOwners[it.order] == it.supplierId))
+            }
             require(suppliers.map { it.name.trim().lowercase(Locale.ROOT) }.distinct().size == suppliers.size)
             val items = products.map { it.id }.toSet()
             val purchases = orders.associateBy { it.id }
@@ -219,6 +248,19 @@ internal class PracticeShop(directory: File) {
     fun read(): State {
         if (Files.notExists(file.toPath())) return State(emptyList(), emptyList())
         val root = JSONObject(file.readText())
+        val bills = if (root.has("invoices")) root.getJSONArray("invoices") else JSONArray()
+        fun JSONObject.pounds() = requireNotNull(DiaryReporting.tillAmount(get("amount") as String))
+        val invoices = List(bills.length()) { i ->
+            val bill = bills.getJSONObject(i)
+            val entries = bill.getJSONArray("payments")
+            val payments = List(entries.length()) { j ->
+                val entry = entries.getJSONObject(j)
+                Payment(LocalDate.parse(entry.get("day") as String), entry.pounds())
+            }
+            Invoice(bill.get("supplier") as String, bill.get("number") as String,
+                LocalDate.parse(bill.get("issued") as String), LocalDate.parse(bill.get("due") as String),
+                bill.pounds(), bill.get("order") as String, payments)
+        }
         val vendors = if (root.has("suppliers")) root.getJSONArray("suppliers") else JSONArray()
         val purchases = if (root.has("orders")) root.getJSONArray("orders") else JSONArray()
         val suppliers = List(vendors.length()) { i ->
@@ -260,7 +302,7 @@ internal class PracticeShop(directory: File) {
                     get("name") as String, amount(), get("quantity") as Int, get("card") as Boolean,
                     if (has("order")) get("order") as String else get("id") as String, returns, unitCost())
             }
-        }, movements, suppliers, orders)
+        }, movements, suppliers, orders, invoices)
     }
 
     fun update(previous: Product?, product: Product, reason: Reason = Reason.COUNT) = synchronized(PracticeShop::class.java) {
@@ -346,7 +388,30 @@ internal class PracticeShop(directory: File) {
         write(state.copy(orders = state.orders.map { if (it == order) it.copy(cancelled = true) else it }))
     }
 
+    fun addInvoice(invoice: Invoice) = synchronized(PracticeShop::class.java) {
+        val state = read()
+        require(invoice.payments.isEmpty() && invoice.issued <= LocalDate.now())
+        write(state.copy(invoices = state.invoices + invoice))
+    }
+
+    fun recordPayment(invoice: Invoice, payment: Payment) = synchronized(PracticeShop::class.java) {
+        val state = read()
+        require(invoice in state.invoices && payment.day <= LocalDate.now())
+        val updated = invoice.copy(payments = invoice.payments + payment)
+        write(state.copy(invoices = state.invoices.map { if (it == invoice) updated else it }))
+    }
+
     private fun write(state: State) {
+        val bills = JSONArray()
+        state.invoices.forEach { invoice ->
+            val payments = JSONArray()
+            invoice.payments.forEach { payment ->
+                payments.put(JSONObject().put("day", payment.day.toString()).put("amount", payment.amount.toPlainString()))
+            }
+            bills.put(JSONObject().put("supplier", invoice.supplierId).put("number", invoice.number)
+                .put("issued", invoice.issued.toString()).put("due", invoice.due.toString())
+                .put("amount", invoice.amount.toPlainString()).put("order", invoice.order).put("payments", payments))
+        }
         val vendors = JSONArray()
         state.suppliers.forEach {
             vendors.put(JSONObject().put("id", it.id).put("name", it.name).put("contact", it.contact))
@@ -379,7 +444,7 @@ internal class PracticeShop(directory: File) {
                 .put("reason", event.reason.name).put("order", event.order))
         }
         val json = JSONObject().put("products", products).put("sales", sales).put("movements", log)
-            .put("suppliers", vendors).put("orders", purchases)
+            .put("suppliers", vendors).put("orders", purchases).put("invoices", bills)
         val temp = File.createTempFile("shop-", ".tmp", file.parentFile)
         try {
             temp.outputStream().use { it.write(json.toString().toByteArray()); it.fd.sync() }
@@ -395,7 +460,7 @@ internal class ShopReports(private val state: PracticeShop.State) {
     enum class Report(val title: String, val request: Int) {
         STOCK("Stock valuation", 7192), SUPPLIERS("Supplier summary", 7193),
         ORDERS("Purchase order lines", 7194), MONTHS("Monthly delivery costs", 7195),
-        PERFORMANCE("Product performance • 30 days", 7196)
+        PERFORMANCE("Product performance • 30 days", 7196), INVOICES("Supplier invoices", 7197)
     }
 
     data class Month(val month: java.time.YearMonth, val units: Long,
@@ -506,6 +571,14 @@ internal class ShopReports(private val state: PracticeShop.State) {
                     row(line.reference, line.day, suppliers.getValue(line.supplierId), products.getValue(line.productId),
                         line.units, line.received, line.outstanding, line.units - line.received - line.outstanding,
                         line.unitCost, cost(line, line.units), cost(line, line.received), cost(line, line.outstanding))
+                }
+            }
+            Report.INVOICES -> {
+                out.append("Mode,Supplier,Invoice,Order,Issued,Due,Amount GBP,Paid GBP,Balance GBP,Status,As of\r\n")
+                val names = state.suppliers.associate { it.id to it.name }
+                state.invoices.forEach { bill ->
+                    row(names.getValue(bill.supplierId), bill.number, bill.order, bill.issued, bill.due,
+                        bill.amount, bill.paid, bill.balance, bill.status(today), today)
                 }
             }
             Report.PERFORMANCE -> {
