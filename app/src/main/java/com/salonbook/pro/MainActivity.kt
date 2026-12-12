@@ -100,6 +100,8 @@ class MainActivity : Activity() {
             "Settings" -> showBusinessSettings()
             "Appointments" -> showAppointments()
             "Hub" -> showBusinessHub()
+            "Storefront" -> showStorefront()
+            "Collections" -> showStorefront(true)
             "Preview" -> showFeaturePreview(preview.orEmpty())
             else -> showDashboard()
         }
@@ -1623,6 +1625,124 @@ class MainActivity : Activity() {
         }
     }
 
+    private val collectionBasket = linkedMapOf<PracticeShop.Product, Int>()
+
+    private fun showStorefront(manage: Boolean = false) {
+        if (packageName != "com.salonbook.pro.isolated") return
+        val shop = PracticeShop(noBackupFilesDir)
+        val state = runCatching { shop.read() }.getOrElse {
+            message("Unable to read the shop. Orders are blocked.")
+            return
+        }
+        activeScreen = if (manage) "Collections" else "Storefront"
+        activePreview = ""
+        screen(if (manage) "Collection orders" else "Boustio Shop")
+        text("Practice only • Collect in salon • No online orders or real payments")
+        fun price(n: java.math.BigDecimal) = "£" + n.toPlainString()
+        fun reference(order: PracticeShop.Pickup) = order.id.take(8).uppercase(Locale.UK)
+        if (manage) {
+            val queue = state.pickups.asReversed().sortedBy { !it.active }
+            sectionLabel("${queue.count { it.active }} awaiting collection")
+            if (queue.isEmpty()) text("Place a practice order in the storefront to see it here.")
+            for (order in queue) {
+                val summary = order.lines.joinToString("\n") {
+                    "${it.units} × ${it.name} • ${price(it.price * it.units.toBigDecimal())}"
+                }
+                val title = "#${reference(order)} • ${order.stage.name.lowercase(Locale.UK)}"
+                fun change(next: PracticeShop.Stage, card: Boolean? = null) {
+                    runCatching { shop.progress(order, next, card) }
+                        .onFailure { message("Order changed or unavailable. Review the queue.") }
+                    showStorefront(true)
+                }
+                premiumCard("›", title, "${order.day} • ${price(order.total)}\n$summary") {
+                    val dialog = AlertDialog.Builder(this).setTitle(title)
+                        .setMessage("$summary\n\nTotal ${price(order.total)}")
+                        .setNegativeButton("Close", null)
+                    if (order.active) {
+                        dialog.setNeutralButton("Cancel order") { _, _ ->
+                            AlertDialog.Builder(this).setTitle("Release stock for #${reference(order)}?")
+                                .setNegativeButton("Keep order", null)
+                                .setPositiveButton("Cancel order") { _, _ -> change(PracticeShop.Stage.CANCELLED) }.show()
+                        }
+                        if (order.stage == PracticeShop.Stage.PLACED) {
+                            dialog.setPositiveButton("Mark ready") { _, _ -> change(PracticeShop.Stage.READY) }
+                        } else {
+                            dialog.setPositiveButton("Collect") { _, _ ->
+                                AlertDialog.Builder(this).setTitle("Record ${price(order.total)} practice sale?")
+                                    .setMessage("Collection reduces stock and adds one receipt. No money moves.")
+                                    .setNegativeButton("Back", null)
+                                    .setNeutralButton("Cash") { _, _ -> change(PracticeShop.Stage.COLLECTED, false) }
+                                    .setPositiveButton("Card") { _, _ -> change(PracticeShop.Stage.COLLECTED, true) }.show()
+                            }
+                        }
+                    }
+                    dialog.show()
+                }
+            }
+        } else {
+            val basket = collectionBasket
+            if (basket.any { (p, n) -> p !in state.products || n > state.available(p) }) {
+                basket.clear()
+                text("Availability changed. Choose your items again.")
+            }
+            val total = basket.entries.fold(java.math.BigDecimal("0.00")) { sum, (p, n) ->
+                sum + p.price * n.toBigDecimal()
+            }
+            sectionLabel("Your basket • ${price(total)}")
+            if (basket.isEmpty()) text("Choose a product below to add it to your basket.")
+            else {
+                val detail = basket.entries.joinToString("\n") { (p, n) ->
+                    "$n × ${p.name} • ${price(p.price * n.toBigDecimal())}"
+                }
+                premiumCard("›", "Review collection order", detail) {
+                    val snapshot = basket.toMap()
+                    AlertDialog.Builder(this).setTitle("Reserve for ${price(total)}?")
+                        .setMessage("$detail\n\nStock will be held until collection or cancellation.")
+                        .setNegativeButton("Keep shopping", null)
+                        .setNeutralButton("Clear basket") { _, _ -> basket.clear(); showStorefront() }
+                        .setPositiveButton("Reserve") { _, _ ->
+                            val order = runCatching { shop.reserve(snapshot) }.getOrNull()
+                            if (order != null) basket.clear()
+                            showStorefront()
+                            if (order == null) message("Cannot reserve. Check stock and try again.")
+                            else AlertDialog.Builder(this).setTitle("Reserved • #${reference(order)}")
+                                .setMessage("$detail\n\n${price(total)} due at collection. Keep this reference.")
+                                .setPositiveButton("Done", null).show()
+                        }.show()
+                }
+            }
+            if (state.products.isEmpty()) text("Add products in Boustio Shop to preview your range.")
+            state.products.sortedBy { it.name.lowercase(Locale.UK) }.groupBy { it.category.ifBlank { "Shop essentials" } }
+                .forEach { (category, products) ->
+                    sectionLabel(category)
+                    for (p in products) {
+                        val available = state.available(p)
+                        val count = basket[p] ?: 0
+                        val label = if (available == 0) "Sold out" else "$available available • $count in basket"
+                        premiumCard(if (count > 0) "✓" else "+", p.name, "${price(p.price)} • $label") {
+                            if (available == 0) { message("Sold out"); return@premiumCard }
+                            val entry = EditText(this).apply {
+                                inputType = android.text.InputType.TYPE_CLASS_NUMBER
+                                setText(maxOf(1, count).toString())
+                                selectAll()
+                            }
+                            val dialog = AlertDialog.Builder(this).setTitle(p.name)
+                                .setMessage("Quantity • up to $available at ${price(p.price)} each").setView(entry)
+                                .setNegativeButton("Back", null).setPositiveButton("Update basket", null)
+                            if (count > 0) dialog.setNeutralButton("Remove") { _, _ -> basket.remove(p); showStorefront() }
+                            val shown = dialog.show()
+                            shown.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                                val n = entry.text.toString().toIntOrNull()
+                                if (n == null || n !in 1..available) entry.error = "Enter 1 to $available"
+                                else { basket[p] = n; shown.dismiss(); showStorefront() }
+                            }
+                        }
+                    }
+                }
+        }
+        button("Business hub") { showBusinessHub() }
+    }
+
     private fun showShop() {
         if (packageName != "com.salonbook.pro.isolated") return
         val shop = PracticeShop(noBackupFilesDir)
@@ -1714,7 +1834,7 @@ class MainActivity : Activity() {
                 list.adapter = ArrayAdapter(this, android.R.layout.simple_list_item_1, visibleProducts.map {
                     val status = when { it.stock == 0 -> "Out of stock"; it.low -> "Low stock"; else -> "In stock" }
                     val details = listOf(it.category, it.barcode).filter { part -> part.isNotEmpty() }.joinToString(" • ")
-                    "${it.name} • £${it.price.toPlainString()}\n$status • ${it.stock} units • Alert at ${it.threshold}" +
+                    "${it.name} • £${it.price.toPlainString()}\n$status • ${it.stock} units • ${state.available(it)} available • Alert at ${it.threshold}" +
                         if (details.isEmpty()) "" else "\n$details"
                 })
                 search.error = if (visibleProducts.isEmpty()) "No matching products" else null
@@ -1860,7 +1980,7 @@ class MainActivity : Activity() {
                 orientation = LinearLayout.VERTICAL
                 setPadding(dp(20), dp(8), dp(20), dp(8))
             }
-            val fields = products.filter { it.stock > 0 }.associateWith { product ->
+            val fields = products.filter { state.available(it) > 0 }.associateWith { product ->
                 val label = heading("${product.name} • £${product.price.toPlainString()}").apply {
                     setPadding(0, dp(8), 0, 0)
                 }
@@ -1869,7 +1989,7 @@ class MainActivity : Activity() {
                     id = android.view.View.generateViewId()
                     label.labelFor = id
                     inputType = android.text.InputType.TYPE_CLASS_NUMBER
-                    hint = "Quantity • ${product.stock} available"
+                    hint = "Quantity • ${state.available(product)} available"
                     form.addView(this)
                 }
             }
@@ -1880,8 +2000,8 @@ class MainActivity : Activity() {
                 val chosen = linkedMapOf<PracticeShop.Product, Int>()
                 for ((product, field) in fields) {
                     val count = field.text.toString().ifBlank { "0" }.toIntOrNull()
-                    if (count == null || count !in 0..product.stock) {
-                        field.error = "Enter 0 to ${product.stock}"
+                    if (count == null || count !in 0..state.available(product)) {
+                        field.error = "Enter 0 to ${state.available(product)}"
                         field.requestFocus()
                         return@review
                     }
@@ -1919,15 +2039,15 @@ class MainActivity : Activity() {
                 selectAll()
             }
             val actions = AlertDialog.Builder(this).setTitle(product.name)
-                .setMessage("£${product.price.toPlainString()} each • ${product.stock} available")
+                .setMessage("£${product.price.toPlainString()} each • ${state.available(product)} available")
                 .setNeutralButton("Edit stock / price") { _, _ -> editProduct(product) }
                 .setNegativeButton("Close", null)
-            if (product.stock > 0) actions.setView(quantity).setPositiveButton("Sell", null)
+            if (state.available(product) > 0) actions.setView(quantity).setPositiveButton("Sell", null)
             val sale = actions.show()
-            if (product.stock > 0) sale.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            if (state.available(product) > 0) sale.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
                 val count = quantity.text.toString().toIntOrNull()
-                if (count == null || count !in 1..product.stock) {
-                    quantity.error = "Choose 1 to ${product.stock}"
+                if (count == null || count !in 1..state.available(product)) {
+                    quantity.error = "Choose 1 to ${state.available(product)}"
                     return@setOnClickListener
                 }
                 val total = product.price.multiply(count.toBigDecimal())
@@ -4323,6 +4443,8 @@ class MainActivity : Activity() {
             premiumCard("›", "Campaign calendar", "Plan offers and review practice results") { showCampaignCalendar() }
             sectionLabel("Shop and suppliers")
             premiumCard("›", "Boustio Shop", "Products, stock alerts and practice sales") { showShop() }
+            premiumCard("+", "Shop storefront", "Browse products and try a local collection order") { showStorefront() }
+            premiumCard("›", "Collection orders", "Prepare, collect or cancel practice orders") { showStorefront(true) }
             premiumCard("›", "Shop reconciliation", "Check stock movements, receipts, gross profit and supplier balances") { showShopReconciliation() }
             premiumCard("›", "Shop reports", "Best sellers, stock review, delivery costs and CSV exports") { showShopReports() }
             premiumCard("›", "Suppliers & orders", "Local purchase orders and partial deliveries") { showPurchasing() }

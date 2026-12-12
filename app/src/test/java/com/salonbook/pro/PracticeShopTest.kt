@@ -9,6 +9,61 @@ class PracticeShopTest {
     private val product = PracticeShop.Product("id", "Conditioner", "5.25".toBigDecimal(), 5, 2)
     private val day = LocalDate.parse("2026-12-11")
 
+    @Test fun pickupReservesAcrossRestartWithoutRevenueAndReleasesOnce() {
+        val shop = PracticeShop(storage.root)
+        shop.update(null, product)
+        val placed = shop.reserve(mapOf(product to 4))
+        val held = PracticeShop(storage.root).read()
+        assertEquals(placed, held.pickups.single())
+        assertEquals(1, held.available(product))
+        assertEquals(5, held.products.single().stock)
+        assertTrue(held.receipts().isEmpty())
+        assertThrows(IllegalArgumentException::class.java) { shop.sell(product, 2, false) }
+        assertThrows(IllegalArgumentException::class.java) { shop.reserve(mapOf(product to 2)) }
+        assertThrows(IllegalArgumentException::class.java) { shop.update(product, product.copy(stock = 3)) }
+        assertThrows(IllegalArgumentException::class.java) { shop.progress(placed, PracticeShop.Stage.COLLECTED, true) }
+        assertEquals(held, shop.read())
+        shop.progress(placed, PracticeShop.Stage.CANCELLED)
+        assertEquals(5, shop.read().available(product))
+        assertThrows(IllegalArgumentException::class.java) { shop.progress(placed, PracticeShop.Stage.READY) }
+        assertTrue(shop.read().sales.isEmpty())
+    }
+
+    @Test fun collectionUsesReservedPricesAndCreatesOneRefundableReceipt() {
+        val shop = PracticeShop(storage.root)
+        val other = product.copy(id = "b", name = "Shampoo")
+        shop.update(null, product)
+        shop.update(null, other)
+        val placed = shop.reserve(linkedMapOf(product to 2, other to 1))
+        assertEquals("15.75".toBigDecimal(), placed.total)
+        shop.update(product, product.copy(price = "8.00".toBigDecimal()))
+        shop.progress(placed, PracticeShop.Stage.READY)
+        val ready = shop.read().pickups.single()
+        assertThrows(IllegalArgumentException::class.java) { shop.progress(placed, PracticeShop.Stage.CANCELLED) }
+        shop.progress(ready, PracticeShop.Stage.COLLECTED, false)
+        val done = PracticeShop(storage.root).read()
+        assertEquals(1, done.receipts().size)
+        assertEquals(placed.total, done.sales.sumOf { it.total })
+        assertEquals(listOf(3, 4), done.products.map { done.available(it) })
+        assertEquals(2, done.movements.count { it.reason == PracticeShop.Reason.SALE })
+        assertThrows(IllegalArgumentException::class.java) { shop.progress(ready, PracticeShop.Stage.COLLECTED, false) }
+        shop.refund(done.sales.first(), 1, true)
+        assertEquals(4, shop.read().products.first().stock)
+        assertEquals(PracticeShop.Stage.COLLECTED, shop.read().pickups.single().stage)
+    }
+
+    @Test fun pickupFailureLeavesEntireBasketUnreserved() {
+        val shop = PracticeShop(storage.root)
+        val other = product.copy(id = "b", name = "Shampoo")
+        shop.update(null, product)
+        shop.update(null, other)
+        val before = shop.read()
+        assertThrows(IllegalArgumentException::class.java) { shop.reserve(mapOf(product to 1, other to 6)) }
+        assertThrows(IllegalArgumentException::class.java) { shop.reserve(emptyMap()) }
+        assertThrows(IllegalArgumentException::class.java) { shop.reserve(mapOf(product.copy(stock = 1) to 1)) }
+        assertEquals(before, shop.read())
+    }
+
     @Test fun cataloguePersistsAndRejectsDuplicatesAndInvalidStock() {
         val shop = PracticeShop(storage.root)
         shop.update(null, product)

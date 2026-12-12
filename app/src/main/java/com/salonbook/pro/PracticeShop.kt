@@ -172,9 +172,47 @@ internal class PracticeShop(directory: File) {
         }
     }
 
+    enum class Stage { PLACED, READY, COLLECTED, CANCELLED }
+
+    data class PickupLine(val id: String, val name: String, val price: BigDecimal, val units: Int) {
+        init {
+            require(id.isNotBlank() && name.isNotBlank() && units in 1..999999)
+            require(price.scale() == 2 && price.signum() > 0 && price <= BigDecimal("999999.99"))
+        }
+    }
+
+    data class Pickup(val id: String, val day: LocalDate, val lines: List<PickupLine>, val stage: Stage) {
+        init {
+            require(id.isNotBlank() && lines.isNotEmpty() && lines.distinctBy { it.id }.size == lines.size)
+        }
+        val active get() = stage == Stage.PLACED || stage == Stage.READY
+        val total = lines.fold(BigDecimal("0.00")) { n, line -> n + line.price * line.units.toBigDecimal() }
+        init { require(total <= BigDecimal("999999999.99")) }
+    }
+
     data class State(val products: List<Product>, val sales: List<Sale>, val movements: List<Movement> = emptyList(),
                      val suppliers: List<Supplier> = emptyList(), val orders: List<Purchase> = emptyList(),
-                     val invoices: List<Invoice> = emptyList(), val expenses: List<Expense> = emptyList()) {
+                     val invoices: List<Invoice> = emptyList(), val expenses: List<Expense> = emptyList(),
+                     val pickups: List<Pickup> = emptyList()) {
+        private val held = mutableMapOf<String, Long>()
+        fun available(product: Product) = product.stock - (held[product.id] ?: 0L).toInt()
+        init {
+            require(pickups.distinctBy { it.id }.size == pickups.size)
+            val catalogue = products.associateBy { it.id }
+            val receipts = sales.groupBy { it.orderId }
+            for (order in pickups) {
+                val sold = receipts[order.id].orEmpty()
+                if (order.stage == Stage.COLLECTED) {
+                    require(sold.map { PickupLine(it.productId, it.name, it.price, it.quantity) } == order.lines)
+                } else require(sold.isEmpty())
+                if (order.active) for (line in order.lines) {
+                    val product = requireNotNull(catalogue[line.id])
+                    val total = (held[line.id] ?: 0L) + line.units
+                    require(total <= product.stock)
+                    held[line.id] = total
+                }
+            }
+        }
         init { require(expenses.distinctBy { it.id }.size == expenses.size) }
         val groups = orders.groupBy { it.reference }.values.map { PurchaseGroup(it) }
         fun suggested(product: Product): Int {
@@ -323,6 +361,15 @@ internal class PracticeShop(directory: File) {
         fun JSONObject.amount() = requireNotNull(DiaryReporting.tillAmount(get("price") as String))
         fun JSONObject.unitCost() = if (has("cost"))
             requireNotNull(DiaryReporting.tillAmount(get("cost") as String)) else null
+        val queue = if (root.has("pickups")) root.getJSONArray("pickups") else JSONArray()
+        val pickups = List(queue.length()) { i ->
+            val order = queue.getJSONObject(i)
+            val lines = order.getJSONArray("lines")
+            Pickup(order.getString("id"), LocalDate.parse(order.getString("day")), List(lines.length()) { j ->
+                val item = lines.getJSONObject(j)
+                PickupLine(item.getString("product"), item.getString("name"), item.amount(), item.get("units") as Int)
+            }, Stage.valueOf(order.getString("stage")))
+        }
         return State(List(products.length()) { i ->
             with(products.getJSONObject(i)) {
                 Product(get("id") as String, get("name") as String, amount(), get("stock") as Int, get("threshold") as Int,
@@ -340,7 +387,7 @@ internal class PracticeShop(directory: File) {
                     if (has("order")) get("order") as String else get("id") as String, returns, unitCost(),
                     if (has("customerId")) get("customerId") as String else null)
             }
-        }, movements, suppliers, orders, invoices, expenses)
+        }, movements, suppliers, orders, invoices, expenses, pickups)
     }
 
     fun update(previous: Product?, product: Product, reason: Reason = Reason.COUNT) = synchronized(PracticeShop::class.java) {
@@ -354,6 +401,44 @@ internal class PracticeShop(directory: File) {
             else state.products.map { if (it == previous) product else it }, movements = log))
     }
 
+    fun reserve(basket: Map<Product, Int>): Pickup = synchronized(PracticeShop::class.java) {
+        val state = read()
+        val lines = basket.map { (item, count) ->
+            require(item in state.products && count in 1..state.available(item))
+            PickupLine(item.id, item.name, item.price, count)
+        }
+        val order = Pickup(UUID.randomUUID().toString(), LocalDate.now(), lines, Stage.PLACED)
+        write(state.copy(pickups = state.pickups + order))
+        order
+    }
+
+    fun progress(order: Pickup, next: Stage, card: Boolean? = null) = synchronized(PracticeShop::class.java) {
+        val state = read()
+        require(order in state.pickups && order.active)
+        require((next == Stage.COLLECTED) == (card != null))
+        val queue = state.pickups.map { if (it == order) it.copy(stage = next) else it }
+        if (next == Stage.COLLECTED) {
+            require(order.stage == Stage.READY)
+            val date = LocalDate.now()
+            require(date >= order.day)
+            val items = state.products.associateBy { it.id }
+            val lines = order.lines.map {
+                Sale(UUID.randomUUID().toString(), date, it.id, it.name, it.price, it.units,
+                    requireNotNull(card), order.id, cost = items.getValue(it.id).cost)
+            }
+            val changes = order.lines.map {
+                val item = items.getValue(it.id)
+                Movement(it.id, item.name, date, item.stock, item.stock - it.units, Reason.SALE, order.id)
+            }
+            val remaining = changes.associate { it.productId to it.after }
+            write(state.copy(pickups = queue, sales = state.sales + lines, movements = state.movements + changes,
+                products = state.products.map { it.copy(stock = remaining[it.id] ?: it.stock) }))
+        } else {
+            require(next == Stage.CANCELLED || (next == Stage.READY && order.stage == Stage.PLACED))
+            write(state.copy(pickups = queue))
+        }
+    }
+
     fun sell(product: Product, quantity: Int, byCard: Boolean, date: LocalDate = LocalDate.now(), customerId: String? = null) =
         checkout(mapOf(product to quantity), byCard, date, customerId)
 
@@ -363,7 +448,7 @@ internal class PracticeShop(directory: File) {
             require(basket.isNotEmpty())
             val order = UUID.randomUUID().toString()
             val lines = basket.map { (product, count) ->
-                require(product in state.products && count in 1..product.stock)
+                require(product in state.products && count in 1..state.available(product))
                 Sale(UUID.randomUUID().toString(), date, product.id, product.name, product.price, count, byCard, order, cost = product.cost, customerId = customerId)
             }
             val products = state.products.map { it.copy(stock = it.stock - (basket[it] ?: 0)) }
@@ -511,7 +596,17 @@ internal class PracticeShop(directory: File) {
                 .put("day", event.day.toString()).put("before", event.before).put("after", event.after)
                 .put("reason", event.reason.name).put("order", event.order))
         }
-        val json = JSONObject().put("products", products).put("sales", sales).put("movements", log)
+        val queue = JSONArray()
+        for (order in state.pickups) {
+            val lines = JSONArray()
+            order.lines.forEach {
+                lines.put(JSONObject().put("product", it.id).put("name", it.name)
+                    .put("price", it.price.toPlainString()).put("units", it.units))
+            }
+            queue.put(JSONObject().put("id", order.id).put("day", order.day.toString())
+                .put("stage", order.stage.name).put("lines", lines))
+        }
+        val json = JSONObject().put("pickups", queue).put("products", products).put("sales", sales).put("movements", log)
             .put("suppliers", vendors).put("orders", purchases).put("invoices", bills).put("expenses", costs)
         val temp = File.createTempFile("shop-", ".tmp", file.parentFile)
         try {
