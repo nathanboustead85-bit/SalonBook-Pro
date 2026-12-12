@@ -32,12 +32,13 @@ internal class PracticeShop(directory: File) {
     data class Sale(val id: String, val date: LocalDate, val productId: String, val name: String,
                     val price: BigDecimal, val quantity: Int, val byCard: Boolean,
                     val orderId: String = id, val returns: List<Return> = emptyList(),
-                    val cost: BigDecimal? = null) {
+                    val cost: BigDecimal? = null, val customerId: String? = null) {
         val remaining = quantity - returns.sumOf { it.units.toLong() }
         val total = price.multiply(quantity.toBigDecimal())
         init {
             require(validCost(cost))
             require(orderId.isNotBlank() && remaining >= 0)
+            require(customerId == null || customerId.isNotBlank())
             require(returns.all { it.units > 0 && it.day >= date })
             require(returns.zipWithNext().all { (a, b) -> a.day <= b.day })
             require(id.isNotBlank() && name.isNotBlank() && quantity in 1..999999)
@@ -225,7 +226,7 @@ internal class PracticeShop(directory: File) {
             require(ids.size == products.size && products.map { it.name.trim().lowercase(Locale.ROOT) }.distinct().size == products.size)
             require(sales.all { it.productId in ids } && sales.map { it.id }.distinct().size == sales.size)
             sales.groupBy { it.orderId }.values.forEach { lines ->
-                require(lines.all { it.date == lines.first().date && it.byCard == lines.first().byCard })
+                require(lines.all { it.date == lines.first().date && it.byCard == lines.first().byCard && it.customerId == lines.first().customerId })
                 require(lines.map { it.productId }.distinct().size == lines.size)
                 require(lines.sumOf { it.total } <= BigDecimal("999999999.99"))
             }
@@ -259,7 +260,7 @@ internal class PracticeShop(directory: File) {
             val parts = lines.map { it.receipt() }
             PracticeLedger.Receipt("shop:$id", RETAIL, lines.first().date,
                 parts.sumOf { it.cash }, parts.sumOf { it.card },
-                parts.flatMap { it.refunds }.sortedBy { it.date })
+                parts.flatMap { it.refunds }.sortedBy { it.date }, customerId = lines.first().customerId)
         }
     }
 
@@ -333,7 +334,8 @@ internal class PracticeShop(directory: File) {
                 }
                 Sale(get("id") as String, LocalDate.parse(get("day") as String), get("product") as String,
                     get("name") as String, amount(), get("quantity") as Int, get("card") as Boolean,
-                    if (has("order")) get("order") as String else get("id") as String, returns, unitCost())
+                    if (has("order")) get("order") as String else get("id") as String, returns, unitCost(),
+                    if (has("customerId")) get("customerId") as String else null)
             }
         }, movements, suppliers, orders, invoices, expenses)
     }
@@ -349,17 +351,17 @@ internal class PracticeShop(directory: File) {
             else state.products.map { if (it == previous) product else it }, movements = log))
     }
 
-    fun sell(product: Product, quantity: Int, byCard: Boolean, date: LocalDate = LocalDate.now()) =
-        checkout(mapOf(product to quantity), byCard, date)
+    fun sell(product: Product, quantity: Int, byCard: Boolean, date: LocalDate = LocalDate.now(), customerId: String? = null) =
+        checkout(mapOf(product to quantity), byCard, date, customerId)
 
-    fun checkout(basket: Map<Product, Int>, byCard: Boolean, date: LocalDate = LocalDate.now()) =
+    fun checkout(basket: Map<Product, Int>, byCard: Boolean, date: LocalDate = LocalDate.now(), customerId: String? = null) =
         synchronized(PracticeShop::class.java) {
             val state = read()
             require(basket.isNotEmpty())
             val order = UUID.randomUUID().toString()
             val lines = basket.map { (product, count) ->
                 require(product in state.products && count in 1..product.stock)
-                Sale(UUID.randomUUID().toString(), date, product.id, product.name, product.price, count, byCard, order, cost = product.cost)
+                Sale(UUID.randomUUID().toString(), date, product.id, product.name, product.price, count, byCard, order, cost = product.cost, customerId = customerId)
             }
             val products = state.products.map { it.copy(stock = it.stock - (basket[it] ?: 0)) }
             val changes = basket.map { (product, count) ->
@@ -497,7 +499,7 @@ internal class PracticeShop(directory: File) {
             s.returns.forEach {
                 events.put(JSONObject().put("day", it.day.toString()).put("units", it.units).put("restock", it.restock))
             }
-            sales.put(JSONObject().put("cost", s.cost?.toPlainString()).put("order", s.orderId).put("returns", events).put("id", s.id).put("day", s.date.toString()).put("product", s.productId)
+            sales.put(JSONObject().put("customerId", s.customerId).put("cost", s.cost?.toPlainString()).put("order", s.orderId).put("returns", events).put("id", s.id).put("day", s.date.toString()).put("product", s.productId)
                 .put("name", s.name).put("price", s.price.toPlainString()).put("quantity", s.quantity).put("card", s.byCard))
         }
         val log = JSONArray()
@@ -685,6 +687,39 @@ internal class ShopReports(private val state: PracticeShop.State) {
         }
         return Forecast(day, report.activity.netReceipts, goal, overhead,
             labour, scheduled, variable?.takeIf { it.signum() >= 0 })
+    }
+
+    data class Purchase(val day: LocalDate, val retail: Boolean, val description: String,
+                        val gross: BigDecimal, val refunds: List<PracticeLedger.Refund>) {
+        val net = gross - refunds.sumOf { it.cash + it.card }
+    }
+
+    data class CustomerPurchases(val id: String, val orders: List<Purchase>) {
+        val services = orders.filterNot { it.retail }.sumOf { it.net }
+        val retail = orders.filter { it.retail }.sumOf { it.net }
+        val lifetime = services + retail
+    }
+
+    fun purchases(services: List<PracticeLedger.Receipt>, ids: Set<String>, today: LocalDate): Pair<List<CustomerPurchases>, Int> {
+        val lines = state.sales.groupBy { "shop:" + it.orderId }
+        val linked = mutableMapOf<String, MutableList<Purchase>>()
+        var excluded = 0
+        fun add(row: PracticeLedger.Receipt, retail: Boolean) {
+            if (row.voided != null || row.date > today) return
+            val id = row.customerId
+            if (id.isNullOrBlank() || id !in ids) {
+                excluded++
+                return
+            }
+            val label = if (retail) lines.getValue(row.bookingId).joinToString("\n") { "${it.quantity} × ${it.name} • £${it.total}" }
+                else "Service payment"
+            linked.getOrPut(id) { mutableListOf() }.add(Purchase(row.date, retail, label, row.cash + row.card,
+                row.refunds.filter { it.date <= today }))
+        }
+        services.filterNot { it.staffId == PracticeShop.RETAIL }.forEach { add(it, false) }
+        state.receipts().forEach { add(it, true) }
+        return linked.map { (id, entries) -> CustomerPurchases(id, entries.sortedByDescending { it.day }) }
+            .sortedByDescending { it.lifetime } to excluded
     }
 
     data class Dashboard(val trend: ProfitTrend, val plan: Forecast, val pending: List<Reminder>) {

@@ -808,4 +808,38 @@ class PracticeShopTest {
         assertEquals(result.trend.current.activity.netReceipts, result.plan.actual)
         assertNull(result.trend.current.afterStaff)
     }
+
+    @Test fun linkedBasketsCountOnceAndLifetimeValueReflectsOnlyRefundsThroughReportDay() {
+        val shop = PracticeShop(storage.root)
+        val other = product.copy(id = "other", name = "Shampoo", price = "3.00".toBigDecimal())
+        shop.update(null, product)
+        shop.update(null, other)
+        shop.checkout(mapOf(product to 2, other to 1), true, day, customerId = "a")
+        val sold = shop.read()
+        assertEquals("a", sold.receipts().single().customerId)
+        assertThrows(IllegalArgumentException::class.java) {
+            sold.copy(sales = listOf(sold.sales.first(), sold.sales.last().copy(customerId = "b")))
+        }
+        shop.refund(sold.sales.first(), 1, true, day.plusDays(1))
+        shop.sell(shop.read().products.single { it.id == "other" }, 1, false, day, customerId = "b")
+        val state = PracticeShop(storage.root).read()
+        val reports = ShopReports(state)
+        val zero = "0.00".toBigDecimal()
+        val receipt = PracticeLedger.Receipt("booking", "staff", day, "10.00".toBigDecimal(), zero,
+            listOf(PracticeLedger.Refund(day, "2.00".toBigDecimal(), zero)), customerId = "a")
+        val services = listOf(receipt, receipt.copy(bookingId = "old", customerId = null),
+            receipt.copy(bookingId = "void", voided = day))
+        val (rows, excluded) = reports.purchases(services, setOf("a", "b"), day)
+        assertEquals(1, excluded)
+        assertEquals(2, rows.first().orders.size)
+        assertEquals("21.50", rows.first().lifetime.toPlainString())
+        assertEquals("3.00", rows.last().retail.toPlainString())
+        val (later, skipped) = reports.purchases(services, setOf("a"), day.plusDays(1))
+        assertEquals(2, skipped)
+        assertEquals("16.25", later.single().lifetime.toPlainString())
+        val single = state.sales.single { it.customerId == "b" }
+        shop.refund(single, 1, false, day)
+        val refunded = ShopReports(shop.read()).purchases(emptyList(), setOf("b"), day).first.single()
+        assertEquals(0, refunded.orders.single().net.signum())
+    }
 }

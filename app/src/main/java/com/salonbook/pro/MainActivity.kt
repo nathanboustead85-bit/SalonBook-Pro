@@ -1853,8 +1853,9 @@ class MainActivity : Activity() {
                     message("Reduce the basket total")
                     return@review
                 }
+                val (picker, selectedCustomer) = shopCustomerPicker()
                 fun record(card: Boolean) {
-                    runCatching { shop.checkout(chosen, card) }
+                    runCatching { shop.checkout(chosen, card, customerId = selectedCustomer()) }
                         .onSuccess { message("Practice basket saved") }
                         .onFailure { message("Checkout failed. Check stock and sales history.") }
                     basket.dismiss()
@@ -1863,7 +1864,7 @@ class MainActivity : Activity() {
                 val summary = chosen.entries.joinToString("\n") { (product, count) ->
                     "$count × ${product.name} • £${product.price.multiply(count.toBigDecimal()).toPlainString()}"
                 }
-                AlertDialog.Builder(this).setTitle("Record £${total.toPlainString()}?")
+                AlertDialog.Builder(this).setTitle("Record £${total.toPlainString()}?").setView(picker)
                     .setMessage("$summary\n\nStock will be reduced. No money moves.")
                     .setNegativeButton("Edit", null).setNeutralButton("Cash") { _, _ -> record(false) }
                     .setPositiveButton("Card") { _, _ -> record(true) }.show()
@@ -1894,14 +1895,15 @@ class MainActivity : Activity() {
                     quantity.error = "Reduce the quantity to stay within the receipt limit"
                     return@setOnClickListener
                 }
+                val (picker, selectedCustomer) = shopCustomerPicker()
                 fun record(card: Boolean) {
-                    runCatching { shop.sell(product, count, card) }
+                    runCatching { shop.sell(product, count, card, customerId = selectedCustomer()) }
                         .onSuccess { message("Practice sale saved") }
                         .onFailure { message("Sale failed. Check stock and sales history.") }
                     sale.dismiss()
                     refresh()
                 }
-                AlertDialog.Builder(this).setTitle("Record £${total.toPlainString()}?")
+                AlertDialog.Builder(this).setTitle("Record £${total.toPlainString()}?").setView(picker)
                     .setMessage("$count × ${product.name}\nPractice only. Stock will fall to ${product.stock - count}. No money moves.")
                     .setNegativeButton("Cancel", null).setNeutralButton("Cash") { _, _ -> record(false) }
                     .setPositiveButton("Card") { _, _ -> record(true) }.show()
@@ -1975,6 +1977,61 @@ class MainActivity : Activity() {
             val name = rows.singleOrNull()?.optString("name")?.trim()
             if (id.isBlank() || name.isNullOrBlank()) null else id to name
         }.toMap()
+
+    private fun shopCustomerPicker(): Pair<Spinner, () -> String?> {
+        val options = customerDirectory().entries.sortedBy { it.value.lowercase() }
+        val picker = Spinner(this).apply {
+            isSaveEnabled = false
+            contentDescription = "Optional customer link"
+            adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item,
+                listOf("No customer link") + options.map { it.value + " • " + it.key.takeLast(6) })
+        }
+        return picker to { options.getOrNull(picker.selectedItemPosition - 1)?.key }
+    }
+
+    private fun showCustomerPurchases() {
+        if (packageName != "com.salonbook.pro.isolated") return
+        val directory = customerDirectory()
+        val today = java.time.LocalDate.now()
+        kotlin.concurrent.thread(name = "customer-purchases") {
+            val report = runCatching {
+                ShopReports(PracticeShop(noBackupFilesDir).read()).purchases(
+                    PracticeLedger(noBackupFilesDir).read(), directory.keys, today)
+            }.getOrNull()
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                if (report == null) { message("Purchase history unavailable. Check practice records."); return@runOnUiThread }
+                val (customers, excluded) = report
+                fun money(n: java.math.BigDecimal) = "£" + n.setScale(2).toPlainString()
+                fun name(id: String) = directory.getValue(id) + " • " + id.takeLast(6)
+                val list = ListView(this)
+                list.addHeaderView(TextView(this).apply {
+                    setTextColor(BoustioDesign.deepTeal)
+                    setPadding(dp(18), dp(12), dp(18), dp(12))
+                    text = "Lifetime revenue after refunds through $today\nUnlinked or unavailable orders excluded • $excluded\n" +
+                        if (customers.isEmpty()) "Select a customer when recording a practice sale or service payment."
+                        else "Tap a customer to review purchases and refunds."
+                }, null, false)
+                list.adapter = ArrayAdapter(this, android.R.layout.simple_list_item_1, customers.map {
+                    name(it.id) + "\nLifetime " + money(it.lifetime) + " • ${it.orders.size} orders" +
+                        "\nServices " + money(it.services) + " • Shop " + money(it.retail)
+                })
+                list.setOnItemClickListener { _, _, index, _ ->
+                    val customer = customers.getOrNull(index - 1) ?: return@setOnItemClickListener
+                    val details = ListView(this)
+                    details.adapter = ArrayAdapter(this, android.R.layout.simple_list_item_1, customer.orders.map { order ->
+                        buildString {
+                            append(order.day.toString() + " • " + (if (order.retail) "Shop" else "Service") + " • Net " + money(order.net))
+                            append("\n" + order.description + "\nPaid " + money(order.gross))
+                            order.refunds.forEach { append("\nRefund ${it.date} • " + money(it.cash + it.card)) }
+                        }
+                    })
+                    AlertDialog.Builder(this).setTitle(name(customer.id)).setView(details).setPositiveButton("Close", null).show()
+                }
+                AlertDialog.Builder(this).setTitle("Practice purchases").setView(list).setPositiveButton("Close", null).show()
+            }
+        }
+    }
 
     private fun showCustomerRetention(inactiveOnly: Boolean = false) {
         if (packageName != "com.salonbook.pro.isolated") return
@@ -3430,6 +3487,7 @@ class MainActivity : Activity() {
         text("Manage your local business tools. Online services remain isolated previews.")
         sectionLabel("Available on this device")
         if (packageName == "com.salonbook.pro.isolated") {
+            premiumCard("›", "Customer purchases", "Service and Shop history, returns and lifetime value") { showCustomerPurchases() }
             premiumCard("›", "Customer retention", "Returning customers, inactivity and lifetime service value") { showCustomerRetention() }
             premiumCard("›", "Financial dashboard", "Sales trends, profit, target progress and payments due") { showFinancialDashboard() }
             premiumCard("›", "Boustio Shop", "Products, stock alerts and practice sales") { showShop() }
