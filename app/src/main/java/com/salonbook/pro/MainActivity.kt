@@ -4598,7 +4598,7 @@ class MainActivity : Activity() {
                 }
             } catch (_: Exception) {
                 runOnUiThread {
-                    if (!isFinishing && !isDestroyed) message("Cannot preview. Check CSV headings, file size and saved records.")
+                    if (!isFinishing && !isDestroyed) message("Cannot preview. Check file headings, file size and saved records.")
                 }
             }
         }
@@ -4635,10 +4635,10 @@ class MainActivity : Activity() {
         text("Your complete diary, organised by date and time.")
         if (packageName == "com.salonbook.pro.isolated") {
             homeAction("Import appointments", "Match saved customers, staff and services • Check availability") {
-                AlertDialog.Builder(this).setTitle("Appointment CSV")
-                    .setMessage("Use these five headings and exact saved names. Up to 500 rows in a 1 MB UTF-8 file.\n\nCustomer,Staff,Service,Date,Time\nSam,Alex,Cut,2027-01-04,09:30\n\nUse local time. Set staff hours first. No payments are imported.")
+                AlertDialog.Builder(this).setTitle("Appointment CSV or XLSX")
+                    .setMessage("Use these five headings and exact saved names. Up to 500 rows in a 1 MB UTF-8 CSV or one-sheet XLSX.\n\nCustomer,Staff,Service,Date,Time\nSam,Alex,Cut,2027-01-04,09:30\n\nUse local time. Set staff hours first. No payments are imported.")
                     .setNegativeButton("Cancel", null)
-                    .setPositiveButton("Choose CSV") { _, _ ->
+                    .setPositiveButton("Choose file") { _, _ ->
                         try {
                             startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
                                 addCategory(Intent.CATEGORY_OPENABLE)

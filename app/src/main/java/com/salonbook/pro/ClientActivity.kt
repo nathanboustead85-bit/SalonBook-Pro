@@ -117,7 +117,7 @@ class ClientActivity : Activity() {
                 val reason = when (error) {
                     is java.nio.charset.CharacterCodingException -> "Save the file as UTF-8 CSV and try again."
                     is IllegalArgumentException -> error.message ?: "Check the CSV format."
-                    else -> "Cannot open the CSV or saved directory. Check file access and try again."
+                    else -> "Cannot open the file or saved directory. Check file access and try again."
                 }
                 runOnUiThread {
                     if (!isFinishing && !isDestroyed) notice(reason)
@@ -150,7 +150,7 @@ class ClientActivity : Activity() {
                 form.addView(this)
             }
         }
-        val dialog = AlertDialog.Builder(this).setTitle("Match CSV columns")
+        val dialog = AlertDialog.Builder(this).setTitle("Match file columns")
             .setView(ScrollView(this).apply { addView(form) })
             .setNegativeButton("Cancel", null).setPositiveButton("Preview", null).show()
         val next = dialog.getButton(AlertDialog.BUTTON_POSITIVE)
@@ -193,7 +193,7 @@ class ClientActivity : Activity() {
                 text = "Show skipped records (${preview.issues.size})"
                 setOnClickListener {
                     AlertDialog.Builder(this@ClientActivity).setTitle("Skipped records")
-                        .setMessage("Numbers count nonblank CSV records, including the header. Fix these entries in the source file and select it again.\n\n" +
+                        .setMessage("Numbers count nonblank records, including the header. Fix these entries in the source file and select it again.\n\n" +
                             preview.issues.joinToString("\n"))
                         .setPositiveButton("Back", null).show()
                 }
@@ -213,7 +213,7 @@ class ClientActivity : Activity() {
                         require(storedDiary() == diary)
                         val updated = SmartImport.append(original, preview)
                         updateImport(original, updated, SmartImport.token(original, updated, diary))
-                    }.onFailure { notice("Import blocked. Reopen the CSV to check the current directory.") }
+                    }.onFailure { notice("Import blocked. Reopen the file to check the current directory.") }
                 }.show()
         }
         builder.show()
@@ -350,13 +350,13 @@ class ClientActivity : Activity() {
         }
         card("+ Add client", "Save a name, phone, email and notes") { edit() }
         if (packageName == "com.salonbook.pro.isolated" && clientDataReadable) {
-            card("Boustio Smart Import", "Preview a local customer CSV • Up to 500 rows") {
+            card("Boustio Smart Import", "CSV or one-sheet XLSX • Up to 500 rows • Store phone numbers as text") {
                 try {
                     startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
                         addCategory(Intent.CATEGORY_OPENABLE)
                         type = "*/*"
                         putExtra(Intent.EXTRA_LOCAL_ONLY, true)
-                        putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("text/csv", "text/plain", "application/csv", "application/vnd.ms-excel"))
+                        putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("text/csv", "text/plain", "application/csv", "application/vnd.ms-excel", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))
                     }, importRequest)
                 } catch (_: android.content.ActivityNotFoundException) { notice("No file picker available") }
             }

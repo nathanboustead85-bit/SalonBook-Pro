@@ -172,8 +172,8 @@ class ManagementActivity : Activity() {
             runOnUiThread {
                 if (isFinishing || isDestroyed) return@runOnUiThread
                 if (preview == null) {
-                    importNotice(if (staffMode) "Check the team, service catalogue and CSV columns Name, Role and optional Services."
-                        else "Unable to preview. Check the saved catalogue and CSV headers Name, Price, Minutes.")
+                    importNotice(if (staffMode) "Check the team, service catalogue and file columns Name, Role and optional Services."
+                        else "Unable to preview. Check the saved catalogue and file headers Name, Price, Minutes.")
                     return@runOnUiThread
                 }
                 val count = preview.count
@@ -477,13 +477,13 @@ class ManagementActivity : Activity() {
 
         if (canImportBatch) {
             addButton(if (staffMode) "Smart Import • Staff" else "Smart Import • Services & prices") {
-                AlertDialog.Builder(this).setTitle(if (staffMode) "Choose a staff CSV" else "Choose a service CSV")
-                    .setMessage(if (staffMode) "UTF-8 CSV up to 1 MB and 500 staff. Example\n\nName,Role,Services\nAlex,Stylist,Cut|Colour\n\nServices is optional. Separate existing service names with |. Leave out other columns."
-                        else "Use a UTF-8 CSV up to 1 MB and 500 services. Example\n\nName,Price,Minutes\nCut and finish,35.00,45\n\nPrices are in pounds. Review before saving.")
+                AlertDialog.Builder(this).setTitle(if (staffMode) "Choose a staff file" else "Choose a service file")
+                    .setMessage(if (staffMode) "UTF-8 CSV or one-sheet XLSX up to 1 MB and 500 staff. Example\n\nName,Role,Services\nAlex,Stylist,Cut|Colour\n\nServices is optional. Separate existing service names with |. Leave out other columns."
+                        else "Use a UTF-8 CSV or one-sheet XLSX up to 1 MB and 500 services. Example\n\nName,Price,Minutes\nCut and finish,35.00,45\n\nPrices are in pounds. Review before saving.")
                     .setNegativeButton("Cancel", null)
-                    .setPositiveButton("Choose CSV") { _, _ ->
+                    .setPositiveButton("Choose file") { _, _ ->
                         val picker = Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
-                            .setType("*/*")
+                            .setType("*/*").putExtra(Intent.EXTRA_LOCAL_ONLY, true)
                         if (runCatching { startActivityForResult(picker, 5861) }.isFailure) {
                             importNotice("No file picker available.")
                         }

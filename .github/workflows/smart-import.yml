@@ -3,6 +3,8 @@ on:
   push:
     branches: [boustio-release-integration]
     paths:
+      - 'app/src/main/java/com/salonbook/pro/ExcelImport.kt'
+      - 'app/src/test/resources/appointments.xlsx.b64'
       - 'app/src/main/java/com/salonbook/pro/ClientActivity.kt'
       - 'app/src/main/java/com/salonbook/pro/SmartImport.kt'
       - 'app/src/test/java/com/salonbook/pro/SmartImportTest.kt'

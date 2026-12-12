@@ -29,7 +29,11 @@ internal object SmartImport {
             require(size > 0)
             n += size
         }
-        require(n < bytes.size) { "Choose a CSV up to 1 MB." }
+        require(n < bytes.size) { "Choose a CSV or XLSX up to 1 MB." }
+        if (n >= 4 && bytes[0] == 80.toByte() && bytes[1] == 75.toByte() &&
+            bytes[2] == 3.toByte() && bytes[3] == 4.toByte()) {
+            return ExcelImport.read(bytes.inputStream(0, n))
+        }
         return Charsets.UTF_8.newDecoder().decode(java.nio.ByteBuffer.wrap(bytes, 0, n)).toString()
     }
 
@@ -114,7 +118,7 @@ internal object SmartImport {
 
     fun validate(header: List<String>, columns: Map<String, Int>) {
         require(columns.all { (field, index) -> field in fields && index in header.indices }) { "Invalid column selection." }
-        require(columns.values.distinct().size == columns.size) { "Use each CSV column only once." }
+        require(columns.values.distinct().size == columns.size) { "Use each source column only once." }
         require("Name" in columns || "First name" in columns) { "Choose Name or First name." }
         require("Name" !in columns || ("First name" !in columns && "Surname" !in columns)) {
             "Choose either a full name or separate first name and surname columns."

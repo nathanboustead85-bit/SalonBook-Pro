@@ -5,6 +5,69 @@ import org.junit.Test
 import org.json.JSONArray
 
 class SmartImportTest {
+    // Real openpyxl 3.1.5 workbook with a native date and time, encoded for text-only storage.
+    @Test fun excelAppointmentUsesDiaryRules() {
+        val bytes = requireNotNull(javaClass.getResourceAsStream("/appointments.xlsx.b64")).use {
+            java.util.Base64.getMimeDecoder().decode(it.readBytes())
+        }
+        val csv = SmartImport.read(bytes.inputStream())
+        val result = SmartImport.appointments(csv, source)
+        val item = JSONArray(requireNotNull(result.updated)).getJSONObject(1)
+        assertEquals("2027-01-04", item.getString("date"))
+        assertEquals("09:30", item.getString("time"))
+        assertNull(SmartImport.appointments(csv, source.copy(bookings = result.updated!!)).updated)
+    }
+
+    private fun workbook(body: String, extra: String = "", second: String = "", prefix: String = "",
+                         calendar: String = ""): String {
+        val buffer = java.io.ByteArrayOutputStream()
+        java.util.zip.ZipOutputStream(buffer).use { zip ->
+            fun add(path: String, xml: String) {
+                zip.putNextEntry(java.util.zip.ZipEntry(path))
+                zip.write(xml.toByteArray())
+                zip.closeEntry()
+            }
+            add("xl/workbook.xml", """<workbook xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">$calendar<sheets><sheet r:id="a"/>$second</sheets></workbook>""")
+            add("xl/_rels/workbook.xml.rels", """<Relationships><Relationship Id="a" Type="x/worksheet" Target="worksheets/sheet1.xml"/></Relationships>""")
+            add("xl/worksheets/sheet1.xml", """$prefix<worksheet><sheetData>$body</sheetData></worksheet>""")
+            add("xl/sharedStrings.xml", """<sst><si><r><t>Cut, </t></r><r><t>&quot;Finish&quot;</t></r></si></sst>""")
+            if (extra.isNotEmpty()) add("other", extra)
+        }
+        return SmartImport.read(buffer.toByteArray().inputStream())
+    }
+
+    private fun cells(vararg values: String) = values.mapIndexed { i, v ->
+        """<c r="${'A' + i}1" t="inlineStr"><is><t>$v</t></is></c>"""
+    }.joinToString("", """<row r="1">""", "</row>")
+
+    @Test fun excelServicesStaffAndSparseContacts() {
+        val prices = workbook(cells("Name","Price","Minutes") +
+            """<row r="2"><c r="A2" t="s"><v>0</v></c><c r="B2"><v>19.5</v></c><c r="C2"><v>30.0</v></c></row>""")
+        val service = SmartImport.services(prices, "[]").ready.single()
+        assertEquals("Cut, \"Finish\"", service.name)
+        assertEquals("19.50", service.price)
+        val staff = workbook(cells("Name","Role","Services") +
+            """<row r="2"><c r="A2" t="str"><v>Alex</v></c><c r="B2" t="str"><v>Stylist</v></c></row>""")
+        assertEquals(1, SmartImport.staffBatch(staff, "[]", "[]").count)
+        val customers = workbook(cells("Name","Notes","Phone") +
+            """<row r="3"><c r="A3" t="str"><v>Sam</v></c><c r="C3" t="str"><v>07123456789</v></c></row>""")
+        assertEquals("07123456789", SmartImport.preview(customers, "[]", "[]").ready.single().phone)
+    }
+
+    @Test fun excelRejectsUnsafeAmbiguousAndLossyInput() {
+        val body = cells("Name","Phone")
+        fun rejected(block: () -> Unit) = assertThrows(IllegalArgumentException::class.java) { block() }
+        rejected { workbook(body, second = """<sheet r:id="b"/>""") }
+        rejected { workbook(body, prefix = """<!DOCTYPE worksheet>""") }
+        rejected { workbook(body, extra = "a".repeat(8388609)) }
+        rejected { workbook(body + """<row r="2"><c r="B2"><v>123</v></c></row>""") }
+        rejected { workbook(body + """<row r="2"><c r="A2" t="str"><f>1+1</f><v>2</v></c></row>""") }
+        rejected { workbook(body + """<row r="2" hidden="1"/>""") }
+        val date = cells("Date") + """<row r="2"><c r="A2"><v>60</v></c></row>"""
+        rejected { workbook(date) }
+        assertTrue(workbook(date, calendar = """<workbookPr date1904="1"/>""").contains("1904-03-01"))
+    }
+
     private val heading = "Customer,Staff,Service,Date,Time\n"
     private val source = SmartImport.DiarySource(
         """[{"id":"old","client":"Sam","staffId":"a","date":"2027-01-04","time":"09:00","duration":30,"extra":true}]""",
