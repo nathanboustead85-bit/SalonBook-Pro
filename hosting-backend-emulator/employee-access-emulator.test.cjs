@@ -270,3 +270,23 @@ test('customer booking and employee calendar enforce independent identities and 
     await deleteApp(app);
   }
 });
+
+test('booking work queues independently per business and releases after errors', async () => {
+  const {forBusiness} = require('./business-queue.cjs');
+  const events = [];
+  let unblock;
+  const pause = new Promise(resolve => { unblock = resolve; });
+  const first = forBusiness('kody-blends', async () => {
+    events.push('started');
+    await pause;
+    throw new Error('failed transaction');
+  });
+  const rejected = assert.rejects(first, /failed transaction/);
+  const second = forBusiness('kody-blends', () => events.push('second'));
+  const third = forBusiness('kody-blends', () => events.push('third'));
+  await forBusiness('demo-boustio', () => events.push('independent'));
+  assert.deepEqual(events, ['started', 'independent']);
+  unblock();
+  await Promise.all([rejected, second, third]);
+  assert.deepEqual(events, ['started', 'independent', 'second', 'third']);
+});
