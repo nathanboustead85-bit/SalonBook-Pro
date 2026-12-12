@@ -144,43 +144,44 @@ class ManagementActivity : Activity() {
         }
     }
 
-    private val canImportServices get() = !staffMode && packageName == "com.salonbook.pro.isolated"
-    private val serviceUndoKey = "service_import_undo_v1"
-    private data class ServiceState(val catalogue: String, val links: String, val undo: String?)
+    private val canImportBatch get() = packageName == "com.salonbook.pro.isolated"
+    private val batchUndoKey get() = if (staffMode) "staff_import_undo_v1" else "service_import_undo_v1"
+    private data class BatchState(val catalogue: String, val links: String, val undo: String?, val services: String)
 
-    private fun serviceState() = ServiceState(
-        prefs.getString("services", "[]") ?: "[]",
-        listOf("bookings", "staff", "local_waiting_list_v1").joinToString(":") {
+    private fun batchState() = BatchState(
+        prefs.getString(storageKey, "[]") ?: "[]",
+        listOf("bookings", if (staffMode) "services" else "staff", "local_waiting_list_v1").joinToString(":") {
             SmartImport.fingerprint(prefs.getString(it, "[]") ?: "[]")
-        }, prefs.getString(serviceUndoKey, null)
+        }, prefs.getString(batchUndoKey, null), prefs.getString("services", "[]") ?: "[]"
     )
 
     private fun importNotice(message: String) = Toast.makeText(this, message, Toast.LENGTH_LONG).show()
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        if (!canImportServices || requestCode != 5861 || resultCode != RESULT_OK) return
+        if (!canImportBatch || requestCode != 5861 || resultCode != RESULT_OK) return
         val uri = data?.data ?: return
         if (uri.scheme != "content") return
-        val before = serviceState()
+        val before = batchState()
         Thread {
             val preview = runCatching {
                 val csv = requireNotNull(contentResolver.openInputStream(uri)).use { SmartImport.read(it) }
-                SmartImport.services(csv, before.catalogue)
+                if (staffMode) SmartImport.staffBatch(csv, before.catalogue, before.services)
+                else SmartImport.serviceBatch(csv, before.catalogue)
             }.getOrNull()
             runOnUiThread {
                 if (isFinishing || isDestroyed) return@runOnUiThread
                 if (preview == null) {
-                    importNotice("Unable to preview. Check the saved catalogue and CSV headers Name, Price, Minutes.")
+                    importNotice(if (staffMode) "Check the team, service catalogue and CSV columns Name, Role and optional Services."
+                        else "Unable to preview. Check the saved catalogue and CSV headers Name, Price, Minutes.")
                     return@runOnUiThread
                 }
-                val count = preview.ready.size
-                val detail = preview.rows.mapIndexed { index, row ->
-                    val status = row.issue?.let { "Skip • $it" } ?: "£${row.price} • ${row.minutes} min"
-                    "${index + 1}. ${row.name} — $status"
-                }.joinToString("\n")
-                val dialog = AlertDialog.Builder(this).setTitle("$count ready • ${preview.rows.size - count} skipped")
-                    .setMessage("New services stay private and unassigned. Only the latest batch can be undone.\n\n$detail")
+                val count = preview.count
+                val detail = preview.lines.mapIndexed { index, line -> "${index + 1}. $line" }.joinToString("\n")
+                val note = if (staffMode) "Private staff profiles only. Set working days after import."
+                    else "New services stay private and unassigned."
+                val dialog = AlertDialog.Builder(this).setTitle("$count ready • ${preview.lines.size - count} skipped")
+                    .setMessage("$note Only the latest batch can be undone.\n\n$detail")
                     .setNegativeButton("Cancel", null)
                 if (count > 0) dialog.setPositiveButton("Import $count") { _, _ -> saveBatch(before, preview) }
                 dialog.show()
@@ -188,22 +189,22 @@ class ManagementActivity : Activity() {
         }.start()
     }
 
-    private fun saveBatch(before: ServiceState, preview: SmartImport.ServicePreview?) {
-        if (!canImportServices) return
+    private fun saveBatch(before: BatchState, preview: SmartImport.Batch?) {
+        if (!canImportBatch) return
         runCatching {
-            require(serviceState() == before)
+            require(batchState() == before)
             val updated = if (preview == null) {
                 SmartImport.undo(before.catalogue, before.links, requireNotNull(before.undo))
-            } else SmartImport.appendServices(before.catalogue, preview)
+            } else requireNotNull(preview.updated)
             val undo = preview?.let { SmartImport.token(before.catalogue, updated, before.links) }
-            if (!prefs.edit().putString("services", updated).putString(serviceUndoKey, undo).commit()) {
-                prefs.edit().putString("services", before.catalogue).putString(serviceUndoKey, before.undo).commit()
+            if (!prefs.edit().putString(storageKey, updated).putString(batchUndoKey, undo).commit()) {
+                prefs.edit().putString(storageKey, before.catalogue).putString(batchUndoKey, before.undo).commit()
                 error("Save failed")
             }
         }.onFailure {
             importNotice("Could not save. Check for changes to services or linked records and available storage.")
         }.onSuccess {
-            importNotice(if (preview == null) "Import undone" else "Imported ${preview.ready.size} services")
+            importNotice(if (preview == null) "Import undone" else "Imported ${preview.count} records")
         }
         load()
         render()
@@ -474,10 +475,11 @@ class ManagementActivity : Activity() {
             edit(null)
         }
 
-        if (canImportServices) {
-            addButton("Smart Import • Services & prices") {
-                AlertDialog.Builder(this).setTitle("Choose a service CSV")
-                    .setMessage("Use a UTF-8 CSV up to 1 MB and 500 services. Example\n\nName,Price,Minutes\nCut and finish,35.00,45\n\nPrices are in pounds. Review before saving.")
+        if (canImportBatch) {
+            addButton(if (staffMode) "Smart Import • Staff" else "Smart Import • Services & prices") {
+                AlertDialog.Builder(this).setTitle(if (staffMode) "Choose a staff CSV" else "Choose a service CSV")
+                    .setMessage(if (staffMode) "UTF-8 CSV up to 1 MB and 500 staff. Example\n\nName,Role,Services\nAlex,Stylist,Cut|Colour\n\nServices is optional. Separate existing service names with |. Leave out other columns."
+                        else "Use a UTF-8 CSV up to 1 MB and 500 services. Example\n\nName,Price,Minutes\nCut and finish,35.00,45\n\nPrices are in pounds. Review before saving.")
                     .setNegativeButton("Cancel", null)
                     .setPositiveButton("Choose CSV") { _, _ ->
                         val picker = Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
@@ -487,9 +489,9 @@ class ManagementActivity : Activity() {
                         }
                     }.show()
             }
-            if (prefs.contains(serviceUndoKey)) addButton("Undo last service import") {
-                val before = serviceState()
-                AlertDialog.Builder(this).setTitle("Undo service import?")
+            if (prefs.contains(batchUndoKey)) addButton(if (staffMode) "Undo last staff import" else "Undo last service import") {
+                val before = batchState()
+                AlertDialog.Builder(this).setTitle(if (staffMode) "Undo staff import?" else "Undo service import?")
                     .setMessage("Remove the last imported batch if the catalogue, team, diary and waiting list are unchanged.")
                     .setNegativeButton("Cancel", null)
                     .setPositiveButton("Undo") { _, _ -> saveBatch(before, null) }.show()

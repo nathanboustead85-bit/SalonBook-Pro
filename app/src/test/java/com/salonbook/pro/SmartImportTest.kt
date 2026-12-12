@@ -5,6 +5,44 @@ import org.junit.Test
 import org.json.JSONArray
 
 class SmartImportTest {
+    private val catalogue = """[{"name":"Cut","id":"a"},{"name":"Colour","id":"b"}]"""
+
+    @Test fun staffImportResolvesServicesWithoutCreatingAvailability() {
+        val csv = "Role,Services,Staff Name\nStylist,colour | CUT,\"Alex, J\"\nAssistant,,Sam"
+        val result = SmartImport.staffBatch(csv, existing, catalogue)
+        assertEquals(2, result.count)
+        val updated = requireNotNull(result.updated)
+        val rows = JSONArray(updated)
+        assertTrue(rows.getJSONObject(0).getBoolean("other"))
+        val alex = rows.getJSONObject(1)
+        assertEquals("Alex, J", alex.getString("name"))
+        assertEquals("Stylist", alex.getString("role"))
+        assertEquals("""["b","a"]""", alex.getJSONArray("serviceIds").toString())
+        assertFalse(alex.getBoolean("publicVisible"))
+        assertEquals(0, alex.getJSONObject("weeklySchedule").length())
+        assertEquals(0, rows.getJSONObject(2).getJSONArray("serviceIds").length())
+        val token = SmartImport.token(existing, updated, catalogue)
+        assertEquals(existing, SmartImport.undo(updated, catalogue, token))
+        assertTrue(runCatching { SmartImport.undo(updated, "changed", token) }.isFailure)
+    }
+
+    @Test fun staffConflictsNeverCreatePartialAssignments() {
+        val csv = "Name,Role,Services\nsaved,A,Cut\nSam,A,Cut\nSAM,B,Colour\nJoe,A,Cut|Missing\nLee,B,Cut|cut\nPat,,Cut"
+        val result = SmartImport.staffBatch(csv, existing, catalogue)
+        assertEquals(0, result.count)
+        assertNull(result.updated)
+        val ambiguous = """[{"name":"Cut","id":"1"},{"name":"CUT","id":"2"}]"""
+        assertNull(SmartImport.staffBatch("Name,Role,Services\nA,B,Cut", "[]", ambiguous).updated)
+        assertTrue(runCatching { SmartImport.staffBatch("Name,Role,Hours\nA,B,9-5", "[]", catalogue) }.isFailure)
+        assertEquals(1, SmartImport.staffBatch("Name,Role\nA,B", "[]", "[]").count)
+    }
+
+    @Test fun serviceBatchDoesNotSaveRejectedRows() {
+        val result = SmartImport.serviceBatch("Name,Price,Minutes\nCut,1,20\nTrim,4,15", catalogue)
+        assertEquals(1, result.count)
+        assertEquals(3, JSONArray(requireNotNull(result.updated)).length())
+    }
+
     private val serviceHeader = "Name,Price,Minutes\n"
 
     @Test fun privateServicesPreservePricesAndRestoreExactCatalogue() {

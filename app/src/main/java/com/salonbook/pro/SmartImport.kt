@@ -175,6 +175,74 @@ internal object SmartImport {
         } + "]"
     }
 
+    data class Batch(val lines: List<String>, val count: Int, val updated: String?)
+
+    fun serviceBatch(csv: String, original: String): Batch {
+        val preview = services(csv, original)
+        val lines = preview.rows.map { row ->
+            val status = row.issue?.let { "Skip • $it" } ?: "£${row.price} • ${row.minutes} min"
+            "${row.name} — $status"
+        }
+        return Batch(lines, preview.ready.size,
+            if (preview.ready.isEmpty()) null else appendServices(original, preview))
+    }
+
+    fun staffBatch(csv: String, original: String, catalogue: String): Batch {
+        val rows = parse(csv)
+        val header = rows.first().map { key(it) }
+        val nameAt = header.indices.single { header[it] in listOf("name", "staff name") }
+        val roleAt = header.indices.single { header[it] in listOf("role", "job title") }
+        require(header.size == 2 || (header.size == 3 && "services" in header))
+        val servicesAt = header.indexOf("services")
+        require(original.trim().let { it.startsWith("[") && it.endsWith("]") })
+        val team = JSONArray(original)
+        val existing = (0 until team.length()).map {
+            key(team.getJSONObject(it).get("name") as String).also { n -> require(n.isNotBlank()) }
+        }.toSet()
+        val saved = JSONArray(catalogue)
+        val ids = mutableSetOf<String>()
+        val byName = (0 until saved.length()).map {
+            val service = saved.getJSONObject(it)
+            val id = service.get("id") as String
+            require(id.isNotBlank() && ids.add(id))
+            key(service.get("name") as String) to id
+        }.groupBy({ it.first }, { it.second })
+        val data = rows.drop(1)
+        val counts = data.groupingBy { key(it.getOrNull(nameAt).orEmpty()) }.eachCount()
+        val additions = mutableListOf<JSONObject>()
+        fun valid(value: String) = value.isNotBlank() && value.length <= 120 && value.none { it.isISOControl() }
+        val lines = data.map { row ->
+            val name = row.getOrNull(nameAt).orEmpty()
+            val role = row.getOrNull(roleAt).orEmpty()
+            val requested = row.getOrNull(servicesAt).orEmpty()
+            val labels = if (requested.isBlank()) emptyList() else requested.split('|').map { it.trim() }
+            val matches = labels.mapNotNull { byName[key(it)]?.singleOrNull() }
+            val issue = when {
+                row.size != header.size -> "Wrong column count"
+                !valid(name) -> "Invalid name"
+                !valid(role) -> "Invalid role"
+                key(name) in existing -> "Already saved"
+                counts[key(name)] != 1 -> "Repeated in file"
+                !labels.all(::valid) || matches.size != labels.size -> "Unknown or ambiguous service"
+                matches.distinct().size != matches.size -> "Repeated service"
+                else -> null
+            }
+            if (issue != null) {
+                (if (valid(name)) name else "Staff") + " — Skip • $issue"
+            } else {
+                additions.add(JSONObject().put("id", UUID.randomUUID().toString())
+                    .put("name", name).put("role", role).put("publicVisible", false)
+                    .put("serviceIds", JSONArray(matches)).put("weeklySchedule", JSONObject())
+                    .put("weeklyBreaks", JSONArray()).put("timeOff", JSONArray()).put("hours", "No working days"))
+                "$name — $role • " + labels.joinToString(", ").ifEmpty { "No services" }
+            }
+        }
+        val separator = if (team.length() == 0) "" else ","
+        val updated = if (additions.isEmpty()) null else
+            original.trimEnd().dropLast(1) + separator + additions.joinToString(",") + "]"
+        return Batch(lines, additions.size, updated)
+    }
+
     data class ServiceRow(val name: String, val price: String, val minutes: Int, val issue: String?)
     data class ServicePreview(val originalHash: String, val rows: List<ServiceRow>) {
         val ready = rows.filter { it.issue == null }
