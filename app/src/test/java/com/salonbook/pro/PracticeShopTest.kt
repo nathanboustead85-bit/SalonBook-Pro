@@ -1009,4 +1009,34 @@ class PracticeShopTest {
         assertThrows(IllegalArgumentException::class.java) { result.copy(converted = 0) }
         assertNull(result.copy(reached = 0, converted = 0, revenue = "0.00".toBigDecimal()).conversion)
     }
+
+    @Test fun followUpsUseLinkedDiaryDaysIgnoreRefundsAndPausePossibleBookings() {
+        val zero = "0.00".toBigDecimal()
+        val amount = "12.00".toBigDecimal()
+        fun paid(key: String, customer: String = "a") =
+            PracticeLedger.Receipt(key, "staff", day, amount, zero, customerId = customer)
+        fun visit(key: String, ago: Long, name: String = "Paid") =
+            PracticeLedger.DiaryVisit(key, name, day.minusDays(ago))
+        val visits = listOf(visit("first", 170), visit("second", 142), visit("third", 42),
+            visit("fourth", 14), visit("same", 14), visit("void", 2), visit("refund", 1),
+            visit("single", 42), visit("possible", -2, "  JO   SMITH "), visit("unpaid", 3))
+        val receipts = listOf(paid("first"), paid("second"), paid("third"), paid("fourth"), paid("same"),
+            paid("void").copy(voided = day), paid("refund").copy(refunds = listOf(PracticeLedger.Refund(day, amount, zero))),
+            paid("single", "b"), paid("missing"), paid("unpaid").copy(customerId = null))
+        val names = mapOf("a" to "Jo Smith", "b" to "Other")
+        val rows = PracticeLedger.followUps(receipts, visits, names, day)
+        assertEquals(2, rows.size)
+        val a = rows.single { it.id == "a" }
+        assertEquals(28L, a.interval)
+        assertEquals(day.plusDays(14), a.due)
+        assertTrue(a.possibleBooking)
+        assertFalse(a.ready(a.due))
+        val b = rows.single { it.id == "b" }
+        assertTrue(b.ready(day))
+        assertFalse(b.estimated)
+        assertFalse(b.ready(day.minusDays(1)))
+        assertEquals(day.minusDays(12), PracticeLedger.followUps(receipts, visits, names, day, 30).first().due)
+        assertTrue(PracticeLedger.followUps(receipts, visits + visit("single", 4), names, day).none { it.id == "b" })
+        assertThrows(IllegalArgumentException::class.java) { PracticeLedger.followUps(receipts, visits, names, day, 0) }
+    }
 }

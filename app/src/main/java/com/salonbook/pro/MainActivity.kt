@@ -2078,6 +2078,88 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun showRebookingFollowUps(overdueOnly: Boolean = false) {
+        if (packageName != "com.salonbook.pro.isolated") return
+        val day = java.time.LocalDate.now()
+        val names = customerDirectory()
+        val visits = bookings.mapNotNull { b ->
+            runCatching { PracticeLedger.DiaryVisit(b.id, b.client, java.time.LocalDate.parse(b.date)) }.getOrNull()
+        }
+        val fallback = prefs.getInt("practice_rebook_days", 42)
+        val ledger = PracticeLedger(noBackupFilesDir)
+        kotlin.concurrent.thread(name = "practice-follow-ups") {
+            val result = runCatching { PracticeLedger.followUps(ledger.read(), visits, names, day, fallback) }.getOrNull()
+            runOnUiThread {
+                if (isDestroyed || isFinishing) return@runOnUiThread
+                if (result == null) { message("Cannot read practice follow-ups."); return@runOnUiThread }
+                val overdue = result.filter { it.ready(day) && it.due < day }
+                val shown = if (overdueOnly) overdue else result
+                val list = ListView(this)
+                list.addHeaderView(TextView(this).apply {
+                    setTextColor(BoustioDesign.deepTeal)
+                    setPadding(dp(18), dp(12), dp(18), dp(12))
+                    text = "Overdue ${overdue.size} • Due today ${result.count { it.ready(day) && it.due == day }} • Check diary ${result.count { it.possibleBooking }}" +
+                        "\nBased on up to four distinct linked, paid appointment dates. One date uses $fallback days. Attendance is unverified." +
+                        "\nA matching name today or later pauses previews. Check the diary for other spellings. No bookings or messages are created." +
+                        if (shown.isEmpty()) "\nNo matching follow-ups." else ""
+                }, null, false)
+                list.adapter = ArrayAdapter(this, android.R.layout.simple_list_item_1, shown.map { item ->
+                    val status = when {
+                        item.possibleBooking -> "Check diary • possible booking"
+                        item.due < day -> "Overdue by ${day.toEpochDay() - item.due.toEpochDay()} days"
+                        item.due == day -> "Due today"
+                        else -> "Upcoming"
+                    }
+                    names.getValue(item.id) + " • " + item.id.takeLast(6) + "\n" + status +
+                        "\nLast ${item.last} • Suggested ${item.due}\n${item.interval} days • " +
+                        if (item.estimated) "Recent pattern" else "Default interval"
+                })
+                val dialog = AlertDialog.Builder(this).setTitle(if (overdueOnly) "Overdue follow-ups" else "Rebooking follow-ups")
+                    .setView(list).setNegativeButton("Close", null)
+                    .setPositiveButton(if (overdueOnly) "Show all" else "Overdue") { _, _ -> showRebookingFollowUps(!overdueOnly) }
+                    .setNeutralButton("Interval", null).show()
+                dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
+                    val field = EditText(this).apply {
+                        inputType = android.text.InputType.TYPE_CLASS_NUMBER
+                        setText(fallback.toString())
+                    }
+                    val editor = AlertDialog.Builder(this).setTitle("Default return interval in days")
+                        .setMessage("Used for customers with one paid appointment date.").setView(field)
+                        .setNegativeButton("Cancel", null).setPositiveButton("Save", null).show()
+                    editor.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                        val value = field.text.toString().toIntOrNull()
+                        if (value == null || value !in 1..365) field.error = "Use 1 to 365 days"
+                        else if (prefs.edit().putInt("practice_rebook_days", value).commit()) {
+                            editor.dismiss()
+                            dialog.dismiss()
+                            showRebookingFollowUps(overdueOnly)
+                        } else message("Could not save interval")
+                    }
+                }
+                list.setOnItemClickListener { _, _, position, _ ->
+                    val item = shown.getOrNull(position - 1) ?: return@setOnItemClickListener
+                    if (!item.ready(day)) {
+                        message(if (item.possibleBooking) "Review the diary for a possible booking." else "Follow-up is not due yet.")
+                        return@setOnItemClickListener
+                    }
+                    val rows = readRecords("client_records_v1")
+                    val choices = runCatching { ledger.preferences() }.getOrNull()
+                    if (choices == null) { message("Preferences unavailable. Preview blocked."); return@setOnItemClickListener }
+                    val draft = "Hi Alex, would you like to arrange your next appointment? Please contact us to check availability."
+                    val channels = PracticeLedger.MarketingChannel.values().filter { channel ->
+                        val contacts = rows.map { it.optString("id") to (it.opt(channel.field) as? String).orEmpty() }
+                        choices.audience(setOf(item.id), contacts, channel, draft).previewReady
+                    }
+                    val summary = if (channels.isEmpty()) "No eligible practice channel. Review marketing preferences."
+                        else channels.joinToString(" • ") { it.label } + "\n\nFictional sample\n" + draft
+                    AlertDialog.Builder(this).setTitle("Practice follow-up • ${item.due}")
+                        .setMessage(summary + "\n\nConsent is unverified. Delivery blocked.")
+                        .setPositiveButton("Close", null).show()
+                }
+            }
+        }
+    }
+
     private fun showCampaignCalendar(month: java.time.YearMonth = java.time.YearMonth.now()) {
         if (packageName != "com.salonbook.pro.isolated") return
         val ledger = PracticeLedger(noBackupFilesDir)
@@ -3959,6 +4041,7 @@ class MainActivity : Activity() {
         text("Manage your local business tools. Online services remain isolated previews.")
         sectionLabel("Available on this device")
         if (packageName == "com.salonbook.pro.isolated") {
+            premiumCard("›", "Rebooking follow-ups", "Suggested return dates and practice reminder previews") { showRebookingFollowUps() }
             premiumCard("›", "Campaign calendar", "Plan offers and review practice results") { showCampaignCalendar() }
             premiumCard("›", "Marketing preferences", "Email and SMS choices, withdrawal and history") { showMarketingPreferences() }
             premiumCard("›", "Customer segments", "VIP customers, purchase patterns and practice offer drafts") { showCustomerSegments() }

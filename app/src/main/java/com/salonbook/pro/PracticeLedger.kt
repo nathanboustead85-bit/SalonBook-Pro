@@ -55,7 +55,44 @@ internal class PracticeLedger(directory: File) {
             .divide(customers.size.toBigDecimal(), 2, java.math.RoundingMode.HALF_UP)
     }
 
+    data class DiaryVisit(val booking: String, val name: String, val day: LocalDate)
+    data class FollowUp(val id: String, val last: LocalDate, val interval: Long, val estimated: Boolean,
+                        val possibleBooking: Boolean) {
+        val due = last.plusDays(interval)
+        fun ready(today: LocalDate) = !possibleBooking && due <= today
+    }
+
     companion object {
+        fun followUps(receipts: List<Receipt>, visits: List<DiaryVisit>, names: Map<String, String>,
+                      today: LocalDate, fallback: Int = 42): List<FollowUp> {
+            require(fallback in 1..365)
+            fun key(name: String) = name.trim().lowercase().replace(Regex("\\s+"), " ")
+            val byBooking = visits.groupBy { it.booking }
+            val upcoming = visits.filter { it.day >= today }.map { key(it.name) }.toSet()
+            val days = mutableMapOf<String, MutableSet<LocalDate>>()
+            for (r in receipts) {
+                val id = r.customerId ?: continue
+                if (id.isBlank() || names[id].isNullOrBlank() || r.voided != null ||
+                    r.staffId == PracticeShop.RETAIL || r.date > today) continue
+                val visit = byBooking[r.bookingId]?.singleOrNull() ?: continue
+                if (visit.day > today) continue
+                val net = r.refunds.filter { it.date <= today }.fold(r.cash + r.card) { n, refund ->
+                    n - refund.cash - refund.card
+                }
+                if (net.signum() > 0) days.getOrPut(id) { mutableSetOf() }.add(visit.day)
+            }
+            return days.map { (id, dates) ->
+                val recent = dates.sorted().takeLast(4)
+                val gaps = recent.zipWithNext { a, b -> b.toEpochDay() - a.toEpochDay() }.sorted()
+                val interval = when (gaps.size) {
+                    0 -> fallback.toLong()
+                    2 -> (gaps.sum() + 1) / 2
+                    else -> gaps[gaps.size / 2]
+                }
+                FollowUp(id, recent.last(), interval, gaps.isNotEmpty(), key(names.getValue(id)) in upcoming)
+            }.sortedWith(compareBy<FollowUp> { it.possibleBooking }.thenBy { it.due })
+        }
+
         private fun contactKey(id: String, channel: MarketingChannel, contact: String): String =
             java.security.MessageDigest.getInstance("SHA-256")
                 .digest("${id.length}:$id:${channel.name}:${contact.trim()}".toByteArray(Charsets.UTF_8))
