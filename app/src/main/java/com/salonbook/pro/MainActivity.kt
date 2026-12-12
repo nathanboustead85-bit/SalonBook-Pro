@@ -1909,6 +1909,80 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun showAttendance(period: Int = 0) {
+        if (packageName != "com.salonbook.pro.isolated") return
+        val staff = readRecords("staff").groupBy { it.optString("id") }
+            .filter { (id, records) -> id.isNotBlank() && id != PracticeShop.RETAIL && records.size == 1 }
+        val ledger = PracticeLedger(noBackupFilesDir)
+        val now = java.time.ZonedDateTime.now()
+        val range = requireNotNull(DiaryReporting.window(now.toLocalDate().toString(), period))
+        val format = java.time.format.DateTimeFormatter.ofPattern("dd MMM HH:mm:ss")
+        kotlin.concurrent.thread(name = "attendance-report") {
+            val report = runCatching { ledger.hours(range, now.zone, now.toEpochSecond()) }.getOrNull()
+            runOnUiThread {
+                if (isDestroyed || isFinishing) return@runOnUiThread
+                if (report == null) {
+                    message("Attendance unavailable. Check the device clock and saved records.")
+                    return@runOnUiThread
+                }
+                fun duration(s: Long) = "${s / 3600}h ${s / 60 % 60}m ${s % 60}s"
+                val ids = (staff.keys + report.keys).toList()
+                fun name(id: String) = (staff[id]?.single()?.optString("name") ?: "Former or unavailable staff") + " • " + id.takeLast(6)
+                val list = ListView(this)
+                list.addHeaderView(TextView(this).apply {
+                    setTextColor(BoustioDesign.deepTeal)
+                    setPadding(dp(18), dp(12), dp(18), dp(12))
+                    text = range.label() + "\nAs of " + now.format(format) + " • " + now.zone.id +
+                        "\nIncludes open shifts through this time. Breaks are excluded from work." +
+                        if (ids.isEmpty()) "\nNo staff available." else "\nTap an employee to record attendance."
+                }, null, false)
+                list.adapter = ArrayAdapter(this, android.R.layout.simple_list_item_1, ids.map { id ->
+                    val row = report[id] ?: PracticeLedger.Hours()
+                    val since = if (row.revision == 0) "" else " since " +
+                        java.time.Instant.ofEpochSecond(row.since).atZone(now.zone).format(format)
+                    name(id) + "\n" + row.state.label + since +
+                        "\nWorked " + duration(row.worked) + " • Breaks " + duration(row.paused)
+                })
+                val dialog = AlertDialog.Builder(this).setTitle("Practice attendance").setView(list)
+                    .setNegativeButton("Close", null).setNeutralButton("Refresh") { _, _ -> showAttendance(period) }
+                    .setPositiveButton("Period") { _, _ ->
+                        AlertDialog.Builder(this).setItems(arrayOf("Today", "This week", "This month", "This year")) { _, p ->
+                            showAttendance(p)
+                        }.show()
+                    }.show()
+                list.setOnItemClickListener { _, _, position, _ ->
+                    val id = ids.getOrNull(position - 1) ?: return@setOnItemClickListener
+                    val row = report[id] ?: PracticeLedger.Hours()
+                    val actions = when {
+                        id !in staff && row.state == PracticeLedger.Duty.OFF -> emptyList()
+                        id !in staff -> listOf("Clock out" to PracticeLedger.Duty.OFF)
+                        row.state == PracticeLedger.Duty.OFF -> listOf("Clock in" to PracticeLedger.Duty.WORK)
+                        else -> listOf(
+                            if (row.state == PracticeLedger.Duty.WORK) "Start break" to PracticeLedger.Duty.BREAK
+                            else "End break" to PracticeLedger.Duty.WORK,
+                            "Clock out" to PracticeLedger.Duty.OFF)
+                    }
+                    if (actions.isEmpty()) { message("Historical attendance only"); return@setOnItemClickListener }
+                    AlertDialog.Builder(this).setTitle(name(id)).setNegativeButton("Cancel", null)
+                        .setItems(actions.map { it.first }.toTypedArray()) { _, choice ->
+                            kotlin.concurrent.thread(name = "attendance-save") {
+                                val saved = runCatching {
+                                    ledger.punch(id, row.revision, actions[choice].second, java.time.Instant.now().epochSecond)
+                                }.isSuccess
+                                runOnUiThread {
+                                    if (!isFinishing && !isDestroyed) {
+                                        if (!saved) message("Attendance unchanged. Check the latest status and device time.")
+                                        dialog.dismiss()
+                                        showAttendance(period)
+                                    }
+                                }
+                            }
+                        }.show()
+                }
+            }
+        }
+    }
+
     private fun showEmployeePerformance(period: Int = 2) {
         if (packageName != "com.salonbook.pro.isolated") return
         val ledger = PracticeLedger(noBackupFilesDir)
@@ -2936,6 +3010,7 @@ class MainActivity : Activity() {
             premiumCard("›", "Business expenses", "Schedule monthly overheads and record practice payments") { showExpenses() }
             premiumCard("›", "Accountant export", "Custom date range • Preview and save practice reports") { showAccountantExport() }
             premiumCard("›", "Trends & payments", "Six-month cash flow, due dates and UK personal tax years") { showFinancialOverview() }
+            premiumCard("›", "Staff attendance", "Clock in, record breaks and review working hours") { showAttendance() }
             premiumCard("›", "Employee performance", "Appointment values, receipts and practice commission rates") { showEmployeePerformance() }
             premiumCard("›", "Business performance", "Compare monthly receipts, supplier payments and cash flow") { showBusinessPerformance() }
             premiumCard("›", "Supplier invoices", "Practice payments, due dates and balances") { showSupplierInvoices() }

@@ -267,6 +267,61 @@ internal class PracticeLedger(directory: File) {
         }
     }
 
+    enum class Duty(val label: String) { OFF("Off duty"), WORK("Working"), BREAK("On break") }
+    data class Hours(val state: Duty = Duty.OFF, val since: Long = 0, val worked: Long = 0,
+                     val paused: Long = 0, val revision: Int = 0)
+
+    private val attendanceFile = File(directory, "practice-attendance-v1.json")
+
+    private fun attendanceRows() = if (Files.notExists(attendanceFile.toPath())) JSONArray()
+        else JSONArray(attendanceFile.readText())
+
+    private fun allowed(from: Duty, to: Duty) = from != to && !(from == Duty.OFF && to == Duty.BREAK)
+
+    private fun events(rows: JSONArray): Map<String, List<Pair<Long, Duty>>> {
+        val result = mutableMapOf<String, MutableList<Pair<Long, Duty>>>()
+        for (i in 0 until rows.length()) {
+            val row = rows.getJSONObject(i)
+            val id = row.get("staff") as String
+            val time = (row.get("epoch") as String).toLong()
+            val state = Duty.valueOf(row.get("state") as String)
+            val history = result.getOrPut(id) { mutableListOf() }
+            val last = history.lastOrNull()
+            require(id.isNotBlank() && id != PracticeShop.RETAIL && time >= (last?.first ?: 1L))
+            require(allowed(last?.second ?: Duty.OFF, state))
+            history.add(time to state)
+        }
+        return result
+    }
+
+    fun punch(id: String, expectedRevision: Int, next: Duty, now: Long) = synchronized(PracticeLedger::class.java) {
+        require(id.isNotBlank() && id != PracticeShop.RETAIL)
+        val rows = attendanceRows()
+        val history = events(rows)[id].orEmpty()
+        val last = history.lastOrNull()
+        require(history.size == expectedRevision && now >= (last?.first ?: 1L))
+        require(allowed(last?.second ?: Duty.OFF, next))
+        rows.put(JSONObject().put("staff", id).put("epoch", now.toString()).put("state", next.name))
+        writeAtomic(attendanceFile, rows)
+    }
+
+    fun hours(range: DiaryReporting.Window, zone: java.time.ZoneId, now: Long): Map<String, Hours> {
+        val start = range.start.atStartOfDay(zone).toEpochSecond()
+        val end = minOf(now, range.endExclusive.atStartOfDay(zone).toEpochSecond())
+        return events(attendanceRows()).mapValues { (_, history) ->
+            var work = 0L
+            var breaks = 0L
+            history.forEachIndexed { index, (time, state) ->
+                require(time <= now)
+                val until = minOf(end, history.getOrNull(index + 1)?.first ?: now)
+                val seconds = (until - maxOf(time, start)).coerceAtLeast(0L)
+                if (state == Duty.WORK) work += seconds
+                if (state == Duty.BREAK) breaks += seconds
+            }
+            Hours(history.last().second, history.last().first, work, breaks, history.size)
+        }
+    }
+
     private val cashUpFile = File(file.parentFile, "practice-cash-ups-v1.json")
 
     data class CashUp(val savedAt: java.time.OffsetDateTime, val opening: BigDecimal,

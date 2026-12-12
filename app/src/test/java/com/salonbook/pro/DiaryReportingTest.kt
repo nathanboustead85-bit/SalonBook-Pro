@@ -302,4 +302,42 @@ class DiaryReportingTest {
         assertThrows(IllegalArgumentException::class.java) { ledger.setTarget(1, PracticeShop.RETAIL, null) }
         assertThrows(IllegalArgumentException::class.java) { ledger.targets(4) }
     }
+
+    @Test fun attendanceClipsOvernightShiftsAndCountsActualLondonSpringHours() {
+        val zone = java.time.ZoneId.of("Europe/London")
+        val date = java.time.LocalDate.parse("2026-03-29")
+        val range = DiaryReporting.Window(date, date.plusDays(1))
+        val start = date.atStartOfDay(zone).toEpochSecond()
+        val end = date.plusDays(1).atStartOfDay(zone).toEpochSecond()
+        val ledger = PracticeLedger(storage.root)
+        ledger.punch("a", 0, PracticeLedger.Duty.WORK, start - 3600)
+        ledger.punch("a", 1, PracticeLedger.Duty.BREAK, start + 3600)
+        ledger.punch("a", 2, PracticeLedger.Duty.WORK, start + 5400)
+        ledger.punch("b", 0, PracticeLedger.Duty.WORK, start)
+        val open = PracticeLedger(storage.root).hours(range, zone, start + 7200)
+        assertEquals(5400L, open.getValue("a").worked)
+        assertEquals(1800L, open.getValue("a").paused)
+        assertEquals(7200L, open.getValue("b").worked)
+        ledger.punch("a", 3, PracticeLedger.Duty.OFF, end + 3600)
+        val closed = ledger.hours(range, zone, end + 7200).getValue("a")
+        assertEquals(23L * 3600 - 1800, closed.worked)
+        assertEquals(PracticeLedger.Duty.OFF, closed.state)
+    }
+
+    @Test fun punchesRejectStaleActionsInvalidTransitionsAndClockRollback() {
+        val ledger = PracticeLedger(storage.root)
+        val work = PracticeLedger.Duty.WORK
+        val pause = PracticeLedger.Duty.BREAK
+        assertThrows(IllegalArgumentException::class.java) { ledger.punch("a", 0, pause, 100) }
+        ledger.punch("a", 0, work, 100)
+        assertThrows(IllegalArgumentException::class.java) { ledger.punch("a", 1, work, 101) }
+        assertThrows(IllegalArgumentException::class.java) { ledger.punch("a", 0, pause, 102) }
+        assertThrows(IllegalArgumentException::class.java) { ledger.punch("a", 1, pause, 99) }
+        ledger.punch("a", 1, pause, 110)
+        ledger.punch("a", 2, PracticeLedger.Duty.OFF, 130)
+        val day = java.time.LocalDate.ofEpochDay(0)
+        val row = ledger.hours(DiaryReporting.Window(day, day.plusDays(1)), java.time.ZoneOffset.UTC, 160).getValue("a")
+        assertEquals(10L, row.worked)
+        assertEquals(20L, row.paused)
+    }
 }
