@@ -284,4 +284,22 @@ class DiaryReportingTest {
         assertFalse(csv.contains("PRIVATE") || csv.contains("customer-secret"))
         assertThrows(IllegalArgumentException::class.java) { PracticeLedger.statementCsv("b", range, sales, estimate) }
     }
+
+    @Test fun recurringTargetsStayIndependentByStaffAndPeriod() {
+        val ledger = PracticeLedger(storage.root)
+        ledger.setTarget(2, "a", "150.00".toBigDecimal())
+        ledger.setTarget(2, "b", "250.00".toBigDecimal())
+        ledger.setTarget(1, "a", "40.00".toBigDecimal())
+        val reopened = PracticeLedger(storage.root)
+        assertEquals("150.00", reopened.targets(2).getValue("a").toPlainString())
+        reopened.setTarget(2, "a", null)
+        assertEquals(setOf("b"), ledger.targets(2).keys)
+        assertEquals("40.00", ledger.targets(1).getValue("a").toPlainString())
+        assertTrue(ledger.targets(0).isEmpty())
+        for (bad in listOf("0", "-1", "1.001")) {
+            assertThrows(IllegalArgumentException::class.java) { ledger.setTarget(1, "a", bad.toBigDecimal()) }
+        }
+        assertThrows(IllegalArgumentException::class.java) { ledger.setTarget(1, PracticeShop.RETAIL, null) }
+        assertThrows(IllegalArgumentException::class.java) { ledger.targets(4) }
+    }
 }

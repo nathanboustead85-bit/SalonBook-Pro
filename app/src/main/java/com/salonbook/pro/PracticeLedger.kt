@@ -125,6 +125,42 @@ internal class PracticeLedger(directory: File) {
         }
     }
 
+    private val targetDirectory = directory
+
+    private fun targetFile(period: Int): File {
+        require(period in 0..3)
+        return File(targetDirectory, "practice-net-targets-v1-$period.json")
+    }
+
+    fun targets(period: Int): Map<String, BigDecimal> {
+        val source = targetFile(period)
+        if (Files.notExists(source.toPath())) return emptyMap()
+        val rows = JSONArray(source.readText())
+        val result = mutableMapOf<String, BigDecimal>()
+        for (i in 0 until rows.length()) {
+            val row = rows.getJSONObject(i)
+            val id = row.get("staff") as String
+            val amount = requireNotNull(DiaryReporting.tillAmount(row.get("amount") as String))
+            require(id.isNotBlank() && id != PracticeShop.RETAIL && id !in result && amount.signum() > 0)
+            result[id] = amount
+        }
+        return result
+    }
+
+    fun setTarget(period: Int, id: String, amount: BigDecimal?) = synchronized(PracticeLedger::class.java) {
+        require(id.isNotBlank() && id != PracticeShop.RETAIL)
+        val values = targets(period).toMutableMap()
+        if (amount == null) values.remove(id) else {
+            require(amount.signum() > 0 && DiaryReporting.tillAmount(amount.toPlainString()) != null)
+            values[id] = amount.setScale(2)
+        }
+        val rows = JSONArray()
+        values.forEach { (staff, value) ->
+            rows.put(JSONObject().put("staff", staff).put("amount", value.toPlainString()))
+        }
+        writeAtomic(targetFile(period), rows)
+    }
+
     private val rateFile = File(directory, "practice-commission-rates-v1.json")
 
     fun rates(): Map<String, BigDecimal> {

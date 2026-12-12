@@ -1916,6 +1916,7 @@ class MainActivity : Activity() {
         val directory = staff.groupBy { it.optString("id") }
         val date = today()
         val range = requireNotNull(DiaryReporting.window(date, period))
+        val previous = requireNotNull(DiaryReporting.window(range.start.minusDays(1).toString(), period))
         val entries = bookings.map { DiaryReporting.Entry(it.date, it.price, it.staffId) }
         kotlin.concurrent.thread(name = "employee-performance") {
             val data = runCatching {
@@ -1923,16 +1924,19 @@ class MainActivity : Activity() {
                 val payments = PracticeLedger.totals(receipts, range).associateBy { it.staffId }
                 val commissions = PracticeLedger.commissions(receipts, range)
                 val scheduled = DiaryReporting.byStaff(entries, date, period).associate { it.staffId to it.summary }
-                Triple(payments, commissions, scheduled)
+                val prior = PracticeLedger.totals(receipts, previous).associateBy { it.staffId }
+                Triple(payments, commissions, scheduled) to prior
             }.getOrNull()
+            val targets = runCatching { ledger.targets(period) }.getOrNull()
             val rates = runCatching { ledger.rates() }.getOrNull()
             runOnUiThread {
                 if (isFinishing || isDestroyed) return@runOnUiThread
                 if (data == null) { message("Employee report unavailable. Check practice receipts."); return@runOnUiThread }
-                val (payments, estimates, scheduled) = data
+                val (payments, estimates, scheduled) = data.first
+                val prior = data.second
                 val zero = java.math.BigDecimal.ZERO
                 fun money(n: java.math.BigDecimal) = (if (n.signum() < 0) "−£" else "£") + n.abs().setScale(2).toPlainString()
-                val ids = (directory.keys + payments.keys + scheduled.keys).sortedByDescending { payments[it]?.net ?: zero }
+                val ids = (directory.keys + payments.keys + scheduled.keys + prior.keys).sortedByDescending { payments[it]?.net ?: zero }
                 val list = ListView(this)
                 val header = TextView(this).apply {
                     setTextColor(BoustioDesign.deepTeal)
@@ -1940,6 +1944,8 @@ class MainActivity : Activity() {
                     textSize = 15f
                     text = buildString {
                         append(range.label())
+                        append("\nNet service revenue compared with the full previous period • " + previous.label())
+                        append(if (targets == null) "\nTargets unavailable." else "\nTap a current employee to change their recurring target.")
                         append("\nScheduled values use appointment dates. Receipts and refunds use transaction dates.")
                         append("\nCommission uses the rate saved with each appointment receipt. Refunds reverse that estimate. Retail and unassigned receipts are excluded. No payroll payments are made.")
                         append(if (rates == null) "\nRate settings unavailable." else "\nTap a current employee to set a rate for new receipts.")
@@ -1961,6 +1967,21 @@ class MainActivity : Activity() {
                         append("\nScheduled: ${diary?.count ?: 0} • ${money(diary?.total ?: zero)}")
                         if ((diary?.unknown ?: 0) > 0) append(" • ${diary?.unknown} missing prices")
                         append("\nReceipts: ${sales?.count ?: 0} • Net ${money(sales?.net ?: zero)}")
+                        val net = sales?.net ?: zero
+                        val last = prior[id]?.net ?: zero
+                        append("\nPrevious net ${money(last)} • Change ${money(net - last)}")
+                        if (directory[id]?.size == 1 && targets != null) {
+                            val target = targets[id]
+                            if (target == null) append("\nTarget not set") else {
+                                val gap = target - net
+                                append("\nTarget ${money(target)} • ")
+                                append(when {
+                                    gap.signum() > 0 -> "${money(gap)} remaining"
+                                    gap.signum() < 0 -> "${money(gap.abs())} above target"
+                                    else -> "Target met"
+                                })
+                            }
+                        }
                         if (sales != null) {
                             append("\nCash ${money(sales.cash)} • Card ${money(sales.card)}")
                             append("\nRefunds ${money(sales.cashRefunds + sales.cardRefunds)}")
@@ -2014,29 +2035,62 @@ class MainActivity : Activity() {
                 }
                 list.setOnItemClickListener { _, _, index, _ ->
                     val id = ids.getOrNull(index - 1) ?: return@setOnItemClickListener
-                    if (rates == null || id.isBlank() || directory[id]?.size != 1) return@setOnItemClickListener
-                    val input = EditText(this).apply {
-                        hint = "Percentage (0 to 100)"
-                        inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL
-                        setText(rates[id]?.toPlainString().orEmpty())
-                        isSaveEnabled = false
-                    }
-                    val editor = AlertDialog.Builder(this).setTitle(name(id))
-                        .setMessage("Practice commission for new receipts only. Leave blank to remove the rate. Enter 0 for a confirmed zero rate.")
-                        .setView(input).setNegativeButton("Cancel", null).setPositiveButton("Save", null).show()
-                    editor.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-                        val raw = input.text.toString().trim()
-                        val rate = DiaryReporting.tillAmount(raw)
-                        if (raw.isNotEmpty() && (rate == null || rate > java.math.BigDecimal("100"))) {
-                            input.error = "Use 0 to 100 with up to two decimal places"
-                            return@setOnClickListener
+                    if (id.isBlank() || directory[id]?.size != 1) return@setOnItemClickListener
+                    val options = mutableListOf<String>()
+                    if (targets != null) options.add("Net revenue target")
+                    if (rates != null) options.add("Commission rate")
+                    if (options.isEmpty()) return@setOnItemClickListener
+                    AlertDialog.Builder(this).setTitle(name(id)).setItems(options.toTypedArray()) { _, choice ->
+                        if (options[choice] == "Net revenue target") {
+                            val field = EditText(this).apply {
+                                hint = "Target in GBP"
+                                inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL
+                                setText(targets?.get(id)?.toPlainString().orEmpty())
+                                isSaveEnabled = false
+                            }
+                            val frequency = listOf("Daily", "Weekly", "Monthly", "Yearly")[period]
+                            val targetDialog = AlertDialog.Builder(this).setTitle("$frequency target • ${name(id)}")
+                                .setMessage("Applies every period to service receipts less refunds. Leave blank to remove.")
+                                .setView(field).setNegativeButton("Cancel", null).setPositiveButton("Save", null).show()
+                            targetDialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                                val raw = field.text.toString().trim()
+                                val value = DiaryReporting.tillAmount(raw)
+                                if (raw.isNotEmpty() && (value == null || value.signum() <= 0)) {
+                                    field.error = "Enter a positive amount with up to two decimal places"
+                                } else if (runCatching { ledger.setTarget(period, id, value) }.isFailure) {
+                                    message("Could not save target")
+                                } else {
+                                    targetDialog.dismiss()
+                                    dialog.dismiss()
+                                    showEmployeePerformance(period)
+                                }
+                            }
+                            return@setItems
                         }
-                        runCatching { ledger.setRate(id, rate) }
-                            .onFailure { message("Rate could not be saved."); return@setOnClickListener }
-                        editor.dismiss()
-                        dialog.dismiss()
-                        showEmployeePerformance(period)
-                    }
+                        if (rates == null) return@setItems
+                        val input = EditText(this).apply {
+                            hint = "Percentage (0 to 100)"
+                            inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL
+                            setText(rates[id]?.toPlainString().orEmpty())
+                            isSaveEnabled = false
+                        }
+                        val editor = AlertDialog.Builder(this).setTitle(name(id))
+                            .setMessage("Practice commission for new receipts only. Leave blank to remove the rate. Enter 0 for a confirmed zero rate.")
+                            .setView(input).setNegativeButton("Cancel", null).setPositiveButton("Save", null).show()
+                        editor.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                            val raw = input.text.toString().trim()
+                            val rate = DiaryReporting.tillAmount(raw)
+                            if (raw.isNotEmpty() && (rate == null || rate > java.math.BigDecimal("100"))) {
+                                input.error = "Use 0 to 100 with up to two decimal places"
+                                return@setOnClickListener
+                            }
+                            runCatching { ledger.setRate(id, rate) }
+                                .onFailure { message("Rate could not be saved."); return@setOnClickListener }
+                            editor.dismiss()
+                            dialog.dismiss()
+                            showEmployeePerformance(period)
+                        }
+                    }.show()
                 }
             }
         }
