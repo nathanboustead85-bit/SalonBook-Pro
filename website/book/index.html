@@ -42,6 +42,7 @@
   <div id="error" class="error hidden" role="alert"></div>
   <section class="card">
     <h1 id="businessName">Loading salon...</h1>
+    <a id="businessShop" hidden>Visit this business’s practice shop</a>
     <p id="businessDescription">Please wait while we load the salon information.</p>
     <div class="notice"><strong>Preview only.</strong> Appointment times are demonstrations. They are not live reservations and cannot be booked yet.</div>
   </section>
@@ -113,6 +114,10 @@ async function loadCatalogue(){
  const c=await api("catalogue",{slug},controller.signal);
  if(token!==catalogueGeneration)return;
  if(c.business?.slug!==slug||c.business.acceptingBookings!==false||typeof c.business.name!=="string"||!Array.isArray(c.services)||!Array.isArray(c.staff)||!c.services.every(s=>typeof s.id==="string"&&typeof s.name==="string"&&Number.isFinite(s.price)&&Number.isInteger(s.durationMinutes)&&s.durationMinutes>0)||!c.staff.every(m=>typeof m.id==="string"&&typeof m.name==="string"&&Array.isArray(m.serviceIds)))throw Error("Invalid catalogue");
+ if(['kody-blends','demo-boustio'].includes(slug)){
+   $('businessShop').href='/shop/'+slug+'/'
+   $('businessShop').hidden=false
+ }
  catalogue=c;$("businessName").textContent=c.business.name;$("businessDescription").textContent="Explore our appointment preview.";document.title=c.business.name+" | Book with Boustio";
  reset(service,"Select a service");for(const s of c.services)service.add(new Option(s.name+" — "+price(s.price)+" · "+s.durationMinutes+" minutes",s.id));service.disabled=service.options.length<2;
  const tomorrow=new Date(Date.now()+86400000);date.min=new Intl.DateTimeFormat("en-CA",{timeZone:"Europe/London",year:"numeric",month:"2-digit",day:"2-digit"}).format(tomorrow);date.disabled=false;
@@ -168,4 +173,5 @@ loadCatalogue();
 </script>
 </body>
 </html>
+
 

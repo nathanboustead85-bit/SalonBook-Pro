@@ -1,3 +1,4 @@
+import {shopPanel,pendingOrders} from './shop.mjs'
 import {financialPanel,revenue} from './financials.mjs'
 import {createStudio} from './studio.mjs'
 import {dashboardModel} from '../business/dashboard/dashboard.mjs'
@@ -104,7 +105,7 @@ function draw() {
  const label=offset===0?'Today’s':'Daily'
  $('#date').textContent=format(dayAt(offset))
  $('#hello').textContent=offset===0?`Good ${today.getHours()<12?'morning':today.getHours()<18?'afternoon':'evening'}, ${records.Employees[0].name}`:'Business overview'
- const metrics=[['Appointments',label+' appointments',rows.length,'View calendar'],['Financials',label+' revenue',pounds(total),paid.length+' served'],['Customers','Customers',new Set(rows.map(v=>v.name)).size,'On the diary'],['Reports','Average spend',average,'Per served visit'],['Shop','Shop orders','—','Isolated app only']]
+ const metrics=[['Appointments',label+' appointments',rows.length,'View calendar'],['Financials',label+' revenue',pounds(total),paid.length+' served'],['Customers','Customers',new Set(rows.map(v=>v.name)).size,'On the diary'],['Reports','Average spend',average,'Per served visit'],['Shop','Shop orders',pendingOrders(),'Open · Practice']]
  $('#metrics').innerHTML=metrics.map(([key,title,value,note])=>`<button data-panel="${key}">${icon(key)}<span>${title}<strong>${value}</strong><small>${note}</small></span></button>`).join('')
  const status=row('Served',paid.length+' / '+rows.length)+`<progress aria-label="Appointments served" value="${paid.length}" max="${rows.length}"></progress>`+row('Upcoming',rows.length-paid.length)+row('Revenue',pounds(total))+row('Average spend',average)
  const treatments = [...new Set(rows.map(v=>v.service.name))]
@@ -124,9 +125,9 @@ function draw() {
    +card('insights','Customers','Customer spotlight',feature?`<button class="spot" data-visit="${feature.index}"><span class="avatar">${initials(feature.name)}</span>${feature.name} · ${feature.time} ›</button>`+row('Customers',rows.length):'<p>No appointments for this date.</p>')
    +card('attendance','Employees','Staff schedule',staff+`<p>Attendance · Isolated app only</p>`,info('Employees','Team'))
    +card('campaigns','Marketing','Campaigns','<p>Campaign tools are in the isolated app. No messages are sent.</p>')
-   +card('stock','Inventory','Stock alerts','<p>Stock levels are available in the isolated shop.</p>'+info('Inventory','Inventory'))
+   +card('stock','Inventory','Stock alerts','<p>Review available units and storefront listings.</p>'+info('Inventory','Inventory'))
    +card('rewards','Loyalty','Loyalty rewards','<p>Points and rewards stay in the isolated app.</p>'+info('Loyalty','Details'))
-   +card('store','Shop','Boustio Shop','<p>Product and order management · Isolated app only</p>'+info('Shop','Shop details'))
+   +card('store','Shop','Boustio Shop','<p>Products, stock and practice orders</p>'+info('Shop','Shop details'))
    +card('upcoming','Appointments','Next seven days',Array.from({length:3},(_,i)=>{
      const n=offset+i+1
      return row(format(dayAt(n),{weekday:'short',day:'numeric',month:'short'}),visits(n).length+' visits')
@@ -158,6 +159,7 @@ function openPanel(key, index) {
  if(key==='Financials'||key==='Reports'){
    financialPanel({studio,offset,dayAt,format,pounds,row,period:duration,analytics:key==='Reports'})
  }
+ if(key==='Shop'||key==='Inventory')shopPanel($('#details'),key,draw)
  if(studio.session.warning){
    const warning=document.createElement('p')
    warning.setAttribute('role','alert')
@@ -215,4 +217,7 @@ document.addEventListener('change',({target})=>{
 draw()
 
 
+
+
+window.addEventListener('pageshow',event=>{if(event.persisted){modal.close();draw()}})
 

@@ -1,0 +1,71 @@
+:root{--deep:#004f50;--teal:#00756e;--line:#dae8e5;--mint:#dff6f0;font:15px/1.45 system-ui,sans-serif;color:#102f38;background:#f4f9f8}
+*{box-sizing:border-box;min-width:0}
+body,h1,h2,h3,p{margin:0}
+[hidden]{display:none!important}
+main,nav{max-width:1240px;margin:auto;padding:0 24px;overflow-wrap:anywhere}
+header{background:white;border-bottom:1px solid var(--line)}
+nav,.row,#identity{display:flex;align-items:center;gap:14px}
+nav{min-height:70px}
+a{color:var(--deep);font-weight:650;text-decoration:none}
+a:hover{text-decoration:underline}
+.brand{margin-right:auto;font-size:27px;font-weight:820;letter-spacing:-1px}
+#count,.notice{background:var(--mint);color:var(--deep);border-radius:10px;padding:10px 14px;font-weight:600}
+#identity{background:radial-gradient(circle at 70% -10%,#ffffff10 0 31%,transparent 31.3%),linear-gradient(120deg,#003f42,#00736b);padding:32px;color:white;border-radius:21px;margin:24px 0 12px;gap:22px}
+.mark{flex:none;display:grid;place-items:center;background:#fff7e8;color:var(--deep);width:80px;height:80px;border-radius:50%;font:700 30px Georgia}
+h1{font-size:clamp(26px,3vw,42px);letter-spacing:-1px;line-height:1.25;margin:4px 0}
+#identity small{text-transform:uppercase;letter-spacing:1.6px;font-weight:600;color:#bcf8e9}
+#share{margin-left:auto;color:var(--deep);background:white;flex:none}
+#status:not(:empty){padding-top:10px;font-weight:600}
+.notice{font-size:13px}
+.layout{display:grid;grid-template-columns:1fr 320px;gap:24px;margin:24px 0 60px;align-items:start}
+#products{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:16px}
+article,#basket{background:white;border:1px solid var(--line);box-shadow:0 4px 14px #004f5009;border-radius:18px;padding:16px}
+article{display:flex;flex-direction:column;gap:9px}
+article p,#items p,small{color:#496460}
+article p{margin-bottom:auto;font-size:14px}
+.photo{position:relative;background:linear-gradient(145deg,#f0fbf7,#c2e5de);border-radius:11px;text-align:center}
+article:nth-child(2n) .photo{background:linear-gradient(145deg,#fff8ea,#ede0cf)}
+.photo svg{display:block;width:100%;height:174px}
+.photo b{position:absolute;top:10px;left:10px;background:white;border-radius:18px;padding:4px 10px;color:var(--deep);font-size:12px}
+h2{font-size:21px;letter-spacing:-.5px;margin-bottom:16px}
+h3{font-size:17px}
+.row{justify-content:space-between;flex-wrap:wrap;gap:6px;margin:6px 0}
+s{font-weight:400;font-size:13px;color:#526660}
+button{font:inherit;font-weight:650;border:0;cursor:pointer;background:var(--teal);color:white;padding:10px 15px;min-height:44px;border-radius:10px}
+button:hover{background:#004443}
+button:disabled{background:#eef3f2;color:#526660;cursor:default}
+:focus-visible{outline:3px solid #1671ab;outline-offset:3px;box-shadow:0 0 0 3px white}
+#basket{position:sticky;top:14px;max-height:94vh;overflow:auto}
+.line,details,fieldset{border:0;border-top:1px solid var(--line);padding:12px 0;margin:0}
+.line button{background:var(--mint);color:var(--deep);width:44px}
+legend,summary{font-weight:650;padding-top:10px}
+summary,label{cursor:pointer}
+label{display:block;padding:9px 0}
+input{accent-color:var(--teal)}
+#total{font-size:20px}
+#place{width:100%;margin:8px 0}
+@media(max-width:900px){
+.layout{grid-template-columns:1fr}
+#basket{position:static;max-height:none}
+#products{grid-template-columns:repeat(2,1fr)}
+}
+@media(max-width:540px){
+main,nav{padding:0 12px}
+nav{font-size:13px;gap:10px}
+.brand{font-size:22px}
+#count{padding:9px}
+#identity{margin-top:14px;padding:18px;display:grid;grid-template-columns:50px 1fr;gap:12px}
+.mark{width:50px;height:50px;font-size:20px}
+#identity small{letter-spacing:.4px;font-size:11px}
+#identity p{font-size:13px}
+#share{grid-column:1/-1;width:100%}
+article{padding:9px;gap:6px}
+#products{gap:9px}
+.photo svg{height:120px}
+article button,article p{font-size:13px}
+article button{padding-inline:4px}
+h3{font-size:15px}
+.photo b{font-size:10px;left:4px;top:4px}
+}
+@media(max-width:355px){#products{grid-template-columns:1fr}nav{flex-wrap:wrap}}
+

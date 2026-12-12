@@ -1,7 +1,7 @@
 """Run from the repository root with Python Playwright and Chromium. No network or emulator needed."""
 import os
 from pathlib import Path
-from urllib.parse import urlparse
+from urllib.parse import urlparse, parse_qs
 from playwright.sync_api import sync_playwright, expect
 
 root = Path("website").resolve()
@@ -16,9 +16,11 @@ def serve(route):
     if url.netloc != "boustio.co.uk" or route.request.method != "GET":
         errors.append(route.request.url)
         return route.abort()
+    if url.path.startswith("/book/") and url.path != "/book/":
+        return route.fulfill(path=root / "book" / "index.html")
     if url.path == "/api/catalogue":
         return route.fulfill(json={
-            "business": {"slug": "demo-boustio", "acceptingBookings": False, "name": "Demo", "description": "Sample"},
+            "business": {"slug": parse_qs(url.query)["slug"][0], "acceptingBookings": False, "name": "Demo", "description": "Sample"},
             "services": [{"name": "Cut", "price": 20, "durationMinutes": 30, "id": "cut"}],
             "staff": [{"name": "Sam", "id": "sam", "serviceIds": ["cut"]}]})
     if url.path == "/api/availability":
@@ -203,6 +205,94 @@ def reports_and_recovery(page, width):
     expect(page.locator(".intro p")).to_contain_text("reset on reload")
 
 
+def storefront(browser, width, height):
+    page = browser.new_page(viewport={"width": width, "height": height}, locale="en-GB", service_workers="block")
+    page.route("**/*", serve)
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    page.on("console", lambda msg: errors.append(msg.text) if msg.type == "error" else None)
+    page.set_default_timeout(5000)
+
+    def panel(key):
+        if width <= 700:
+            page.locator(".tabs [data-panel=Menu]").click()
+        nav = "dialog" if width <= 700 else "#rail"
+        page.locator(f"{nav} [data-panel={key}]").click()
+
+    kody = origin + "/shop/kody-blends/"
+    salon = origin + "/shop/demo-boustio/"
+    page.goto(origin + "/book/kody-blends/")
+    page.locator("#businessShop").click()
+    expect(page).to_have_url(kody)
+    expect(page.locator("h1")).to_have_text("Kody Blends")
+    expect(page.get_by_role("button", name="Add Finishing cream")).to_be_disabled()
+    page.locator("#products button").first.click()
+    expect(page.locator("#total")).to_have_text("£12.50")
+    page.goto(salon)
+    expect(page.locator("#count")).to_have_text("Basket (0)")
+    expect(page.locator("body")).not_to_contain_text("Matte styling clay")
+    page.locator("#products button").first.click()
+    page.locator("#place").click()
+    expect(page.locator("#orders")).to_contain_text("£18.50")
+    expect(page.locator("#products")).to_contain_text("2 in stock")
+    layout(page, width)
+    page.screenshot(path=out / f"salon-shop-{width}.png", full_page=True)
+    page.goto(kody + "?business=demo-boustio")
+    expect(page.locator("#orders")).to_be_empty()
+    expect(page.locator("#count")).to_have_text("Basket (1)")
+    page.locator("[value=Delivery]").check()
+    expect(page.locator("#total")).to_have_text("£16.00")
+    layout(page, width)
+    page.mouse.move(0, 0)
+    page.screenshot(path=out / f"kody-shop-{width}.png", full_page=True)
+    page.locator("#place").click()
+    expect(page.locator("#orders")).to_contain_text("£16.00")
+    page.goto(origin + "/dashboard/?business=demo-boustio")
+    panel("Shop")
+    expect(page.locator("#details")).not_to_contain_text("Hydrating shampoo")
+    page.get_by_text("Mark ready", exact=True).click()
+    page.get_by_text("Complete order", exact=True).click()
+    expect(page.locator("#details")).to_contain_text("£16.00 including delivery")
+    page.locator("#close").click()
+    panel("Inventory")
+    page.locator("[data-product='0']").click()
+    page.fill("[name=offer]", "20")
+    page.get_by_text("Save product", exact=True).click()
+    expect(page.locator("[role=alert]")).to_contain_text("below")
+    page.fill("[name=offer]", "10")
+    page.select_option("[name=visible]", "hidden")
+    page.get_by_text("Save product", exact=True).click()
+    page.locator("#details a.primary").click()
+    expect(page.locator("#products")).not_to_contain_text("Matte styling clay")
+    expect(page.locator("#orders")).to_contain_text("£16.00")
+    page.goto(salon)
+    expect(page.locator("#orders")).to_contain_text("Placed")
+    expect(page.locator("#products")).to_contain_text("2 in stock")
+    assert page.evaluate("""async () => {
+        const {business,openShop}=await import('/shop/catalogue.mjs')
+        if (business('unknown') || business('__proto__')) return false
+        const first=openShop('kody-blends'), second=openShop('demo-boustio')
+        const a=first.read(), b=second.read()
+        let blocked=0
+        for (const attempt of [()=>first.adjust(a,0,1),()=>second.checkout(a,'Collection'),
+          ()=>first.progress(a,1,'Cancelled'),()=>second.adjust(b,0,99)]) {
+          try { attempt() } catch { blocked++ }
+        }
+        if(blocked!==4 || first.read().revision!==a.revision || second.read().revision!==b.revision)return false
+        const basket=second.adjust(b,0,1)
+        const placed=second.checkout(basket,'Collection')
+        try {second.checkout(basket,'Collection');return false} catch {}
+        if(placed.products[0].stock!==1 || placed.orders.length!==2)return false
+        const cancelled=second.progress(placed,2,'Cancelled')
+        try {second.progress(cancelled,2,'Cancelled');return false} catch {}
+        if(cancelled.products[0].stock!==2 || first.read().revision!==a.revision)return false
+        const key='boustio.practice.shop.v1.demo-boustio'
+        sessionStorage.setItem(key,JSON.stringify(a))
+        try {second.read();return false} catch {}
+        return first.read().revision===a.revision
+    }""")
+    page.close()
+
+
 with sync_playwright() as p:
     browser = p.chromium.launch(executable_path=os.getenv("CHROMIUM"))
     page = browser.new_page(locale="en-GB", timezone_id="Europe/London", service_workers="block")
@@ -291,7 +381,10 @@ with sync_playwright() as p:
     page.goto(origin + "/")
     page.locator("a[href='/dashboard/']").click()
     expect(page.locator("#metrics")).to_be_visible()
+    for size in [(1280, 900), (768, 1024), (390, 844), (320, 650)]:
+        storefront(browser, *size)
     assert not errors, errors
     browser.close()
+
 
 

@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta name="theme-color" content="#004f50">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'">
+<title>Boustio Demo Salon | Boustio Shop preview</title>
+<link rel="canonical" href="https://boustio.co.uk/shop/demo-boustio/">
+<link rel="stylesheet" href="/shop/shop.css">
+<script type="module" src="/shop/storefront.mjs"></script>
+</head>
+<body>
+<header><nav aria-label="Shop"><a href="/" class="brand">Boustio</a><a id="booking" href="/book/demo-boustio/">Book a visit</a><a href="#basket" id="count">Basket</a></nav></header>
+<main>
+<section id="identity"></section>
+<p class="notice">Practice shop · Sample orders stay in this tab. No payments or deliveries.</p>
+<p id="status" role="status"></p>
+<div class="layout">
+<section><h2>Shop the range</h2><div id="products"></div></section>
+<section id="basket" tabindex="-1"><h2>Your basket</h2><div id="items"></div>
+<div id="checkout" hidden>
+<fieldset><legend>How would you like your order?</legend>
+<label><input type="radio" name="method" value="Collection" checked>Collect in store · Free</label>
+<label><input type="radio" name="method" value="Delivery">Delivery · <span id="fee"></span></label>
+</fieldset>
+<div class="row"><strong>Total</strong><strong id="total"></strong></div>
+<button id="place">Place practice order</button></div>
+<div id="orders"></div>
+</section>
+</div>
+<noscript>Enable JavaScript to use this practice shop.</noscript>
+</main>
+</body></html>

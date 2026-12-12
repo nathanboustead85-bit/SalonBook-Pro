@@ -11,3 +11,11 @@ Optional business storefront on its Boustio website: merchandise, photos, descri
 Both are intended for the £24.99 Premium package. Complete and test both before final launch review. Preserve premium teal-and-white design, existing tests, original DEV appointments and customer records, and all seven launch gates. Use isolated emulators; no deployment, live payments or cloud permission changes authorised by this document.
 
 Status — Both features have isolated Android implementations. Commercial launch scope remains incomplete. See the [integration audit](integration-readiness.md) for tested capabilities and outstanding checks.
+
+### Individual subscriber shops
+
+Every eligible subscribing business must be able to enable its own branded shop at `/shop/{business-slug}/`, linked from its booking page. Keep products, baskets, stock, orders, customer history and reporting scoped to that business.
+
+The website currently includes two isolated synthetic storefronts at `/shop/kody-blends/` and `/shop/demo-boustio/`. The sample dashboard manages Kody Blends only. Shop data lasts for the browser tab session and is independent of the dashboard's optional diary recovery. Use fictional product data only. Packaging illustrations, prices and delivery fees are samples.
+
+Before launch, verify server-side subscription checks, shop provisioning and publication, authenticated owner and employee access, cross-business denial, transactional stock across devices, customer-specific receipts and history, product media and fulfilment. Browser storage and URL routing alone provide no production authorisation. No real payments or deliveries are enabled.
