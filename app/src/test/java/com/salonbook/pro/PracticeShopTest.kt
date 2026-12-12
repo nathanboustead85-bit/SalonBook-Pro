@@ -947,4 +947,36 @@ class PracticeShopTest {
         assertFalse(raw.contains(address))
         assertFalse(raw.contains("\"012345\""))
     }
+
+    @Test fun audienceCountsOnlyCurrentChannelOptInsAndBlocksSharedContactsOutsideSegment() {
+        val ledger = PracticeLedger(storage.root)
+        val email = PracticeLedger.MarketingChannel.EMAIL
+        val sms = PracticeLedger.MarketingChannel.SMS
+        val source = PracticeLedger.MarketingSource.PERSON
+        val yes = PracticeLedger.MarketingChoice.GRANTED
+        val no = PracticeLedger.MarketingChoice.WITHDRAWN
+        ledger.recordPreference("a", email, "a@example.invalid", yes, source, 0)
+        ledger.recordPreference("b", email, "b@example.invalid", yes, source, 1)
+        ledger.recordPreference("c", email, "old@example.invalid", yes, source, 2)
+        ledger.recordPreference("d", email, "", no, source, 3)
+        ledger.recordPreference("a", sms, "07700 900123", yes, source, 4)
+        val contacts = listOf("a" to "a@example.invalid", "b" to "b@example.invalid",
+            "outside" to "B@EXAMPLE.INVALID", "c" to "changed@example.invalid",
+            "d" to "", "e" to "invalid", "f" to "f@example.invalid")
+        val members = setOf("a","b","c","d","e","f")
+        val state = ledger.preferences()
+        val result = state.audience(members, contacts, email, "Saved")
+        assertEquals(PracticeLedger.Audience(6, 1, 1, 2, 1, 1, true), result)
+        assertTrue(result.previewReady)
+        assertFalse(state.audience(members, contacts, email, null).previewReady)
+        val phones = listOf("a" to "07700 900123", "outside" to "+44 7700 900123")
+        assertEquals(1, state.audience(setOf("a"), phones, sms, "Saved").shared)
+        ledger.recordPreference("a", email, "", no, source, 5)
+        val refreshed = PracticeLedger(storage.root).preferences()
+        val after = refreshed.audience(members, contacts, email, "Saved")
+        assertEquals(2, after.withdrawn)
+        assertEquals(0, after.included)
+        assertFalse(after.previewReady)
+        assertTrue(refreshed.audience(setOf("a"), phones.take(1), sms, "Saved").previewReady)
+    }
 }

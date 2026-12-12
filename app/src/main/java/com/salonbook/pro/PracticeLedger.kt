@@ -243,9 +243,51 @@ internal class PracticeLedger(directory: File) {
     }
     data class MarketingEvent(val id: String, val channel: MarketingChannel, val choice: MarketingChoice,
                               val source: MarketingSource, val recorded: java.time.Instant, val fingerprint: String)
+    data class Audience(val total: Int, val included: Int, val withdrawn: Int, val unknown: Int,
+                        val invalid: Int, val shared: Int, val draftSaved: Boolean) {
+        val previewReady = draftSaved && included > 0
+    }
+
     data class Preferences(val events: List<MarketingEvent>) {
+        private val latest = events.associateBy { it.id to it.channel }
+
+        fun audience(members: Set<String>, contacts: List<Pair<String, String>>, channel: MarketingChannel,
+                     draft: String?): Audience {
+            fun destination(raw: String): String {
+                val value = raw.trim()
+                if (channel == MarketingChannel.EMAIL) {
+                    return if (value.matches(Regex("[^@\\s]+@[^@\\s.]+(?:[.][^@\\s.]+)+"))) value.lowercase() else ""
+                }
+                if (!value.matches(Regex("[+]?[0-9 ()-]+"))) return ""
+                val digits = value.filter { it.isDigit() }.removePrefix("00")
+                if (digits.length !in 7..15) return ""
+                return if (digits.length == 11 && digits.startsWith("07")) "44" + digits.drop(1) else digits
+            }
+            val byId = contacts.groupBy { it.first }
+            val counts = contacts.groupingBy { destination(it.second) }.eachCount()
+            var included = 0
+            var withdrawn = 0
+            var unknown = 0
+            var shared = 0
+            var invalid = 0
+            for (id in members) {
+                val raw = byId[id]?.singleOrNull()?.second.orEmpty()
+                val key = destination(raw)
+                val choice = status(id, channel, raw)
+                when {
+                    choice == MarketingChoice.WITHDRAWN -> withdrawn++
+                    id.isBlank() || key.isEmpty() -> invalid++
+                    counts[key] != 1 -> shared++
+                    choice != MarketingChoice.GRANTED -> unknown++
+                    else -> included++
+                }
+            }
+            return Audience(members.size, included, withdrawn, unknown, invalid, shared,
+                !draft.isNullOrBlank() && draft.length <= 500)
+        }
+
         fun status(id: String, channel: MarketingChannel, contact: String): MarketingChoice {
-            val last = events.lastOrNull { it.id == id && it.channel == channel } ?: return MarketingChoice.UNKNOWN
+            val last = latest[id to channel] ?: return MarketingChoice.UNKNOWN
             if (last.choice == MarketingChoice.WITHDRAWN) return last.choice
             return if (contact.isNotBlank() && last.fingerprint == contactKey(id, channel, contact))
                 MarketingChoice.GRANTED else MarketingChoice.UNKNOWN

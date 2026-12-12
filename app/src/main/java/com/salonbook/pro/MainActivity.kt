@@ -2078,6 +2078,58 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun showAudiencePreview(segment: ShopReports.Segment) {
+        if (packageName != "com.salonbook.pro.isolated") return
+        kotlin.concurrent.thread(name = "practice-audience") {
+            val report = runCatching {
+                val rows = readRecords("client_records_v1")
+                val ids = rows.groupBy { it.optString("id") }.filter { (id, group) ->
+                    id.isNotBlank() && group.size == 1 && group.single().optString("name").isNotBlank()
+                }.keys
+                val ledger = PracticeLedger(noBackupFilesDir)
+                val threshold = requireNotNull(DiaryReporting.tillAmount(prefs.getString("practice_vip_threshold_v1", "250.00").orEmpty()))
+                val members = ShopReports(PracticeShop(noBackupFilesDir).read())
+                    .segments(ledger.read(), ids, java.time.LocalDate.now(), threshold)
+                    .getValue(segment).map { it.id }.toSet()
+                val choices = ledger.preferences()
+                val draft = prefs.getString("practice_offer_v1_" + segment.name, null)
+                PracticeLedger.MarketingChannel.values().associateWith { channel ->
+                    val contacts = rows.map { it.optString("id") to (it.opt(channel.field) as? String).orEmpty() }
+                    choices.audience(members, contacts, channel, draft)
+                }
+            }.getOrNull()
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                if (report == null) { message("Audience unavailable. Delivery remains blocked."); return@runOnUiThread }
+                val summary = TextView(this).apply {
+                    setTextColor(BoustioDesign.deepTeal)
+                    setPadding(dp(20), dp(12), dp(20), dp(16))
+                    textSize = 16f
+                    text = buildString {
+                        append("Practice only • Delivery blocked\nConsent is unverified. No recipient list is saved.")
+                        for ((channel, counts) in report) {
+                            append("\n\n" + channel.label + " • ${counts.included} of ${counts.total} included")
+                            append(when {
+                                !counts.draftSaved -> "\nSave an offer draft to prepare this preview."
+                                counts.previewReady -> "\nDraft and audience ready for practice review."
+                                else -> "\nDraft saved. No matching opt-ins."
+                            })
+                            append("\nWithdrawn • ${counts.withdrawn}")
+                            append("\nUnconfirmed or changed • ${counts.unknown}")
+                            append("\nMissing or invalid contact • ${counts.invalid}")
+                            append("\nShared contact • ${counts.shared}")
+                        }
+                        append("\n\nCounts are separate for each channel. Refresh after changing preferences or saving an offer.")
+                    }
+                }
+                AlertDialog.Builder(this).setTitle(segment.title + " • Audience")
+                    .setView(ScrollView(this).apply { addView(summary) })
+                    .setNeutralButton("Refresh") { _, _ -> showAudiencePreview(segment) }
+                    .setNegativeButton("Close", null).setPositiveButton("Draft offer") { _, _ -> showOfferDraft(segment) }.show()
+            }
+        }
+    }
+
     private fun showOfferDraft(segment: ShopReports.Segment) {
         if (packageName != "com.salonbook.pro.isolated") return
         val key = "practice_offer_v1_" + segment.name
@@ -2137,6 +2189,7 @@ class MainActivity : Activity() {
                     val segment = segments.getOrNull(position - 1) ?: return@setOnItemClickListener
                     val members = groups.getValue(segment)
                     val detail = AlertDialog.Builder(this).setTitle(segment.title)
+                        .setNeutralButton("Audience") { _, _ -> showAudiencePreview(segment) }
                         .setNegativeButton("Close", null).setPositiveButton("Draft offer") { _, _ -> showOfferDraft(segment) }
                     if (members.isEmpty()) detail.setMessage("No matching customers.")
                     else detail.setItems(members.map {
