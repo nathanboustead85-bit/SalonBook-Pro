@@ -1989,6 +1989,96 @@ class MainActivity : Activity() {
         return picker to { options.getOrNull(picker.selectedItemPosition - 1)?.key }
     }
 
+    private fun showOfferDraft(segment: ShopReports.Segment) {
+        if (packageName != "com.salonbook.pro.isolated") return
+        val key = "practice_offer_v1_" + segment.name
+        val body = EditText(this).apply {
+            isSaveEnabled = false
+            filters = arrayOf(android.text.InputFilter.LengthFilter(500))
+            setText(prefs.getString(key, segment.sample))
+        }
+        val editor = AlertDialog.Builder(this).setTitle(segment.title + " • Offer draft")
+            .setMessage("Use {name} for a sample greeting. Keep customer details out of drafts. Consent is unverified. No recipients or delivery.")
+            .setView(body).setNegativeButton("Cancel", null).setPositiveButton("Preview", null)
+            .setNeutralButton("Reset", null).show()
+        editor.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener { body.setText(segment.sample) }
+        editor.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            val template = body.text.toString().trim()
+            if (template.isEmpty()) {
+                body.error = "Enter an offer"
+                return@setOnClickListener
+            }
+            AlertDialog.Builder(this).setTitle("Fictional preview • Alex")
+                .setMessage(segment.preview(template) + "\n\nPractice only. Saving stores the template on this device. No offer is activated.")
+                .setNegativeButton("Edit", null).setPositiveButton("Save draft") { _, _ ->
+                    if (prefs.edit().putString(key, template).commit()) {
+                        editor.dismiss()
+                        message("Practice draft saved")
+                    } else message("Draft could not be saved")
+                }.show()
+        }
+    }
+
+    private fun showCustomerSegments() {
+        if (packageName != "com.salonbook.pro.isolated") return
+        val key = "practice_vip_threshold_v1"
+        val threshold = DiaryReporting.tillAmount(prefs.getString(key, "250.00").orEmpty())
+        if (threshold == null || threshold.signum() <= 0) { message("VIP threshold unavailable"); return }
+        val directory = customerDirectory()
+        val day = java.time.LocalDate.now()
+        kotlin.concurrent.thread(name = "customer-segments") {
+            val groups = runCatching {
+                ShopReports(PracticeShop(noBackupFilesDir).read()).segments(
+                    PracticeLedger(noBackupFilesDir).read(), directory.keys, day, threshold)
+            }.getOrNull()
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                if (groups == null) { message("Cannot read linked purchases."); return@runOnUiThread }
+                val segments = ShopReports.Segment.values()
+                val list = ListView(this)
+                list.addHeaderView(TextView(this).apply {
+                    setTextColor(BoustioDesign.deepTeal)
+                    setPadding(dp(18), dp(12), dp(18), dp(12))
+                    text = "VIP threshold £$threshold • Through $day\nGroups can overlap. Based on linked service and Shop purchases after refunds. Marketing consent is unverified. Delivery blocked."
+                }, null, false)
+                list.adapter = ArrayAdapter(this, android.R.layout.simple_list_item_1, segments.map {
+                    it.title + " • " + groups.getValue(it).size + "\n" + it.rule
+                })
+                list.setOnItemClickListener { _, _, position, _ ->
+                    val segment = segments.getOrNull(position - 1) ?: return@setOnItemClickListener
+                    val members = groups.getValue(segment)
+                    val detail = AlertDialog.Builder(this).setTitle(segment.title)
+                        .setNegativeButton("Close", null).setPositiveButton("Draft offer") { _, _ -> showOfferDraft(segment) }
+                    if (members.isEmpty()) detail.setMessage("No matching customers.")
+                    else detail.setItems(members.map {
+                        directory.getValue(it.id) + " • " + it.id.takeLast(6) + "\nLifetime £" + it.lifetime.setScale(2)
+                    }.toTypedArray(), null)
+                    detail.show()
+                }
+                val dialog = AlertDialog.Builder(this).setTitle("Practice customer segments").setView(list)
+                    .setNegativeButton("Close", null).setPositiveButton("VIP threshold", null).show()
+                dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                    val field = EditText(this).apply {
+                        inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL
+                        setText(threshold.toPlainString())
+                    }
+                    val editor = AlertDialog.Builder(this).setTitle("VIP lifetime spend in GBP").setView(field)
+                        .setNegativeButton("Cancel", null).setPositiveButton("Save", null).show()
+                    editor.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                        val amount = DiaryReporting.tillAmount(field.text.toString())
+                        if (amount == null || amount.signum() <= 0) field.error = "Enter a positive amount with up to two decimal places"
+                        else if (!prefs.edit().putString(key, amount.toPlainString()).commit()) message("Threshold could not be saved")
+                        else {
+                            editor.dismiss()
+                            dialog.dismiss()
+                            showCustomerSegments()
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     private fun showPracticeLoyalty() {
         if (packageName != "com.salonbook.pro.isolated") return
         val directory = customerDirectory()
@@ -3573,6 +3663,7 @@ class MainActivity : Activity() {
         text("Manage your local business tools. Online services remain isolated previews.")
         sectionLabel("Available on this device")
         if (packageName == "com.salonbook.pro.isolated") {
+            premiumCard("›", "Customer segments", "VIP customers, purchase patterns and practice offer drafts") { showCustomerSegments() }
             premiumCard("›", "Practice loyalty", "Points, reward settings and redemption history") { showPracticeLoyalty() }
             premiumCard("›", "Customer purchases", "Service and Shop history, returns and lifetime value") { showCustomerPurchases() }
             premiumCard("›", "Customer retention", "Returning customers, inactivity and lifetime service value") { showCustomerRetention() }

@@ -694,6 +694,37 @@ internal class ShopReports(private val state: PracticeShop.State) {
         val net = gross - refunds.sumOf { it.cash + it.card }
     }
 
+    enum class Segment(val title: String, val rule: String, val sample: String) {
+        VIP("VIP", "Lifetime net spend at or above the VIP threshold", "Hi {name}, thank you for your loyalty. Enjoy a complimentary consultation with your next booking."),
+        REPEAT("Repeat customers", "Positive purchases on at least two different dates", "Hi {name}, thank you for coming back. Ask about our returning customer offer."),
+        FIRST("First-time customers", "One purchase day within the last 30 days", "Hi {name}, thanks for your first purchase. Ask about a follow-up consultation."),
+        LAPSED("Inactive customers", "Last positive purchase at least 90 days ago", "Hi {name}, we would love to welcome you back for a complimentary consultation."),
+        SHOP("Shop customers", "Positive net Shop spend", "Hi {name}, ask about our latest product bundles."),
+        SERVICE("Service only", "Positive service spend and no net Shop spend", "Hi {name}, ask for a personalised product recommendation at your next appointment.");
+
+        fun preview(template: String): String {
+            require(template.isNotBlank() && template.length <= 500)
+            return template.replace("{name}", "Alex")
+        }
+    }
+
+    fun segments(services: List<PracticeLedger.Receipt>, ids: Set<String>, today: LocalDate,
+                 threshold: BigDecimal): Map<Segment, List<CustomerPurchases>> {
+        require(threshold.signum() > 0)
+        val result = Segment.values().associateWith { mutableListOf<CustomerPurchases>() }
+        for (customer in purchases(services, ids, today).first) {
+            val dates = customer.orders.filter { it.net.signum() > 0 }.map { it.day }.toSet()
+            val last = dates.maxOrNull() ?: continue
+            if (customer.lifetime >= threshold) result.getValue(Segment.VIP).add(customer)
+            if (dates.size >= 2) result.getValue(Segment.REPEAT).add(customer)
+            if (dates.size == 1 && last > today.minusDays(30)) result.getValue(Segment.FIRST).add(customer)
+            if (last <= today.minusDays(90)) result.getValue(Segment.LAPSED).add(customer)
+            if (customer.retail.signum() > 0) result.getValue(Segment.SHOP).add(customer)
+            else if (customer.services.signum() > 0) result.getValue(Segment.SERVICE).add(customer)
+        }
+        return result
+    }
+
     data class CustomerPurchases(val id: String, val orders: List<Purchase>) {
         val services = orders.filterNot { it.retail }.sumOf { it.net }
         val retail = orders.filter { it.retail }.sumOf { it.net }

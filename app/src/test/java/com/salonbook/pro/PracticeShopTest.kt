@@ -880,4 +880,38 @@ class PracticeShopTest {
         assertThrows(IllegalArgumentException::class.java) { ledger.redeem("a", before.revision, day) }
         assertEquals(9L, ledger.loyalty(setOf("a"), day).accounts.single().balance)
     }
+
+    @Test fun customerSegmentsRespectLinkedNetSpendDatesAndRefunds() {
+        val shop = PracticeShop(storage.root)
+        shop.update(null, product)
+        shop.sell(product, 1, true, day, customerId = "a")
+        val zero = "0.00".toBigDecimal()
+        fun payment(id: String, age: Long) = PracticeLedger.Receipt("$id-$age", "staff", day.minusDays(age),
+            "4.75".toBigDecimal(), zero, customerId = id)
+        val rows = listOf(payment("a", 1), payment("b", 90), payment("c", 29), payment("d", 30),
+            payment("c", 29).copy(bookingId = "second"), payment("unknown", 0), payment("a", -1),
+            payment("b", 0).copy(refunds = listOf(PracticeLedger.Refund(day, "4.75".toBigDecimal(), zero))))
+        fun groups() = ShopReports(shop.read()).segments(rows, setOf("a","b","c","d"), day, "10.00".toBigDecimal())
+            .mapValues { (_, members) -> members.map { it.id }.toSet() }
+        val before = groups()
+        assertEquals(setOf("a"), before[ShopReports.Segment.VIP])
+        assertEquals(setOf("a"), before[ShopReports.Segment.REPEAT])
+        assertEquals(setOf("a"), before[ShopReports.Segment.SHOP])
+        assertEquals(setOf("b"), before[ShopReports.Segment.LAPSED])
+        assertEquals(setOf("c"), before[ShopReports.Segment.FIRST])
+        assertEquals(setOf("b","c","d"), before[ShopReports.Segment.SERVICE])
+        shop.refund(shop.read().sales.single(), 1, true, day)
+        val after = groups()
+        assertTrue(after.getValue(ShopReports.Segment.VIP).isEmpty())
+        assertTrue(after.getValue(ShopReports.Segment.SHOP).isEmpty())
+        assertEquals(setOf("a","c"), after[ShopReports.Segment.FIRST])
+    }
+
+    @Test fun offerPreviewUsesOnlyAFictionalNameAndValidatesLength() {
+        for (segment in ShopReports.Segment.values()) {
+            assertTrue(segment.preview(segment.sample).contains("Alex"))
+            assertThrows(IllegalArgumentException::class.java) { segment.preview(" ") }
+            assertThrows(IllegalArgumentException::class.java) { segment.preview("x".repeat(501)) }
+        }
+    }
 }
