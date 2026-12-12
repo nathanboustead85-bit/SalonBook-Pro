@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#005453">
+<meta name="robots" content="noindex,nofollow">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'">
+<title>Boustio | Business dashboard preview</title>
+<link rel="stylesheet" href="./dashboard.css">
+<script type="module" src="./view.mjs"></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to dashboard</a>
+<aside>
+<a href="/" class="brand">Boustio<small>Salon &amp; Business Management</small></a>
+<nav aria-label="Business tools" id="rail"></nav>
+<button class="plan" data-panel="Premium"><strong>Premium</strong>£24.99 / month <span>View plan details</span></button>
+</aside>
+<main id="main" tabindex="-1">
+<header>
+<button class="mobile" data-panel="Menu" aria-label="Open menu" data-icon="Menu"></button>
+<a class="mobile brand" href="/">Boustio</a>
+<button class="search" data-panel="Search" data-icon="Search">Search customers, appointments and tools</button>
+<button class="help" data-panel="Help" aria-label="Help" data-icon="Help"></button>
+<button data-panel="Activity" aria-label="Recent activity" data-icon="Bell"></button>
+<button data-panel="Account" aria-label="Account details"><span class="avatar">KB</span><strong class="identity">Kody Blends<small>Demo account</small></strong></button>
+</header>
+<div class="welcome">
+<div class="intro"><div><h1 id="hello">Dashboard</h1><p>Business preview · Sample data only</p></div>
+<div class="dates"><button aria-label="Previous day" data-day="-1">‹</button><button id="date" data-day="0" title="Return to today"></button><button aria-label="Next day" data-day="1">›</button></div>
+</div>
+<section id="metrics" aria-label="Daily figures"></section>
+</div>
+<nav class="mobile tabs" aria-label="Quick navigation" id="tabs"></nav>
+<div id="panels"></div>
+<nav id="shortcuts" aria-label="Shortcuts"></nav>
+<footer>Isolated preview · No live orders or bookings · <a href="/">Boustio</a></footer>
+</main>
+<dialog aria-labelledby="heading">
+<div class="dialogTitle"><h2 id="heading"></h2><button aria-label="Close" id="close">×</button></div>
+<div id="details"></div>
+</dialog>
+<noscript>Enable JavaScript to view this preview. <a href="/book/">Booking preview</a></noscript>
+</body>
+</html>

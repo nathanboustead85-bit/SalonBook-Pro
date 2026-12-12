@@ -3,14 +3,14 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#111827">
+  <meta name="theme-color" content="#004f50">
   <meta name="description" content="Preview appointment booking with Boustio.">
   <title>Book an Appointment | Boustio</title>
   <style>
-    :root { font-family: system-ui,-apple-system,Arial,sans-serif; color:#182033; background:#f5f6fa; }
+    :root { font-family: system-ui,-apple-system,Arial,sans-serif; color:#182033; background:#f3f8f7; }
     * { box-sizing:border-box; }
     body { margin:0; }
-    header { background:#111827; color:white; padding:20px 16px; text-align:center; }
+    header { background:#004f50; color:white; padding:20px 16px; text-align:center; }
     .brand { color:white; text-decoration:none; font-size:30px; font-weight:800; letter-spacing:-1px; }
     .subtitle { color:#cbd5e1; font-size:13px; margin-top:4px; }
     main { max-width:680px; margin:24px auto; padding:0 16px 48px; }
@@ -28,6 +28,9 @@
     .hidden { display:none; }
     .disabled-action { margin-top:18px; background:#9ca3af; color:white; font-weight:700; border:0; cursor:not-allowed; }
     footer { text-align:center; padding:20px; color:#64748b; font-size:12px; }
+      :focus-visible { outline:3px solid #008c81; outline-offset:3px; box-shadow:0 0 0 3px white }
+    header a.brand, header a.logo { text-transform:capitalize }
+    @media(max-width:480px){header,.header-inner{flex-wrap:wrap} main{overflow-wrap:anywhere} select{min-width:0}}
   </style>
 </head>
 <body>
@@ -165,3 +168,4 @@ loadCatalogue();
 </script>
 </body>
 </html>
+
