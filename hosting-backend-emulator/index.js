@@ -15,7 +15,7 @@ exports.previewApi=onRequest({region:'us-central1'},async (req,res)=>{
   if(process.env.FUNCTIONS_EMULATOR!=='true'||process.env.GCLOUD_PROJECT!=='demo-boustio-backend'||process.env.FIRESTORE_EMULATOR_HOST!=='127.0.0.1:8080')return fail(503);
   let uid,claims;
   if(['/api/business-shop','/api/business-setup','/api/synthetic-manage','/api/synthetic-booking','/api/customer-history','/api/business-calendar','/api/business-booking','/api/business-manage','/api/business-customers'].includes(req.path)){
-    if(req.get('X-Boustio-Synthetic')!=='emulator-test'||(req.path==='/api/business-setup'? !['GET','POST'].includes(req.method)||(req.method==='POST'&&!req.is('application/json')) : ['/api/customer-history','/api/business-calendar','/api/business-customers'].includes(req.path)?req.method!=='GET':req.method!=='POST'||!req.is('application/json')))return fail(403);
+    if(req.get('X-Boustio-Synthetic')!=='emulator-test'||(['/api/business-setup','/api/business-shop'].includes(req.path)? !['GET','POST'].includes(req.method)||(req.method==='POST'&&!req.is('application/json')) : ['/api/customer-history','/api/business-calendar','/api/business-customers'].includes(req.path)?req.method!=='GET':req.method!=='POST'||!req.is('application/json')))return fail(403);
     if(process.env.FIREBASE_AUTH_EMULATOR_HOST!=='127.0.0.1:9099')return fail(503);
     const match=/^Bearer ([^\s]+)$/.exec(req.get('Authorization')||'');
     if(!match)return fail(401);
@@ -23,10 +23,12 @@ exports.previewApi=onRequest({region:'us-central1'},async (req,res)=>{
   }
   if(req.path==='/api/business-shop'||req.path==='/api/shop-preview'){
     const publicView=req.path==='/api/shop-preview';
+    const read=!publicView&&req.method==='GET';
+    if(!publicView&&Object.keys(req.query).length!==(read?1:0))return fail(400);
     if(publicView&&(req.method!=='GET'||Object.keys(req.query).length!==1))return fail(400);
     try{
       const result=await require('./subscriber-shop.cjs').access(getFirestore(),
-        publicView?{action:'public',slug:req.query.slug}:req.body,publicView?null:claims);
+        (publicView||read)?{action:publicView?'public':'read',slug:req.query.slug}:req.body,publicView?null:claims);
       return result.status===200?res.json(result.body):fail(result.status);
     }catch{return fail(503);}
   }

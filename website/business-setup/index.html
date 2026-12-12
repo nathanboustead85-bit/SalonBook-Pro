@@ -37,9 +37,10 @@ async function loadShop(slug,params={action:'read'}){
   const current=++shopGeneration;
   $('shopTools').hidden=true;$('shopStatus').textContent='Checking shop…';
   try{
-    const response=await fetch('/api/business-shop',{method:'POST',cache:'no-store',redirect:'error',
+    const read=params.action==='read';
+    const response=await fetch('/api/business-shop'+(read?'?slug='+encodeURIComponent(slug):''),{method:read?'GET':'POST',cache:'no-store',redirect:'error',
       headers:{Authorization:'Bearer '+token,'X-Boustio-Synthetic':'emulator-test','Content-Type':'application/json'},
-      body:JSON.stringify({slug,...params}),signal:AbortSignal.timeout(10000)});
+      body:read?undefined:JSON.stringify({slug,...params}),signal:AbortSignal.timeout(10000)});
     if(current!==shopGeneration)return;
     if(response.status===401){clear();return;}
     if(!response.ok)throw Error();

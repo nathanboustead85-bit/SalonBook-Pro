@@ -69,6 +69,9 @@ test('customer booking and employee calendar enforce independent identities and 
       const shop=(account,status,fields={})=>request('business-shop',account.token,status,{slug,action:'read',...fields});
       const preview='shop-preview?slug='+slug;
       const initial=await shop(owner,200);
+      assert.deepEqual(await request('business-shop?slug='+slug,owner.token,200),initial);
+      await request('business-shop?slug='+slug,other.token,403);
+      await request('business-shop?slug='+slug+'&action=visibility',owner.token,400);
       assert.equal(initial.owner,true);
       assert.equal(initial.listed,false);
       assert.equal(initial.revision,0);
