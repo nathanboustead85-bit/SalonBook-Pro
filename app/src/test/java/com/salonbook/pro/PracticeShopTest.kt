@@ -842,4 +842,42 @@ class PracticeShopTest {
         val refunded = ShopReports(shop.read()).purchases(emptyList(), setOf("b"), day).first.single()
         assertEquals(0, refunded.orders.single().net.signum())
     }
+
+    @Test fun practiceLoyaltyUsesCombinedNetValueAndPreservesRedeemedTerms() {
+        val shop = PracticeShop(storage.root)
+        shop.update(null, product)
+        shop.sell(product, 1, true, day, customerId = "a")
+        val ledger = PracticeLedger(storage.root)
+        val zero = "0.00".toBigDecimal()
+        val service = PracticeLedger.Receipt("service", "staff", day, "4.80".toBigDecimal(), zero, customerId = "a")
+        ledger.save(service)
+        val reward = PracticeLedger.Reward("Sample", 10)
+        ledger.configureReward(reward, 0)
+        fun state() = PracticeLedger(storage.root).loyalty(setOf("a"), day)
+        assertEquals(10L, state().accounts.single().earned)
+        assertThrows(IllegalArgumentException::class.java) { ledger.redeem("b", 1, day) }
+        ledger.redeem("a", 1, day)
+        assertThrows(IllegalArgumentException::class.java) { ledger.redeem("a", 1, day) }
+        ledger.configureReward(PracticeLedger.Reward("Changed", 2), 2)
+        assertEquals(reward, state().accounts.single().history.single().reward)
+        assertEquals(0L, state().accounts.single().balance)
+        shop.refund(shop.read().sales.single(), 1, true, day)
+        assertEquals(-6L, state().accounts.single().balance)
+        ledger.remove(service, day)
+        assertEquals(-10L, state().accounts.single().balance)
+        assertThrows(IllegalArgumentException::class.java) { ledger.redeem("a", 3, day) }
+        assertThrows(IllegalArgumentException::class.java) { PracticeLedger.Reward("Invalid", 0) }
+    }
+
+    @Test fun serviceRefundBlocksRedemptionEvenWithPreviouslyEligibleBalance() {
+        val ledger = PracticeLedger(storage.root)
+        val zero = "0.00".toBigDecimal()
+        val row = PracticeLedger.Receipt("one", "staff", day, "10.00".toBigDecimal(), zero, customerId = "a")
+        ledger.save(row)
+        ledger.configureReward(PracticeLedger.Reward("Reward", 10), 0)
+        val before = ledger.loyalty(setOf("a"), day)
+        ledger.refund(row, PracticeLedger.Refund(day, "0.01".toBigDecimal(), zero))
+        assertThrows(IllegalArgumentException::class.java) { ledger.redeem("a", before.revision, day) }
+        assertEquals(9L, ledger.loyalty(setOf("a"), day).accounts.single().balance)
+    }
 }

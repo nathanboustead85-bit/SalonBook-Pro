@@ -165,6 +165,68 @@ internal class PracticeLedger(directory: File) {
         }
     }
 
+    data class Reward(val label: String, val points: Int) {
+        init {
+            require(label.isNotBlank() && label.length <= 120 && label.none { it.isISOControl() })
+            require(points in 1..999999)
+        }
+    }
+    data class Redemption(val date: LocalDate, val reward: Reward)
+    data class Points(val id: String, val earned: Long, val history: List<Redemption>) {
+        val balance = earned - history.sumOf { it.reward.points.toLong() }
+    }
+    data class Loyalty(val revision: Int, val reward: Reward?, val accounts: List<Points>)
+
+    private val loyaltyFile = File(directory, "practice-loyalty-v1.json")
+    private fun loyaltyRows() = if (Files.notExists(loyaltyFile.toPath())) JSONArray() else JSONArray(loyaltyFile.readText())
+
+    private fun loyaltyState(rows: JSONArray, ids: Set<String>, today: LocalDate): Loyalty {
+        require(ids.none { it.isBlank() })
+        var reward: Reward? = null
+        val history = mutableMapOf<String, MutableList<Redemption>>()
+        for (i in 0 until rows.length()) {
+            val row = rows.getJSONObject(i)
+            when (row.getString("type")) {
+                "reward" -> reward = Reward(row.getString("label"), row.get("points") as Int)
+                "redeem" -> {
+                    val id = row.getString("customer")
+                    require(id.isNotBlank())
+                    history.getOrPut(id) { mutableListOf() }.add(
+                        Redemption(LocalDate.parse(row.getString("date")), requireNotNull(reward)))
+                }
+                else -> error("Unknown practice reward entry")
+            }
+        }
+        val purchases = ShopReports(PracticeShop(targetDirectory).read()).purchases(read(), ids, today).first
+            .associateBy { it.id }
+        val accounts = ids.map { id ->
+            val earned = purchases[id]?.lifetime?.setScale(0, java.math.RoundingMode.DOWN)?.longValueExact() ?: 0L
+            Points(id, earned, history[id].orEmpty())
+        }
+        return Loyalty(rows.length(), reward, accounts)
+    }
+
+    fun loyalty(ids: Set<String>, today: LocalDate): Loyalty = loyaltyState(loyaltyRows(), ids, today)
+
+    fun configureReward(reward: Reward, revision: Int) = synchronized(PracticeLedger::class.java) {
+        val rows = loyaltyRows()
+        require(rows.length() == revision)
+        loyaltyState(rows, emptySet(), LocalDate.now())
+        rows.put(JSONObject().put("type", "reward").put("label", reward.label).put("points", reward.points))
+        writeAtomic(loyaltyFile, rows)
+    }
+
+    fun redeem(id: String, revision: Int, today: LocalDate) = synchronized(PracticeLedger::class.java) {
+        synchronized(PracticeShop::class.java) {
+            val rows = loyaltyRows()
+            require(rows.length() == revision)
+            val current = loyaltyState(rows, setOf(id), today)
+            require(current.accounts.single().balance >= requireNotNull(current.reward).points)
+            rows.put(JSONObject().put("type", "redeem").put("customer", id).put("date", today.toString()))
+            writeAtomic(loyaltyFile, rows)
+        }
+    }
+
     private val businessGoalFile = File(directory, "practice-business-goals-v1.json")
 
     fun businessGoals(): Map<java.time.YearMonth, BigDecimal> {

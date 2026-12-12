@@ -1989,6 +1989,92 @@ class MainActivity : Activity() {
         return picker to { options.getOrNull(picker.selectedItemPosition - 1)?.key }
     }
 
+    private fun showPracticeLoyalty() {
+        if (packageName != "com.salonbook.pro.isolated") return
+        val directory = customerDirectory()
+        val ledger = PracticeLedger(noBackupFilesDir)
+        kotlin.concurrent.thread(name = "practice-loyalty") {
+            val state = runCatching { ledger.loyalty(directory.keys, java.time.LocalDate.now()) }.getOrNull()
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                if (state == null) { message("Cannot read loyalty or purchase history."); return@runOnUiThread }
+                val reward = state.reward
+                val accounts = state.accounts.sortedBy { directory.getValue(it.id).lowercase() }
+                val list = ListView(this)
+                list.addHeaderView(TextView(this).apply {
+                    setTextColor(BoustioDesign.deepTeal)
+                    setPadding(dp(18), dp(12), dp(18), dp(12))
+                    text = (reward?.let { "${it.label} • ${it.points} points" } ?: "Set a reward to enable practice redemption.") +
+                        "\nOne point per whole £1 of linked service and Shop spending after refunds. Negative balances carry forward." +
+                        "\nTap a customer for history. Practice only. No discounts, messages or live rewards." +
+                        if (accounts.isEmpty()) "\nNo customers available." else ""
+                }, null, false)
+                fun name(id: String) = directory.getValue(id) + " • " + id.takeLast(6)
+                list.adapter = ArrayAdapter(this, android.R.layout.simple_list_item_1, accounts.map {
+                    name(it.id) + "\n${it.balance} points • ${it.history.size} redemptions"
+                })
+                val dialog = AlertDialog.Builder(this).setTitle("Practice loyalty").setView(list)
+                    .setNegativeButton("Close", null).setPositiveButton("Set reward", null).show()
+                fun update(action: () -> Unit) {
+                    dialog.dismiss()
+                    kotlin.concurrent.thread(name = "practice-reward-save") {
+                        val saved = runCatching { action() }.isSuccess
+                        runOnUiThread {
+                            if (!isDestroyed && !isFinishing) {
+                                if (!saved) message("No change saved. Review the current balance and reward.")
+                                showPracticeLoyalty()
+                            }
+                        }
+                    }
+                }
+                dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                    val form = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+                    val label = EditText(this).apply {
+                        hint = "Reward description"
+                        setSingleLine(true)
+                        setText(reward?.label.orEmpty())
+                        form.addView(this)
+                    }
+                    val points = EditText(this).apply {
+                        hint = "Points required"
+                        inputType = android.text.InputType.TYPE_CLASS_NUMBER
+                        setText(reward?.points?.toString().orEmpty())
+                        form.addView(this)
+                    }
+                    val editor = AlertDialog.Builder(this).setTitle("Practice reward").setView(form)
+                        .setNegativeButton("Cancel", null).setPositiveButton("Save", null).show()
+                    editor.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                        val value = runCatching { PracticeLedger.Reward(label.text.toString().trim(), points.text.toString().toInt()) }.getOrNull()
+                        if (value == null) message("Use a description of 1–120 characters and 1–999999 points.")
+                        else {
+                            editor.dismiss()
+                            update { ledger.configureReward(value, state.revision) }
+                        }
+                    }
+                }
+                list.setOnItemClickListener { _, _, index, _ ->
+                    val account = accounts.getOrNull(index - 1) ?: return@setOnItemClickListener
+                    val details = AlertDialog.Builder(this).setTitle(name(account.id)).setNegativeButton("Close", null)
+                        .setMessage(buildString {
+                            append("Earned after refunds • ${account.earned}\nBalance • ${account.balance}")
+                            if (reward != null && account.balance < reward.points) append("\n${reward.points - account.balance} more points required")
+                            append("\n\nRedemption history")
+                            if (account.history.isEmpty()) append("\nNo redemptions")
+                            account.history.asReversed().forEach { append("\n${it.date} • ${it.reward.label} • −${it.reward.points}") }
+                        })
+                    if (reward != null && account.balance >= reward.points) details.setPositiveButton("Redeem") { _, _ ->
+                        AlertDialog.Builder(this).setTitle("Confirm practice redemption")
+                            .setMessage("${name(account.id)}\n${reward.label} • ${reward.points} points\nRemaining balance • ${account.balance - reward.points}")
+                            .setNegativeButton("Cancel", null).setPositiveButton("Confirm") { _, _ ->
+                                update { ledger.redeem(account.id, state.revision, java.time.LocalDate.now()) }
+                            }.show()
+                    }
+                    details.show()
+                }
+            }
+        }
+    }
+
     private fun showCustomerPurchases() {
         if (packageName != "com.salonbook.pro.isolated") return
         val directory = customerDirectory()
@@ -3487,6 +3573,7 @@ class MainActivity : Activity() {
         text("Manage your local business tools. Online services remain isolated previews.")
         sectionLabel("Available on this device")
         if (packageName == "com.salonbook.pro.isolated") {
+            premiumCard("›", "Practice loyalty", "Points, reward settings and redemption history") { showPracticeLoyalty() }
             premiumCard("›", "Customer purchases", "Service and Shop history, returns and lifetime value") { showCustomerPurchases() }
             premiumCard("›", "Customer retention", "Returning customers, inactivity and lifetime service value") { showCustomerRetention() }
             premiumCard("›", "Financial dashboard", "Sales trends, profit, target progress and payments due") { showFinancialDashboard() }
