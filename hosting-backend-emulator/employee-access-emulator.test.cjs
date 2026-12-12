@@ -112,7 +112,45 @@ test('customer booking and employee calendar enforce independent identities and 
       await request(preview,owner.token,404);
       await plan.update({status:'active',endsAt:trial.endsAt});
       assert.equal((await shop(owner,200)).revision,3);
-      await shop(owner,200,{...publish,revision:3,listed:false});
+      const buyer=await createIdentity('shop-buyer');
+      const rival=await createIdentity('shop-rival');
+      const item={id:'care',price:1200,quantity:3};
+      const basket={action:'checkout',key:require('node:crypto').randomUUID(),items:[item]};
+      await shop(owner,403,basket);
+      await shop(staff,403,basket);
+      await shop({token:''},401,basket);
+      await shop(buyer,400,{...basket,items:[item,item]});
+      await shop(buyer,409,{...basket,items:[{...item,price:1}]});
+      await shop(buyer,409,{...basket,items:[item,{...item,id:'hidden'}]});
+      await shop(buyer,404,{...basket,slug:second});
+      const race=await Promise.all([buyer,rival].map(account=>fetch('http://127.0.0.1:5000/api/business-shop',{
+        method:'POST',headers:{Authorization:'Bearer '+account.token,'X-Boustio-Synthetic':'emulator-test',
+          'Content-Type':'application/json'},body:JSON.stringify({slug,...basket})
+      })));
+      assert.deepEqual(race.map(r=>r.status).sort(),[200,409]);
+      const winner=race[0].ok?buyer:rival;
+      const receipt=await race.find(r=>r.ok).json();
+      assert.equal(receipt.total,3600);
+      assert.deepEqual(await shop(winner,200,basket),receipt);
+      await shop(winner,409,{...basket,items:[{...item,quantity:1}]});
+      const after=await shop(owner,200);
+      assert.equal(after.products[0].stock,1);
+      assert.equal(after.pending.length,1);
+      assert.equal(after.pending[0].customer,undefined);
+      assert.deepEqual((await shop(other,200,{slug:second})).pending,[]);
+      const cancel={action:'resolve',status:'cancelled',revision:4,id:receipt.id};
+      await shop(other,403,cancel);
+      await shop(winner,403,cancel);
+      await shop(other,409,{...cancel,slug:second,revision:0});
+      assert.equal((await shop(owner,200,cancel)).products[0].stock,4);
+      await shop(owner,409,{...cancel,revision:5});
+      assert.equal((await shop(winner,200,basket)).status,'cancelled');
+      const next=await shop(buyer,200,{...basket,key:require('node:crypto').randomUUID()});
+      const done=await shop(owner,200,{...cancel,revision:6,id:next.id,status:'fulfilled'});
+      assert.equal(done.products[0].stock,1);
+      assert.deepEqual(done.pending,[]);
+      await shop(owner,200,{...publish,revision:7,listed:false});
+      await shop(buyer,404,basket);
       await request(preview,owner.token,404);
     }
     const customer = await createIdentity('customer');

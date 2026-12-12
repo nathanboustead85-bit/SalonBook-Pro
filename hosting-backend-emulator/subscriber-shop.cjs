@@ -41,7 +41,10 @@ async function access(db,body,actor){
   if(!validSlug(body?.slug))return invalid;
   const {slug,action}=body;
   if(!actor && action!=='public')return denied;
-  if(actor && (actor.firebase?.sign_in_provider!=='password' ||
+  const checkout=action==='checkout';
+  if(checkout && (!actor || actor.previewBusiness || actor.firebase?.sign_in_provider!=='password' ||
+      slugFor(actor.uid)===slug))return denied;
+  if(actor && !checkout && (actor.firebase?.sign_in_provider!=='password' ||
     (actor.previewBusiness ? actor.previewBusiness!==slug : slugFor(actor.uid)!==slug)))return denied;
   const business=db.collection('previewBusinesses').doc(slug);
   const {subscription,shop}=refs(business);
@@ -63,6 +66,40 @@ async function access(db,body,actor){
         id:p.id,name:p.name,description:p.description,price:p.price,inStock:p.stock>0
       }))}};
     }
+    const orders=business.collection('practiceOrders');
+    const conflict={status:409};
+    if(checkout){
+      if(!state.listed||profile.business.published!==true)return absent;
+      const {key,items}=body;
+      if(!exact(body,['action','slug','key','items'])||typeof key!=='string'||
+         !/^[a-f0-9-]{36}$/.test(key)||!Array.isArray(items)||!items.length||items.length>20)return invalid;
+      const seen=new Set();
+      for(const line of items){
+        if(!exact(line,['id','quantity','price'])||typeof line.id!=='string'||seen.has(line.id)||
+           !Number.isSafeInteger(line.quantity)||line.quantity<1||line.quantity>99||
+           !Number.isSafeInteger(line.price))return invalid;
+        seen.add(line.id);
+      }
+      const id=createHash('sha256').update(JSON.stringify([actor.uid,key])).digest('hex');
+      const ref=orders.doc(id);
+      const prior=(await tx.get(ref)).data();
+      const signature=JSON.stringify(items.map(i=>[i.id,i.quantity,i.price]));
+      const receipt=order=>({status:200,body:{...summary,id,total:order.total,status:order.status}});
+      if(prior)return prior.customer===actor.uid&&prior.signature===signature?receipt(prior):conflict;
+      let total=0;
+      const lines=[];
+      for(const {id,quantity,price} of items){
+        const p=state.products.find(item=>item.id===id);
+        if(!p?.visible||p.stock<quantity||p.price!==price)return conflict;
+        p.stock-=quantity;
+        total+=p.price*quantity;
+        lines.push({id,name:p.name,quantity,price:p.price});
+      }
+      const order={customer:actor.uid,signature,lines,total,status:'pending',createdAt:Date.now()};
+      tx.create(ref,order);
+      tx.update(shop,{revision:state.revision+1,products:state.products});
+      return receipt(order);
+    }
     const owner=actor.uid===state.owner && !actor.previewBusiness;
     let edit=owner;
     if(!owner){
@@ -73,10 +110,27 @@ async function access(db,body,actor){
          !member.grants.includes('SHOP_READ'))return denied;
       edit=member.grants.includes('SHOP_PRODUCTS');
     }
+    const pending=owner?(await tx.get(orders.where('status','==','pending').limit(50))).docs
+      .map(doc=>({id:doc.id,total:doc.data().total,lines:doc.data().lines})):[];
     if(action==='read'){
       if(!exact(body,['slug','action']))return invalid;
     }else{
-      if(action==='visibility'){
+      if(action==='resolve'){
+        if(!owner)return denied;
+        if(!exact(body,['action','slug','revision','id','status'])||
+           !['fulfilled','cancelled'].includes(body.status)||typeof body.id!=='string')return invalid;
+        const index=pending.findIndex(o=>o.id===body.id);
+        if(index<0||body.revision!==state.revision)return conflict;
+        if(body.status==='cancelled'){
+          for(const line of pending[index].lines){
+            const p=state.products.find(item=>item.id===line.id);
+            if(!p||!units(p.stock+line.quantity))return conflict;
+            p.stock+=line.quantity;
+          }
+        }
+        tx.update(orders.doc(body.id),{status:body.status,resolvedAt:Date.now()});
+        pending.splice(index,1);
+      }else if(action==='visibility'){
         if(!owner)return denied;
         if(!exact(body,['slug','action','revision','listed'])||typeof body.listed!=='boolean')return invalid;
       }else if(action==='product'){
@@ -85,7 +139,7 @@ async function access(db,body,actor){
       }else return invalid;
       if(body.revision!==state.revision)return {status:409};
       if(action==='visibility')state.listed=body.listed;
-      else{
+      else if(action==='product'){
         const i=state.products.findIndex(p=>p.id===body.product.id);
         if(i===-1 && state.products.length>=200)return {status:409};
         state.products[i===-1?state.products.length:i]=body.product;
@@ -93,7 +147,7 @@ async function access(db,body,actor){
       state.revision++;
       tx.update(shop,{listed:state.listed,products:state.products,revision:state.revision});
     }
-    return {status:200,body:{...summary,owner,edit,revision:state.revision,listed:state.listed,products:state.products}};
+    return {status:200,body:{...summary,...(owner?{pending}:{}),owner,edit,revision:state.revision,listed:state.listed,products:state.products}};
   });
 }
 module.exports={provision,access};

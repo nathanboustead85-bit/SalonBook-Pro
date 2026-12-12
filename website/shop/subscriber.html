@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self' http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/accounts:signInWithPassword; base-uri 'none'; form-action 'none'">
 <title>Business shop | Boustio</title>
 <link rel="stylesheet" href="/shop/shop.css">
 <script type="module" src="/shop/subscriber.mjs"></script>
@@ -13,5 +13,17 @@
 <header><nav><a class="brand" href="/">Boustio</a><a id="book" hidden>Book a visit</a></nav></header>
 <main><section id="identity"><span class="mark" aria-hidden="true">B</span><div><small>Business shop</small><h1>Business shop</h1></div></section>
 <p class="notice" role="status">This shop is unavailable.</p>
-<section id="products" aria-label="Listed products"></section></main>
+<div class="layout"><section id="products" aria-label="Listed products"></section>
+<aside id="basket" class="practice" hidden>
+<h2>Practice basket</h2>
+<div id="lines"></div>
+<p id="total"></p>
+<form id="checkout" hidden autocomplete="off">
+<p>Use a test account only. No payment or delivery.</p>
+<label>Test email <input id="email" type="email" required size="16"></label>
+<label>Test password <input id="password" type="password" required size="16" autocomplete="off"></label>
+<button>Place practice order</button>
+</form>
+<p id="result" aria-live="polite"></p>
+</aside></div></main>
 </body></html>

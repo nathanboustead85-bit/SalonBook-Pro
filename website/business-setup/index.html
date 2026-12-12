@@ -7,7 +7,8 @@
 </style><main><h1>Test business setup</h1><p>Isolated emulator only. No live business or booking link is created.</p><label>Test email <input id="email" type="email"></label><label>Password <input id="password" type="password"></label><button id="login">Sign in</button><button id="logout" disabled>Sign out</button><label>Business name <input id="name" maxlength="80" disabled></label><button id="save" disabled>Save test setup</button><button id="resume" disabled>Check saved setup</button><section id="details" hidden><h2>Complete test setup</h2><label>Service <input id="service" maxlength="80"></label><label>Duration in minutes <input id="duration" type="number" min="15" max="480" value="30"></label><label>Opening time <input id="open" type="time" value="09:00"></label><label>Closing time <input id="close" type="time" value="17:00"></label><button id="complete">Complete setup</button></section><section id="dashboard" hidden><h2>Test business dashboard</h2><p id="summary"></p><a id="bookingLink" hidden>Open test booking page</a><p>Live bookings disabled</p><section id="shopTools" hidden>
 <h3>My Boustio Shop</h3><p>Isolated catalogue only. No real sales or payments.</p>
 <button id="visibility">Enable shop preview</button> <a id="shopLink" hidden>View my shop</a>
-<ul id="shopProducts"></ul>
+<h4>Pending practice orders</h4><button id="reloadOrders">Refresh orders and products</button>
+<ul id="orders"></ul><h4>Products</h4><ul id="shopProducts"></ul>
 <form id="productForm" autocomplete="off">
 <label>Product name <input id="productName" maxlength="70" required></label>
 <label>Description <input id="productInfo" maxlength="250"></label>
@@ -30,7 +31,7 @@ let activeShop=null,editing=null,shopGeneration=0;
 function resetShop(){
   shopGeneration++;activeShop=null;editing=null;
   $('shopTools').hidden=true;$('shopLink').hidden=true;$('shopLink').removeAttribute('href');
-  $('shopProducts').replaceChildren();$('productForm').reset();$('shopStatus').textContent='';
+  $('orders').replaceChildren();$('shopProducts').replaceChildren();$('productForm').reset();$('shopStatus').textContent='';
 }
 async function loadShop(slug,params={action:'read'}){
   if(!local||!token||!completed||Date.now()>=expiry)return;
@@ -48,6 +49,19 @@ async function loadShop(slug,params={action:'read'}){
     if(current!==shopGeneration||Date.now()>=expiry)return;
     if(shop.slug!==slug||shop.synthetic!==true||shop.acceptingOrders!==false||!shop.owner)throw Error();
     activeShop=shop;
+    $('reloadOrders').onclick=()=>loadShop(slug);
+    $('orders').replaceChildren();
+    for(const order of shop.pending){
+      const row=document.createElement('li');
+      row.textContent=order.id.slice(0,8)+' · '+order.lines.map(line=>line.quantity+' × '+line.name).join(', ')+' · £'+(order.total/100).toFixed(2);
+      for(const status of ['fulfilled','cancelled']){
+        const button=document.createElement('button');
+        button.textContent=status==='fulfilled'?'Mark fulfilled':'Cancel and restock';
+        button.onclick=()=>loadShop(slug,{action:'resolve',id:order.id,status,revision:shop.revision});
+        row.append(button);
+      }
+      $('orders').append(row);
+    }
     $('visibility').textContent=shop.listed?'Hide shop preview':'Enable shop preview';
     $('shopLink').hidden=!shop.listed;$('shopLink').href='/shop/'+slug;
     $('productForm').reset();

@@ -302,12 +302,22 @@ def subscriber_page(browser, width, height):
 
     def fixture(route):
         url = route.request.url
+        if url == "http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=demo-key":
+            return route.fulfill(headers={"Access-Control-Allow-Origin": base,
+                "Access-Control-Allow-Methods": "POST", "Access-Control-Allow-Headers": "content-type"},
+                json={"idToken": "practice"})
+        if url == base + "/api/business-shop":
+            payload = route.request.post_data_json
+            assert payload["slug"] == slug and payload["action"] == "checkout"
+            assert payload["items"] == [{"id": "care", "price": 1200, "quantity": 1}]
+            return route.fulfill(json={"slug": slug, "synthetic": True, "acceptingOrders": False,
+                "id": "abc12345", "status": "pending", "total": 1200})
         if url == base + "/api/shop-preview?slug=" + slug:
             return route.fulfill(json={"slug": slug, "name": "Sample Cuts", "synthetic": True,
                 "acceptingOrders": False, "products": [
-                    {"name": "Hydrating shampoo", "description": "Gentle daily care · 250 ml",
+                    {"id": "care", "name": "Hydrating shampoo", "description": "Gentle daily care · 250 ml",
                      "price": 1200, "inStock": True},
-                    {"name": "Conditioner", "description": "Repair & shine",
+                    {"id": "repair", "name": "Conditioner", "description": "Repair & shine",
                      "price": 950, "inStock": False}]})
         for path, asset in assets.items():
             if url == base + path:
@@ -325,7 +335,20 @@ def subscriber_page(browser, width, height):
     expect(page.locator("article").last).to_contain_text("Sold out")
     expect(page.locator("article").last).to_contain_text("Repair & shine")
     layout(page, width)
+    expect(page.locator("article").last.locator("button")).to_be_disabled()
+    add = page.locator("article").first.locator("button")
+    add.click()
+    add.click()
+    expect(page.locator("#total")).to_have_text("Total £24.00")
+    page.locator("#lines button").click()
+    expect(page.locator("#total")).to_have_text("Total £12.00")
+    layout(page, width)
     page.screenshot(path=out / f"subscriber-{width}.png", full_page=True)
+    page.fill("#email", "buyer@example.test")
+    page.fill("#password", "practice")
+    page.click("#checkout button")
+    expect(page.locator("#result")).to_contain_text("abc12345")
+    expect(page.locator("#checkout")).to_be_hidden()
     page.close()
 
 

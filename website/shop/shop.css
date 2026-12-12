@@ -69,3 +69,14 @@ h3{font-size:15px}
 }
 @media(max-width:355px){#products{grid-template-columns:1fr}nav{flex-wrap:wrap}}
 
+
+#basket.practice {display:grid;gap:14px}
+.practice #lines p {font-weight:600}
+.practice #lines button {margin-top:6px;background:var(--mint);color:var(--deep)}
+.practice #total {font-weight:700;border-top:1px solid var(--line);padding-top:12px}
+.practice form,.practice label {display:grid;gap:8px;min-width:0}
+.practice form {gap:14px}
+.practice label {font-size:14px;font-weight:600}
+.practice input {box-sizing:border-box;width:100%;min-width:0;font:inherit;min-height:44px;padding:10px;border:1px solid #87aaa7;border-radius:10px}
+.practice input:focus {outline:2px solid var(--teal)}
+.practice #result:empty {display:none}

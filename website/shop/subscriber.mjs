@@ -25,15 +25,86 @@ async function load(){
       const price=(item.price/100).toLocaleString('en-GB',{style:'currency',currency:'GBP'})
       card.append(element('h2',item.name),element('p',item.description),element('strong',price),
         element('small',item.inStock?'In stock':'Sold out'))
+      const add=element('button','Add to basket')
+      add.disabled=!item.inStock
+      add.onclick=()=>change(item,1)
+      card.append(add)
       return card
     })
     document.querySelector('.mark').textContent=Array.from(data.name.trim())[0]?.toUpperCase()||'B'
     title.textContent=data.name
     book.href='/book/'+slug
     book.hidden=false
-    status.textContent='Isolated catalogue preview · Orders and payments disabled'
+    status.textContent='Isolated catalogue preview · Live orders and payments disabled'
+    basket.hidden=false
+    render()
     list.replaceChildren(...cards)
     if(!cards.length)list.append(element('p','No products listed yet.'))
   }catch{status.textContent='This shop is unavailable.'}
 }
+const byId=id=>document.getElementById(id)
+const basket=byId('basket'),form=byId('checkout'),result=byId('result')
+const cart=new Map()
+const pounds=p=>'£'+(p/100).toFixed(2)
+let key=crypto.randomUUID(),busy=false
+function change(item,delta){
+  if(busy)return
+  const quantity=(cart.get(item.id)?.quantity||0)+delta
+  if(quantity>99||(!cart.has(item.id)&&cart.size>=20))return
+  if(quantity)cart.set(item.id,{item,quantity})
+  else cart.delete(item.id)
+  key=crypto.randomUUID()
+  result.textContent=''
+  render()
+}
+function render(){
+  const lines=byId('lines')
+  lines.replaceChildren()
+  let total=0
+  for(const {item,quantity} of cart.values()){
+    total+=item.price*quantity
+    const minus=element('button','− Remove one')
+    minus.setAttribute('aria-label','Remove one '+item.name)
+    minus.onclick=()=>change(item,-1)
+    minus.disabled=busy
+    lines.append(element('p',quantity+' × '+item.name+' · '+pounds(item.price*quantity)),minus)
+  }
+  byId('total').textContent=cart.size?'Total '+pounds(total):'Your basket is empty.'
+  form.hidden=!cart.size
+  form.querySelector('button').disabled=busy
+}
+async function post(url,body,headers={}){
+  return fetch(url,{method:'POST',headers:{'Content-Type':'application/json',...headers},
+    body:JSON.stringify(body),credentials:'omit',redirect:'error',cache:'no-store',signal:AbortSignal.timeout(12000)})
+}
+form.onsubmit=async event=>{
+  event.preventDefault()
+  if(busy||!cart.size||location.origin!=='http://127.0.0.1:5000')return
+  busy=true
+  render()
+  result.textContent='Checking practice order…'
+  const password=byId('password').value
+  byId('password').value=''
+  try{
+    const auth=await post('http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=demo-key',
+      {email:byId('email').value,password,returnSecureToken:true})
+    if(!auth.ok){result.textContent='Check your test sign-in details.';return}
+    const {idToken}=await auth.json()
+    if(!idToken)throw Error()
+    const items=Array.from(cart.values(),({item,quantity})=>({id:item.id,price:item.price,quantity}))
+    const response=await post('/api/business-shop',{action:'checkout',slug,key,items},
+      {Authorization:'Bearer '+idToken,'X-Boustio-Synthetic':'emulator-test'})
+    if(response.status===409){result.textContent='Price or stock changed. Reload to review products.';return}
+    if(!response.ok)throw Error()
+    const data=await response.json()
+    if(data.slug!==slug||data.synthetic!==true||data.acceptingOrders!==false)throw Error()
+    result.textContent='Practice order '+data.id.slice(0,8)+' · '+data.status+' · '+pounds(data.total)
+    cart.clear()
+    key=crypto.randomUUID()
+    form.reset()
+    await load()
+  }catch{result.textContent='Order unconfirmed. Retry with the same account and basket.'}
+  finally{busy=false;render()}
+}
+window.addEventListener('pagehide',()=>{form.reset();basket.hidden=true;cart.clear();result.textContent=''})
 window.addEventListener('pageshow',load)
