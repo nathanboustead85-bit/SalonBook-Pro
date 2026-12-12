@@ -22,7 +22,7 @@ internal class PracticeLedger(directory: File) {
     data class Receipt(val bookingId: String, val staffId: String, val date: LocalDate,
                        val cash: BigDecimal, val card: BigDecimal,
                        val refunds: List<Refund> = emptyList(), val voided: LocalDate? = null,
-                       val rate: BigDecimal? = null) {
+                       val rate: BigDecimal? = null, val customerId: String? = null) {
         val cashLeft = refunds.fold(cash) { balance, r -> balance - r.cash }
         val cardLeft = refunds.fold(card) { balance, r -> balance - r.card }
 
@@ -45,7 +45,47 @@ internal class PracticeLedger(directory: File) {
 
     data class Commission(val estimated: BigDecimal, val missing: Int)
 
+    data class CustomerValue(val id: String, val days: Int, val last: LocalDate, val value: BigDecimal)
+    data class Retention(val customers: List<CustomerValue>, val excluded: Int, val active: Int,
+                         val returning: Int, val previous: Int, val retained: Int, val start: LocalDate) {
+        fun percent(count: Int, base: Int) = if (base == 0) "Unavailable" else
+            count.toBigDecimal().movePointRight(2).divide(base.toBigDecimal(), 1, java.math.RoundingMode.HALF_UP).toPlainString() + "%"
+        val inactive = customers.filter { it.last < start }
+        val average = if (customers.isEmpty()) null else customers.sumOf { it.value }
+            .divide(customers.size.toBigDecimal(), 2, java.math.RoundingMode.HALF_UP)
+    }
+
     companion object {
+        fun retention(rows: List<Receipt>, ids: Set<String>, today: LocalDate): Retention {
+            val start = today.minusDays(89)
+            val prior = start.minusDays(90)
+            val paid = rows.filter { it.voided == null && it.staffId != PracticeShop.RETAIL && it.date <= today }
+                .mapNotNull { row ->
+                    val net = row.refunds.filter { it.date <= today }.fold(row.cash + row.card) { n, r -> n - r.cash - r.card }
+                    if (net.signum() > 0) row to net else null
+                }
+            val linked = paid.filter { !it.first.customerId.isNullOrBlank() && it.first.customerId in ids }
+            var active = 0
+            var returning = 0
+            var previous = 0
+            var retained = 0
+            val customers = linked.groupBy { requireNotNull(it.first.customerId) }.map { (id, entries) ->
+                val dates = entries.map { it.first.date }.toSet()
+                val last = dates.maxOrNull()!!
+                val recent = last >= start
+                if (recent) {
+                    active++
+                    if (dates.size > 1) returning++
+                }
+                if (dates.any { it >= prior && it < start }) {
+                    previous++
+                    if (recent) retained++
+                }
+                CustomerValue(id, dates.size, last, entries.sumOf { it.second })
+            }.sortedByDescending { it.value }
+            return Retention(customers, paid.size - linked.size, active, returning, previous, retained, start)
+        }
+
         private fun validRate(rate: BigDecimal) = rate.scale() in 0..2 &&
             rate.signum() >= 0 && rate <= BigDecimal("100")
 
@@ -242,7 +282,8 @@ internal class PracticeLedger(directory: File) {
             Receipt(id, field("staff"), LocalDate.parse(field("date")),
                 requireNotNull(DiaryReporting.tillAmount(field("cash"))),
                 requireNotNull(DiaryReporting.tillAmount(field("card"))), refunds, voided,
-                if (row.has("rate")) requireNotNull(DiaryReporting.tillAmount(field("rate"))) else null)
+                if (row.has("rate")) requireNotNull(DiaryReporting.tillAmount(field("rate"))) else null,
+                if (row.has("customerId")) field("customerId") else null)
         }
     }
 
@@ -276,7 +317,7 @@ internal class PracticeLedger(directory: File) {
                 events.put(JSONObject().put("date", event.date.toString())
                     .put("cash", event.cash.toPlainString()).put("card", event.card.toPlainString()))
             }
-            array.put(JSONObject().put("rate", r.rate?.toPlainString()).put("refunds", events).put("voided", r.voided?.toString()).put("booking", r.bookingId).put("staff", r.staffId)
+            array.put(JSONObject().put("customerId", r.customerId).put("rate", r.rate?.toPlainString()).put("refunds", events).put("voided", r.voided?.toString()).put("booking", r.bookingId).put("staff", r.staffId)
                 .put("date", r.date.toString()).put("cash", r.cash.toPlainString())
                 .put("card", r.card.toPlainString()))
         }

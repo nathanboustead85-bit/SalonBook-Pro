@@ -398,4 +398,35 @@ class DiaryReportingTest {
         assertThrows(IllegalArgumentException::class.java) { reopened.changeHourly("a", "2".toBigDecimal(), 4, start) }
         assertThrows(IllegalArgumentException::class.java) { reopened.changeHourly("b", "-1".toBigDecimal(), 1, now.toEpochSecond()) }
     }
+
+    @Test fun retentionUsesDistinctPaymentDaysAndConsecutiveNinetyDayWindows() {
+        val day = receipt("one").date
+        fun payment(id: String, age: Long) = receipt("$id-$age").copy(customerId = id, date = day.minusDays(age))
+        val full = PracticeLedger.Refund(day, "4.25".toBigDecimal(), "10.50".toBigDecimal())
+        val rows = listOf(payment("a", 90), payment("a", 89), payment("b", 0),
+            payment("b", 0).copy(bookingId = "another"), payment("c", 179), payment("d", 180),
+            payment("d", 0).copy(refunds = listOf(full)), payment("d", 3).copy(voided = day),
+            payment("d", -1), receipt("legacy"), payment("deleted", 1))
+        val result = PracticeLedger.retention(rows, setOf("a","b","c","d"), day)
+        assertEquals(2, result.active)
+        assertEquals(1, result.returning)
+        assertEquals(2, result.previous)
+        assertEquals(1, result.retained)
+        assertEquals(setOf("c","d"), result.inactive.map { it.id }.toSet())
+        assertEquals(2, result.excluded)
+        assertEquals("50.0%", result.percent(result.retained, result.previous))
+        assertEquals("22.13", result.average?.toPlainString())
+        assertNull(PracticeLedger.retention(rows, emptySet(), day).average)
+    }
+
+    @Test fun customerReceiptSurvivesRefundAndReopeningWithoutChangingLegacyRows() {
+        val ledger = PracticeLedger(storage.root)
+        val row = receipt("linked").copy(customerId = "stable")
+        ledger.save(receipt("legacy"))
+        ledger.save(row)
+        ledger.refund(row, PracticeLedger.Refund(row.date, "1.00".toBigDecimal(), "0.00".toBigDecimal()))
+        val result = PracticeLedger.retention(PracticeLedger(storage.root).read(), setOf("stable"), row.date)
+        assertEquals("13.75", result.customers.single().value.toPlainString())
+        assertEquals(1, result.excluded)
+    }
 }

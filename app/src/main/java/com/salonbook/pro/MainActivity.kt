@@ -1970,6 +1970,52 @@ class MainActivity : Activity() {
         dialog.show()
     }
 
+    private fun customerDirectory(): Map<String, String> = readRecords("client_records_v1")
+        .groupBy { it.optString("id") }.mapNotNull { (id, rows) ->
+            val name = rows.singleOrNull()?.optString("name")?.trim()
+            if (id.isBlank() || name.isNullOrBlank()) null else id to name
+        }.toMap()
+
+    private fun showCustomerRetention(inactiveOnly: Boolean = false) {
+        if (packageName != "com.salonbook.pro.isolated") return
+        val directory = customerDirectory()
+        val day = java.time.LocalDate.now()
+        kotlin.concurrent.thread(name = "customer-retention") {
+            val result = runCatching {
+                PracticeLedger.retention(PracticeLedger(noBackupFilesDir).read(), directory.keys, day)
+            }.getOrNull()
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                if (result == null) { message("Customer report unavailable. Check practice receipts."); return@runOnUiThread }
+                val list = ListView(this)
+                val shown = if (inactiveOnly) result.inactive.sortedBy { it.last } else result.customers
+                list.addHeaderView(TextView(this).apply {
+                    setTextColor(BoustioDesign.deepTeal)
+                    setPadding(dp(18), dp(12), dp(18), dp(12))
+                    text = buildString {
+                        append("${result.start} to $day • 90 days")
+                        append("\nActive ${result.active} • Returning ${result.returning} (${result.percent(result.returning, result.active)})")
+                        append("\nRetained from prior 90 days ${result.retained} of ${result.previous} (${result.percent(result.retained, result.previous)})")
+                        append("\nInactive for 90+ days • ${result.inactive.size}")
+                        append("\nAverage lifetime service value " + (result.average?.let { "£$it" } ?: "Unavailable"))
+                        append("\n\nReturning customers paid on at least two distinct dates, including one in this period. Values cover linked practice service payments after refunds. Fully refunded payments and Shop orders are excluded.")
+                        append("\nUnlinked or unavailable receipts excluded • ${result.excluded}")
+                        if (shown.isEmpty()) append("\nNo matching customers. Link customers when saving practice receipts.")
+                    }
+                }, null, false)
+                list.adapter = ArrayAdapter(this, android.R.layout.simple_list_item_1, shown.map {
+                    directory.getValue(it.id) + " • " + it.id.takeLast(6) +
+                        "\nLifetime £${it.value.setScale(2)} • ${it.days} payment days\nLast paid ${it.last}"
+                })
+                AlertDialog.Builder(this).setTitle(if (inactiveOnly) "Inactive customers" else "Customer retention")
+                    .setView(list).setNegativeButton("Close", null)
+                    .setPositiveButton(if (inactiveOnly) "All customers" else "Inactive only") { _, _ ->
+                        showCustomerRetention(!inactiveOnly)
+                    }.show()
+            }
+        }
+    }
+
     private fun showFinancialDashboard() {
         if (packageName != "com.salonbook.pro.isolated") return
         val now = java.time.ZonedDateTime.now().withNano(0)
@@ -2695,6 +2741,14 @@ class MainActivity : Activity() {
                     }
                     val cashField = amount("Cash (£)")
                     val cardField = amount("Card (£)")
+                    val candidates = customerDirectory().entries.sortedBy { it.value.lowercase() }
+                    val customer = Spinner(this).apply {
+                        isSaveEnabled = false
+                        adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item,
+                            listOf("No customer link") + candidates.map { it.value + " • " + it.key.takeLast(6) })
+                    }
+                    form.addView(TextView(this).apply { text = "Customer for retention reporting (optional)" })
+                    form.addView(customer)
                     val entry = AlertDialog.Builder(this).setTitle("Practice receipt")
                         .setView(ScrollView(this).apply { addView(form) })
                         .setNegativeButton("Cancel", null).setPositiveButton("Save", null).show()
@@ -2708,7 +2762,8 @@ class MainActivity : Activity() {
                         }
                         runCatching {
                             ledger.save(PracticeLedger.Receipt(booking.id, booking.staffId,
-                                java.time.LocalDate.parse(today()), a, b))
+                                java.time.LocalDate.parse(today()), a, b,
+                                customerId = candidates.getOrNull(customer.selectedItemPosition - 1)?.key))
                         }.onFailure {
                             message("Unable to save. Check for an existing practice receipt.")
                             return@save
@@ -3375,6 +3430,7 @@ class MainActivity : Activity() {
         text("Manage your local business tools. Online services remain isolated previews.")
         sectionLabel("Available on this device")
         if (packageName == "com.salonbook.pro.isolated") {
+            premiumCard("›", "Customer retention", "Returning customers, inactivity and lifetime service value") { showCustomerRetention() }
             premiumCard("›", "Financial dashboard", "Sales trends, profit, target progress and payments due") { showFinancialDashboard() }
             premiumCard("›", "Boustio Shop", "Products, stock alerts and practice sales") { showShop() }
             premiumCard("›", "Suppliers & orders", "Local purchase orders and partial deliveries") { showPurchasing() }
