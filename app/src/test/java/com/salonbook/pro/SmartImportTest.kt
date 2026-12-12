@@ -5,6 +5,41 @@ import org.junit.Test
 import org.json.JSONArray
 
 class SmartImportTest {
+    private val serviceHeader = "Name,Price,Minutes\n"
+
+    @Test fun privateServicesPreservePricesAndRestoreExactCatalogue() {
+        val original = """[{"id":"1","name":"Cut","custom":true}]"""
+        val preview = SmartImport.services("\uFEFFDuration (minutes),Service Name,Price (£)\r\n45,\"Cut, finish\",£35.5\n15,Consult,0", original)
+        val updated = SmartImport.appendServices(original, preview)
+        val rows = JSONArray(updated)
+        assertTrue(rows.getJSONObject(0).getBoolean("custom"))
+        val item = rows.getJSONObject(1)
+        assertEquals("Cut, finish", item.getString("name"))
+        assertEquals("35.50", item.getString("price"))
+        assertEquals(45, item.getInt("duration"))
+        assertFalse(item.getBoolean("publicVisible"))
+        assertEquals("0.00", rows.getJSONObject(2).getString("price"))
+        assertNotEquals(item.getString("id"), rows.getJSONObject(2).getString("id"))
+        val token = SmartImport.token(original, updated, "links")
+        assertEquals(original, SmartImport.undo(updated, "links", token))
+        assertTrue(runCatching { SmartImport.undo(updated, "new staff assignment", token) }.isFailure)
+        assertTrue(runCatching { SmartImport.appendServices("[]", preview) }.isFailure)
+    }
+
+    @Test fun skipsBothSidesOfConflictsAndRejectsInvalidAmountsAndDurations() {
+        val csv = serviceHeader + " saved ,9,15\nHair  cut,5,20\nHAIR CUT,9,30\nA,-1,10\nB,1.001,15\nC,1e2,20\nD,2,0\nE,3,1441\nF,2\nG,4,15"
+        val preview = SmartImport.services(csv, existing)
+        assertEquals(listOf("G"), preview.ready.map { it.name })
+        assertEquals(2, preview.rows.count { it.issue == "Repeated in file" })
+        assertEquals(1, JSONArray(SmartImport.appendServices("[]",
+            SmartImport.services(serviceHeader + "G,4,15", "[]"))).length())
+    }
+
+    @Test fun rejectsAmbiguousServiceHeadersAndBrokenCatalogues() {
+        assertTrue(runCatching { SmartImport.services("Name,Price,Price,Minutes\nCut,1,2,3", "[]") }.isFailure)
+        assertTrue(runCatching { SmartImport.services(serviceHeader + "Cut,1,2", "[{}]") }.isFailure)
+    }
+
     private val existing = """[{"id":"1","name":"Saved","phone":"07123 456789","other":true}]"""
     private val diary = """[{"client":"Booked"}]"""
 

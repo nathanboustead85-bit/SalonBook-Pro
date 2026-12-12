@@ -55,7 +55,7 @@ internal object SmartImport {
                 cell.clear()
                 if (c == '\n') {
                     if (row.any { it.isNotBlank() }) rows.add(row.toList())
-                    require(rows.size <= 501) { "Choose up to 500 customers at a time." }
+                    require(rows.size <= 501) { "Choose up to 500 records at a time." }
                     row.clear()
                 }
             } else {
@@ -172,6 +172,56 @@ internal object SmartImport {
         return prefix.dropLast(1) + separator + preview.ready.joinToString(",") { c ->
             JSONObject().put("id", UUID.randomUUID().toString()).put("name", c.name)
                 .put("phone", c.phone).put("email", c.email).put("notes", c.notes).toString()
+        } + "]"
+    }
+
+    data class ServiceRow(val name: String, val price: String, val minutes: Int, val issue: String?)
+    data class ServicePreview(val originalHash: String, val rows: List<ServiceRow>) {
+        val ready = rows.filter { it.issue == null }
+    }
+
+    fun services(text: String, original: String): ServicePreview {
+        val csv = parse(text)
+        val header = csv.first().map { key(it) }
+        fun column(vararg aliases: String) = header.indices.single { header[it] in aliases }
+        val nameIndex = column("name", "service", "service name")
+        val priceIndex = column("price", "price (£)", "price gbp")
+        val durationIndex = column("duration", "minutes", "duration (minutes)", "duration minutes")
+        require(original.trim().let { it.startsWith("[") && it.endsWith("]") })
+        val saved = JSONArray(original)
+        val names = mutableSetOf<String>()
+        for (i in 0 until saved.length()) {
+            val name = saved.getJSONObject(i).get("name") as String
+            require(name.isNotBlank())
+            names.add(key(name))
+        }
+        val data = csv.drop(1)
+        val counts = data.groupingBy { key(it.getOrNull(nameIndex).orEmpty()) }.eachCount()
+        val money = Regex("[0-9]{1,7}([.][0-9]{1,2})?")
+        return ServicePreview(fingerprint(original), data.map { row ->
+            val name = row.getOrNull(nameIndex).orEmpty()
+            val amount = row.getOrNull(priceIndex).orEmpty().removePrefix("£").trim()
+            val minutes = row.getOrNull(durationIndex)?.toIntOrNull() ?: 0
+            val issue = when {
+                row.size != header.size -> "Wrong column count"
+                name.isBlank() || name.length > 120 || name.any { it.isISOControl() } -> "Invalid name"
+                key(name) in names -> "Already saved"
+                counts[key(name)] != 1 -> "Repeated in file"
+                !money.matches(amount) -> "Invalid GBP price"
+                minutes !in 1..1440 -> "Expected 1–1440 minutes"
+                else -> null
+            }
+            ServiceRow(name.take(120).replace(Regex("[\\p{Cntrl}]"), " "),
+                if (issue == null) amount.toBigDecimal().setScale(2).toPlainString() else "", minutes, issue)
+        })
+    }
+
+    fun appendServices(original: String, preview: ServicePreview): String {
+        require(preview.ready.isNotEmpty() && fingerprint(original) == preview.originalHash)
+        val separator = if (JSONArray(original).length() == 0) "" else ","
+        return original.trimEnd().dropLast(1) + separator + preview.ready.joinToString(",") {
+            JSONObject().put("id", UUID.randomUUID().toString()).put("name", it.name)
+                .put("price", it.price).put("duration", it.minutes).put("publicVisible", false).toString()
         } + "]"
     }
 
