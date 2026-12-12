@@ -8,7 +8,7 @@ import java.time.LocalDate
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** One split receipt per appointment. The diary is never a write target. */
+/** Dated appointment payments with separate cash and card amounts. The diary is never a write target. */
 internal class PracticeLedger(directory: File) {
     private val file = File(directory, "practice-receipts-v1.json")
 
@@ -22,7 +22,8 @@ internal class PracticeLedger(directory: File) {
     data class Receipt(val bookingId: String, val staffId: String, val date: LocalDate,
                        val cash: BigDecimal, val card: BigDecimal,
                        val refunds: List<Refund> = emptyList(), val voided: LocalDate? = null,
-                       val rate: BigDecimal? = null, val customerId: String? = null) {
+                       val rate: BigDecimal? = null, val customerId: String? = null,
+                       val paymentId: String? = null, val agreed: BigDecimal? = null, val deposit: Boolean = false) {
         val cashLeft = refunds.fold(cash) { balance, r -> balance - r.cash }
         val cardLeft = refunds.fold(card) { balance, r -> balance - r.card }
 
@@ -33,6 +34,10 @@ internal class PracticeLedger(directory: File) {
             require(refunds.firstOrNull()?.date?.let { it >= date } != false)
             require(refunds.zipWithNext().all { (a, b) -> b.date >= a.date })
             require(bookingId.isNotBlank())
+            require((paymentId == null) == (agreed == null))
+            require(paymentId == null || paymentId.isNotBlank())
+            require(!deposit || agreed != null)
+            if (agreed != null) require(DiaryReporting.tillAmount(agreed.toPlainString()) != null && agreed >= cash + card)
             require(listOf(cash, card).all { DiaryReporting.tillAmount(it.toPlainString()) != null })
             require(cash + card > BigDecimal.ZERO)
         }
@@ -558,7 +563,9 @@ internal class PracticeLedger(directory: File) {
             fun field(key: String) = row.get(key) as String
             val id = field("booking")
             val voided = if (row.has("voided")) LocalDate.parse(field("voided")) else null
-            if (voided == null) require(ids.add(id))
+            val paymentId = if (row.has("paymentId")) field("paymentId") else null
+            if (paymentId != null) require(ids.add("payment:$paymentId"))
+            else if (voided == null) require(ids.add("legacy:$id"))
             val events = if (row.has("refunds")) row.getJSONArray("refunds") else JSONArray()
             val refunds = (0 until events.length()).map { index ->
                 val event = events.getJSONObject(index)
@@ -570,7 +577,9 @@ internal class PracticeLedger(directory: File) {
                 requireNotNull(DiaryReporting.tillAmount(field("cash"))),
                 requireNotNull(DiaryReporting.tillAmount(field("card"))), refunds, voided,
                 if (row.has("rate")) requireNotNull(DiaryReporting.tillAmount(field("rate"))) else null,
-                if (row.has("customerId")) field("customerId") else null)
+                if (row.has("customerId")) field("customerId") else null,
+                paymentId, if (row.has("agreed")) requireNotNull(DiaryReporting.tillAmount(field("agreed"))) else null,
+                if (row.has("deposit")) row.get("deposit") as Boolean else false)
         }
     }
 
@@ -578,10 +587,27 @@ internal class PracticeLedger(directory: File) {
         val rows = history()
         require(receipt.refunds.isEmpty() && receipt.voided == null)
         require(rows.none { it.voided == null && it.bookingId == receipt.bookingId })
-        require(receipt.rate == null)
+        require(receipt.rate == null && receipt.paymentId == null)
         val rate = if (receipt.staffId.isBlank()) null else rates()[receipt.staffId]
         write(rows + receipt.copy(rate = rate))
     }
+
+    fun instalment(receipt: Receipt, price: BigDecimal, expected: List<Receipt>, deposit: Boolean) =
+        synchronized(PracticeLedger::class.java) {
+            val rows = history()
+            val active = rows.filter { it.bookingId == receipt.bookingId && it.voided == null }
+            require(active == expected)
+            require(receipt.paymentId == null && receipt.voided == null && receipt.rate == null && receipt.refunds.isEmpty())
+            require(active.all { it.customerId == receipt.customerId && it.date <= receipt.date &&
+                (it.agreed == null || it.agreed == price) && it.refunds.all { event -> event.date <= receipt.date } })
+            val paid = active.sumOf { it.cashLeft + it.cardLeft }
+            val amount = receipt.cash + receipt.card
+            require(amount <= price - paid)
+            require(!deposit || (active.isEmpty() && amount < price))
+            val rate = if (receipt.staffId.isBlank()) null else rates()[receipt.staffId]
+            write(rows + receipt.copy(paymentId = java.util.UUID.randomUUID().toString(),
+                agreed = price.setScale(2), rate = rate, deposit = deposit))
+        }
 
     fun remove(receipt: Receipt, day: LocalDate = LocalDate.now()) = replace(receipt, receipt.copy(voided = day))
 
@@ -604,7 +630,8 @@ internal class PracticeLedger(directory: File) {
                 events.put(JSONObject().put("date", event.date.toString())
                     .put("cash", event.cash.toPlainString()).put("card", event.card.toPlainString()))
             }
-            array.put(JSONObject().put("customerId", r.customerId).put("rate", r.rate?.toPlainString()).put("refunds", events).put("voided", r.voided?.toString()).put("booking", r.bookingId).put("staff", r.staffId)
+            array.put(JSONObject().put("paymentId", r.paymentId).put("agreed", r.agreed?.toPlainString())
+                .put("deposit", r.deposit).put("customerId", r.customerId).put("rate", r.rate?.toPlainString()).put("refunds", events).put("voided", r.voided?.toString()).put("booking", r.bookingId).put("staff", r.staffId)
                 .put("date", r.date.toString()).put("cash", r.cash.toPlainString())
                 .put("card", r.card.toPlainString()))
         }

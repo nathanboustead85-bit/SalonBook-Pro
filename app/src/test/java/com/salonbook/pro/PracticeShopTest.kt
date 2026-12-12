@@ -1056,4 +1056,34 @@ class PracticeShopTest {
         assertFalse(vacancy.fits(day.toString(), "10:15", slot, day.atTime(10, 15)))
         assertFalse(vacancy.fits(day.toString(), "invalid", slot, now))
     }
+
+    @Test fun depositsAndInstalmentsKeepIndependentDatesRefundsAndBalanceLimits() {
+        val ledger = PracticeLedger(storage.root)
+        val zero = "0.00".toBigDecimal()
+        val price = "30.00".toBigDecimal()
+        val first = PracticeLedger.Receipt("booking", "staff", day, "10.00".toBigDecimal(), zero, customerId = "customer")
+        ledger.instalment(first, price, emptyList(), true)
+        val prior = ledger.read()
+        assertTrue(prior.single().deposit)
+        assertThrows(IllegalArgumentException::class.java) { ledger.save(first) }
+        assertThrows(IllegalArgumentException::class.java) { ledger.instalment(first, price, emptyList(), false) }
+        assertThrows(IllegalArgumentException::class.java) { ledger.instalment(first, price, prior, true) }
+        assertThrows(IllegalArgumentException::class.java) { ledger.instalment(first.copy(customerId = "other"), price, prior, false) }
+        assertThrows(IllegalArgumentException::class.java) { ledger.instalment(first.copy(cash = price), price, prior, false) }
+        val second = first.copy(date = day.plusDays(1), cash = zero, card = "20.00".toBigDecimal())
+        ledger.instalment(second, price, prior, false)
+        val paid = PracticeLedger(storage.root).read()
+        assertEquals(2, paid.map { it.paymentId }.distinct().size)
+        assertEquals(price, paid.sumOf { it.cashLeft + it.cardLeft })
+        assertThrows(IllegalArgumentException::class.java) { ledger.instalment(second, price, paid, false) }
+        ledger.refund(paid.first(), PracticeLedger.Refund(day.plusDays(2), first.cash, zero))
+        val after = ledger.read()
+        assertEquals(second.card, after.sumOf { it.cashLeft + it.cardLeft })
+        val refundDay = DiaryReporting.Window(day.plusDays(2), day.plusDays(3))
+        assertEquals("-10.00", PracticeLedger.totals(after, refundDay).single().net.toPlainString())
+        assertEquals(1, PracticeLedger.totals(after, DiaryReporting.Window(day, day.plusDays(1))).single().count)
+        ledger.remove(after.last(), day.plusDays(2))
+        assertEquals(0, ledger.read().single().cashLeft.signum())
+        assertEquals(2, ledger.history().size)
+    }
 }

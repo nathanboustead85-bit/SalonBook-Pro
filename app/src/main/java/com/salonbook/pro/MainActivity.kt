@@ -3240,11 +3240,23 @@ class MainActivity : Activity() {
         }
         val unique = bookings.groupBy { it.id }.filter { it.key.isNotBlank() && it.value.size == 1 }
             .mapValues { it.value.single() }
-        val paid = receipts.filter { it.voided == null }.map { it.bookingId }.toSet()
-        val available = unique.values.filter { it.id !in paid }.sortedByDescending { it.date + it.time }
+        val active = receipts.filter { it.voided == null }.groupBy { it.bookingId }
+        fun payments(id: String) = active[id].orEmpty()
+        fun net(id: String) = payments(id).sumOf { it.cashLeft + it.cardLeft }
+        fun price(b: Booking) = payments(b.id).firstNotNullOfOrNull { it.agreed }
+            ?: DiaryReporting.tillAmount(b.price.trim().removePrefix("£").trim())?.takeIf { it.signum() > 0 }
+        fun cancelled(id: String) = prefs.getString("practice_cancelled_v1_$id", null)
+        val available = unique.values.filter { b ->
+            cancelled(b.id) == null && (price(b)?.let { it > net(b.id) } ?: payments(b.id).isEmpty())
+        }.sortedByDescending { it.date + it.time }
+        val outstanding = available.sumOf { b -> price(b)?.minus(net(b.id)) ?: java.math.BigDecimal.ZERO }
+        val cancellationReview = active.keys.filter { cancelled(it) != null }.sumOf { net(it) }
         fun describe(b: Booking) = "${b.date} ${b.time} • ${b.client} • ${b.service}"
         val dialog = AlertDialog.Builder(this).setTitle("Practice payments")
-            .setMessage(summary).setNegativeButton("Close", null)
+            .setMessage("All dates • Known balances due " + money(outstanding) +
+                "\nCancelled payments to review " + money(cancellationReview) +
+                "\nRecord a deposit or instalment against a priced appointment. Use History for refunds. Payments count on receipt dates.\n\n" + summary)
+            .setNegativeButton("Close", null)
             .setNeutralButton("History", null).setPositiveButton("Record", null).show()
         dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
             if (receipts.isEmpty()) {
@@ -3253,14 +3265,16 @@ class MainActivity : Activity() {
             }
             val history = receipts.reversed()
             val labels = history.map { r ->
-                val appointment = unique[r.bookingId]?.let { describe(it) } ?: "Appointment unavailable"
+                val appointment = cancelled(r.bookingId)?.let {
+                    "Cancelled $it • Reference ${r.bookingId.takeLast(8)} • Net retained " + money(net(r.bookingId))
+                } ?: unique[r.bookingId]?.let { describe(it) } ?: "Appointment unavailable • ${r.bookingId.takeLast(8)}"
                 val status = when {
                     r.voided != null -> "Voided ${r.voided}"
                     (r.cashLeft + r.cardLeft).signum() == 0 -> "Fully refunded"
                     r.refunds.isNotEmpty() -> "Partial refund"
                     else -> "Recorded"
                 }
-                "$status • ${r.date} • ${staff(r.staffId)}\nCash ${money(r.cash)} • Card ${money(r.card)}\n$appointment"
+                "${if (r.deposit) "Deposit • " else ""}$status • ${r.date} • ${staff(r.staffId)}\nCash ${money(r.cash)} • Card ${money(r.card)}\n$appointment"
             }
             AlertDialog.Builder(this).setTitle("Appointment receipts")
                 .setItems(labels.toTypedArray()) { _, index ->
@@ -3329,18 +3343,25 @@ class MainActivity : Activity() {
         }
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
             if (available.isEmpty()) {
-                message("No eligible appointments without a practice receipt")
+                message("No eligible appointments with a remaining balance")
                 return@setOnClickListener
             }
             AlertDialog.Builder(this).setTitle("Choose an appointment")
-                .setItems(available.map { describe(it) }.toTypedArray()) { _, index ->
+                .setItems(available.map { b -> describe(b) + "\n" +
+                    (price(b)?.let { "Outstanding " + money(it - net(b.id)) } ?: "Unknown price • single payment only")
+                }.toTypedArray()) { _, index ->
                     val booking = available[index]
+                    val prior = payments(booking.id)
+                    val agreed = price(booking)
+                    val due = agreed?.minus(net(booking.id))
                     val form = LinearLayout(this).apply {
                         orientation = LinearLayout.VERTICAL
                         setPadding(dp(20), dp(8), dp(20), dp(8))
                     }
                     form.addView(TextView(this).apply {
                         text = describe(booking) + "\n" + staff(booking.staffId) +
+                            (if (agreed == null) "\nUnknown price • single payment only" else
+                                "\nAgreed " + money(agreed) + " • Net paid " + money(net(booking.id)) + " • Due " + money(requireNotNull(due))) +
                             "\nSaved with today's payment date. Enter 0 for an unused method. No money moves."
                     })
                     fun amount(title: String) = EditText(this).apply {
@@ -3352,6 +3373,11 @@ class MainActivity : Activity() {
                     }
                     val cashField = amount("Cash (£)")
                     val cardField = amount("Card (£)")
+                    val deposit = CheckBox(this).apply {
+                        text = "Record as deposit"
+                        visibility = if (prior.isEmpty() && agreed != null) View.VISIBLE else View.GONE
+                        form.addView(this)
+                    }
                     val candidates = customerDirectory().entries.sortedBy { it.value.lowercase() }
                     val customer = Spinner(this).apply {
                         isSaveEnabled = false
@@ -3360,6 +3386,10 @@ class MainActivity : Activity() {
                     }
                     form.addView(TextView(this).apply { text = "Customer for retention reporting (optional)" })
                     form.addView(customer)
+                    if (prior.isNotEmpty()) {
+                        customer.visibility = View.GONE
+                        form.addView(TextView(this).apply { text = "Uses the original payment's customer link." })
+                    }
                     val entry = AlertDialog.Builder(this).setTitle("Practice receipt")
                         .setView(ScrollView(this).apply { addView(form) })
                         .setNegativeButton("Cancel", null).setPositiveButton("Save", null).show()
@@ -3371,12 +3401,20 @@ class MainActivity : Activity() {
                                 "Enter both amounts in pounds with a positive combined total"
                             return@save
                         }
+                        if (due != null && (a + b > due || (deposit.isChecked && a + b >= due))) {
+                            cardField.error = "Payment cannot exceed the balance. A deposit must leave a balance."
+                            return@save
+                        }
                         runCatching {
-                            ledger.save(PracticeLedger.Receipt(booking.id, booking.staffId,
+                            require(cancelled(booking.id) == null)
+                            val receipt = PracticeLedger.Receipt(booking.id, booking.staffId,
                                 java.time.LocalDate.parse(today()), a, b,
-                                customerId = candidates.getOrNull(customer.selectedItemPosition - 1)?.key))
+                                customerId = if (prior.isEmpty()) candidates.getOrNull(customer.selectedItemPosition - 1)?.key
+                                    else prior.first().customerId)
+                            if (agreed == null) ledger.save(receipt)
+                            else ledger.instalment(receipt, agreed, prior, deposit.isChecked)
                         }.onFailure {
-                            message("Unable to save. Check for an existing practice receipt.")
+                            message("Unable to save. Reopen payments and check the balance.")
                             return@save
                         }
                         entry.dismiss()
@@ -4118,6 +4156,7 @@ class MainActivity : Activity() {
             premiumCard("›", "Practice loyalty", "Points, reward settings and redemption history") { showPracticeLoyalty() }
             premiumCard("›", "Customer purchases", "Service and Shop history, returns and lifetime value") { showCustomerPurchases() }
             premiumCard("›", "Customer retention", "Returning customers, inactivity and lifetime service value") { showCustomerRetention() }
+            premiumCard("›", "Appointment payments", "Deposits, outstanding balances and cancellation refunds") { showPracticePayments(2) }
             premiumCard("›", "Financial dashboard", "Sales trends, profit, target progress and payments due") { showFinancialDashboard() }
             premiumCard("›", "Boustio Shop", "Products, stock alerts and practice sales") { showShop() }
             premiumCard("›", "Suppliers & orders", "Local purchase orders and partial deliveries") { showPurchasing() }
@@ -4511,7 +4550,7 @@ class MainActivity : Activity() {
                     it.id == booking.id
                 }
 
-                saveBookings()
+                saveBookings(booking.id)
                 restoreScreen(if (activeScreen == "ClientDetails") "Clients" else activeScreen, activePreview)
 
                 message(
@@ -5157,7 +5196,7 @@ class MainActivity : Activity() {
         homeAction("Back to clients", "Return to client directory") { showClients() }
     }
 
-    private fun saveBookings() {
+    private fun saveBookings(cancelledId: String? = null) {
         val array = JSONArray()
 
         bookings.forEach { booking ->
@@ -5189,8 +5228,10 @@ class MainActivity : Activity() {
             )
         }
 
-        prefs.edit()
-            .putString(
+        val editor = prefs.edit()
+        if (packageName == "com.salonbook.pro.isolated" && !cancelledId.isNullOrBlank())
+            editor.putString("practice_cancelled_v1_$cancelledId", today())
+        editor.putString(
                 "bookings",
                 array.toString()
             )
