@@ -525,7 +525,8 @@ internal class ShopReports(private val state: PracticeShop.State) {
         ORDERS("Purchase order lines", 7194), MONTHS("Monthly delivery costs", 7195),
         PERFORMANCE("Product performance • 30 days", 7196), INVOICES("Supplier invoices", 7197),
         PAYMENTS("Supplier payment history", 7198), SUMMARY("Monthly business summary", 7199),
-        EXPENSES("Paid operating expenses", 7200), ANNUAL("Calendar year summaries", 7201)
+        EXPENSES("Paid operating expenses", 7200), ANNUAL("Calendar year summaries", 7201),
+        UK_TAX("UK personal tax year summaries", 7202)
     }
 
     data class Month(val month: java.time.YearMonth, val units: Long,
@@ -620,6 +621,43 @@ internal class ShopReports(private val state: PracticeShop.State) {
             payments.sumOf { it.amount }, state.profit(range).gross, all.size + payments.size + overheads.size, overheads.sumOf { it })
     }
 
+    data class Reminder(val due: LocalDate, val description: String, val amount: BigDecimal)
+
+    fun reminders(today: LocalDate): List<Reminder> {
+        val cutoff = today.plusDays(14)
+        val names = state.suppliers.associate { it.id to it.name }
+        val pending = mutableListOf<Reminder>()
+        state.invoices.filter { it.balance.signum() > 0 && it.due <= cutoff }.forEach {
+            pending.add(Reminder(it.due, "Supplier • ${names.getValue(it.supplierId)} • ${it.number}", it.balance))
+        }
+        for (expense in state.expenses) {
+            var month = YearMonth.from(expense.start)
+            while (month <= YearMonth.from(cutoff)) {
+                val due = expense.due(month) ?: break
+                if (due <= cutoff && month !in expense.paid) {
+                    pending.add(Reminder(due, "${expense.category.label} • ${expense.label}", expense.amount))
+                }
+                if (!expense.monthly) break
+                month = month.plusMonths(1)
+            }
+        }
+        return pending.sortedWith(compareBy<Reminder> { it.due }.thenBy { it.description })
+    }
+
+    fun trends(appointments: List<PracticeLedger.Receipt>, today: LocalDate) =
+        (5 downTo 0).map { offset ->
+            val start = today.withDayOfMonth(1).minusMonths(offset.toLong())
+            activity(appointments, DiaryReporting.Window(start,
+                if (offset == 0) today.plusDays(1) else start.plusMonths(1)))
+        }
+
+    fun taxYears(appointments: List<PracticeLedger.Receipt>, today: LocalDate): List<ActivityTotals> {
+        val april = LocalDate.of(today.year, 4, 6)
+        val start = if (today < april) april.minusYears(1) else april
+        return listOf(activity(appointments, DiaryReporting.Window(start.minusYears(1), start)),
+            activity(appointments, DiaryReporting.Window(start, today.plusDays(1))))
+    }
+
     fun comparison(appointments: List<PracticeLedger.Receipt>, today: LocalDate): Pair<ActivityTotals, ActivityTotals> {
         fun through(end: LocalDate) = activity(appointments, DiaryReporting.Window(end.withDayOfMonth(1), end.plusDays(1)))
         return through(today) to through(today.minusMonths(1))
@@ -686,9 +724,9 @@ internal class ShopReports(private val state: PracticeShop.State) {
                     row(item.category.label, item.due(month), day, item.amount)
                 }
             }
-            Report.SUMMARY, Report.ANNUAL -> {
+            Report.SUMMARY, Report.ANNUAL, Report.UK_TAX -> {
                 val services = appointments ?: return null
-                val periods = if (report == Report.ANNUAL) {
+                val periods = if (report == Report.UK_TAX) taxYears(services, today) else if (report == Report.ANNUAL) {
                     val start = today.withDayOfYear(1)
                     listOf(activity(services, DiaryReporting.Window(start.minusYears(1), start)),
                         activity(services, DiaryReporting.Window(start, today.plusDays(1))))

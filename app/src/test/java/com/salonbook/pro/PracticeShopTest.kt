@@ -589,4 +589,47 @@ class PracticeShopTest {
         assertNull(ShopReports(state.copy(sales = listOf(sale.copy(cost = null))))
             .comparison(emptyList(), date).first.operatingEstimate)
     }
+
+    @Test fun taxYearsSeparateAprilBoundaryAndExcludeFutureEntries() {
+        val reports = ShopReports(PracticeShop.State(emptyList(), emptyList()))
+        val start = LocalDate.parse("2026-04-06")
+        fun entry(date: LocalDate, amount: String) = PracticeLedger.Receipt("private-$date", "staff",
+            date, amount.toBigDecimal(), "0.00".toBigDecimal())
+        val entries = listOf(entry(start.minusDays(1), "10.25"), entry(start, "12.75"),
+            entry(start.plusDays(1), "99.00"), entry(start.minusYears(1), "1.00"))
+        val years = reports.taxYears(entries, start)
+        assertEquals("11.25", years.first().netReceipts.toPlainString())
+        assertEquals("12.75", years.last().netReceipts.toPlainString())
+        assertEquals(start, years.first().range.endExclusive)
+        assertEquals(start.minusYears(1), reports.taxYears(entries, start.minusDays(1)).last().range.start)
+        val csv = requireNotNull(reports.csv(ShopReports.Report.UK_TAX, start, entries))
+        assertEquals(3, csv.trim().lines().size)
+        assertTrue(csv.contains("2026-04-05"))
+        assertFalse(csv.contains("private"))
+        assertFalse(csv.contains("99.00"))
+        val months = reports.trends(entries, start)
+        assertEquals(6, months.size)
+        assertEquals(LocalDate.parse("2025-11-01"), months.first().range.start)
+        assertEquals(0, months.first().entries)
+        assertEquals("23.00", months.last().cashFlow.toPlainString())
+    }
+
+    @Test fun remindersIncludeOnlyUnpaidOccurrencesAndRemainingInvoiceBalances() {
+        val now = LocalDate.parse("2024-02-29")
+        val jan = java.time.YearMonth.of(2024, 1)
+        val rent = PracticeShop.Expense("rent", "Rent", PracticeShop.Category.RENT, jan.atEndOfMonth(),
+            "100.00".toBigDecimal(), true, paid = mapOf(jan to jan.atEndOfMonth()))
+        val cancelled = rent.copy(id = "stopped", end = jan.plusMonths(1))
+        val bill = PracticeShop.Invoice(supplier.id, "partial", now.minusDays(8), now.minusDays(1),
+            "50.00".toBigDecimal(), payments = listOf(PracticeShop.Payment(now.minusDays(2), "20.00".toBigDecimal())))
+        val settled = bill.copy(number = "paid", amount = "20.00".toBigDecimal())
+        val last = bill.copy(number = "edge", due = now.plusDays(14), payments = emptyList())
+        val later = last.copy(number = "later", due = now.plusDays(15))
+        val state = PracticeShop.State(emptyList(), emptyList(), suppliers = listOf(supplier),
+            invoices = listOf(later, last, settled, bill), expenses = listOf(rent, cancelled))
+        val reminders = ShopReports(state).reminders(now)
+        assertEquals(listOf(now.minusDays(1), now, now.plusDays(14)), reminders.map { it.due })
+        assertEquals(listOf("30.00", "100.00", "50.00"), reminders.map { it.amount.toPlainString() })
+        assertTrue(reminders.none { it.description.contains(supplier.contact) })
+    }
 }

@@ -886,6 +886,109 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun showFinancialOverview() {
+        if (packageName != "com.salonbook.pro.isolated") return
+        val today = java.time.LocalDate.now()
+        fun gbp(value: java.math.BigDecimal?) = if (value == null) "Unknown"
+            else (if (value.signum() < 0) "−£" else "£") + value.abs().setScale(2).toPlainString()
+        kotlin.concurrent.thread(name = "practice-trends") {
+            val reports = runCatching { ShopReports(PracticeShop(noBackupFilesDir).read()) }.getOrNull()
+            val reminders = reports?.reminders(today)
+            val figures = runCatching {
+                val shop = requireNotNull(reports)
+                val appointments = PracticeLedger(noBackupFilesDir).read()
+                shop.trends(appointments, today) to shop.taxYears(appointments, today)
+            }.getOrNull()
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                if (reminders == null) {
+                    message("Unable to read practice records.")
+                    return@runOnUiThread
+                }
+                val overdue = reminders.filter { it.due < today }.sumOf { it.amount }
+                val upcoming = reminders.filter { it.due >= today }.sumOf { it.amount }
+                val form = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(dp(18), dp(10), dp(18), dp(12))
+                }
+                fun line(value: String, bold: Boolean = false) {
+                    form.addView(TextView(this).apply {
+                        text = value
+                        textSize = if (bold) 17f else 15f
+                        setTextColor(if (bold) BoustioDesign.deepTeal else BoustioDesign.ink)
+                        if (bold) setTypeface(typeface, android.graphics.Typeface.BOLD)
+                        setPadding(0, dp(if (bold) 12 else 4), 0, dp(3))
+                    })
+                }
+                line("Practice payment reminders", true)
+                line("Overdue ${gbp(overdue)} • Today through ${today.plusDays(14)}: ${gbp(upcoming)}")
+                if (reminders.isEmpty()) line("No outstanding payments due in this window.")
+                else form.addView(Button(this).apply {
+                    text = "View payments (${reminders.size})"
+                    setOnClickListener {
+                        val labels = reminders.map {
+                            val tag = when {
+                                it.due < today -> "Overdue"
+                                it.due == today -> "Due today"
+                                else -> "Upcoming"
+                            }
+                            "$tag • ${it.due} • ${gbp(it.amount)}\n${it.description}"
+                        }
+                        AlertDialog.Builder(this@MainActivity).setTitle("Expenses and supplier balances")
+                            .setItems(labels.toTypedArray(), null).setPositiveButton("Close", null).show()
+                    }
+                })
+                if (figures == null) line("Receipt data unavailable. Check the practice ledger.")
+                else {
+                    val (months, years) = figures
+                    line("Recorded cash flow", true)
+                    line("Net receipts less supplier payments and paid overheads. Bars extend left for outflows and right for inflows. The current month runs through today.")
+                    val peak = months.maxOf { it.cashFlow.abs().toDouble() }.coerceAtLeast(0.01)
+                    val format = java.time.format.DateTimeFormatter.ofPattern("MMM yyyy", Locale.UK)
+                    months.forEach { month ->
+                        val label = month.range.start.format(format)
+                        if (month.entries == 0) line("$label • No entries")
+                        else {
+                            line("$label • ${gbp(month.cashFlow)}", true)
+                            val ratio = (month.cashFlow.toDouble() / peak).toFloat()
+                            form.addView(object : android.view.View(this@MainActivity) {
+                                private val brush = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+                                override fun onDraw(canvas: android.graphics.Canvas) {
+                                    val centre = width / 2f
+                                    val end = centre + centre * ratio
+                                    brush.color = android.graphics.Color.rgb(229, 242, 240)
+                                    canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), brush)
+                                    brush.color = if (ratio < 0) android.graphics.Color.rgb(159, 68, 38) else BoustioDesign.teal
+                                    canvas.drawRect(minOf(centre, end), 0f, maxOf(centre, end), height.toFloat(), brush)
+                                    brush.color = BoustioDesign.ink
+                                    canvas.drawRect(centre - 1f, 0f, centre + 1f, height.toFloat(), brush)
+                                }
+                            }, LinearLayout.LayoutParams(-1, dp(14)))
+                            line("Net receipts ${gbp(month.netReceipts)} • Paid out ${gbp(month.supplierPaid + month.overheads)}")
+                        }
+                    }
+                    line("UK personal tax years", true)
+                    line("6 April to 5 April. Current year through today. Practice figures exclude tax calculations and unrecorded costs.")
+                    years.forEach { year ->
+                        line(year.range.label(), true)
+                        if (year.entries == 0) line("No recorded activity")
+                        else {
+                            line("Net receipts ${gbp(year.netReceipts)} • Supplier payments ${gbp(year.supplierPaid)}")
+                            line("Paid overheads ${gbp(year.overheads)} • Cash flow ${gbp(year.cashFlow)}")
+                            line("Operating estimate ${gbp(year.operatingEstimate)}")
+                        }
+                    }
+                    if (years.any { it.entries > 0 }) form.addView(Button(this).apply {
+                        text = "Export UK tax years CSV"
+                        setOnClickListener { chooseShopExport(ShopReports.Report.UK_TAX) }
+                    })
+                }
+                AlertDialog.Builder(this).setTitle("Trends & payments")
+                    .setView(ScrollView(this).apply { addView(form) }).setNegativeButton("Close", null).show()
+            }
+        }
+    }
+
     private fun showBusinessPerformance() {
         if (packageName != "com.salonbook.pro.isolated") return
         val date = java.time.LocalDate.now()
@@ -971,7 +1074,7 @@ class MainActivity : Activity() {
                 ShopReports.Report.STOCK, ShopReports.Report.PERFORMANCE -> state.products.isNotEmpty()
                 ShopReports.Report.PAYMENTS -> state.invoices.any { it.payments.isNotEmpty() }
                 ShopReports.Report.EXPENSES -> state.expenses.any { it.paid.isNotEmpty() }
-                ShopReports.Report.ANNUAL -> {
+                ShopReports.Report.ANNUAL, ShopReports.Report.UK_TAX -> {
                     val available = runCatching {
                         reports.csv(report, appointments = PracticeLedger(noBackupFilesDir).read()) != null
                     }.getOrElse { message("Cannot read practice receipts"); return }
@@ -2348,7 +2451,7 @@ class MainActivity : Activity() {
             if (packageName == "com.salonbook.pro.isolated" && resultCode == RESULT_OK && uri?.scheme == "content") {
                 kotlin.concurrent.thread(name = "shop-csv") {
                     val saved = runCatching {
-                        val services = if (shopReport == ShopReports.Report.SUMMARY || shopReport == ShopReports.Report.ANNUAL)
+                        val services = if (shopReport == ShopReports.Report.SUMMARY || shopReport == ShopReports.Report.ANNUAL || shopReport == ShopReports.Report.UK_TAX)
                             PracticeLedger(noBackupFilesDir).read() else null
                         val csv = requireNotNull(ShopReports(PracticeShop(noBackupFilesDir).read())
                             .csv(shopReport, appointments = services))
@@ -2498,6 +2601,7 @@ class MainActivity : Activity() {
             premiumCard("›", "Boustio Shop", "Products, stock alerts and practice sales") { showShop() }
             premiumCard("›", "Suppliers & orders", "Local purchase orders and partial deliveries") { showPurchasing() }
             premiumCard("›", "Business expenses", "Schedule monthly overheads and record practice payments") { showExpenses() }
+            premiumCard("›", "Trends & payments", "Six-month cash flow, due dates and UK personal tax years") { showFinancialOverview() }
             premiumCard("›", "Business performance", "Compare monthly receipts, supplier payments and cash flow") { showBusinessPerformance() }
             premiumCard("›", "Supplier invoices", "Practice payments, due dates and balances") { showSupplierInvoices() }
             premiumCard("›", "Shop reports", "Best sellers, stock review, delivery costs and CSV exports") { showShopReports() }
