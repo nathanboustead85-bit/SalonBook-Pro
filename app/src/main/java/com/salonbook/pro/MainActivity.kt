@@ -1970,6 +1970,91 @@ class MainActivity : Activity() {
         dialog.show()
     }
 
+    private fun showFinancialDashboard() {
+        if (packageName != "com.salonbook.pro.isolated") return
+        val now = java.time.ZonedDateTime.now().withNano(0)
+        kotlin.concurrent.thread(name = "financial-dashboard") {
+            val data = runCatching {
+                ShopReports(PracticeShop(noBackupFilesDir).read()).dashboard(PracticeLedger(noBackupFilesDir), now)
+            }.getOrNull()
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                if (data == null) { message("Dashboard unavailable. Check practice records and device time."); return@runOnUiThread }
+                val plan = data.plan
+                val current = data.trend.current
+                val form = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setBackgroundColor(android.graphics.Color.WHITE)
+                    setPadding(dp(20), dp(8), dp(20), dp(16))
+                }
+                fun money(n: java.math.BigDecimal?) = if (n == null) "Unavailable" else
+                    (if (n.signum() < 0) "−£" else "£") + n.abs().setScale(2).toPlainString()
+                fun line(label: String, heading: Boolean = false) {
+                    form.addView(TextView(this).apply {
+                        text = label
+                        textSize = if (heading) 18f else 15f
+                        setTextColor(if (heading) BoustioDesign.deepTeal else BoustioDesign.ink)
+                        if (heading) setTypeface(typeface, android.graphics.Typeface.BOLD)
+                        setPadding(0, dp(if (heading) 14 else 5), 0, dp(3))
+                    })
+                }
+                fun bar(ratio: Double) {
+                    form.addView(ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+                        max = 1000
+                        progress = (ratio.coerceIn(0.0, 1.0) * max).toInt()
+                        progressTintList = android.content.res.ColorStateList.valueOf(BoustioDesign.teal)
+                        progressBackgroundTintList = android.content.res.ColorStateList.valueOf(android.graphics.Color.rgb(220, 238, 237))
+                        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                    }, LinearLayout.LayoutParams(-1, dp(12)))
+                }
+                val dialog = AlertDialog.Builder(this).setTitle("Practice finances")
+                    .setView(ScrollView(this).apply { addView(form) }).setNegativeButton("Close", null)
+                    .setPositiveButton("Refresh") { _, _ -> showFinancialDashboard() }.create()
+                fun link(label: String, open: () -> Unit) {
+                    form.addView(Button(this).apply {
+                        text = label
+                        isAllCaps = false
+                        setTextColor(android.graphics.Color.WHITE)
+                        backgroundTintList = android.content.res.ColorStateList.valueOf(BoustioDesign.deepTeal)
+                        setOnClickListener { dialog.dismiss(); open() }
+                    })
+                }
+                line("Net sales • " + money(plan.actual), true)
+                line(current.activity.range.label() + " • " + now.toLocalTime())
+                line("Services " + money(current.activity.appointments) + " • Shop " + money(current.activity.retail))
+                line("Change from last month to date " + money(data.trend.revenueChange))
+                if (data.progress == null) line("No monthly target set") else {
+                    line("${data.progress}% of " + money(plan.goal))
+                    bar(data.progress.toDouble() / 100)
+                    line(if (plan.remaining?.signum() == 0) "Target reached" else money(plan.remaining) + " remaining")
+                }
+                line("Projected sales " + money(plan.revenue) + " • Projected profit " + money(plan.profit))
+                link("Forecast and target") { showMonthlyForecast() }
+                line("Profit or loss to date", true)
+                line("With estimated staff costs " + money(current.afterStaff))
+                current.margin?.let { line("Estimated margin $it%") }
+                line("With paid payroll instead " + money(current.afterPayroll))
+                if (current.afterStaff == null || current.afterPayroll == null)
+                    line("Unavailable figures need cost records, staff activity or payroll payments.")
+                link("Profit breakdown") { showProfitability() }
+                line("Unpaid commitments", true)
+                line("Overdue " + money(data.overdue))
+                line("Today through ${plan.day.plusDays(14)} • " + money(data.upcoming))
+                data.pending.take(3).forEach { line("${it.due} • ${it.description} • " + money(it.amount)) }
+                link("Payments and reminders (${data.pending.size})") { showFinancialOverview() }
+                line("Net sales by month", true)
+                line("Through the same day or month end. Bars show size. Negative totals mean refunds exceeded sales.")
+                data.trend.rows.asReversed().forEach { row ->
+                    val value = row.activity.netReceipts
+                    line(row.activity.range.label() + " • " + money(value))
+                    bar(if (data.peak.signum() == 0) 0.0 else value.abs().toDouble() / data.peak.toDouble())
+                }
+                line("Practice estimates exclude tax and overtime adjustments. Today is still in progress.")
+                dialog.show()
+            }
+        }
+    }
+
     private fun showMonthlyForecast() {
         if (packageName != "com.salonbook.pro.isolated") return
         val ledger = PracticeLedger(noBackupFilesDir)
@@ -3290,6 +3375,7 @@ class MainActivity : Activity() {
         text("Manage your local business tools. Online services remain isolated previews.")
         sectionLabel("Available on this device")
         if (packageName == "com.salonbook.pro.isolated") {
+            premiumCard("›", "Financial dashboard", "Sales trends, profit, target progress and payments due") { showFinancialDashboard() }
             premiumCard("›", "Boustio Shop", "Products, stock alerts and practice sales") { showShop() }
             premiumCard("›", "Suppliers & orders", "Local purchase orders and partial deliveries") { showPurchasing() }
             premiumCard("›", "Business expenses", "Schedule monthly overheads and record practice payments") { showExpenses() }

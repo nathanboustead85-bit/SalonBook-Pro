@@ -783,4 +783,29 @@ class PracticeShopTest {
         assertEquals(setOf(month.plusMonths(1)), ledger.businessGoals().keys)
         assertThrows(IllegalArgumentException::class.java) { ledger.setBusinessGoal(month, "0".toBigDecimal()) }
     }
+
+    @Test fun dashboardReconcilesForecastTargetsAndOutstandingPaymentCutoffs() {
+        val now = java.time.ZonedDateTime.parse("2026-12-11T12:00:00Z")
+        val ledger = PracticeLedger(storage.root)
+        val sale = PracticeShop.Sale("sale", day, product.id, product.name, product.price, 2, true,
+            cost = "2.00".toBigDecimal())
+        val rent = PracticeShop.Expense("rent", "Rent", PracticeShop.Category.RENT, day.minusDays(1),
+            "30.00".toBigDecimal(), false)
+        val expenses = listOf(rent, rent.copy(id = "today", start = day),
+            rent.copy(id = "last", start = day.plusDays(14)), rent.copy(id = "later", start = day.plusDays(15)),
+            rent.copy(id = "paid", paid = mapOf(java.time.YearMonth.from(day) to day)))
+        val shop = ShopReports(PracticeShop.State(listOf(product), listOf(sale), expenses = expenses))
+        val first = shop.dashboard(ledger, now)
+        assertNull(first.progress)
+        assertEquals("30.00", first.overdue.toPlainString())
+        assertEquals("60.00", first.upcoming.toPlainString())
+        assertEquals(3, first.pending.size)
+        ledger.setBusinessGoal(java.time.YearMonth.from(day), "10.00".toBigDecimal())
+        val result = shop.dashboard(ledger, now)
+        assertEquals("105.0", result.progress?.toPlainString())
+        assertEquals("10.50", result.peak.toPlainString())
+        assertEquals(shop.forecast(ledger, now), result.plan)
+        assertEquals(result.trend.current.activity.netReceipts, result.plan.actual)
+        assertNull(result.trend.current.afterStaff)
+    }
 }

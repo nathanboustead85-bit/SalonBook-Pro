@@ -665,6 +665,11 @@ internal class ShopReports(private val state: PracticeShop.State) {
         val range = DiaryReporting.Window(month.atDay(1), day.plusDays(1))
         val receipts = ledger.read()
         val report = profitability(receipts, range, ledger.staffCosts(range, now, receipts).values)
+        return forecast(day, ledger.businessGoals()[month], report)
+    }
+
+    private fun forecast(day: LocalDate, goal: BigDecimal?, report: Profitability): Forecast {
+        val month = YearMonth.from(day)
         val due = state.expenses.filter { it.due(month) != null }
         val payroll = due.filter { it.category == PracticeShop.Category.PAYROLL }.sumOf { it.amount }
         val overhead = due.filter { it.category != PracticeShop.Category.PAYROLL }.sumOf { it.amount }
@@ -678,8 +683,24 @@ internal class ShopReports(private val state: PracticeShop.State) {
             report.staff.commission.missing > 0 -> null
             else -> report.productCosts?.plus(report.staff.commission.estimated)
         }
-        return Forecast(day, report.activity.netReceipts, ledger.businessGoals()[month], overhead,
+        return Forecast(day, report.activity.netReceipts, goal, overhead,
             labour, scheduled, variable?.takeIf { it.signum() >= 0 })
+    }
+
+    data class Dashboard(val trend: ProfitTrend, val plan: Forecast, val pending: List<Reminder>) {
+        val overdue = pending.filter { it.due < plan.day }.sumOf { it.amount }
+        val upcoming = pending.filter { it.due >= plan.day }.sumOf { it.amount }
+        val progress = plan.goal?.let {
+            plan.actual.movePointRight(2).divide(it, 1, java.math.RoundingMode.DOWN)
+        }
+        val peak = trend.rows.maxOf { it.activity.netReceipts.abs() }
+    }
+
+    fun dashboard(ledger: PracticeLedger, now: java.time.ZonedDateTime): Dashboard {
+        val trend = profitTrend(ledger, now, 2)
+        val goal = ledger.businessGoals()[YearMonth.from(now)]
+        val plan = forecast(now.toLocalDate(), goal, trend.current)
+        return Dashboard(trend, plan, reminders(plan.day))
     }
 
     fun profitTrend(ledger: PracticeLedger, now: java.time.ZonedDateTime, period: Int): ProfitTrend {
