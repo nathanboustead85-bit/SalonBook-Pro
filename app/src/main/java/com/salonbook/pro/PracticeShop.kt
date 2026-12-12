@@ -642,6 +642,49 @@ internal class ShopReports(private val state: PracticeShop.State) {
         return Profitability(activity(receipts, range), payroll, state.profit(range).missingLines, staff, costs.isNotEmpty())
     }
 
+    fun profitTrend(ledger: PracticeLedger, now: java.time.ZonedDateTime, period: Int): ProfitTrend {
+        require(period in 0..3)
+        val day = now.toLocalDate()
+        val ranges = (0L..5L).map { offset ->
+            val through = when (period) {
+                0 -> day.minusDays(offset)
+                1 -> day.minusWeeks(offset)
+                2 -> day.minusMonths(offset)
+                else -> day.minusYears(offset)
+            }
+            val start = requireNotNull(DiaryReporting.window(through.toString(), period)).start
+            DiaryReporting.Window(start, through.plusDays(1))
+        }
+        val receipts = ledger.read()
+        val costs = ledger.staffCostPeriods(ranges, now, receipts)
+        return ProfitTrend(now, ranges.mapIndexed { index, range ->
+            profitability(receipts, range, costs[index].values)
+        })
+    }
+
+    data class ProfitTrend(val now: java.time.ZonedDateTime, val rows: List<Profitability>) {
+        val current = rows.first()
+        val previous = rows[1]
+        val revenueChange = current.activity.netReceipts - previous.activity.netReceipts
+        val staffChange = current.afterStaff?.let { value -> previous.afterStaff?.let { value - it } }
+        val payrollChange = current.afterPayroll?.let { value -> previous.afterPayroll?.let { value - it } }
+
+        fun csv() = buildString {
+            append("Practice P&L GBP excluding tax and overtime,From,Through,Generated,Net services,Net Shop,Net revenue,Shop cost of sales,Non-payroll expenses,Before staff,Known wages,Known commission,Profit using staff estimates,Estimated margin percent,Payroll paid,Profit using paid payroll,Missing product costs,Unrated work seconds,Missing commission rates,Staff activity\r\n")
+            fun amount(n: BigDecimal?) = n?.setScale(2)?.toPlainString().orEmpty()
+            rows.forEachIndexed { index, row ->
+                val a = row.activity
+                append(listOf(if (index == 0) "Current" else "Prior $index", a.range.start,
+                    a.range.endExclusive.minusDays(1), now.withNano(0), amount(a.appointments), amount(a.retail),
+                    amount(a.netReceipts), amount(row.productCosts), amount(row.otherExpenses), amount(row.beforeStaff),
+                    amount(row.staff.wages), amount(row.staff.commission.estimated), amount(row.afterStaff),
+                    row.margin?.toPlainString().orEmpty(), amount(row.payroll), amount(row.afterPayroll),
+                    row.missingLines, row.staff.missingSeconds, row.staff.commission.missing, row.hasStaff).joinToString(","))
+                append("\r\n")
+            }
+        }
+    }
+
     data class AccountantPack(val totals: ActivityTotals, val files: Map<String, String>) {
         fun fingerprint(): String {
             val digest = java.security.MessageDigest.getInstance("SHA-256")

@@ -1973,19 +1973,15 @@ class MainActivity : Activity() {
     private fun showProfitability(period: Int = 2) {
         if (packageName != "com.salonbook.pro.isolated") return
         val now = java.time.ZonedDateTime.now().withNano(0)
-        val day = now.toLocalDate()
-        val start = requireNotNull(DiaryReporting.window(day.toString(), period)).start
-        val range = DiaryReporting.Window(start, day.plusDays(1))
         kotlin.concurrent.thread(name = "practice-profitability") {
-            val report = runCatching {
-                val ledger = PracticeLedger(noBackupFilesDir)
-                val receipts = ledger.read()
-                val costs = ledger.staffCosts(range, now, receipts)
-                ShopReports(PracticeShop(noBackupFilesDir).read()).profitability(receipts, range, costs.values)
+            val trend = runCatching {
+                ShopReports(PracticeShop(noBackupFilesDir).read()).profitTrend(PracticeLedger(noBackupFilesDir), now, period)
             }.getOrNull()
             runOnUiThread {
                 if (isFinishing || isDestroyed) return@runOnUiThread
-                if (report == null) { message("Profitability unavailable. Check saved records and device time."); return@runOnUiThread }
+                if (trend == null) { message("Profitability unavailable. Check saved records and device time."); return@runOnUiThread }
+                val report = trend.current
+                val range = report.activity.range
                 fun money(n: java.math.BigDecimal?) = if (n == null) "Unavailable" else
                     (if (n.signum() < 0) "−£" else "£") + n.abs().setScale(2).toPlainString()
                 val view = TextView(this).apply {
@@ -2012,11 +2008,25 @@ class MainActivity : Activity() {
                         append("\n\nUsing paid payroll instead")
                         if (report.payroll.signum() == 0) append("\nNo payroll payments recorded")
                         else append("\nPaid payroll " + money(report.payroll) + "\nEstimated profit " + money(report.afterPayroll))
-                        append("\n\nPractice figures use recorded payments and product costs at sale. Supplier payments are excluded. Staff estimates include open shifts and assigned commission only. Check attendance coverage. No tax or overtime adjustments.")
+                        append("\n\nChange from " + trend.previous.activity.range.label())
+                        append("\nRevenue " + money(trend.revenueChange))
+                        append("\nProfit using staff estimates " + money(trend.staffChange))
+                        append("\nProfit using paid payroll " + money(trend.payrollChange))
+                        append("\n\nSix periods through the matching calendar day or period end. Today is still in progress.")
+                        trend.rows.forEach { row ->
+                            append("\n\n" + row.activity.range.label())
+                            append("\nRevenue " + money(row.activity.netReceipts))
+                            append("\nStaff estimate basis " + money(row.afterStaff))
+                            append("\nPaid payroll basis " + money(row.afterPayroll))
+                        }
+                        append("\n\nPractice figures use recorded payments and product costs at sale. Supplier payments are excluded. Staff estimates include open shifts and assigned commission only. Check attendance coverage. No tax or overtime adjustments. Save the six-period CSV privately. Blank values mean unavailable.")
                     }
                 }
                 AlertDialog.Builder(this).setTitle("Practice profitability")
                     .setView(ScrollView(this).apply { addView(view) })
+                    .setNeutralButton("Save CSV") { _, _ ->
+                        savePracticeStatement(trend.csv(), "practice-profit-loss-${range.start}-${now.toLocalDate()}.csv")
+                    }
                     .setNegativeButton("Close", null).setPositiveButton("Period") { _, _ ->
                         AlertDialog.Builder(this).setItems(arrayOf("Today", "Week to date", "Month to date", "Year to date")) { _, p ->
                             showProfitability(p)

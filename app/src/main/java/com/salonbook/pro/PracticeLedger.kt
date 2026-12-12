@@ -388,15 +388,21 @@ internal class PracticeLedger(directory: File) {
     }
 
     fun staffCosts(range: DiaryReporting.Window, asOf: java.time.ZonedDateTime,
-                   receipts: List<Receipt> = read()): Map<String, StaffCost> {
+                   receipts: List<Receipt> = read()): Map<String, StaffCost> =
+        staffCostPeriods(listOf(range), asOf, receipts).single()
+
+    fun staffCostPeriods(ranges: List<DiaryReporting.Window>, asOf: java.time.ZonedDateTime,
+                         receipts: List<Receipt>): List<Map<String, StaffCost>> {
         val shifts = events(attendanceRows())
         val rates = changes(hourlyRows())
-        val estimates = commissions(receipts, range)
-        return (shifts.keys + estimates.keys).mapNotNull { id ->
-            val history = shifts[id].orEmpty()
-            if (id !in estimates && interval(history, range, asOf.zone, asOf.toEpochSecond()).worked == 0L) null
-            else id to cost(history, rates[id].orEmpty(), range, asOf, estimates[id] ?: Commission(BigDecimal("0.00"), 0))
-        }.toMap()
+        return ranges.map { range ->
+            val estimates = commissions(receipts, range)
+            (shifts.keys + estimates.keys).mapNotNull { id ->
+                val history = shifts[id].orEmpty()
+                if (id !in estimates && interval(history, range, asOf.zone, asOf.toEpochSecond()).worked == 0L) null
+                else id to cost(history, rates[id].orEmpty(), range, asOf, estimates[id] ?: Commission(BigDecimal("0.00"), 0))
+            }.toMap()
+        }
     }
 
     data class Timesheet(val hours: Hours, val wages: BigDecimal?, val commission: Commission,

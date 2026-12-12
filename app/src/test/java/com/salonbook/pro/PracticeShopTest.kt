@@ -718,4 +718,40 @@ class PracticeShopTest {
         assertNull(unknown.afterPayroll)
         assertEquals(1, unknown.missingLines)
     }
+
+    @Test fun profitTrendMatchesCalendarCutoffsAndExportsOnlyReviewedAggregates() {
+        val now = java.time.ZonedDateTime.parse("2024-03-31T12:00:00Z")
+        val current = now.toLocalDate()
+        val prior = current.minusMonths(1)
+        val sale = PracticeShop.Sale("private-sale", current, product.id, "private-product",
+            product.price, 2, false, cost = "1.00".toBigDecimal())
+        val wage = PracticeShop.Expense("private-pay", "private-label", PracticeShop.Category.PAYROLL,
+            prior, "3.00".toBigDecimal(), true, paid = mapOf(java.time.YearMonth.from(prior) to prior,
+                java.time.YearMonth.from(current) to current))
+        val state = PracticeShop.State(listOf(product), listOf(sale, sale.copy(id = "old", orderId = "old",
+            date = prior, quantity = 1)), expenses = listOf(wage))
+        val ledger = PracticeLedger(storage.root)
+        val reports = ShopReports(state)
+        val trend = reports.profitTrend(ledger, now, 2)
+        assertEquals(6, trend.rows.size)
+        assertEquals(LocalDate.parse("2024-03-01"), trend.previous.activity.range.endExclusive)
+        assertEquals("5.25", trend.revenueChange.toPlainString())
+        assertEquals("4.25", trend.payrollChange?.toPlainString())
+        assertNull(trend.staffChange)
+        val csv = trend.csv()
+        val lines = csv.trim().lines()
+        assertEquals(7, lines.size)
+        assertTrue(lines.all { it.split(",").size == 20 })
+        assertTrue(lines[2].contains("2024-02-01,2024-02-29"))
+        assertEquals("", lines[1].split(",")[12])
+        assertEquals("5.50", lines[1].split(",")[15])
+        assertFalse(csv.contains("private"))
+        val partial = reports.profitTrend(ledger, now.minusDays(15), 2)
+        assertEquals(LocalDate.parse("2024-02-17"), partial.previous.activity.range.endExclusive)
+        assertEquals(0, partial.previous.activity.netReceipts.signum())
+        val unknown = ShopReports(state.copy(sales = listOf(sale.copy(cost = null)))).profitTrend(ledger, now, 2)
+        assertNull(unknown.payrollChange)
+        assertEquals("", unknown.csv().lines()[1].split(",")[15])
+        assertEquals(1, unknown.current.missingLines)
+    }
 }
