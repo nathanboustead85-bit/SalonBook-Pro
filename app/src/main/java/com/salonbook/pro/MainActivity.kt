@@ -345,7 +345,7 @@ class MainActivity : Activity() {
     }
 
     private fun premiumCard(
-        symbol: String, title: String, description: String, action: () -> Unit
+        symbol: String, title: String, description: String, photo: String = "", action: () -> Unit
     ) {
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -359,7 +359,14 @@ class MainActivity : Activity() {
             setOnClickListener { action() }
         }
         val tile = BoustioDesign.tileFor(title)
-        card.addView(FeatureIcon(this, tile).apply {
+        val thumbnail = if (photo.isEmpty()) null else shopThumbnail(photo)
+        if (thumbnail != null) card.addView(ImageView(this).apply {
+            setImageBitmap(thumbnail)
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            background = rounded(Color.WHITE, dp(14).toFloat())
+            clipToOutline = true
+        }, LinearLayout.LayoutParams(dp(72), dp(72)))
+        else card.addView(FeatureIcon(this, tile).apply {
             background = rounded(tile.background, dp(14).toFloat())
         }, LinearLayout.LayoutParams(dp(54), dp(54)))
         val labels = LinearLayout(this).apply {
@@ -576,7 +583,7 @@ class MainActivity : Activity() {
         }
 
     private fun homeAction(label: String, detail: String, action: () -> Unit) {
-        premiumCard("›", label, detail, action)
+        premiumCard("›", label, detail, action = action)
     }
 
     private fun showDashboard() {
@@ -1625,6 +1632,16 @@ class MainActivity : Activity() {
         }
     }
 
+    private val shopPhotoRequest = 7351
+    private var pendingShopPhoto: ((ByteArray?) -> Unit)? = null
+
+    private fun shopThumbnail(key: String): android.graphics.Bitmap? = runCatching {
+        val file = PracticeShop(noBackupFilesDir).photoFile(key)
+        android.graphics.BitmapFactory.decodeFile(file.path, android.graphics.BitmapFactory.Options().apply {
+            inSampleSize = 2
+        })
+    }.getOrNull()
+
     private val collectionBasket = linkedMapOf<PracticeShop.Product, Int>()
 
     private fun showStorefront(manage: Boolean = false) {
@@ -1686,13 +1703,13 @@ class MainActivity : Activity() {
                 text("Availability changed. Choose your items again.")
             }
             val total = basket.entries.fold(java.math.BigDecimal("0.00")) { sum, (p, n) ->
-                sum + p.price * n.toBigDecimal()
+                sum + p.sellingPrice * n.toBigDecimal()
             }
             sectionLabel("Your basket • ${price(total)}")
             if (basket.isEmpty()) text("Choose a product below to add it to your basket.")
             else {
                 val detail = basket.entries.joinToString("\n") { (p, n) ->
-                    "$n × ${p.name} • ${price(p.price * n.toBigDecimal())}"
+                    "$n × ${p.name} • ${price(p.sellingPrice * n.toBigDecimal())}"
                 }
                 premiumCard("›", "Review collection order", detail) {
                     val snapshot = basket.toMap()
@@ -1711,15 +1728,18 @@ class MainActivity : Activity() {
                         }.show()
                 }
             }
-            if (state.products.isEmpty()) text("Add products in Boustio Shop to preview your range.")
-            state.products.sortedBy { it.name.lowercase(Locale.UK) }.groupBy { it.category.ifBlank { "Shop essentials" } }
+            if (state.products.none { it.visible }) text("Enable storefront visibility in the product editor to show your range.")
+            state.products.filter { it.visible }.sortedBy { it.name.lowercase(Locale.UK) }.groupBy { it.category.ifBlank { "Shop essentials" } }
                 .forEach { (category, products) ->
                     sectionLabel(category)
                     for (p in products) {
                         val available = state.available(p)
                         val count = basket[p] ?: 0
                         val label = if (available == 0) "Sold out" else "$available available • $count in basket"
-                        premiumCard(if (count > 0) "✓" else "+", p.name, "${price(p.price)} • $label") {
+                        val pricing = if (p.offer == null) price(p.price)
+                            else "Offer ${price(p.sellingPrice)} • Regular ${price(p.price)}"
+                        val details = if (p.description.isEmpty()) "" else "\n${p.description}"
+                        premiumCard(if (count > 0) "✓" else "+", p.name, "$pricing\n$label$details", p.photo) {
                             if (available == 0) { message("Sold out"); return@premiumCard }
                             val entry = EditText(this).apply {
                                 inputType = android.text.InputType.TYPE_CLASS_NUMBER
@@ -1727,7 +1747,7 @@ class MainActivity : Activity() {
                                 selectAll()
                             }
                             val dialog = AlertDialog.Builder(this).setTitle(p.name)
-                                .setMessage("Quantity • up to $available at ${price(p.price)} each").setView(entry)
+                                .setMessage("Quantity • up to $available at ${price(p.sellingPrice)} each").setView(entry)
                                 .setNegativeButton("Back", null).setPositiveButton("Update basket", null)
                             if (count > 0) dialog.setNeutralButton("Remove") { _, _ -> basket.remove(p); showStorefront() }
                             val shown = dialog.show()
@@ -1834,7 +1854,7 @@ class MainActivity : Activity() {
                 list.adapter = ArrayAdapter(this, android.R.layout.simple_list_item_1, visibleProducts.map {
                     val status = when { it.stock == 0 -> "Out of stock"; it.low -> "Low stock"; else -> "In stock" }
                     val details = listOf(it.category, it.barcode).filter { part -> part.isNotEmpty() }.joinToString(" • ")
-                    "${it.name} • £${it.price.toPlainString()}\n$status • ${it.stock} units • ${state.available(it)} available • Alert at ${it.threshold}" +
+                    "${it.name} • £${it.sellingPrice.toPlainString()}${if (it.offer != null) " offer" else ""}\n${if (it.visible) "Listed" else "Hidden"} • $status • ${it.stock} units • ${state.available(it)} available • Alert at ${it.threshold}" +
                         if (details.isEmpty()) "" else "\n$details"
                 })
                 search.error = if (visibleProducts.isEmpty()) "No matching products" else null
@@ -1871,6 +1891,42 @@ class MainActivity : Activity() {
             val name = field("Product name", previous?.name.orEmpty(), android.text.InputType.TYPE_CLASS_TEXT)
             val price = field("Unit price (£)", previous?.price?.toPlainString().orEmpty(),
                 number or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL)
+            val offer = field("Offer price (£) • Clear to end promotion", previous?.offer?.toPlainString().orEmpty(),
+                number or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL)
+            val description = field("Storefront description • 500 characters", previous?.description.orEmpty(),
+                android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE)
+            val visible = CheckBox(this).apply {
+                text = "Show in the practice storefront"
+                isChecked = previous?.visible ?: false
+                setTextColor(BoustioDesign.deepTeal)
+                form.addView(this)
+            }
+            var photo = previous?.photo.orEmpty()
+            var replacement: ByteArray? = null
+            val preview = ImageView(this).apply {
+                contentDescription = "Product photo"
+                scaleType = ImageView.ScaleType.FIT_CENTER
+                if (photo.isNotEmpty()) setImageBitmap(shopThumbnail(photo))
+                visibility = if (drawable == null) android.view.View.GONE else android.view.View.VISIBLE
+                form.addView(this, LinearLayout.LayoutParams(-1, dp(150)))
+            }
+            val choose = Button(this).apply {
+                text = "Choose product photo"
+                BoustioDesign.primaryButton(this)
+                form.addView(this)
+            }
+            val remove = Button(this).apply {
+                text = "Remove photo"
+                visibility = if (photo.isEmpty()) android.view.View.GONE else android.view.View.VISIBLE
+                setOnClickListener {
+                    photo = ""
+                    replacement = null
+                    preview.setImageDrawable(null)
+                    preview.visibility = android.view.View.GONE
+                    visibility = android.view.View.GONE
+                }
+                form.addView(this)
+            }
             val cost = field("Unit cost (£) • Leave blank if unknown", previous?.cost?.toPlainString().orEmpty(),
                 number or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL)
             val category = field("Category (optional)", previous?.category.orEmpty(), android.text.InputType.TYPE_CLASS_TEXT)
@@ -1888,9 +1944,41 @@ class MainActivity : Activity() {
             val editor = AlertDialog.Builder(this).setTitle(if (previous == null) "Add product" else "Edit product and stock")
                 .setView(ScrollView(this).apply { addView(form) })
                 .setNegativeButton("Cancel", null).setPositiveButton("Save", null).show()
-            editor.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            val save = editor.getButton(AlertDialog.BUTTON_POSITIVE)
+            editor.setOnDismissListener { pendingShopPhoto = null }
+            choose.setOnClickListener {
+                choose.isEnabled = false
+                remove.isEnabled = false
+                save.isEnabled = false
+                pendingShopPhoto = { bytes ->
+                    choose.isEnabled = true
+                    remove.isEnabled = true
+                    save.isEnabled = true
+                    if (bytes != null) {
+                        replacement = bytes
+                        preview.setImageBitmap(android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size))
+                        preview.visibility = android.view.View.VISIBLE
+                        remove.visibility = android.view.View.VISIBLE
+                    }
+                }
+                try {
+                    startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                        type = "image/*"
+                        addCategory(Intent.CATEGORY_OPENABLE)
+                        putExtra(Intent.EXTRA_LOCAL_ONLY, true)
+                    }, shopPhotoRequest)
+                } catch (_: android.content.ActivityNotFoundException) {
+                    pendingShopPhoto?.invoke(null)
+                    pendingShopPhoto = null
+                    message("No local image picker available")
+                }
+            }
+            save.setOnClickListener {
                 val label = name.text.toString().trim()
                 val amount = DiaryReporting.tillAmount(price.text.toString())
+                val offerText = offer.text.toString().trim()
+                val promo = if (offerText.isEmpty()) null else DiaryReporting.tillAmount(offerText)
+                val details = description.text.toString().trim()
                 val costText = cost.text.toString().trim()
                 val unitCost = DiaryReporting.tillAmount(costText)
                 val group = category.text.toString().trim()
@@ -1902,6 +1990,10 @@ class MainActivity : Activity() {
                     label.isBlank() || label.length > 100 -> name.error = "Enter a name up to 100 characters"
                     products.any { it.id != previous?.id && it.name.equals(label, true) } -> name.error = "Product already exists"
                     amount == null || amount.signum() <= 0 || amount > java.math.BigDecimal("999999.99") -> price.error = "Enter £0.01 to £999999.99"
+                    offerText.isNotEmpty() && (promo == null || promo.signum() <= 0 || promo >= amount) ->
+                        offer.error = "Enter a positive price below the regular price"
+                    details.length > 500 || details.any { it.isISOControl() && it != '\n' } ->
+                        description.error = "Use up to 500 characters without control codes"
                     costText.isNotEmpty() && (unitCost == null || unitCost > java.math.BigDecimal("999999.99")) -> cost.error = "Enter £0 to £999999.99 or leave blank"
                     group.length > 60 -> category.error = "Use up to 60 characters"
                     code.isNotEmpty() && !code.matches(Regex("[0-9]{6,18}")) -> barcode.error = "Use 6 to 18 digits"
@@ -1914,8 +2006,8 @@ class MainActivity : Activity() {
                     limit == null || limit !in 0..999999 -> threshold.error = "Enter 0 to 999999"
                     else -> {
                         runCatching {
-                            shop.update(previous, PracticeShop.Product(previous?.id ?: UUID.randomUUID().toString(),
-                                label, amount, units, limit, unitCost, group, code), adjustment)
+                            shop.saveListing(previous, PracticeShop.Product(previous?.id ?: UUID.randomUUID().toString(),
+                                label, amount, units, limit, unitCost, group, code, details, promo, visible.isChecked, photo), adjustment, replacement)
                         }.onFailure { message("Unable to save. Reopen the shop to check stock."); return@setOnClickListener }
                         editor.dismiss()
                         refresh()
@@ -1960,7 +2052,7 @@ class MainActivity : Activity() {
                         units.error = "Choose 1 to ${item.remaining}"
                         return@review
                     }
-                    val amount = item.price.multiply(count.toBigDecimal())
+                    val amount = item.sellingPrice.multiply(count.toBigDecimal())
                     val replenish = restock.isChecked
                     AlertDialog.Builder(this).setTitle("Refund £${amount.toPlainString()}?")
                         .setMessage("Practice ${if (item.byCard) "card" else "cash"} refund for $count × ${item.name}. " +
@@ -1981,7 +2073,7 @@ class MainActivity : Activity() {
                 setPadding(dp(20), dp(8), dp(20), dp(8))
             }
             val fields = products.filter { state.available(it) > 0 }.associateWith { product ->
-                val label = heading("${product.name} • £${product.price.toPlainString()}").apply {
+                val label = heading("${product.name} • £${product.sellingPrice.toPlainString()}").apply {
                     setPadding(0, dp(8), 0, 0)
                 }
                 form.addView(label)
@@ -2008,7 +2100,7 @@ class MainActivity : Activity() {
                     if (count > 0) chosen[product] = count
                 }
                 if (chosen.isEmpty()) { message("Enter at least one quantity"); return@review }
-                val total = chosen.entries.sumOf { it.key.price.multiply(it.value.toBigDecimal()) }
+                val total = chosen.entries.sumOf { it.key.sellingPrice.multiply(it.value.toBigDecimal()) }
                 if (total > java.math.BigDecimal("999999999.99")) {
                     message("Reduce the basket total")
                     return@review
@@ -2022,7 +2114,7 @@ class MainActivity : Activity() {
                     refresh()
                 }
                 val summary = chosen.entries.joinToString("\n") { (product, count) ->
-                    "$count × ${product.name} • £${product.price.multiply(count.toBigDecimal()).toPlainString()}"
+                    "$count × ${product.name} • £${product.sellingPrice.multiply(count.toBigDecimal()).toPlainString()}"
                 }
                 AlertDialog.Builder(this).setTitle("Record £${total.toPlainString()}?").setView(picker)
                     .setMessage("$summary\n\nStock will be reduced. No money moves.")
@@ -2039,7 +2131,7 @@ class MainActivity : Activity() {
                 selectAll()
             }
             val actions = AlertDialog.Builder(this).setTitle(product.name)
-                .setMessage("£${product.price.toPlainString()} each • ${state.available(product)} available")
+                .setMessage("£${product.sellingPrice.toPlainString()} each • ${state.available(product)} available")
                 .setNeutralButton("Edit stock / price") { _, _ -> editProduct(product) }
                 .setNegativeButton("Close", null)
             if (state.available(product) > 0) actions.setView(quantity).setPositiveButton("Sell", null)
@@ -2050,7 +2142,7 @@ class MainActivity : Activity() {
                     quantity.error = "Choose 1 to ${state.available(product)}"
                     return@setOnClickListener
                 }
-                val total = product.price.multiply(count.toBigDecimal())
+                val total = product.sellingPrice.multiply(count.toBigDecimal())
                 if (total > java.math.BigDecimal("999999999.99")) {
                     quantity.error = "Reduce the quantity to stay within the receipt limit"
                     return@setOnClickListener
@@ -4248,6 +4340,29 @@ class MainActivity : Activity() {
     @Suppress("DEPRECATION")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == shopPhotoRequest) {
+            val callback = pendingShopPhoto ?: return
+            val uri = data?.data
+            if (resultCode != RESULT_OK || uri == null || uri.scheme != "content" ||
+                packageName != "com.salonbook.pro.isolated") {
+                pendingShopPhoto = null
+                callback(null)
+                return
+            }
+            kotlin.concurrent.thread(name = "shop-photo") {
+                val bytes = runCatching {
+                    requireNotNull(contentResolver.openInputStream(uri)).use { ShopPhoto.prepare(it) }
+                }.getOrNull()
+                runOnUiThread {
+                    if (!isFinishing && !isDestroyed && pendingShopPhoto === callback) {
+                        pendingShopPhoto = null
+                        callback(bytes)
+                        if (bytes == null) message("Choose a JPEG, PNG or WebP up to 12 MB and 48 megapixels.")
+                    }
+                }
+            }
+            return
+        }
         if (requestCode == diaryRequest) {
             val uri = data?.data
             if (packageName == "com.salonbook.pro.isolated" && resultCode == RESULT_OK &&

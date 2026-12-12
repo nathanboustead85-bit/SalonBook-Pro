@@ -15,7 +15,15 @@ internal class PracticeShop(directory: File) {
     private val file = File(directory, "practice-shop-v1.json")
 
     data class Product(val id: String, val name: String, val price: BigDecimal, val stock: Int, val threshold: Int,
-                       val cost: BigDecimal? = null, val category: String = "", val barcode: String = "") {
+                       val cost: BigDecimal? = null, val category: String = "", val barcode: String = "",
+                       val description: String = "", val offer: BigDecimal? = null,
+                       val visible: Boolean = true, val photo: String = "") {
+        val sellingPrice get() = offer ?: price
+        init {
+            require(description.length <= 500 && description.none { it.isISOControl() && it != '\n' })
+            require(offer == null || (offer.scale() == 2 && offer.signum() > 0 && offer < price))
+            require(photo.isEmpty() || photo.matches(Regex("[0-9a-f]{32}")))
+        }
         init {
             require(id.isNotBlank() && name.isNotBlank() && name.length <= 100 && name.none { it.isISOControl() })
             require(price.signum() > 0 && price.scale() == 2 && price <= BigDecimal("999999.99"))
@@ -373,7 +381,11 @@ internal class PracticeShop(directory: File) {
         return State(List(products.length()) { i ->
             with(products.getJSONObject(i)) {
                 Product(get("id") as String, get("name") as String, amount(), get("stock") as Int, get("threshold") as Int,
-                    unitCost(), optString("category"), optString("barcode"))
+                    unitCost(), optString("category"), optString("barcode"),
+                    if (has("description")) get("description") as String else "",
+                    if (has("offer")) BigDecimal(get("offer") as String) else null,
+                    if (has("visible")) get("visible") as Boolean else true,
+                    if (has("photo")) get("photo") as String else "")
             }
         }, List(sales.length()) { i ->
             with(sales.getJSONObject(i)) {
@@ -401,11 +413,39 @@ internal class PracticeShop(directory: File) {
             else state.products.map { if (it == previous) product else it }, movements = log))
     }
 
+    fun photoFile(key: String): File {
+        require(key.matches(Regex("[0-9a-f]{32}")))
+        return File(file.parentFile, "shop-photo-$key.jpg")
+    }
+
+    // Persist the image before publishing its reference in the atomic catalogue update.
+    fun saveListing(previous: Product?, product: Product, reason: Reason, jpeg: ByteArray?) =
+        synchronized(PracticeShop::class.java) {
+            require(product.photo.isEmpty() || product.photo == previous?.photo)
+            val updated = if (jpeg == null) product else product.copy(photo = UUID.randomUUID().toString().replace("-", ""))
+            val target = if (jpeg == null) null else photoFile(updated.photo)
+            if (jpeg != null) {
+                require(jpeg.size in 1..524288)
+                require(requireNotNull(target).createNewFile())
+            }
+            try {
+                if (target != null) target.outputStream().use { it.write(requireNotNull(jpeg)); it.fd.sync() }
+                update(previous, updated, reason)
+            } catch (failure: Exception) {
+                target?.delete()
+                throw failure
+            }
+            if (previous != null && previous.photo.isNotEmpty() && previous.photo != updated.photo) {
+                runCatching { photoFile(previous.photo).delete() }
+            }
+            Unit
+        }
+
     fun reserve(basket: Map<Product, Int>): Pickup = synchronized(PracticeShop::class.java) {
         val state = read()
         val lines = basket.map { (item, count) ->
-            require(item in state.products && count in 1..state.available(item))
-            PickupLine(item.id, item.name, item.price, count)
+            require(item.visible && item in state.products && count in 1..state.available(item))
+            PickupLine(item.id, item.name, item.sellingPrice, count)
         }
         val order = Pickup(UUID.randomUUID().toString(), LocalDate.now(), lines, Stage.PLACED)
         write(state.copy(pickups = state.pickups + order))
@@ -449,7 +489,7 @@ internal class PracticeShop(directory: File) {
             val order = UUID.randomUUID().toString()
             val lines = basket.map { (product, count) ->
                 require(product in state.products && count in 1..state.available(product))
-                Sale(UUID.randomUUID().toString(), date, product.id, product.name, product.price, count, byCard, order, cost = product.cost, customerId = customerId)
+                Sale(UUID.randomUUID().toString(), date, product.id, product.name, product.sellingPrice, count, byCard, order, cost = product.cost, customerId = customerId)
             }
             val products = state.products.map { it.copy(stock = it.stock - (basket[it] ?: 0)) }
             val changes = basket.map { (product, count) ->
@@ -579,6 +619,8 @@ internal class PracticeShop(directory: File) {
         state.products.forEach { p ->
             products.put(JSONObject().put("id", p.id).put("name", p.name).put("price", p.price.toPlainString())
                 .put("cost", p.cost?.toPlainString()).put("category", p.category).put("barcode", p.barcode)
+                .put("description", p.description).put("visible", p.visible)
+                .put("offer", p.offer?.toPlainString()).put("photo", p.photo)
                 .put("stock", p.stock).put("threshold", p.threshold))
         }
         val sales = JSONArray()

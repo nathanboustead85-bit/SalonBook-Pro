@@ -9,6 +9,58 @@ class PracticeShopTest {
     private val product = PracticeShop.Product("id", "Conditioner", "5.25".toBigDecimal(), 5, 2)
     private val day = LocalDate.parse("2026-12-11")
 
+    @Test fun offersApplyToTillAndReservationWhileValuationStaysAtRegularPrice() {
+        val shop = PracticeShop(storage.root)
+        val offer = product.copy(description = "For dry hair\n250 ml", offer = "3.75".toBigDecimal())
+        shop.update(null, offer)
+        val state = PracticeShop(storage.root).read()
+        assertEquals(offer, state.products.single())
+        assertEquals("26.25".toBigDecimal(), state.valuation().retail)
+        val order = shop.reserve(mapOf(offer to 2))
+        assertEquals("7.50".toBigDecimal(), order.total)
+        shop.sell(offer, 1, true)
+        val current = shop.read().products.single()
+        shop.update(current, current.copy(offer = null, visible = false))
+        shop.progress(order, PracticeShop.Stage.READY)
+        shop.progress(shop.read().pickups.single(), PracticeShop.Stage.COLLECTED, false)
+        assertEquals("11.25".toBigDecimal(), shop.read().sales.sumOf { it.total })
+        val hidden = shop.read().products.single()
+        assertFalse(hidden.visible)
+        assertEquals(product.price, hidden.sellingPrice)
+        assertThrows(IllegalArgumentException::class.java) { shop.reserve(mapOf(hidden to 1)) }
+        shop.sell(hidden, 1, false)
+        assertEquals(product.price, shop.read().sales.last().price)
+    }
+
+    @Test fun listingRejectsInvalidOffersAndUnsafePhotoKeys() {
+        for (price in listOf("-0.01", "0.00", "2.555", "5.25", "9.00")) {
+            assertThrows(IllegalArgumentException::class.java) { product.copy(offer = price.toBigDecimal()) }
+        }
+        assertThrows(IllegalArgumentException::class.java) { product.copy(description = "x".repeat(501)) }
+        assertThrows(IllegalArgumentException::class.java) { product.copy(photo = "../image") }
+        assertThrows(IllegalArgumentException::class.java) { PracticeShop(storage.root).photoFile("../image") }
+    }
+
+    @Test fun staleListingCannotReplacePhotoAndRemovalCleansUp() {
+        val shop = PracticeShop(storage.root)
+        val reason = PracticeShop.Reason.COUNT
+        val bytes = byteArrayOf(1, 2, 3)
+        shop.saveListing(null, product, reason, bytes)
+        val first = shop.read().products.single()
+        val saved = shop.photoFile(first.photo)
+        assertArrayEquals(bytes, saved.readBytes())
+        val edited = first.copy(visible = false)
+        shop.saveListing(first, edited, reason, null)
+        assertThrows(IllegalArgumentException::class.java) {
+            shop.saveListing(first, first, reason, byteArrayOf(4))
+        }
+        assertArrayEquals(bytes, saved.readBytes())
+        assertEquals(1, storage.root.listFiles()!!.count { it.extension == "jpg" })
+        shop.saveListing(edited, edited.copy(photo = ""), reason, null)
+        assertFalse(saved.exists())
+        assertEquals("", shop.read().products.single().photo)
+    }
+
     @Test fun pickupReservesAcrossRestartWithoutRevenueAndReleasesOnce() {
         val shop = PracticeShop(storage.root)
         shop.update(null, product)
