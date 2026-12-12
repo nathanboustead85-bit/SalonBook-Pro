@@ -11,6 +11,8 @@ on:
       - 'app/build.gradle.kts'
       - 'settings.gradle.kts'
       - 'app/src/testIsolated/**'
+      - 'app/src/main/java/com/salonbook/pro/MainActivity.kt'
+      - 'app/src/test/java/com/salonbook/pro/BusinessHubNavigationTest.kt'
       - '.github/workflows/shared-booking-android.yml'
 permissions:
   contents: read

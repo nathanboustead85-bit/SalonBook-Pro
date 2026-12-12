@@ -359,7 +359,15 @@ class MainActivity : Activity() {
             elevation = dp(2).toFloat()
             isClickable = true
             isFocusable = true
-            contentDescription = "$title. $description"
+            contentDescription = title
+            tooltipText = description
+            accessibilityDelegate = object : android.view.View.AccessibilityDelegate() {
+                override fun onInitializeAccessibilityNodeInfo(host: android.view.View,
+                    info: android.view.accessibility.AccessibilityNodeInfo) {
+                    super.onInitializeAccessibilityNodeInfo(host, info)
+                    info.hintText = description
+                }
+            }
             setOnClickListener { action() }
         }
         val tile = BoustioDesign.tileFor(title)
