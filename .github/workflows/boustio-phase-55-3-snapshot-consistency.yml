@@ -29,6 +29,6 @@ jobs:
         with:
           node-version: '22'
       - name: Run synthetic snapshot consistency and existing adapter unit tests
-        run: gradle --no-daemon :app:testReleaseUnitTest --tests com.salonbook.pro.AndroidStorageSnapshotAdapterTest --tests com.salonbook.pro.AndroidStorageSnapshotAdapterValidationTest --tests com.salonbook.pro.AndroidStorageSnapshotConsistencyTest
+        run: gradle --no-daemon :app:testStandardReleaseUnitTest --tests com.salonbook.pro.AndroidStorageSnapshotAdapterTest --tests com.salonbook.pro.AndroidStorageSnapshotAdapterValidationTest --tests com.salonbook.pro.AndroidStorageSnapshotConsistencyTest
       - name: Verify isolation and launch blockers
         run: node --test tests/phase553_snapshot_consistency.test.cjs

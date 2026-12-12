@@ -27,6 +27,6 @@ jobs:
         with:
           node-version: '22'
       - name: Run isolated disk recovery crash tests
-        run: gradle --no-daemon :app:testReleaseUnitTest --tests com.salonbook.pro.DurableRecoveryJournalTest
+        run: gradle --no-daemon :app:testStandardReleaseUnitTest --tests com.salonbook.pro.DurableRecoveryJournalTest
       - name: Verify crash coverage and launch safety
         run: node --test tests/phase542_recovery_safety.test.cjs

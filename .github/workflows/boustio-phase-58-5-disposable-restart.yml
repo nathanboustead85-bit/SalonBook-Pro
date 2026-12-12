@@ -27,7 +27,7 @@ jobs:
         with:
           gradle-version: '8.9'
       - name: Run Kotlin synthetic restart and recovery tests
-        run: gradle :app:testDebugUnitTest --tests 'com.salonbook.pro.recovery.DisposableRestartRecoveryTest' --no-daemon --stacktrace
+        run: gradle :app:testStandardDebugUnitTest --tests 'com.salonbook.pro.recovery.DisposableRestartRecoveryTest' --no-daemon --stacktrace
       - name: Assert launch gates and safety flags
         run: |
           node -e "const a=require('./security/phase58-5-disposable-restart.json'),g=require('./security/phase51-consolidated-gates.json');if(a.productionRestoreEnabled||a.deployment||a.actualUserDataAccessed||a.originalAndroidAppointments!=='DO_NOT_TOUCH'||Object.values(g.gates).some(x=>x.status!=='OPEN'))process.exit(1)"

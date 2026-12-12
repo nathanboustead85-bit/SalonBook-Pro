@@ -27,6 +27,6 @@ jobs:
         with:
           node-version: '22'
       - name: Synthetic concurrency and rollback JUnit tests
-        run: gradle --no-daemon :app:testReleaseUnitTest --tests com.salonbook.pro.RecoveryConcurrencyGuardTest
+        run: gradle --no-daemon :app:testStandardReleaseUnitTest --tests com.salonbook.pro.RecoveryConcurrencyGuardTest
       - name: Isolation and launch safety gate tests
         run: node --test tests/phase563_recovery_concurrency_isolation.test.cjs

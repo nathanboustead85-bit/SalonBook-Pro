@@ -27,6 +27,6 @@ jobs:
         with:
           node-version: '22'
       - name: Synthetic snapshot recovery unit tests
-        run: gradle --no-daemon :app:testReleaseUnitTest --tests com.salonbook.pro.SnapshotRecoveryVerifierTest
+        run: gradle --no-daemon :app:testStandardReleaseUnitTest --tests com.salonbook.pro.SnapshotRecoveryVerifierTest
       - name: Isolation and launch safety tests
         run: node --test tests/phase562_snapshot_recovery_isolation.test.cjs

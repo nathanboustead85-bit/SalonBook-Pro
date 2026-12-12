@@ -27,6 +27,6 @@ jobs:
         with:
           node-version: '22'
       - name: Run Kotlin crash and orphan recovery unit tests
-        run: gradle --no-daemon :app:testReleaseUnitTest --tests com.salonbook.pro.DurableRecoveryJournalTest
+        run: gradle --no-daemon :app:testStandardReleaseUnitTest --tests com.salonbook.pro.DurableRecoveryJournalTest
       - name: Verify orphan recovery isolation and launch gates
         run: node --test tests/phase543_orphan_recovery.test.cjs

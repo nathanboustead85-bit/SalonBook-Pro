@@ -27,6 +27,6 @@ jobs:
         with:
           node-version: '22'
       - name: Compile and test synthetic read-only adapter
-        run: gradle --no-daemon :app:testReleaseUnitTest --tests com.salonbook.pro.AndroidStorageSnapshotAdapterTest
+        run: gradle --no-daemon :app:testStandardReleaseUnitTest --tests com.salonbook.pro.AndroidStorageSnapshotAdapterTest
       - name: Check activity isolation and seven open gates
         run: node --test tests/phase551_android_storage_isolation.test.cjs

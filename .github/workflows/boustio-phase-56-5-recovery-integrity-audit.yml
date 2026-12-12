@@ -27,6 +27,6 @@ jobs:
         with:
           node-version: '22'
       - name: Cross-phase recovery integrity JUnit tests
-        run: gradle --no-daemon :app:testReleaseUnitTest --tests com.salonbook.pro.RecoveryIntegrityAuditTest
+        run: gradle --no-daemon :app:testStandardReleaseUnitTest --tests com.salonbook.pro.RecoveryIntegrityAuditTest
       - name: Safety gate and evidence matrix checks
         run: node --test tests/phase565_recovery_integrity_audit.test.cjs

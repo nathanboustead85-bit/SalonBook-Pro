@@ -29,6 +29,6 @@ jobs:
         with:
           node-version: '22'
       - name: Run adapter, identity, consistency and final audit JUnit tests
-        run: gradle --no-daemon :app:testReleaseUnitTest --tests com.salonbook.pro.AndroidStorageSnapshotAdapterTest --tests com.salonbook.pro.AndroidStorageSnapshotAdapterValidationTest --tests com.salonbook.pro.AndroidStorageSnapshotConsistencyTest --tests com.salonbook.pro.AndroidStorageFinalAuditTest
+        run: gradle --no-daemon :app:testStandardReleaseUnitTest --tests com.salonbook.pro.AndroidStorageSnapshotAdapterTest --tests com.salonbook.pro.AndroidStorageSnapshotAdapterValidationTest --tests com.salonbook.pro.AndroidStorageSnapshotConsistencyTest --tests com.salonbook.pro.AndroidStorageFinalAuditTest
       - name: Verify read-only isolation and seven open blockers
         run: node --test tests/phase551_android_storage_isolation.test.cjs tests/phase552_json_identity_isolation.test.cjs tests/phase553_snapshot_consistency.test.cjs tests/phase554_final_storage_audit.test.cjs

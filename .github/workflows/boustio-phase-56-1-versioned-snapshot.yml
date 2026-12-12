@@ -27,6 +27,6 @@ jobs:
         with:
           node-version: '22'
       - name: Synthetic versioned snapshot JUnit tests
-        run: gradle --no-daemon :app:testReleaseUnitTest --tests com.salonbook.pro.VersionedSnapshotProtocolTest
+        run: gradle --no-daemon :app:testStandardReleaseUnitTest --tests com.salonbook.pro.VersionedSnapshotProtocolTest
       - name: Isolation and safety gate tests
         run: node --test tests/phase561_versioned_snapshot_isolation.test.cjs

@@ -27,7 +27,7 @@ jobs:
         with:
           gradle-version: '8.9'
       - name: Run Kotlin Robolectric synthetic recovery failure tests
-        run: gradle :app:testDebugUnitTest --tests 'com.salonbook.pro.recovery.DisposableRecoveryFailureProtectionTest' --no-daemon --stacktrace
+        run: gradle :app:testStandardDebugUnitTest --tests 'com.salonbook.pro.recovery.DisposableRecoveryFailureProtectionTest' --no-daemon --stacktrace
       - name: Verify production safeguards
         run: |
           node -e "const a=require('./security/phase58-7-recovery-failure-protection.json'),g=require('./security/phase51-consolidated-gates.json');if(a.productionRestoreEnabled||a.productionPreferencesTouched||a.deployment||a.originalAndroidAppointments!=='DO_NOT_TOUCH'||Object.values(g.gates).some(x=>x.status!=='OPEN'))process.exit(1)"

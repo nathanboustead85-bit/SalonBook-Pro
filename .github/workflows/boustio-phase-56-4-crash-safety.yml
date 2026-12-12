@@ -27,6 +27,6 @@ jobs:
         with:
           node-version: '22'
       - name: Synthetic crash safety JUnit tests
-        run: gradle --no-daemon :app:testReleaseUnitTest --tests com.salonbook.pro.RecoveryCrashSimulatorTest
+        run: gradle --no-daemon :app:testStandardReleaseUnitTest --tests com.salonbook.pro.RecoveryCrashSimulatorTest
       - name: Isolation and launch safety gate tests
         run: node --test tests/phase564_crash_safety_isolation.test.cjs

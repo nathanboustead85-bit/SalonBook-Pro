@@ -28,6 +28,6 @@ jobs:
         with:
           node-version: '22'
       - name: Kotlin synthetic recovery and regression tests
-        run: gradle --no-daemon :app:testReleaseUnitTest --tests com.salonbook.pro.DurableRecoveryJournalTest --tests com.salonbook.pro.DurableRecoveryJournalFinalAuditTest
+        run: gradle --no-daemon :app:testStandardReleaseUnitTest --tests com.salonbook.pro.DurableRecoveryJournalTest --tests com.salonbook.pro.DurableRecoveryJournalFinalAuditTest
       - name: Verify recovery isolation and all seven launch gates
         run: node --test tests/phase544_recovery_release_gate.test.cjs
