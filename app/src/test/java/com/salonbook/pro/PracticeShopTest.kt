@@ -683,4 +683,39 @@ class PracticeShopTest {
         assertFalse("retail.csv" in pack.files)
         assertNull(reports.accountantPack(listOf(row.copy(voided = day)), day, day, day))
     }
+
+    @Test fun profitabilitySeparatesPaidPayrollFromEstimatedStaffAndExcludesSupplierPayments() {
+        val end = day.plusDays(1)
+        val zero = "0.00".toBigDecimal()
+        val earlier = PracticeLedger.Receipt("private-booking", "private-staff", day.minusDays(1),
+            "30.00".toBigDecimal(), zero, listOf(PracticeLedger.Refund(day, "1.00".toBigDecimal(), zero)))
+        val service = PracticeLedger.Receipt("private-service", "", end, zero, "10.00".toBigDecimal())
+        val sale = PracticeShop.Sale("private-sale", day, product.id, product.name, product.price, 2, true,
+            cost = "1.00".toBigDecimal())
+        val invoice = PracticeShop.Invoice(supplier.id, "private-invoice", day, end, "90.00".toBigDecimal(),
+            payments = listOf(PracticeShop.Payment(day, "2.00".toBigDecimal()),
+                PracticeShop.Payment(end.plusDays(1), "80.00".toBigDecimal())))
+        val overhead = PracticeShop.Expense("private-id", "private-label", PracticeShop.Category.RENT,
+            day, "3.00".toBigDecimal(), false, paid = mapOf(java.time.YearMonth.from(day) to end))
+        val payroll = overhead.copy(id = "pay", category = PracticeShop.Category.PAYROLL, amount = "5.00".toBigDecimal())
+        val state = PracticeShop.State(listOf(product), listOf(sale), suppliers = listOf(supplier),
+            invoices = listOf(invoice), expenses = listOf(overhead, payroll))
+        val range = DiaryReporting.Window(day, end.plusDays(1))
+        val staff = PracticeLedger.StaffCost("6.00".toBigDecimal(), 0L, PracticeLedger.Commission("1.00".toBigDecimal(), 0))
+        fun report(rows: List<PracticeLedger.StaffCost>, shop: PracticeShop.State = state) =
+            ShopReports(shop).profitability(listOf(earlier, service), range, rows)
+        val result = report(listOf(staff))
+        assertEquals("19.50", result.activity.netReceipts.toPlainString())
+        assertEquals("14.50", result.beforeStaff?.toPlainString())
+        assertEquals("9.50", result.afterPayroll?.toPlainString())
+        assertEquals("7.50", result.afterStaff?.toPlainString())
+        assertEquals("38.5", result.margin?.toPlainString())
+        assertNull(report(emptyList()).afterStaff)
+        assertNull(report(listOf(staff.copy(missingSeconds = 1L))).afterStaff)
+        assertNull(report(listOf(staff.copy(commission = PracticeLedger.Commission(zero, 1)))).margin)
+        val unknown = report(listOf(staff), state.copy(sales = listOf(sale.copy(cost = null))))
+        assertNull(unknown.afterStaff)
+        assertNull(unknown.afterPayroll)
+        assertEquals(1, unknown.missingLines)
+    }
 }

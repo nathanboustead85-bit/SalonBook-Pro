@@ -1970,6 +1970,62 @@ class MainActivity : Activity() {
         dialog.show()
     }
 
+    private fun showProfitability(period: Int = 2) {
+        if (packageName != "com.salonbook.pro.isolated") return
+        val now = java.time.ZonedDateTime.now().withNano(0)
+        val day = now.toLocalDate()
+        val start = requireNotNull(DiaryReporting.window(day.toString(), period)).start
+        val range = DiaryReporting.Window(start, day.plusDays(1))
+        kotlin.concurrent.thread(name = "practice-profitability") {
+            val report = runCatching {
+                val ledger = PracticeLedger(noBackupFilesDir)
+                val receipts = ledger.read()
+                val costs = ledger.staffCosts(range, now, receipts)
+                ShopReports(PracticeShop(noBackupFilesDir).read()).profitability(receipts, range, costs.values)
+            }.getOrNull()
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                if (report == null) { message("Profitability unavailable. Check saved records and device time."); return@runOnUiThread }
+                fun money(n: java.math.BigDecimal?) = if (n == null) "Unavailable" else
+                    (if (n.signum() < 0) "−£" else "£") + n.abs().setScale(2).toPlainString()
+                val view = TextView(this).apply {
+                    setPadding(dp(20), dp(12), dp(20), dp(16))
+                    setTextColor(BoustioDesign.deepTeal)
+                    textSize = 16f
+                    text = buildString {
+                        append(range.label() + "\nAs of $now")
+                        append("\n\nNet services " + money(report.activity.appointments))
+                        append("\nNet Shop sales " + money(report.activity.retail))
+                        append("\nTotal after refunds " + money(report.activity.netReceipts))
+                        append("\nShop cost of sales " + money(report.productCosts))
+                        if (report.missingLines > 0) append("\nMissing costs on ${report.missingLines} Shop lines")
+                        append("\nPaid expenses excluding payroll " + money(report.otherExpenses))
+                        append("\nBefore staff " + money(report.beforeStaff))
+                        append("\n\nUsing staff estimates")
+                        append("\nKnown wages " + money(report.staff.wages))
+                        append("\nKnown commission " + money(report.staff.commission.estimated))
+                        if (!report.hasStaff) append("\nNo staff activity recorded")
+                        if (report.staff.missingSeconds > 0) append("\nMissing hourly rates for ${report.staff.missingSeconds} seconds")
+                        if (report.staff.commission.missing > 0) append("\nMissing commission rates on ${report.staff.commission.missing} receipts")
+                        append("\nEstimated profit " + money(report.afterStaff))
+                        report.margin?.let { append("\nEstimated margin $it%") }
+                        append("\n\nUsing paid payroll instead")
+                        if (report.payroll.signum() == 0) append("\nNo payroll payments recorded")
+                        else append("\nPaid payroll " + money(report.payroll) + "\nEstimated profit " + money(report.afterPayroll))
+                        append("\n\nPractice figures use recorded payments and product costs at sale. Supplier payments are excluded. Staff estimates include open shifts and assigned commission only. Check attendance coverage. No tax or overtime adjustments.")
+                    }
+                }
+                AlertDialog.Builder(this).setTitle("Practice profitability")
+                    .setView(ScrollView(this).apply { addView(view) })
+                    .setNegativeButton("Close", null).setPositiveButton("Period") { _, _ ->
+                        AlertDialog.Builder(this).setItems(arrayOf("Today", "Week to date", "Month to date", "Year to date")) { _, p ->
+                            showProfitability(p)
+                        }.show()
+                    }.show()
+            }
+        }
+    }
+
     private fun showStaffCosts(period: Int = 2) {
         if (packageName != "com.salonbook.pro.isolated") return
         val now = java.time.ZonedDateTime.now().withNano(0)
@@ -3158,6 +3214,7 @@ class MainActivity : Activity() {
             premiumCard("›", "Business expenses", "Schedule monthly overheads and record practice payments") { showExpenses() }
             premiumCard("›", "Accountant export", "Custom date range • Preview and save practice reports") { showAccountantExport() }
             premiumCard("›", "Trends & payments", "Six-month cash flow, due dates and UK personal tax years") { showFinancialOverview() }
+            premiumCard("›", "Profitability", "Service and Shop income after product, operating and staff costs") { showProfitability() }
             premiumCard("›", "Staff costs", "Saved hourly rates, wages and commission estimates") { showStaffCosts() }
             premiumCard("›", "Staff attendance", "Clock in, record breaks and review working hours") { showAttendance() }
             premiumCard("›", "Employee performance", "Appointment values, receipts and practice commission rates") { showEmployeePerformance() }

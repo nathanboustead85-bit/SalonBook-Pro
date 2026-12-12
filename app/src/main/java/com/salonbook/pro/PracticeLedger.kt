@@ -387,10 +387,11 @@ internal class PracticeLedger(directory: File) {
         return StaffCost(weighted.divide(BigDecimal.valueOf(3600L), 2, java.math.RoundingMode.HALF_UP), missing, commission)
     }
 
-    fun staffCosts(range: DiaryReporting.Window, asOf: java.time.ZonedDateTime): Map<String, StaffCost> {
+    fun staffCosts(range: DiaryReporting.Window, asOf: java.time.ZonedDateTime,
+                   receipts: List<Receipt> = read()): Map<String, StaffCost> {
         val shifts = events(attendanceRows())
         val rates = changes(hourlyRows())
-        val estimates = commissions(read(), range)
+        val estimates = commissions(receipts, range)
         return (shifts.keys + estimates.keys).mapNotNull { id ->
             val history = shifts[id].orEmpty()
             if (id !in estimates && interval(history, range, asOf.zone, asOf.toEpochSecond()).worked == 0L) null

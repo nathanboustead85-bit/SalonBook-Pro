@@ -621,6 +621,27 @@ internal class ShopReports(private val state: PracticeShop.State) {
             payments.sumOf { it.amount }, state.profit(range).gross, all.size + payments.size + overheads.size, overheads.sumOf { it })
     }
 
+    data class Profitability(val activity: ActivityTotals, val payroll: BigDecimal, val missingLines: Int,
+                             val staff: PracticeLedger.StaffCost, val hasStaff: Boolean) {
+        val otherExpenses = activity.overheads - payroll
+        val productCosts = activity.retailProfit?.let { activity.retail - it }
+        val beforeStaff = productCosts?.let { activity.netReceipts - it - otherExpenses }
+        val afterPayroll = beforeStaff?.takeIf { payroll.signum() > 0 }?.minus(payroll)
+        val afterStaff = staff.combined?.takeIf { hasStaff }?.let { beforeStaff?.minus(it) }
+        val margin = afterStaff?.takeIf { activity.netReceipts.signum() > 0 }?.movePointRight(2)
+            ?.divide(activity.netReceipts, 1, java.math.RoundingMode.HALF_UP)
+    }
+
+    fun profitability(receipts: List<PracticeLedger.Receipt>, range: DiaryReporting.Window,
+                      costs: Collection<PracticeLedger.StaffCost>): Profitability {
+        val payroll = state.expenses.filter { it.category == PracticeShop.Category.PAYROLL }.sumOf { item ->
+            item.amount.multiply(item.paid.values.count { it >= range.start && it < range.endExclusive }.toBigDecimal())
+        }
+        val staff = PracticeLedger.StaffCost(costs.sumOf { it.wages }, costs.sumOf { it.missingSeconds },
+            PracticeLedger.Commission(costs.sumOf { it.commission.estimated }, costs.sumOf { it.commission.missing }))
+        return Profitability(activity(receipts, range), payroll, state.profit(range).missingLines, staff, costs.isNotEmpty())
+    }
+
     data class AccountantPack(val totals: ActivityTotals, val files: Map<String, String>) {
         fun fingerprint(): String {
             val digest = java.security.MessageDigest.getInstance("SHA-256")
