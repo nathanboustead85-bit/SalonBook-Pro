@@ -34,6 +34,10 @@ jobs:
             const lines = fs.readFileSync('.github/workflows/' + file,'utf8').split('\n')
             const tasks = lines.filter(l => !l.trimStart().startsWith('#')).join('\n')
               .match(/\b(?:compile(?:Release|Debug)Kotlin|test(?:Debug|Release)UnitTest|assemble(?:Debug|Release))\b/g)
+            if (/^boustio-phase-(54|55|56|58)-/.test(file) && tasks?.some(t => /^test(Debug|Release)UnitTest$/.test(t))) {
+              console.error('Choose an explicit recovery test variant in ' + file)
+              process.exitCode = 1
+            }
             if (tasks) {
               flagged++
               console.log('Review task:', file, [...new Set(tasks)].join(', '))

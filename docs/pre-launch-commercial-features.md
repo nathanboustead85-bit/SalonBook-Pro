@@ -10,4 +10,4 @@ Optional business storefront on its Boustio website: merchandise, photos, descri
 
 Both are intended for the £24.99 Premium package. Complete and test both before final launch review. Preserve premium teal-and-white design, existing tests, original DEV appointments and customer records, and all seven launch gates. Use isolated emulators; no deployment, live payments or cloud permission changes authorised by this document.
 
-Status: planned, not implemented.
+Status — Both features have isolated Android implementations. Commercial launch scope remains incomplete. See the [integration audit](integration-readiness.md) for tested capabilities and outstanding checks.
