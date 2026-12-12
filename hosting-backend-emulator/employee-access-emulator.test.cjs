@@ -74,6 +74,67 @@ test('customer booking and employee calendar enforce independent identities and 
       const plan=ref.collection('privatePreview').doc('subscription');
       const trial=(await plan.get()).data();
       assert.equal(trial.status,'trial');
+      {
+        const {randomBytes,createHmac}=require('node:crypto');
+        const {bindFixture,receiveFixture}=require('./premium-ledger.cjs');
+        const api=(account,status,fields={})=>request('premium-billing',account.token,status,
+          {slug,action:'prepare',...fields});
+        await api({token:''},401);
+        await api(other,403);
+        await api(owner,400,{paid:true});
+        await api(owner,400,{amountMinor:1});
+        await api(owner,400,{action:'paid'});
+        assert.equal((await api(owner,200,{action:'read'})).status,'unprepared');
+        const [first,retry]=await Promise.all([api(owner,200),api(owner,200)]);
+        assert.deepEqual(first,retry);
+        assert.equal(first.amountMinor,2499);
+        assert.equal(first.currency,'GBP');
+        assert.equal(first.trialEndsAt,trial.endsAt);
+        assert.equal(first.liveBillingEnabled,false);
+        const ledger=ref.collection('privatePreview').doc('premiumBilling');
+        const key=(await ledger.get()).data().idempotencyKey;
+        const ids={customer:'cus_first',subscription:'sub_first',invoice:'in_first'};
+        assert.equal(await bindFixture(db,slug,ids),key);
+        assert.equal(await bindFixture(db,slug,ids),key);
+        await api(other,200,{slug:second});
+        await assert.rejects(bindFixture(db,second,ids));
+        await assert.rejects(bindFixture(db,slug,{...ids,invoice:'in_other'}));
+        const secret=randomBytes(32);
+        const sign=(id,paid,patch={},offset=0)=>{
+          const raw=Buffer.from(JSON.stringify({id,livemode:false,
+            type:paid?'invoice.paid':'invoice.payment_failed',
+            data:{object:{object:'invoice',id:ids.invoice,customer:ids.customer,subscription:ids.subscription,
+              currency:'gbp',amount_due:2499,paid,amount_paid:paid?2499:0,...patch}}}));
+          const now=Math.floor(Date.now()/1000)+offset;
+          const mac=createHmac('sha256',secret).update(now+'.').update(raw).digest('hex');
+          return [raw,'t='+now+',v1='+mac,secret];
+        };
+        const event=sign('evt_ok',true);
+        await assert.rejects(receiveFixture(db,slug,event[0],event[1],randomBytes(32)));
+        await assert.rejects(receiveFixture(db,slug,...sign('evt_old',true,{},-400)));
+        await assert.rejects(receiveFixture(db,second,...event));
+        for(const patch of [{currency:'usd'},{amount_paid:1},{subscription:'sub_other'},{customer:'cus_other'}])
+          await assert.rejects(receiveFixture(db,slug,...sign('evt_bad',true,patch)));
+        const failure=sign('evt_fail',false);
+        assert.equal((await receiveFixture(db,slug,...failure)).status,'failed');
+        assert.equal((await api(owner,200)).status,'failed');
+        await assert.rejects(receiveFixture(db,slug,...sign('evt_fail',true)));
+        // Discard the first successful response and resume from Firestore using a new client.
+        const freshApp=initializeApp({projectId:'demo-boustio-backend'},'billing-restart');
+        try{
+          const fresh=getFirestore(freshApp);
+          const results=await Promise.all([receiveFixture(db,slug,...event),receiveFixture(fresh,slug,...event)]);
+          assert.deepEqual(results.map(r=>r.duplicate).sort(),[false,true]);
+          assert.equal((await receiveFixture(fresh,slug,...failure)).status,'paid');
+          await assert.rejects(receiveFixture(fresh,slug,...sign('evt_late',false)));
+        }finally{await deleteApp(freshApp);}
+        const recovered=await api(owner,200,{action:'read'});
+        assert.deepEqual(recovered,{...first,status:'paid',revision:3});
+        assert.equal((await ledger.collection('audit').get()).size,4);
+        assert.equal((await ledger.get()).data().idempotencyKey,key);
+        assert.deepEqual((await plan.get()).data(),trial);
+        assert.equal((await api(other,200,{slug:second})).status,'prepared');
+      }
       const shop=(account,status,fields={})=>request('business-shop',account.token,status,{slug,action:'read',...fields});
       const preview='shop-preview?slug='+slug;
       const initial=await shop(owner,200);
@@ -88,6 +149,7 @@ test('customer booking and employee calendar enforce independent identities and 
       await shop(owner,403,{slug:second});
       await request(preview,owner.token,404);
       const staff=await createIdentity('shop-staff',slug);
+      await request('premium-billing',staff.token,403,{slug,action:'read'});
       const member=ref.collection('memberships').doc(staff.uid);
       await shop(staff,403);
       await member.set({synthetic:true,uid:staff.uid,business:slug,role:'EMPLOYEE',active:true,grants:['SHOP_READ']});

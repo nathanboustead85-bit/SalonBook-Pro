@@ -141,4 +141,4 @@ function simulation({businessId,owner,account,customer,billingSecret,connectSecr
   }
   return {billing,prepare,bind,receive,refund,report};
 }
-module.exports={simulation};
+module.exports={simulation,verifyTestEvent:verify};

@@ -4,7 +4,7 @@ Owner target for total completion **24 January 2027**. This is a planning target
 
 | Priority | Isolated work | Evidence still required |
 | --- | --- | --- |
-| 1. Stripe Billing | Reuse the commercial policy and lifecycle. Exercise hosted subscription requests, trial, invoice failure, recovery, renewal and cancellation locally. | Test-mode price and portal configuration, durable subscription and invoice mapping, authentic signed deliveries, dunning and trial clock tests, payment method changes and entitlement reconciliation. |
+| 1. Stripe Billing | Reuse the commercial policy and lifecycle. Exercise hosted subscription requests, trial, invoice failure, recovery, renewal and cancellation locally. | Test-mode price and portal configuration, real test-mode subscription and invoice mapping, authentic signed deliveries, dunning and trial clock tests, payment method changes and entitlement reconciliation. |
 | 2. Provider freedom | Test registration preference storage and the Android local profile. Default to setup later. | Authenticated Android synchronisation, audited manual payment entry and correction, device and accessibility checks. |
 | 3. Stripe Connect | Exercise direct account routing, idempotent retries, refunds and event isolation with local fixtures. | Test account onboarding and capabilities, hosted checkout, remaining balances, tips, partial refunds, disconnected recovery, durable webhook inbox and settlement reconciliation across multiple businesses. |
 | 4. Business reporting | Keep practice orders separate from money received. | Date filters, product costs and profitability, trends, financial exports and fee reconciliation. |
@@ -12,3 +12,11 @@ Owner target for total completion **24 January 2027**. This is a planning target
 | 6. Further native providers | Evaluate after Billing, choice and Connect. | Independent provider verification before advertising any integration. |
 
 Local fixtures do not establish provider readiness. Keep all seven launch gates OPEN. Firebase Support's staging permission response remains a dependency. Continue isolated work while waiting. Review the January forecast weekly against test evidence, provider access and remaining integration work.
+
+## Premium recovery checkpoint · 12 December 2026
+
+The isolated hosting emulator stores one initial Premium attempt per synthetic business in its private preview collection. The owner can prepare or read the attempt through the authenticated `/api/premium-billing` POST route. The original trial deadline and server price are retained. A retry returns the recorded state. Only the internal fixture runner binds provider identifiers and processes signed test events. A paid fixture cannot grant access or affect customer payments.
+
+The regression suite uses two Firestore clients, concurrent deliveries, failure followed by recovery, stale and conflicting events, an independent second business and unchanged trial data. Persistence is limited to the lifetime of the emulator data. No provider network request or real webhook endpoint is enabled.
+
+Next, verify Stripe test-mode Checkout, portal and invoice metadata against a pinned API version. Exercise separate renewal cycles, out-of-order reconciliation, cancellation and interrupted provider requests before connecting any entitlement changes.
