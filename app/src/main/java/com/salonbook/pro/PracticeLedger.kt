@@ -50,6 +50,19 @@ internal class PracticeLedger(directory: File) {
             rate.signum() >= 0 && rate <= BigDecimal("100")
 
         // Compare rounded entitlements at both boundaries so a full refund reverses every penny.
+        fun staffReference(id: String): String = "Staff-" + java.security.MessageDigest.getInstance("SHA-256")
+            .digest(id.toByteArray(Charsets.UTF_8)).take(8).joinToString("") { "%02x".format(it) }
+
+        fun statementCsv(id: String, range: DiaryReporting.Window, sales: Total, estimate: Commission): String {
+            require(id.isNotBlank() && id != PracticeShop.RETAIL && sales.staffId == id)
+            fun gbp(value: BigDecimal) = value.setScale(2).toPlainString()
+            return "Practice commission only,From,Through,Receipts,Gross GBP,Refunds GBP,Net GBP,Estimated commission GBP,Receipts missing rates,Status\r\n" +
+                listOf(staffReference(id), range.start, range.endExclusive.minusDays(1), sales.count,
+                    gbp(sales.cash + sales.card), gbp(sales.cashRefunds + sales.cardRefunds), gbp(sales.net),
+                    gbp(estimate.estimated), estimate.missing, if (estimate.missing == 0) "Estimate" else "Partial estimate")
+                    .joinToString(",") + "\r\n"
+        }
+
         fun commissions(receipts: List<Receipt>, range: DiaryReporting.Window): Map<String, Commission> {
             val rows = receipts.filter { r ->
                 r.voided == null && r.staffId.isNotBlank() && r.staffId != PracticeShop.RETAIL &&

@@ -888,6 +888,9 @@ class MainActivity : Activity() {
         }
     }
 
+    private val statementRequest = 7204
+    private var pendingStatement: String? = null
+
     private val accountantRequest = 7203
     private var pendingAccountant: Array<String>? = null
 
@@ -1975,11 +1978,40 @@ class MainActivity : Activity() {
                 list.adapter = ArrayAdapter(this, android.R.layout.simple_list_item_1, labels)
                 val periods = arrayOf("Today", "This week", "This month", "This year")
                 val dialog = AlertDialog.Builder(this).setTitle("Practice • ${periods[period]}").setView(list)
+                    .setNeutralButton("Statement", null)
                     .setNegativeButton("Close", null).setPositiveButton("Change period") { _, _ ->
                         AlertDialog.Builder(this).setTitle("Employee performance").setItems(periods) { _, choice ->
                             showEmployeePerformance(choice)
                         }.show()
                     }.show()
+                dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
+                    val eligible = ids.filter { directory[it]?.size == 1 && it in estimates && it in payments }
+                    if (eligible.isEmpty()) {
+                        message("No current employees with receipts or refunds in this period.")
+                        return@setOnClickListener
+                    }
+                    AlertDialog.Builder(this).setTitle("Choose employee").setItems(eligible.map { name(it) }.toTypedArray()) { _, position ->
+                        val id = eligible[position]
+                        val csv = PracticeLedger.statementCsv(id, range, payments.getValue(id), estimates.getValue(id))
+                        AlertDialog.Builder(this).setTitle("Practice statement")
+                            .setMessage(range.label() + "\n" + labels[ids.indexOf(id)] +
+                                "\n\nCSV includes receipt totals and estimated commission only. Employee reference " +
+                                PracticeLedger.staffReference(id) + ". Save privately. No payroll payment is made.")
+                            .setNegativeButton("Cancel", null).setPositiveButton("Save CSV") { _, _ ->
+                                pendingStatement = csv
+                                runCatching {
+                                    startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                                        addCategory(Intent.CATEGORY_OPENABLE)
+                                        type = "text/csv"
+                                        putExtra(Intent.EXTRA_TITLE, "practice-commission-${range.start}.csv")
+                                    }, statementRequest)
+                                }.onFailure {
+                                    pendingStatement = null
+                                    message("Document picker unavailable")
+                                }
+                            }.show()
+                    }.show()
+                }
                 list.setOnItemClickListener { _, _, index, _ ->
                     val id = ids.getOrNull(index - 1) ?: return@setOnItemClickListener
                     if (rates == null || id.isBlank() || directory[id]?.size != 1) return@setOnItemClickListener
@@ -2669,6 +2701,25 @@ class MainActivity : Activity() {
     @Suppress("DEPRECATION")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == statementRequest) {
+            val csv = pendingStatement
+            pendingStatement = null
+            val uri = data?.data
+            if (packageName != "com.salonbook.pro.isolated" || resultCode != RESULT_OK) return
+            if (csv == null || uri == null || uri.scheme != "content") {
+                message("Statement unavailable. Review and export again.")
+                return
+            }
+            kotlin.concurrent.thread(name = "commission-export") {
+                val saved = runCatching {
+                    requireNotNull(contentResolver.openOutputStream(uri, "wt")).use { it.write(csv.toByteArray(Charsets.UTF_8)) }
+                }.isSuccess
+                runOnUiThread {
+                    if (!isFinishing && !isDestroyed) message(if (saved) "Practice statement saved" else "Could not save statement")
+                }
+            }
+            return
+        }
         val shopReport = ShopReports.Report.values().firstOrNull { it.request == requestCode }
         if (shopReport != null) {
             val uri = data?.data

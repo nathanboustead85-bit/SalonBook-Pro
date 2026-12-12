@@ -269,4 +269,19 @@ class DiaryReportingTest {
         val full = PracticeLedger.commissions(rows, DiaryReporting.Window(day, day.plusDays(4)))
         assertEquals(0, full.getValue("a").estimated.signum())
     }
+
+    @Test fun statementUsesOneStaffReferenceAndFlagsMissingRates() {
+        val id = "=PRIVATE,\nSTAFF"
+        val row = receipt("customer-secret", id)
+        val range = DiaryReporting.Window(row.date, row.date.plusDays(1))
+        val rows = listOf(row, receipt("other", "b"))
+        val sales = PracticeLedger.totals(rows, range).single { it.staffId == id }
+        val estimate = PracticeLedger.commissions(rows, range).getValue(id)
+        val csv = PracticeLedger.statementCsv(id, range, sales, estimate)
+        assertEquals(2, csv.trim().lines().size)
+        assertEquals(PracticeLedger.staffReference(id) + ",2026-12-11,2026-12-11,1,14.75,0.00,14.75,0.00,1,Partial estimate",
+            csv.trim().lines().last())
+        assertFalse(csv.contains("PRIVATE") || csv.contains("customer-secret"))
+        assertThrows(IllegalArgumentException::class.java) { PracticeLedger.statementCsv("b", range, sales, estimate) }
+    }
 }
