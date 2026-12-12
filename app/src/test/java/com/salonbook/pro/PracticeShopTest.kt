@@ -979,4 +979,34 @@ class PracticeShopTest {
         assertFalse(after.previewReady)
         assertTrue(refreshed.audience(setOf("a"), phones.take(1), sms, "Saved").previewReady)
     }
+
+    @Test fun campaignCalendarPreservesDraftSnapshotsAndRejectsStaleAndFutureResults() {
+        val ledger = PracticeLedger(storage.root)
+        val plan = PracticeLedger.Campaign("one", day.plusDays(1), ShopReports.Segment.VIP,
+            PracticeLedger.MarketingChannel.EMAIL, "Hi {name}")
+        val result = PracticeLedger.PromotionResult(10, 3, "40.00".toBigDecimal(), "12.50".toBigDecimal())
+        ledger.saveCampaign(null, plan, day)
+        assertThrows(IllegalArgumentException::class.java) { ledger.saveCampaign(plan, plan.copy(result = result), day) }
+        val moved = plan.copy(day = day, draft = "Updated")
+        ledger.saveCampaign(plan, moved, day)
+        assertThrows(IllegalArgumentException::class.java) { ledger.saveCampaign(plan, plan.copy(cancelled = true), day) }
+        val recorded = moved.copy(result = result)
+        ledger.saveCampaign(moved, recorded, day)
+        val other = plan.copy(id = "two")
+        ledger.saveCampaign(null, other, day)
+        ledger.saveCampaign(other, other.copy(cancelled = true), day)
+        val reopened = PracticeLedger(storage.root).campaigns()
+        assertEquals(recorded, reopened.first())
+        assertTrue(reopened.last().cancelled)
+        assertEquals("30.0", result.conversion?.toPlainString())
+        assertEquals("27.50", result.net.toPlainString())
+        assertThrows(IllegalArgumentException::class.java) { ledger.saveCampaign(recorded, moved, day) }
+        assertThrows(IllegalArgumentException::class.java) { ledger.saveCampaign(reopened.last(), other, day) }
+        ledger.saveCampaign(recorded, recorded.copy(result = result.copy(converted = 4)), day)
+        assertEquals(4, ledger.campaigns().first().result?.converted)
+        assertTrue(ledger.read().isEmpty())
+        assertThrows(IllegalArgumentException::class.java) { result.copy(converted = 11) }
+        assertThrows(IllegalArgumentException::class.java) { result.copy(converted = 0) }
+        assertNull(result.copy(reached = 0, converted = 0, revenue = "0.00".toBigDecimal()).conversion)
+    }
 }

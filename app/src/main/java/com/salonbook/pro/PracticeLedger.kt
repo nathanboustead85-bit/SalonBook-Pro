@@ -294,6 +294,77 @@ internal class PracticeLedger(directory: File) {
         }
     }
 
+    data class PromotionResult(val reached: Int, val converted: Int, val revenue: BigDecimal, val spend: BigDecimal) {
+        init {
+            require(reached in 0..999999 && converted in 0..reached)
+            require(listOf(revenue, spend).all { it.signum() >= 0 && DiaryReporting.tillAmount(it.toPlainString()) != null })
+            require(converted > 0 || revenue.signum() == 0)
+        }
+        val net = revenue - spend
+        val conversion = if (reached == 0) null else converted.toBigDecimal().movePointRight(2)
+            .divide(reached.toBigDecimal(), 1, java.math.RoundingMode.HALF_UP)
+    }
+
+    data class Campaign(val id: String, val day: LocalDate, val segment: ShopReports.Segment,
+                        val channel: MarketingChannel, val draft: String, val cancelled: Boolean = false,
+                        val result: PromotionResult? = null) {
+        init {
+            require(id.isNotBlank() && draft.isNotBlank() && draft.length <= 500)
+            require(!cancelled || result == null)
+        }
+    }
+
+    private val campaignFile = File(directory, "practice-campaigns-v1.json")
+
+    fun campaigns(): List<Campaign> {
+        if (Files.notExists(campaignFile.toPath())) return emptyList()
+        val rows = JSONArray(campaignFile.readText())
+        val seen = mutableSetOf<String>()
+        return (0 until rows.length()).map { i ->
+            val row = rows.getJSONObject(i)
+            fun field(key: String) = row.get(key) as String
+            require(seen.add(field("id")))
+            val result = if (row.has("result")) {
+                val r = row.getJSONObject("result")
+                PromotionResult(r.get("reached") as Int, r.get("converted") as Int,
+                    requireNotNull(DiaryReporting.tillAmount(r.get("revenue") as String)),
+                    requireNotNull(DiaryReporting.tillAmount(r.get("spend") as String)))
+            } else null
+            Campaign(field("id"), LocalDate.parse(field("day")), ShopReports.Segment.valueOf(field("segment")),
+                MarketingChannel.valueOf(field("channel")), field("draft"), row.get("cancelled") as Boolean, result)
+        }.sortedBy { it.day }
+    }
+
+    fun saveCampaign(old: Campaign?, next: Campaign, today: LocalDate = LocalDate.now()) =
+        synchronized(PracticeLedger::class.java) {
+            val plans = campaigns().toMutableList()
+            require(plans.singleOrNull { it.id == next.id } == old)
+            if (old == null) {
+                require(next.day >= today && next.result == null && !next.cancelled)
+            } else {
+                require(old.id == next.id && !old.cancelled)
+                when {
+                    next.result != null -> require(next.day <= today && next == old.copy(result = next.result))
+                    next.cancelled -> require(old.result == null && next == old.copy(cancelled = true))
+                    else -> require(old.result == null && next.day >= today)
+                }
+                plans.remove(old)
+            }
+            plans.add(next)
+            val rows = JSONArray()
+            for (plan in plans) {
+                val row = JSONObject().put("id", plan.id).put("day", plan.day.toString())
+                    .put("channel", plan.channel.name).put("segment", plan.segment.name)
+                    .put("draft", plan.draft).put("cancelled", plan.cancelled)
+                plan.result?.let {
+                    row.put("result", JSONObject().put("reached", it.reached).put("converted", it.converted)
+                        .put("revenue", it.revenue.toPlainString()).put("spend", it.spend.toPlainString()))
+                }
+                rows.put(row)
+            }
+            writeAtomic(campaignFile, rows)
+        }
+
     private val preferencesFile = File(directory, "practice-marketing-preferences-v1.json")
     private fun preferenceRows() = if (Files.notExists(preferencesFile.toPath())) JSONArray()
         else JSONArray(preferencesFile.readText())

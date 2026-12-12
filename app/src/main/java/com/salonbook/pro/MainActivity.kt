@@ -2078,7 +2078,161 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun showAudiencePreview(segment: ShopReports.Segment) {
+    private fun showCampaignCalendar(month: java.time.YearMonth = java.time.YearMonth.now()) {
+        if (packageName != "com.salonbook.pro.isolated") return
+        val ledger = PracticeLedger(noBackupFilesDir)
+        val today = java.time.LocalDate.now()
+        val plans = runCatching { ledger.campaigns() }.getOrElse {
+            message("Campaign records unavailable. No changes made.")
+            return
+        }.filter { java.time.YearMonth.from(it.day) == month }
+        val results = plans.mapNotNull { it.result }
+        val list = ListView(this)
+        list.addHeaderView(TextView(this).apply {
+            setPadding(dp(18), dp(12), dp(18), dp(12))
+            setTextColor(BoustioDesign.deepTeal)
+            text = buildString {
+                append("Planning dates only. Delivery blocked. No recipients saved.")
+                append("\n${plans.count { !it.cancelled && it.result == null }} planned • ${plans.count { it.cancelled }} cancelled • ${results.size} with practice results")
+                if (results.isNotEmpty()) {
+                    append("\nManual totals • ${results.sumOf { it.reached.toLong() }} reached • ${results.sumOf { it.converted.toLong() }} converted")
+                    append("\nRevenue £${results.sumOf { it.revenue }} • Spend £${results.sumOf { it.spend }}")
+                    append("\nRevenue less spend £${results.sumOf { it.net }}")
+                }
+                if (plans.isEmpty()) append("\nNo drafts planned for this month.")
+            }
+        }, null, false)
+        list.adapter = ArrayAdapter(this, android.R.layout.simple_list_item_1, plans.map { p ->
+            val status = when {
+                p.cancelled -> "Cancelled"
+                p.result != null -> "Practice results entered"
+                p.day < today -> "Review overdue"
+                p.day == today -> "Review today"
+                else -> "Planned"
+            }
+            "${p.day} • $status\n${p.segment.title} • ${p.channel.label}\n${p.draft.take(65)}"
+        })
+        val calendar = AlertDialog.Builder(this).setTitle("Campaigns • $month").setView(list)
+            .setNegativeButton("Close", null).setPositiveButton("New draft", null)
+            .setNeutralButton("Month") { _, _ ->
+                android.app.DatePickerDialog(this, { _, y, m, _ -> showCampaignCalendar(java.time.YearMonth.of(y, m + 1)) },
+                    month.year, month.monthValue - 1, 1).apply {
+                    setOnCancelListener { showCampaignCalendar(month) }
+                    show()
+                }
+            }.show()
+        fun save(old: PracticeLedger.Campaign?, next: PracticeLedger.Campaign) {
+            val saved = runCatching { ledger.saveCampaign(old, next) }.isSuccess
+            calendar.dismiss()
+            if (!saved) message("Could not save. Check the date and latest campaign status.")
+            showCampaignCalendar(if (saved) java.time.YearMonth.from(next.day) else month)
+        }
+        fun edit(old: PracticeLedger.Campaign?, segment: ShopReports.Segment) {
+            val form = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            var day = old?.day ?: maxOf(today, month.atDay(1))
+            form.addView(Button(this).apply {
+                text = day.toString()
+                setOnClickListener {
+                    android.app.DatePickerDialog(this@MainActivity, { _, y, m, d ->
+                        day = java.time.LocalDate.of(y, m + 1, d)
+                        text = day.toString()
+                    }, day.year, day.monthValue - 1, day.dayOfMonth).show()
+                }
+            })
+            val channels = PracticeLedger.MarketingChannel.values()
+            val channel = Spinner(this).apply {
+                adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, channels.map { it.label })
+                setSelection(old?.channel?.ordinal ?: 0)
+                form.addView(this)
+            }
+            val body = EditText(this).apply {
+                isSaveEnabled = false
+                filters = arrayOf(android.text.InputFilter.LengthFilter(500))
+                setText(old?.draft ?: prefs.getString("practice_offer_v1_" + segment.name, segment.sample))
+                form.addView(this)
+            }
+            val editor = AlertDialog.Builder(this).setTitle(segment.title)
+                .setMessage("Choose a review date. Keep customer details out of drafts. No delivery.")
+                .setView(ScrollView(this).apply { addView(form) }).setNegativeButton("Cancel", null)
+                .setPositiveButton("Save plan", null).show()
+            editor.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val draft = body.text.toString().trim()
+                if (draft.isBlank()) body.error = "Enter an offer"
+                else if (day < java.time.LocalDate.now()) message("Choose today or later")
+                else {
+                    editor.dismiss()
+                    save(old, PracticeLedger.Campaign(old?.id ?: java.util.UUID.randomUUID().toString(),
+                        day, segment, channels[channel.selectedItemPosition], draft))
+                }
+            }
+        }
+        fun enterResults(p: PracticeLedger.Campaign) {
+            val form = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            fun field(title: String, value: String?, decimal: Boolean = false) = EditText(this).apply {
+                hint = title
+                inputType = android.text.InputType.TYPE_CLASS_NUMBER or (if (decimal) android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL else 0)
+                setText(value.orEmpty())
+                form.addView(this)
+            }
+            val reached = field("People reached", p.result?.reached?.toString())
+            val converted = field("People converted", p.result?.converted?.toString())
+            val revenue = field("Revenue GBP", p.result?.revenue?.toPlainString(), true)
+            val spend = field("Campaign spend GBP", p.result?.spend?.toPlainString(), true)
+            val editor = AlertDialog.Builder(this).setTitle("Manual practice results")
+                .setMessage("Enter totals for this campaign. Saved figures replace previous totals and stay outside financial reports.")
+                .setView(ScrollView(this).apply { addView(form) }).setNegativeButton("Cancel", null)
+                .setPositiveButton("Save", null).show()
+            editor.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val result = runCatching {
+                    PracticeLedger.PromotionResult(reached.text.toString().toInt(), converted.text.toString().toInt(),
+                        requireNotNull(DiaryReporting.tillAmount(revenue.text.toString())),
+                        requireNotNull(DiaryReporting.tillAmount(spend.text.toString())))
+                }.getOrNull()
+                if (result == null) message("Check all fields. Conversions cannot exceed reach. Revenue requires a conversion.")
+                else { editor.dismiss(); save(p, p.copy(result = result)) }
+            }
+        }
+        calendar.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            val segments = ShopReports.Segment.values()
+            AlertDialog.Builder(this).setTitle("Choose segment").setItems(segments.map { it.title }.toTypedArray()) { _, i ->
+                edit(null, segments[i])
+            }.show()
+        }
+        list.setOnItemClickListener { _, _, position, _ ->
+            val p = plans.getOrNull(position - 1) ?: return@setOnItemClickListener
+            val actions = mutableListOf<Pair<String, () -> Unit>>()
+            if (!p.cancelled) {
+                actions.add("Practice audience" to { showAudiencePreview(p.segment, p.draft) })
+                if (p.day <= today) actions.add("Manual results" to { enterResults(p) })
+                if (p.result == null) {
+                    actions.add("Edit or reschedule" to { edit(p, p.segment) })
+                    actions.add("Cancel plan" to {
+                        AlertDialog.Builder(this).setTitle("Cancel this plan?").setMessage(p.draft)
+                            .setNegativeButton("Keep", null).setPositiveButton("Cancel plan") { _, _ ->
+                                save(p, p.copy(cancelled = true))
+                            }.show()
+                        Unit
+                    })
+                }
+            }
+            val detail = AlertDialog.Builder(this).setTitle("${p.day} • ${p.channel.label}")
+                .setMessage(buildString {
+                    append(p.segment.title + "\n" + p.segment.preview(p.draft))
+                    if (p.cancelled) append("\nCancelled")
+                    p.result?.let {
+                        append("\n\nManual practice results\nReached ${it.reached} • Converted ${it.converted}")
+                        append("\nConversion " + (it.conversion?.let { rate -> "$rate%" } ?: "Unavailable"))
+                        append("\nRevenue £${it.revenue} • Spend £${it.spend}\nRevenue less spend £${it.net}")
+                    }
+                }).setNegativeButton("Close", null)
+            if (actions.isNotEmpty()) detail.setPositiveButton("Actions") { _, _ ->
+                AlertDialog.Builder(this).setItems(actions.map { it.first }.toTypedArray()) { _, i -> actions[i].second() }.show()
+            }
+            detail.show()
+        }
+    }
+
+    private fun showAudiencePreview(segment: ShopReports.Segment, plannedDraft: String? = null) {
         if (packageName != "com.salonbook.pro.isolated") return
         kotlin.concurrent.thread(name = "practice-audience") {
             val report = runCatching {
@@ -2092,7 +2246,7 @@ class MainActivity : Activity() {
                     .segments(ledger.read(), ids, java.time.LocalDate.now(), threshold)
                     .getValue(segment).map { it.id }.toSet()
                 val choices = ledger.preferences()
-                val draft = prefs.getString("practice_offer_v1_" + segment.name, null)
+                val draft = plannedDraft ?: prefs.getString("practice_offer_v1_" + segment.name, null)
                 PracticeLedger.MarketingChannel.values().associateWith { channel ->
                     val contacts = rows.map { it.optString("id") to (it.opt(channel.field) as? String).orEmpty() }
                     choices.audience(members, contacts, channel, draft)
@@ -2124,7 +2278,7 @@ class MainActivity : Activity() {
                 }
                 AlertDialog.Builder(this).setTitle(segment.title + " • Audience")
                     .setView(ScrollView(this).apply { addView(summary) })
-                    .setNeutralButton("Refresh") { _, _ -> showAudiencePreview(segment) }
+                    .setNeutralButton("Refresh") { _, _ -> showAudiencePreview(segment, plannedDraft) }
                     .setNegativeButton("Close", null).setPositiveButton("Draft offer") { _, _ -> showOfferDraft(segment) }.show()
             }
         }
@@ -3805,6 +3959,7 @@ class MainActivity : Activity() {
         text("Manage your local business tools. Online services remain isolated previews.")
         sectionLabel("Available on this device")
         if (packageName == "com.salonbook.pro.isolated") {
+            premiumCard("›", "Campaign calendar", "Plan offers and review practice results") { showCampaignCalendar() }
             premiumCard("›", "Marketing preferences", "Email and SMS choices, withdrawal and history") { showMarketingPreferences() }
             premiumCard("›", "Customer segments", "VIP customers, purchase patterns and practice offer drafts") { showCustomerSegments() }
             premiumCard("›", "Practice loyalty", "Points, reward settings and redemption history") { showPracticeLoyalty() }
