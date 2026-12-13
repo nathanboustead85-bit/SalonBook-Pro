@@ -86,3 +86,14 @@ h3{font-size:15px}
 #receipts section {margin-top:14px;border-radius:12px;background:var(--mint);padding:12px;display:grid;gap:8px}
 #receipts section p:first-child {font-weight:700}
 #receipts section p:nth-child(2) {font:12px monospace;word-break:break-all}
+
+#browse{display:grid;grid-template-columns:2fr 1fr auto auto;align-items:end;gap:12px;margin-top:20px;background:white;border:1px solid var(--line);border-radius:16px;padding:16px}
+#browse label{display:grid;gap:6px;font-size:14px;font-weight:650}
+#browse input[type=search],#browse select{width:100%;font:inherit;color:inherit;background:white;border:1px solid #87aaa7;border-radius:10px;padding:10px;min-height:44px}
+#browse .stock{display:flex;align-items:center;min-height:44px;cursor:pointer}
+#browse input[type=checkbox]{accent-color:var(--teal);width:18px;height:18px}
+#browse button{background:var(--mint);color:var(--deep);min-height:44px}
+#browse :focus-visible{outline:3px solid var(--teal);outline-offset:2px}
+#matches{grid-column:1/-1;color:var(--deep);font-weight:600}
+@media(max-width:850px){#browse{grid-template-columns:1fr 1fr}}
+@media(max-width:480px){#browse{grid-template-columns:1fr;gap:8px}}

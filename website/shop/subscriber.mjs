@@ -8,11 +8,38 @@ function element(tag,value){
   el.textContent=value
   return el
 }
+function browse(products,cards){
+  const query=byId('query'),sort=byId('sort'),available=byId('available')
+  const entries=products.map((p,i)=>({p,card:cards[i],text:(p.name+' '+p.description).toLowerCase()}))
+  function update(){
+    const words=query.value.trim().toLowerCase().split(/\s+/)
+    const visible=entries.filter(e=>(!available.checked||e.p.inStock)&&words.every(word=>e.text.includes(word)))
+    if(sort.value==='name')visible.sort((a,b)=>a.p.name.localeCompare(b.p.name,'en-GB'))
+    if(sort.value==='low'||sort.value==='high'){
+      const direction=sort.value==='low'?1:-1
+      visible.sort((a,b)=>direction*(a.p.price-b.p.price))
+    }
+    list.replaceChildren(...visible.map(e=>e.card))
+    byId('matches').textContent=visible.length+' of '+entries.length+' products'
+    if(!visible.length)list.append(element('p',entries.length?'No matches. Try clearing the filters.':'No products listed yet.'))
+  }
+  function reset(){
+    query.value=''
+    sort.value='default'
+    available.checked=false
+    update()
+  }
+  query.oninput=sort.onchange=available.onchange=update
+  byId('resetBrowse').onclick=()=>{reset();query.focus()}
+  reset()
+  byId('browse').hidden=!entries.length
+}
 async function load(){
   if(!slug||location.origin!=='http://127.0.0.1:5000')return
   document.querySelector('.mark').textContent='B'
   title.textContent='Business shop'
   status.textContent='Checking practice shop…'
+  byId('browse').hidden=true
   list.replaceChildren()
   book.hidden=true
   try{
@@ -38,8 +65,7 @@ async function load(){
     status.textContent='Isolated catalogue preview · Live orders and payments disabled'
     basket.hidden=false
     render()
-    list.replaceChildren(...cards)
-    if(!cards.length)list.append(element('p','No products listed yet.'))
+    browse(data.products,cards)
   }catch{status.textContent='This shop is unavailable.'}
 }
 const byId=id=>document.getElementById(id)
