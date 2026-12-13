@@ -1,6 +1,7 @@
 <!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Boustio | Test business setup</title><style>
 #shopTools{max-width:620px;background:#f4faf9;color:#113b39;border:1px solid #d7e9e6;border-radius:16px;padding:16px;font:15px system-ui;overflow-wrap:anywhere}
 #inventory{padding:14px;border:1px solid #b7dbd6;border-radius:14px;background:white;overflow-wrap:anywhere}
+#adjustPanel:not([open]) #adjustForm{display:none}
 #inventory select,#inventory input{box-sizing:border-box;display:block;width:100%;min-width:0;padding:10px;font:inherit;border:1px solid #87aaa7;border-radius:9px}
 #inventory summary{cursor:pointer;font-weight:700;color:#005a55;padding:12px 0}
 #inventory li{margin:8px 0}
@@ -203,7 +204,7 @@ main button:disabled{color:#465f5e;background:#e2eeec}
 <label>Change in units<input id="stockDelta" type="number" min="-9999" max="9999" step="1" required></label>
 <p>Use positive units for deliveries and negative units for damage. Corrections can go either way.</p>
 <p id="stockCheck" role="status"></p>
-<button id="saveStock" disabled>Apply adjustment</button>
+<button id="saveStock" aria-label="Apply adjustment" disabled>Apply adjustment</button>
 </form></details>
 <details id="movementPanel"><summary>Stock movements · latest 50</summary><ol id="stockHistory"></ol></details>
 </section><h4>Products</h4><ul id="shopProducts"></ul>

@@ -42,7 +42,9 @@ def layout(page, width):
     assert not problems, (width, problems)
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     assert page.evaluate("""() => [...document.querySelectorAll('button,a,input,select,progress')]
-        .filter(e=>e.offsetWidth).every(e=>e.innerText.trim()||e.getAttribute('aria-label')||e.labels?.length)""")
+        .filter(e=>e.offsetWidth).every(e=>e.innerText.trim()||e.getAttribute('aria-label')||e.labels?.length)"""), page.evaluate("""() => [...document.querySelectorAll('button,a,input,select,progress')]
+        .filter(e=>e.offsetWidth&&!e.innerText.trim()&&!e.getAttribute('aria-label')&&!e.labels?.length)
+        .map(e=>[e.tagName,e.id])""")
 
 
 def management(page, width):
