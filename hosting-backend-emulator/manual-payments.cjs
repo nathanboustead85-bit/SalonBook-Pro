@@ -129,9 +129,12 @@ async function manual(db,actor,body){
         const {day,amount,input,category,voided}=doc.data();
         return {key:doc.id,day,amount,input,category,voided};
       });
-      const sales=orders.docs.map(doc=>({...doc.data(),reference:doc.id.slice(0,8),source:hash(slug+':order:'+doc.id)}));
+      const sales=orders.docs.map(doc=>({...doc.data(),orderCreated:doc.createTime.toMillis(),reference:doc.id.slice(0,8),source:hash(slug+':order:'+doc.id)}));
       const finance=require('./financial-report.cjs'),receipts=entries.docs.map(doc=>doc.data());
       const result=finance.report(sales,receipts,body.from,body.to,costs,body.vat);
+      const fulfilled=sales.filter(o=>o.status==='fulfilled');
+      const checks=fulfilled.length?await tx.getAll(...fulfilled.map(o=>business.collection('practiceSettlements').doc(o.source))):[];
+      result.settlements=finance.settlements(sales,new Map(checks.map(d=>[d.id,d.data()])),body.from,body.to);
       result.customers=finance.customerInsights(customerVisits,receipts,sales,result,reportDay);
       return {status:200,body:{synthetic:true,verified:false,slug,currency:'GBP',activity,...result}};
     }

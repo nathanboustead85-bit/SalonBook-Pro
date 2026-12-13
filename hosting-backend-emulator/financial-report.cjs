@@ -201,3 +201,31 @@ function customerInsights(visits,entries,orders,report,today){
     averageLifetime:customers.size?Math.round(lifetime/customers.size):null};
 }
 module.exports={validRange,report,date,customerInsights};
+
+function settlements(orders,snapshots,from,to){
+  const result={orders:0,matched:0,gross:0,refunds:0,fees:0,net:0,oldest:null};
+  for(const order of orders){
+    if(order.status!=='fulfilled')continue;
+    const day=uk.format(order.resolvedAt);
+    if((from&&day<from)||(to&&day>to))continue;
+    result.orders++;
+    const s=snapshots.get(order.source);
+    if(s?.simulation!==true||s.source!==order.source||s.orderCreated!==order.orderCreated||
+       s.resolvedAt!==order.resolvedAt||s.orderMinor!==order.total||s.paidMinor!==order.total||
+       !['paid','partially_refunded','refunded'].includes(s.review)||
+       ![s.checkedAt,s.paidMinor,s.feeMinor,s.refundedMinor,s.netSettlementMinor].every(Number.isSafeInteger)||
+       s.checkedAt<=0||s.feeMinor<0||s.feeMinor>s.paidMinor||s.refundedMinor<0||s.refundedMinor>s.paidMinor||
+       s.netSettlementMinor!==s.paidMinor-s.refundedMinor-s.feeMinor)continue;
+    result.matched++;
+    result.oldest=Math.min(result.oldest??s.checkedAt,s.checkedAt);
+    result.gross+=s.paidMinor;
+    result.refunds+=s.refundedMinor;
+    result.fees+=s.feeMinor;
+    result.net+=s.netSettlementMinor;
+  }
+  if(!result.orders||result.matched!==result.orders){
+    result.gross=result.refunds=result.fees=result.net=null;
+  }
+  return result;
+}
+module.exports.settlements=settlements;

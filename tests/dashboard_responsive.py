@@ -301,6 +301,7 @@ def premium_controls(browser, width, height):
     slug = "test-" + "b"*32
     actions = []
     overheads = []
+    statements_complete = True
     state = dict(synthetic=True, liveBillingEnabled=False, slug=slug, amountMinor=2499,
                  currency="GBP", state="trial", endsAt=1800000000000, cancelAtEnd=False,
                  invoiceStatus="failed", recoveryRequested=False, version="a"*64,
@@ -393,6 +394,8 @@ def premium_controls(browser, width, height):
                                   "priorFrom":f"2026-11-{18+i}","priorTo":f"2026-11-{min(19+i,30)}",
                                   "sales":5600 if i==12 else 0,"prior":4000 if i==6 else 0}
                                  for i in range(0,13,2)]},
+                    "settlements":dict(orders=2,matched=2,gross=5600,refunds=500,fees=114,net=4986,oldest=1797163200000)
+                        if statements_complete else dict(orders=2,matched=1,gross=None,refunds=None,fees=None,net=None,oldest=None),
                     "appointments": 2550, "shopReceipts": 3600, "receipts": 6150, "sales": 5600,
                     "matched": 3600, "profit": 1160, "methods": {"cash": 2550, "square": 3600},
                     "unmatched": [{"day":"2026-12-13","ref":"c224ea1b","amount":2000}],
@@ -719,6 +722,10 @@ def premium_controls(browser, width, height):
     page.select_option("#vatRate", "20")
     page.click("#financeForm button")
     expect(page.locator("#financeStats")).to_contain_text("£61.50")
+    expect(page.locator("#settlements")).to_contain_text("£49.86")
+    expect(page.locator("#settlements")).to_contain_text("£1.14")
+    layout(page,width)
+    page.locator("#settlements").screenshot(path=out / f"settlements-{width}.png")
     expect(page.locator("#financeLines")).to_contain_text("£11.60")
     expect(page.locator("#customerInsights")).to_contain_text("1 of 2 previous visitors returned")
     expect(page.locator("#customerInsights")).to_contain_text("66.7%")
@@ -771,6 +778,7 @@ def premium_controls(browser, width, height):
     with page.expect_download() as export:
         page.click("#financeDownload")
     csv = export.value.path().read_text()
+    assert '"Net settlement",49.86,"GBP"' in csv
     assert '"Average order value","GBP",28,40,-12,"GBP"' in csv
     assert '"Shop gross margin","%",20.71,15.25,5.46,"percentage points"' in csv
     assert "'=Cut" in csv and '"Sam",1,25.5,25.5,5.5,20,25.2,0.3' in csv
@@ -782,10 +790,14 @@ def premium_controls(browser, width, height):
     assert "'=Oil" in csv and "£61.50" in csv and "c224ea1b" in csv
     assert '",2,20,8.4,11.6' in csv and "13 Dec 2026" in page.locator("#financeStatus").inner_text()
     assert "Monthly comparison" in csv and "Rent" in csv and "13.52" in csv
+    statements_complete = False
     page.select_option(".expenseRow select", "incorrect")
     page.click(".expenseRow button")
     expect(page.locator("#financeStats")).to_contain_text("£23.52")
+    expect(page.locator("#settlements")).to_contain_text("Totals unavailable")
+    expect(page.locator("#settlements dd")).to_have_count(0)
     page.fill("#financialTo", "2026-12-15")
+    expect(page.locator("#settlements")).to_have_count(0)
     expect(page.locator("#comparison")).to_have_count(0)
     expect(page.locator("#customerInsights")).to_have_count(0)
     expect(page.locator("#performance")).to_have_count(0)

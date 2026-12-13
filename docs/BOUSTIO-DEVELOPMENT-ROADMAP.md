@@ -197,3 +197,7 @@ Use prepareShop and reconcileShop only with trusted synthetic order snapshots in
 The emulator-only reviewOrder adapter verifies the signed-in owner, business and subscription before reading a practice order directly from Firestore. It passes the document ID, business, status, total and lines to the isolated simulation. It does not update orders or record receipts.
 
 A signed synthetic cumulative statement supplies the fee in GBP pennies. Net settlement equals gross payment less confirmed refunds and the fee. Missing statements, a pending refund or changed refund totals suppress the affected settlement and aggregate totals. The fixture event is internal. It does not establish Stripe fees, bank payouts or production webhook support. No browser endpoint is exposed.
+
+### Owner settlement dashboard
+
+The emulator report and CSV show simulated shop settlements by UK fulfilment date. A server-side test can explicitly save a reviewed snapshot for a fulfilled order. No browser input supplies payment outcomes. Figures show the last saved review, not live provider activity. Refresh snapshots after refunds or statement changes. Missing, invalid or unmatched reviews suppress totals across the selected period. Gross payments, refunds, fees and net settlement stay separate from income and profit. No bank payout is verified.

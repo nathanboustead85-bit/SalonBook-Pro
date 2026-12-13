@@ -540,7 +540,33 @@ test('customer booking and employee calendar enforce independent identities and 
         await payments(staff,403,report);
         await payments(owner,400,{...report,from:'2026-02-30'});
         await payments(owner,400,{...report,from:'2026-12-13',to:'2026-12-12'});
+        assert.equal((await payments(owner,200,report)).settlements.net,null);
+        {
+          const {reviewOrder}=require('./shop-reconciliation.cjs');
+          const {randomBytes,createHmac}=require('node:crypto');
+          const connectSecret=randomBytes(32);
+          const sim=require('../commercial/stripe-simulation.cjs').simulation({businessId:slug,owner:owner.uid,
+            account:'acct_report',customer:'cus_report',billingSecret:randomBytes(32),connectSecret});
+          const check=()=>reviewOrder(db,auth,sim,owner.token,slug,next.id,{saveSnapshot:true});
+          const {source,orderMinor}=await check();
+          const actor={uid:owner.uid,businessId:slug,active:true};
+          sim.prepare(actor,{businessId:slug,id:source,kind:'shop',amountMinor:orderMinor});
+          sim.bind(actor,source,'pi_report');
+          function deliver(id,type,patch){
+            const t=Math.floor(Date.now()/1000);
+            const raw=Buffer.from(JSON.stringify({id,type,livemode:false,account:'acct_report',data:{object:{
+              metadata:{reference:source},currency:'gbp',amount:orderMinor,...patch}}}));
+            const sig=createHmac('sha256',connectSecret).update(t+'.').update(raw).digest('hex');
+            sim.receive('connect',raw,'t='+t+',v1='+sig);
+          }
+          deliver('evt_paid','payment_intent.succeeded',{id:'pi_report',status:'succeeded',amount_received:3600});
+          deliver('evt_net','fixture.shop_statement',{id:'txn_report',payment_intent:'pi_report',refunded:0,fee:74,net:3526});
+          await check();
+        }
         const figures=await payments(owner,200,report);
+        assert.equal(figures.settlements.net,3526);
+        assert.equal(figures.settlements.fees,74);
+        assert.equal((await payments(other,200,{...report,slug:second})).settlements.matched,0);
         assert.equal(figures.receipts,6150);
         const pastVisit=ref.collection('appointments').doc('attendance-test');
         await pastVisit.set({owner:buyer.uid,date:'2020-01-02',start:'10:00',end:'10:30',synthetic:true,status:'confirmed',staffId:'initial-staff',serviceId:'initial-service'});
@@ -1292,4 +1318,18 @@ test('practice loyalty awards once per linked attended appointment and keeps VIP
   const [after]=balances('one',sample,[{member:member.id,points:5}]);
   assert.equal(after.balance,5);
   assert.equal(after.vip,true);
+});
+
+test('Settlement totals require complete snapshots and UK fulfilment dates',()=>{
+  const {settlements}=require('./financial-report.cjs');
+  const order={source:'a',status:'fulfilled',orderCreated:10,resolvedAt:Date.parse('2026-06-01T23:15Z'),total:1500};
+  const snapshot={...order,review:'refunded',simulation:true,paidMinor:1500,orderMinor:1500,feeMinor:50,
+    refundedMinor:1500,netSettlementMinor:-50,checkedAt:order.resolvedAt+1};
+  const read=(patch={},orders=[order])=>settlements(orders,new Map([['a',{...snapshot,...patch}]]),'2026-06-02','2026-06-02');
+  assert.equal(read().net,-50);
+  for(const patch of [{orderCreated:11},{source:'b'},{netSettlementMinor:0},{feeMinor:null},{review:'refund_pending'}])
+    assert.equal(read(patch).net,null);
+  assert.equal(read({},[order,{...order,source:'b'}]).fees,null);
+  assert.equal(read({},[{...order,status:'cancelled'}]).orders,0);
+  assert.equal(read({},[{...order,resolvedAt:order.resolvedAt-3600000}]).orders,0);
 });

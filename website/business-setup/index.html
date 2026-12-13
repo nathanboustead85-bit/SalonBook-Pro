@@ -98,6 +98,14 @@ main button:disabled{color:#465f5e;background:#e2eeec}
 #appointmentActivity summary{padding:12px 0;font-weight:700;color:#005550;cursor:pointer}
 #appointmentActivity select{display:block;width:100%;min-height:44px;margin:8px 0}
 #appointmentActivity details:not([open]) .month{display:none}
+#settlements{margin:18px 0;padding:16px;border:1px solid #b4dfd9;border-radius:16px;color:#064f4c;background:#f5fcfa;overflow-wrap:anywhere}
+#settlements h4{font-size:19px;margin:0}
+#settlements p{margin:8px 0}
+#settlements dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,125px),1fr));gap:8px;margin:14px 0}
+#settlements dl div{background:white;padding:10px;border-radius:10px;border:1px solid #cbe7e2}
+#settlements dl div:last-child{background:#006b65;color:white}
+#settlements dt{font-size:14px}
+#settlements dd{font-size:18px;font-weight:700;margin:4px 0 0}
 #financeLines .month{padding:14px 0;border-bottom:1px solid #d5e7e5}
 .month progress{display:block;width:100%;height:14px;accent-color:#007e75}
 .month progress:last-of-type{accent-color:#52627d}
@@ -739,6 +747,33 @@ function renderReport(data){
   metric('Sales matched to receipts',data.matched);metric('Shop gross profit',data.profit);
   const s=data.summary;
   metric('Operating expenses',s.expenses);metric('Estimated net profit',s.net);
+  if(data.settlements){
+    const t=data.settlements,box=document.createElement('section');
+    box.id='settlements';
+    function add(parent,tag,value){
+      const el=document.createElement(tag);el.textContent=value;parent.append(el);return el;
+    }
+    add(box,'h4','Shop settlements');
+    const coverage=t.matched+' of '+t.orders+' fulfilled orders matched';
+    add(box,'p',t.orders?coverage:'No fulfilled orders in this period.');
+    rows.push([],['Simulated shop settlements by fulfilment date'],['Orders matched',t.matched,'Fulfilled',t.orders]);
+    if(t.orders&&t.matched===t.orders){
+      const grid=add(box,'dl','');
+      for(const [label,key] of [['Gross payments','gross'],['Refunds','refunds'],['Processing fees','fees'],['Net settlement','net']]){
+        const cell=add(grid,'div','');
+        add(cell,'dt',label);add(cell,'dd',pounds(t[key]));
+        rows.push([label,t[key]/100,'GBP']);
+      }
+      const stamp=new Date(t.oldest).toLocaleString('en-GB',{timeZone:'Europe/London'});
+      add(box,'p','Oldest snapshot · '+stamp+' UK');
+      rows.push(['Oldest snapshot (UK)',stamp]);
+    }else if(t.orders){
+      add(box,'strong','Totals unavailable until every order has a matching statement.');
+      rows.push(['Totals unavailable']);
+    }
+    add(box,'p','Practice snapshots only. No bank payout verified. These sales are already included in income.');
+    $('financeLines').append(box);
+  }
   if(data.performance){
     const p=data.performance,box=document.createElement('section');
     box.id='performance';

@@ -2,7 +2,7 @@
 // Server-side fixture only. No HTTP route, order updates or provider calls.
 const {createHash}=require('node:crypto');
 const {entitlement}=require('../commercial/subscription-entitlements.cjs');
-async function reviewOrder(db,auth,simulation,token,slug,id){
+async function reviewOrder(db,auth,simulation,token,slug,id,{saveSnapshot=false}={}){
   if(process.env.GCLOUD_PROJECT!=='demo-boustio-backend'||
      process.env.FIRESTORE_EMULATOR_HOST!=='127.0.0.1:8080'||
      process.env.FIREBASE_AUTH_EMULATOR_HOST!=='127.0.0.1:9099')throw Error('Emulator required');
@@ -19,8 +19,15 @@ async function reviewOrder(db,auth,simulation,token,slug,id){
        plan?.businessId!==slug||!entitlement(plan,slug,Date.now()).commercialAccess||!order.exists)
       throw Error('Unavailable');
     const {status,total,lines}=order.data();
-    return simulation.reconcileShop({uid:actor.uid,businessId:slug,active:true},
+    const result=simulation.reconcileShop({uid:actor.uid,businessId:slug,active:true},
       {businessId:slug,id:order.id,status,total,lines});
+    if(saveSnapshot){
+      if(status!=='fulfilled')throw Error('Fulfilled orders only');
+      tx.set(business.collection('practiceSettlements').doc(result.source),{
+        ...result,orderCreated:order.createTime.toMillis(),resolvedAt:order.data().resolvedAt,checkedAt:Date.now()
+      });
+    }
+    return result;
   });
 }
 module.exports={reviewOrder};
