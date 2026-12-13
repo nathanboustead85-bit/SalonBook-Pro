@@ -695,10 +695,10 @@ def subscriber_page(browser, width, height):
         if url == base + "/api/shop-preview?slug=" + slug:
             return route.fulfill(json={"slug": slug, "name": "Sample Cuts", "synthetic": True, "welcome": "Our salon favourites",
                 "acceptingOrders": False, "products": [
-                    {"id": "care", "name": "Hydrating shampoo", "description": "Gentle daily care · 250 ml", "category": "Hair care",
-                     "price": 1200, "inStock": True},
-                    {"id": "repair", "name": "Conditioner", "description": "Repair & shine", "category": "Treatments",
-                     "price": 950, "inStock": False}]})
+                    {"id": "repair", "picture": "tube", "name": "Conditioner", "description": "Repair & shine", "category": "Treatments",
+                     "price": 950, "inStock": False},
+                    {"id": "care", "featured": True, "picture": "pump", "name": "Hydrating shampoo", "description": "Gentle daily care · 250 ml", "category": "Hair care",
+                     "price": 1200, "inStock": True}]})
         for path, asset in assets.items():
             if url == base + path:
                 return route.fulfill(path=root / "shop" / asset)
@@ -714,11 +714,15 @@ def subscriber_page(browser, width, height):
     expect(page.locator("article").first).to_contain_text("£12.00")
     expect(page.locator("article").last).to_contain_text("Sold out")
     expect(page.locator("article").last).to_contain_text("Repair & shine")
+    expect(page.locator("article .photo svg")).to_have_count(2)
+    expect(page.locator("article").first.locator(".photo b")).to_have_text("Featured")
+    expect(page.locator("article").first.locator("svg text")).to_have_text("S")
     expect(page.locator("#welcome")).to_have_text("Our salon favourites")
     expect(page.locator("#category option")).to_have_count(3)
     page.select_option("#category", "Treatments")
     expect(page.locator("article")).to_have_count(1)
     expect(page.locator(".categoryTag")).to_have_text("Treatments")
+    expect(page.locator(".photo b")).to_have_count(0)
     page.check("#available")
     expect(page.locator("#products")).to_contain_text("No matches")
     page.click("#resetBrowse")

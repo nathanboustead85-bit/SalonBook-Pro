@@ -30,9 +30,13 @@ async function provision(tx,business,uid,firstSetup){
 
 const label=(v,max)=>clean(v,max)&&v===v.trim()&&!/[<>\u007f-\u009f\u202a-\u202e\u2066-\u2069]/.test(v);
 function product(p){
+  const picture=p!=null&&Object.hasOwn(p,'picture');
+  const featured=p!=null&&Object.hasOwn(p,'featured');
+  if(picture&&!['pump','dropper','tube','tin'].includes(p.picture))return false;
+  if(featured&&typeof p.featured!=='boolean')return false;
   const categorized=p!=null&&Object.hasOwn(p,'category');
   if(categorized&&(!label(p.category,32)||!p.category))return false;
-  return exact(p,['id','name','description','price','stock','visible',...(categorized?['category']:[])]) &&
+  return exact(p,['id','name','description','price','stock','visible',...(categorized?['category']:[]),...(picture?['picture']:[]),...(featured?['featured']:[])]) &&
     typeof p.id==='string' && /^[a-z0-9-]{1,40}$/.test(p.id) && clean(p.name,70) && p.name.trim().length>0 &&
     clean(p.description,250) && Number.isSafeInteger(p.price) && p.price>0 && p.price<=99999999 &&
     units(p.stock) && typeof p.visible==='boolean';
@@ -66,7 +70,8 @@ async function access(db,body,actor){
     if(!actor){
       if(!state.listed||profile.business.published!==true)return absent;
       return {status:200,body:{...summary,...(state.welcome?{welcome:state.welcome}:{}),products:state.products.filter(p=>p.visible).map(p=>({
-        id:p.id,name:p.name,...(p.category?{category:p.category}:{}),description:p.description,price:p.price,inStock:p.stock>0
+        id:p.id,name:p.name,...(p.picture?{picture:p.picture}:{}),...(p.featured?{featured:true}:{}),
+        ...(p.category?{category:p.category}:{}),description:p.description,price:p.price,inStock:p.stock>0
       }))}};
     }
     const orders=business.collection('practiceOrders');

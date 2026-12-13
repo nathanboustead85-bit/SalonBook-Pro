@@ -88,3 +88,7 @@ Within each isolated subscriber shop, search the listed product names and descri
 ## Individual storefront presentation
 
 The practice business owner can save or clear a plain-text welcome message of up to 160 characters. Authorised product editors can assign a single optional category of up to 32 characters per product. Existing untagged items remain available under All categories. The storefront builds its filter from visible products only. Filters combine with stock and search without modifying the basket. The shop revision protects against concurrent edits. No live publication, payment or cloud permission changes are part of this stage.
+
+## Featured products and packaging illustrations
+
+Practice product editors can choose a pump bottle, dropper, tube or tin with the business initial. Leaving the illustration blank preserves text-only cards. Featured items appear first within the filtered results in catalogue order. Explicit name and price sorting override featured placement. Visibility and stock rules still apply. The server accepts only the four illustration identifiers. User photo uploads and external image links remain unsupported.

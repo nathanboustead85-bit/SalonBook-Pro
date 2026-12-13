@@ -194,6 +194,11 @@ main button:disabled{color:#465f5e;background:#e2eeec}
 <label>Price (£) <input id="productPrice" type="number" min="0.01" max="999999.99" step="0.01" required></label>
 <label>Unit cost (£) · Optional, owner only<input id="productCost" type="number" min="0" max="999999.99" step="0.01"></label>
 <label>Stock <input id="productStock" type="number" min="0" max="9999" step="1" required></label>
+<label>Product illustration<select id="productPicture">
+<option value="">No illustration</option><option value="pump">Pump bottle</option>
+<option value="dropper">Dropper bottle</option><option value="tube">Tube</option><option value="tin">Tin</option>
+</select></label>
+<label><input id="productFeatured" type="checkbox"> Feature at the top of my shop</label>
 <label><input id="productVisible" type="checkbox"> List in preview</label>
 <button type="submit">Save product</button><button type="reset">Clear</button></form></section>
 <p role="status" id="shopStatus"></p><h3>Test appointments</h3><button id="refreshCalendar">Refresh appointments</button><p id="calendarStatus" role="status"></p><ul id="calendar"></ul></section><p id="status" role="status">Signed out</p></main><script>
@@ -254,13 +259,14 @@ async function loadShop(slug,params={action:'read'}){
     $('shopProducts').replaceChildren();
     for(const item of shop.products){
       const li=document.createElement('li'),edit=document.createElement('button');
-      li.textContent=item.name+' · £'+(item.price/100).toFixed(2)+' · '+item.stock+' units · '+(item.visible?'Listed':'Hidden');
+      li.textContent=item.name+(item.featured?' · Featured':'')+' · £'+(item.price/100).toFixed(2)+' · '+item.stock+' units · '+(item.visible?'Listed':'Hidden');
       edit.textContent='Edit';
       edit.onclick=()=>{
         editing=item.id;$('productCategory').value=item.category||'';$('productName').value=item.name;$('productInfo').value=item.description;
         const cost=shop.costs?.['p_'+item.id];
         $('productCost').value=cost==null?'':(cost/100).toFixed(2);
         $('productStock').value=item.stock;$('productPrice').value=(item.price/100).toFixed(2);
+        $('productPicture').value=item.picture||'';$('productFeatured').checked=!!item.featured;
         $('productVisible').checked=item.visible;$('productName').focus();
       };
       li.append(edit);$('shopProducts').append(li);
@@ -281,6 +287,8 @@ $('productForm').onsubmit=e=>{
     price:Math.round(Number($('productPrice').value)*100),stock:Number($('productStock').value),visible:$('productVisible').checked};
   const category=$('productCategory').value.trim();
   if(category)product.category=category;
+  if($('productPicture').value)product.picture=$('productPicture').value;
+  if($('productFeatured').checked)product.featured=true;
   const cost=$('productCost').value;
   loadShop(activeShop.slug,{action:'product',revision:activeShop.revision,product,unitCost:cost===''?null:Math.round(Number(cost)*100)});
 };

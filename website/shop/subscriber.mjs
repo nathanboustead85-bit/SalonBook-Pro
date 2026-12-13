@@ -8,6 +8,30 @@ function element(tag,value){
   el.textContent=value
   return el
 }
+// Static packaging silhouettes match the practice shops. Only text enters the label.
+const shapes=new Map([
+  ['pump','M84 47V27H96V12H132V18H103V27H116V47Z M80 42H120Q135 42 135 57V142Q135 157 120 157H80Q65 157 65 142V57Q65 42 80 42Z'],
+  ['tube','M58 22H142L125 144H75Z M75 144H125V158H75Z'],
+  ['tin','M35 98H165V144Q165 157 152 157H48Q35 157 35 144Z M32 74H168V100H32Z'],
+  ['dropper','M87 54V34A13 13 0 0 1 113 34V54Z M79 51H121V75H79Z M79 72H121Q134 72 134 85V144Q134 157 121 157H79Q66 157 66 144V85Q66 72 79 72Z']
+])
+function illustration(shape,index,name){
+  function svg(tag,attrs){
+    const node=document.createElementNS('http://www.w3.org/2000/svg',tag)
+    for(const [key,value] of Object.entries(attrs))node.setAttribute(key,value)
+    return node
+  }
+  const art=svg('svg',{viewBox:'0 0 200 180','aria-hidden':'true'})
+  const id='pack'+index,shade=svg('linearGradient',{id})
+  for(const [offset,color] of [[0,'#003639'],[.35,'#177c78'],[1,'#003639']])
+    shade.append(svg('stop',{offset,'stop-color':color}))
+  const label=svg('text',{x:100,y:124,'text-anchor':'middle',fill:'#004344','font-weight':700})
+  label.textContent=Array.from(name.trim())[0]?.toUpperCase()||'B'
+  art.append(shade,svg('ellipse',{cx:103,cy:159,rx:62,ry:6,fill:'#143e3826'}),
+    svg('path',{d:shapes.get(shape),fill:'url(#'+id+')',stroke:'#002d3044'}),
+    svg('rect',{x:75,y:101,width:50,height:34,rx:2,fill:'#fff9e9'}),label)
+  return art
+}
 function browse(products,cards){
   const query=byId('query'),sort=byId('sort'),available=byId('available')
   const category=byId('category')
@@ -18,6 +42,7 @@ function browse(products,cards){
   function update(){
     const words=query.value.trim().toLowerCase().split(/\s+/)
     const visible=entries.filter(e=>(!category.value||e.p.category===category.value)&&(!available.checked||e.p.inStock)&&words.every(word=>e.text.includes(word)))
+    if(sort.value==='default')visible.sort((a,b)=>Number(!!b.p.featured)-Number(!!a.p.featured))
     if(sort.value==='name')visible.sort((a,b)=>a.p.name.localeCompare(b.p.name,'en-GB'))
     if(sort.value==='low'||sort.value==='high'){
       const direction=sort.value==='low'?1:-1
@@ -53,9 +78,16 @@ async function load(){
     if(!response.ok)throw Error()
     const data=await response.json()
     if(data.synthetic!==true||data.slug!==slug||data.acceptingOrders!==false||!Array.isArray(data.products))throw Error()
-    const cards=data.products.map(item=>{
+    const cards=data.products.map((item,index)=>{
       const card=document.createElement('article')
       const price=(item.price/100).toLocaleString('en-GB',{style:'currency',currency:'GBP'})
+      if(shapes.has(item.picture)){
+        const photo=element('div','')
+        photo.className='photo'
+        photo.append(illustration(item.picture,index,data.name))
+        if(item.featured)photo.append(element('b','Featured'))
+        card.append(photo)
+      }else if(item.featured)card.append(element('strong','Featured'))
       if(item.category){
         const badge=element('span',item.category)
         badge.className='categoryTag'
