@@ -39,6 +39,11 @@ async function manual(db,actor,body){
     fields.push('source','version');
     if(typeof source!=='string'||!/^[a-f0-9]{64}$/.test(source)||!Number.isSafeInteger(version)||version<0)return invalid;
     if(action==='record'){
+      if(Object.hasOwn(body,'directCost')){
+        if(!owner)return denied;
+        if(body.directCost!==0&&!positive(body.directCost))return invalid;
+        fields.push('directCost');
+      }
       if(!exact(body,[...fields,'amount','method'])||!positive(amount)||!methods.includes(method))return invalid;
     }else if(action==='void'){
       if(!exact(body,[...fields,'reason'])||!['wrong_amount','wrong_method','wrong_sale','duplicate'].includes(reason))return invalid;
@@ -93,10 +98,12 @@ async function manual(db,actor,body){
       return {status:200,body:{synthetic:true,verified:false,slug,currency:'GBP',...result}};
     }
     const available=new Map();
+    const visits=new Map();
     for(const doc of appointments.docs){
       const a=doc.data();
       if(a.synthetic!==true||a.status!=='confirmed')continue;
       const id=hash(slug+':appointment:'+doc.id);
+      visits.set(id,a);
       available.set(id,{source:id,kind:'appointment',label:a.date+' · '+a.start+' · '+id.slice(0,6),amount:null});
     }
     for(const doc of orders.docs){
@@ -112,6 +119,18 @@ async function manual(db,actor,body){
       if(action==='record'&&(!sale||old?.active||sale.amount!==null&&amount!==sale.amount))return conflict;
       if(action==='void'&&!old?.active)return conflict;
       const row=action==='record'?{...sale,amount,method,active:true}:{...old,active:false,reason};
+      if(action==='record'){
+        if(sale.kind!=='appointment'&&Object.hasOwn(body,'directCost'))return invalid;
+        if(sale.kind==='appointment'){
+          const a=visits.get(source);
+          const capture=(list,id)=>{
+            const item=typeof id==='string'&&list?.find(v=>v.id===id);
+            return item?{id:item.id,name:item.name}:null;
+          };
+          row.attribution={service:capture(p.services,a.serviceId),professional:capture(p.staff,a.staffId),
+            cost:body.directCost??null};
+        }
+      }
       row.version=version+1;
       row.at=Date.now();
       const ref=ledger.doc(source);
@@ -127,7 +146,7 @@ async function manual(db,actor,body){
     }
     const choices=[...available.values()].map(s=>({...s,version:rows.get(s.source)?.version??0}));
     return {status:200,body:{slug,synthetic:true,verified:false,currency:'GBP',owner,write,choices,
-      byMethod,byKind,total:byKind.appointment+byKind.shop,rows:[...rows.values()].sort((a,b)=>b.at-a.at)}};
+      byMethod,byKind,total:byKind.appointment+byKind.shop,rows:[...rows.values()].map(({attribution,...receipt})=>receipt).sort((a,b)=>b.at-a.at)}};
   });
 }
 module.exports={manual};

@@ -136,3 +136,9 @@ An owner-supplied screenshot reports incomplete protection for the Boustio Websi
 ## Transaction activity and margin comparisons
 
 For a complete date range, the owner report compares counts and average values separately for appointment receipts and fulfilled orders. This helps distinguish changes in transaction volume from changes in spend. A receipt can be a deposit. Counts do not represent unique customers. Gross and estimated net margin changes use percentage points (pp). The CSV identifies each unit, preserves losses and leaves unavailable figures blank. Both periods use the same business records and VAT assumption.
+
+## Appointment receipts by service and professional
+
+The owner report groups the same receipts in two ways. Never add the two breakdowns. At recording time the server looks up service and professional IDs and names from the business's own booking and catalogue. Earlier receipts without attribution remain unassigned. Previous-period comparisons match IDs and include groups with no current receipts.
+
+Owners can enter a direct cost in pounds when recording a practice appointment payment. The owner-only analysis shows receipts less recorded costs. Missing costs make the group's contribution unavailable. Deposits, overheads, payroll and tax limit what this estimate represents. It does not change net profit or create expenses. Continue recording actual expenses separately. Voids remove receipts from both views.

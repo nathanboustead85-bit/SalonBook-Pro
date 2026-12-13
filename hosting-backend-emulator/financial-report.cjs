@@ -27,13 +27,28 @@ function period(orders,entries,from,to,expenses=[],vat='unknown'){
   const inside=day=>(!from||from<=day)&&(!to||day<=to);
   const receipts=new Map(entries.filter(row=>row.active).map(row=>[row.source,row]));
   const methods={},days={},products=new Map(),unmatched=[];
+  const services=new Map(),professionals=new Map();
+  function attribute(group,profile,row){
+    const id=profile?.id??null;
+    const bucket=group.get(id)??{id,name:profile?.name||'Unassigned',count:0,amount:0,cost:0};
+    bucket.count++;
+    bucket.amount+=row.amount;
+    const cost=row.attribution?.cost;
+    if(!Number.isSafeInteger(cost)||cost<0)bucket.cost=null;
+    else if(bucket.cost!==null)bucket.cost+=cost;
+    group.set(id,bucket);
+  }
   let appointmentCount=0,orderCount=0;
   let appointments=0,shopReceipts=0,sales=0,matched=0;
   const daily=day=>days[day]??={sales:0,receipts:0};
   for(const row of receipts.values()){
     const day=uk.format(row.at);
     if(!inside(day))continue;
-    if(row.kind==='appointment'){appointmentCount++;appointments+=row.amount;income(day,row.amount);}
+    if(row.kind==='appointment'){
+      appointmentCount++;appointments+=row.amount;income(day,row.amount);
+      attribute(services,row.attribution?.service,row);
+      attribute(professionals,row.attribution?.professional,row);
+    }
     else shopReceipts+=row.amount;
     methods[row.method]=(methods[row.method]??0)+row.amount;
     daily(day).receipts+=row.amount;
@@ -93,7 +108,9 @@ function period(orders,entries,from,to,expenses=[],vat='unknown'){
     appointmentShare:percent(appointments,summary.income),shopShare:percent(sales,summary.income),
     shopMargin:percent(profit,sales),netMargin:percent(summary.net,summary.income)
   };
-  return {vat,monthly,overheads,summary,performance,from,to,appointments,shopReceipts,receipts:appointments+shopReceipts,methods,sales,matched,unmatched,
+  const breakdown=map=>[...map.values()].map(r=>({...r,average:average(r.amount,r.count),
+    contribution:r.cost===null?null:r.amount-r.cost})).sort((a,b)=>b.amount-a.amount);
+  return {services:breakdown(services),professionals:breakdown(professionals),vat,monthly,overheads,summary,performance,from,to,appointments,shopReceipts,receipts:appointments+shopReceipts,methods,sales,matched,unmatched,
     profit,items,
     days:Object.keys(days).sort().map(day=>({day,...days[day]}))};
 }
@@ -107,6 +124,13 @@ function report(orders,entries,from,to,expenses=[],vat='unknown'){
   if(start-length*day<Date.parse('0001-01-01'))return current;
   const iso=offset=>new Date(start+offset*day).toISOString().slice(0,10);
   const previous=calculate(iso(-length),iso(-1));
+  for(const key of ['services','professionals']){
+    const prior=new Map(previous[key].map(r=>[r.id,r]));
+    const seen=new Set(current[key].map(r=>r.id));
+    for(const row of current[key])row.prior=prior.get(row.id)?.amount??0;
+    for(const row of previous[key])if(!seen.has(row.id))
+      current[key].push({id:row.id,name:row.name,prior:row.amount,count:0,amount:0,average:null,cost:0,contribution:0});
+  }
   const metrics=r=>({income:r.summary.income,appointments:r.appointments,sales:r.sales,
     profit:r.profit,expenses:r.summary.expenses,net:r.summary.net,average:r.performance.average});
   const before=metrics(previous);

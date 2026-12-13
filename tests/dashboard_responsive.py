@@ -357,6 +357,8 @@ def premium_controls(browser, width, height):
                                net=1352 if overheads else 2352)
                 assert body["from"] == "2026-12-01" and body["to"] == "2026-12-13"
                 return route.fulfill(json={**body, "synthetic": True, "verified": False, "currency": "GBP",
+                    "services":[dict(name="=Cut",count=1,amount=2550,average=2550,cost=550,contribution=2000,prior=2520)],
+                    "professionals":[dict(name="Sam",count=1,amount=2550,average=2550,cost=550,contribution=2000,prior=2520)],
                     "performance": dict(appointmentCount=1, orderCount=2, appointmentAverage=2550, orderAverage=2800, average=2717, appointmentShare=31.29, shopShare=68.71, shopMargin=20.71, netMargin=16.59 if overheads else 28.86),
                     "summary": monthly, "monthly": [monthly], "overheads": overheads,
                     "comparison": {"from":"2026-11-18","to":"2026-11-30",
@@ -389,7 +391,7 @@ def premium_controls(browser, width, height):
             row = {**sale, "active": active, "version": 1 if active else 2, "method": "square",
                    "at": 1799000000000, "reason": "wrong_method"}
             return route.fulfill(json=dict(slug=slug, synthetic=True, verified=False, currency="GBP",
-                owner=True, write=True, choices=[] if active else [sale], total=total,
+                owner=True, write=True, choices=[] if active else [sale,dict(source='b'*64,label='Visit',kind='appointment',amount=None,version=0)], total=total,
                 rows=[] if action == "read" else [row], byKind=dict(appointment=0, shop=total),
                 byMethod={"square": total} if active else {}))
         if url == base + "/business-setup/import.mjs":
@@ -632,7 +634,12 @@ def premium_controls(browser, width, height):
     expect(page.locator("#billState")).to_have_text("Free trial")
     assert actions == ["overview", "recover", "cancel", "resume"]
     page.click("#manualOpen")
+    page.select_option("#manualSale", "b"*64)
+    expect(page.locator("#directCost")).to_be_visible()
+    page.fill("#directCost", "5.50")
     page.select_option("#manualSale", "a"*64)
+    expect(page.locator("#directCost")).to_be_hidden()
+    expect(page.locator("#directCost")).to_have_value("")
     page.select_option("#manualMethod", "square")
     expect(page.locator("#manualAmount")).to_have_value("36.00")
     assert page.locator("#manualAmount").evaluate("e => e.readOnly")
@@ -656,6 +663,11 @@ def premium_controls(browser, width, height):
     page.click("#financeForm button")
     expect(page.locator("#financeStats")).to_contain_text("£61.50")
     expect(page.locator("#financeLines")).to_contain_text("£11.60")
+    expect(page.locator(".appointmentBreakdown")).to_have_count(2)
+    expect(page.locator(".appointmentBreakdown").first).to_contain_text("Contribution £20.00")
+    expect(page.locator(".appointmentBreakdown").last).to_contain_text("Sam · £25.50")
+    expect(page.locator(".appointmentBreakdown").last).to_contain_text("Change +£0.30")
+    page.locator(".appointmentBreakdown").first.screenshot(path=out / f"services-{width}.png")
     expect(page.locator("#performance")).to_contain_text("Average transaction · £27.17")
     expect(page.locator("#performance")).to_contain_text("£56.00 · 68.71%")
     expect(page.locator("#performance")).to_contain_text("Shop gross margin · 20.71%")
@@ -690,6 +702,7 @@ def premium_controls(browser, width, height):
     csv = export.value.path().read_text()
     assert '"Average order value","GBP",28,40,-12,"GBP"' in csv
     assert '"Shop gross margin","%",20.71,15.25,5.46,"percentage points"' in csv
+    assert "'=Cut" in csv and '"Sam",1,25.5,25.5,5.5,20,25.2,0.3' in csv
     assert "Income share %" in csv and '"Fulfilled orders",2,56,28,68.71' in csv
     assert "Previous period" in csv and ",56,40,16,40" in csv and "2026-11-30" in csv
     assert "Gross margin %" in csv and ",2,20,8.4,11.6,58" in csv

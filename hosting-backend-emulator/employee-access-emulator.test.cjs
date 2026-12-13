@@ -454,6 +454,8 @@ test('customer booking and employee calendar enforce independent identities and 
         await member.update({active:true,grants:['PAYMENTS_READ']});
         await payments(staff,403,record);
         await member.update({grants:['PAYMENTS_READ','PAYMENTS_RECORD']});
+        await payments(staff,403,{...record,directCost:0});
+        await payments(owner,400,{...record,directCost:100});
         const result=await payments(staff,200,record);
         assert.equal(result.verified,false);
         assert.equal(result.total,3600);
@@ -479,7 +481,10 @@ test('customer booking and employee calendar enforce independent identities and 
         const booking=(await payments(owner,200)).choices.find(c=>c.kind==='appointment');
         const cash={...record,method:'cash',source:booking.source,amount:2550};
         await payments(owner,400,{...cash,amount:-1});
-        const totals=await payments(owner,200,cash);
+        await payments(owner,400,{...cash,directCost:-1});
+        await payments(owner,400,{...cash,serviceId:'forged'});
+        const totals=await payments(owner,200,{...cash,directCost:550});
+        assert.ok(totals.rows.every(row=>!Object.hasOwn(row,'attribution')));
         assert.deepEqual(totals.byKind,{appointment:2550,shop:3600});
         assert.equal(totals.total,6150);
         const imported=(await ref.collection('appointments').where('status','==','confirmed').get()).docs.find(d=>d.data().batch);
@@ -494,6 +499,9 @@ test('customer booking and employee calendar enforce independent identities and 
         await payments(owner,400,{...report,from:'2026-12-13',to:'2026-12-12'});
         const figures=await payments(owner,200,report);
         assert.equal(figures.receipts,6150);
+        assert.equal(figures.services[0].contribution,2000);
+        assert.equal(figures.professionals[0].amount,2550);
+        assert.deepEqual((await payments(other,200,{...report,slug:second})).services,[]);
         assert.equal(figures.sales,3600);
         assert.equal(figures.matched,3600);
         assert.equal(figures.profit,null);
@@ -1070,4 +1078,25 @@ test('previous performance uses the preceding UK dates and preserves losses, zer
   assert.equal(r.performance.appointmentAverage,200);
   assert.equal(report([order],entries,'2026-10-26','').comparison,undefined);
   assert.equal(report([order],entries,'2026-10-26','2026-10-26').comparison.previousPerformance.netMargin,null);
+});
+
+test('appointment attribution keeps unknown costs and prior-only professionals distinct',()=>{
+  const {report}=require('./financial-report.cjs');
+  const at=Date.parse('2026-12-02T12:00Z');
+  const service={id:'cut',name:'Cut'};
+  const receipt=(source,professional,cost)=>({source,at,kind:'appointment',active:true,amount:500,
+    attribution:{service,professional:{id:professional,name:professional},cost}});
+  const entries=[receipt('a','Sam',0),receipt('b','Jo',700),{...receipt('c','Pat',10),at:at-86400000},
+    {...receipt('d','Sam',50),active:false},{source:'old',at,kind:'appointment',amount:200,active:true}];
+  const r=report([],entries,'2026-12-02','2026-12-02',[],'none');
+  assert.equal(r.services[0].contribution,300);
+  assert.equal(r.services[0].prior,500);
+  assert.equal(r.services[1].name,'Unassigned');
+  assert.equal(r.services[1].contribution,null);
+  assert.equal(r.professionals.find(p=>p.name==='Jo').contribution,-200);
+  assert.equal(r.professionals.find(p=>p.name==='Pat').amount,0);
+  assert.equal(r.professionals.reduce((sum,p)=>sum+p.amount,0),r.appointments);
+  assert.equal(r.summary.net,1200);
+  entries[1].attribution.cost=null;
+  assert.equal(report([],entries,'','').services[0].contribution,null);
 });

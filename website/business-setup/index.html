@@ -190,6 +190,8 @@ main button:disabled{color:#465f5e;background:#e2eeec}
 <form id="manualForm" hidden>
 <label>Appointment or order<select id="manualSale" required></select></label>
 <label>Payment method<select id="manualMethod" required></select></label>
+<div id="directCostField" hidden><label>Direct cost for this appointment (£, optional)<input type="number" id="directCost" min="0" max="999999.99" step="0.01"></label>
+<p>For contribution analysis only. Leave blank if unknown. This does not record an expense.</p></div>
 <label>Amount received (£)<input type="number" id="manualAmount" min="0.01" max="999999.99" step="0.01" required></label>
 <button>Record payment</button></form>
 <h4>Payment records</h4><ul id="manualRows"></ul></div></section>
@@ -541,6 +543,8 @@ function renderManual(data){
   const selected=()=>data.choices.find(s=>s.source===$('manualSale').value);
   $('manualSale').onchange=()=>{
     const amount=selected()?.amount;
+    $('directCostField').hidden=!data.owner||selected()?.kind!=='appointment';
+    $('directCost').value='';
     $('manualAmount').readOnly=amount!=null;
     $('manualAmount').value=amount==null?'':(amount/100).toFixed(2);
   };
@@ -550,6 +554,7 @@ function renderManual(data){
     e.preventDefault();
     const sale=selected();
     if(sale)manualRequest({action:'record',source:sale.source,version:sale.version,
+      ...(! $('directCostField').hidden&&$('directCost').value!==''?{directCost:Math.round($('directCost').valueAsNumber*100)}:{}),
       amount:Math.round(Number($('manualAmount').value)*100),method:$('manualMethod').value});
   };
   $('manualRows').replaceChildren();
@@ -768,6 +773,35 @@ function renderReport(data){
   line(['Unmatched sales','',pounds(data.sales-data.matched)]);
   for(const item of data.unmatched)line([item.day,item.ref,pounds(item.amount)]);
   const margin=item=>!item.missing&&item.profit!=null&&item.sales>0?Number((100*item.profit/item.sales).toFixed(2)):null;
+  if(data.services?.length||data.professionals?.length){
+    const note=document.createElement('p');
+    note.textContent='Two views of the same appointment receipts, including deposits. Contribution is receipts less recorded direct costs. It excludes overheads and does not change the net estimate.';
+    $('financeLines').append(note);
+    for(const [title,records] of [['Receipts by service',data.services],['Receipts by professional',data.professionals]]){
+      const section=document.createElement('section');
+      section.className='appointmentBreakdown';
+      const heading=document.createElement('h4');
+      heading.textContent=title;section.append(heading);
+      rows.push([],[title],['Name','Receipts','Amount GBP','Average GBP','Direct cost GBP','Contribution GBP','Previous GBP','Change GBP']);
+      const money=n=>n==null?'':n/100;
+      for(const r of records){
+        const row=document.createElement('div'),name=document.createElement('strong'),detail=document.createElement('p');
+        row.className='month';
+        name.textContent=r.name+' · '+pounds(r.amount);
+        detail.textContent=r.count+' receipt'+(r.count===1?'':'s')+' · Average '+pounds(r.average)+' · Direct cost '+pounds(r.cost)+' · Contribution '+pounds(r.contribution);
+        row.append(name,detail);
+        const change=r.prior==null?null:r.amount-r.prior;
+        if(change!==null){
+          const trend=document.createElement('small');
+          trend.textContent='Previous '+pounds(r.prior)+' · Change '+(change>0?'+':'')+pounds(change);
+          row.append(trend);
+        }
+        section.append(row);
+        rows.push([r.name,r.count,money(r.amount),money(r.average),money(r.cost),money(r.contribution),money(r.prior),money(change)]);
+      }
+      $('financeLines').append(section);
+    }
+  }
   heading('Products by fulfilment date',['Product','Units','Sales','Cost','Gross profit','Gross margin']);
   for(const item of data.items)line([item.name,item.units+' units','Sales '+pounds(item.sales),
     item.missing?item.missing+' units missing cost':'Cost '+pounds(item.cost),'Profit '+pounds(item.profit),margin(item)==null?'Margin unavailable':'Gross margin '+margin(item)+'%']);
