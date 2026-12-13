@@ -22,12 +22,18 @@ function verify(raw,header,secret,now){
 }
 
 // The fixture is server-owned. Never construct it from a client request.
-function simulation({businessId,owner,account,customer,billingSecret,connectSecret,clock=Date.now}){
+function simulation(options){
+  return engine(options,emptyState());
+}
+function emptyState(){
+  return {jobs:new Map(),seen:new Map(),refundIds:new Set(),audit:[],trial:null};
+}
+function engine({businessId,owner,account,customer,billingSecret,connectSecret,clock=Date.now},state){
   const plan=sandboxCheckout(businessId);
   check(valid(owner)&&valid(account)&&account.startsWith('acct_')&&valid(customer)&&customer.startsWith('cus_'));
   check([billingSecret,connectSecret].every(s=>Buffer.isBuffer(s)&&s.length>=32)&&!billingSecret.equals(connectSecret));
-  const jobs=new Map(),seen=new Map(),refundIds=new Set(),audit=[];
-  let trial=null;
+  const {jobs,seen,refundIds,audit}=state;
+  let trial=state.trial;
   function authorise(actor,permission){
     check(actor?.businessId===businessId&&valid(actor.uid)&&actor.active===true);
     check(actor.uid===owner||(permission!=='billing'&&actor.role==='EMPLOYEE'&&
@@ -41,7 +47,7 @@ function simulation({businessId,owner,account,customer,billingSecret,connectSecr
     check(['subscribe','cancel','payment_method_update','invoice_history'].includes(action));
     if(action==='subscribe'){
       if(!trial){
-        trial=startTrial(null,businessId,clock());
+        state.trial=trial=startTrial(null,businessId,clock());
         record('billing',customer,'trial',actor.uid);
       }
       check(!trial.cancelAtEnd);
@@ -52,7 +58,7 @@ function simulation({businessId,owner,account,customer,billingSecret,connectSecr
     }
     check(trial);
     if(action==='cancel'&&!trial.cancelAtEnd){
-      trial=cancel(trial,clock());
+      state.trial=trial=cancel(trial,clock());
       record('billing',customer,'cancel_at_period_end',actor.uid);
     }
     return {simulation:true,endpoint:'/v1/billing_portal/sessions',customer,action};
@@ -175,4 +181,59 @@ function simulation({businessId,owner,account,customer,billingSecret,connectSecr
   }
   return {billing,prepare,bind,receive,refund,report};
 }
-module.exports={simulation,verifyTestEvent:verify};
+// One private SQLite file per synthetic tenant. Only initialise a new file explicitly.
+// The MAC authenticates the tenant and state before deserialisation. No event bodies,
+// webhook signing secrets or storage keys are part of the persisted state.
+function persistentSimulation(options,file,storageKey,{create=false}={}){
+  const {DatabaseSync}=require('node:sqlite');
+  const {serialize,deserialize}=require('node:v8');
+  const fs=require('node:fs');
+  const config={...options};
+  engine(config,emptyState());
+  check(Buffer.isBuffer(storageKey)&&storageKey.length===32&&
+    !storageKey.equals(config.billingSecret)&&!storageKey.equals(config.connectSecret));
+  const key=Buffer.from(storageKey);
+  const scope=JSON.stringify(['boustio-fixture-v1',config.businessId,config.owner,config.account,config.customer]);
+  const sign=bytes=>createHmac('sha256',key).update(scope).update(bytes).digest();
+  check(typeof file==='string'&&require('node:path').isAbsolute(file));
+  if(create)fs.closeSync(fs.openSync(file,'wx',0o600));
+  const stat=fs.lstatSync(file);
+  check(stat.isFile()&&(stat.mode&0o077)===0);
+  const db=new DatabaseSync(file);
+  function read(){
+    const row=db.prepare('SELECT payload, mac FROM fixture WHERE id=1').get();
+    check(row&&row.mac.length===32&&timingSafeEqual(sign(row.payload),row.mac));
+    return deserialize(Buffer.from(row.payload));
+  }
+  try{
+    db.exec('PRAGMA busy_timeout=3000; PRAGMA synchronous=FULL;');
+    if(create){
+      db.exec('CREATE TABLE fixture(id INTEGER PRIMARY KEY CHECK(id=1),payload BLOB NOT NULL,mac BLOB NOT NULL) STRICT');
+      const payload=serialize(emptyState());
+      db.prepare('INSERT INTO fixture VALUES(1,?,?)').run(payload,sign(payload));
+    }
+    read();
+  }catch(error){db.close();throw error;}
+  function run(method,args){
+    db.exec(method==='report'?'BEGIN':'BEGIN IMMEDIATE');
+    try{
+      const state=read();
+      const result=engine(config,state)[method](...args);
+      if(method!=='report'){
+        const payload=serialize(state);
+        check(db.prepare('UPDATE fixture SET payload=?,mac=? WHERE id=1').run(payload,sign(payload)).changes===1);
+      }
+      db.exec('COMMIT');
+      return result;
+    }catch(error){
+      db.exec('ROLLBACK');
+      throw error;
+    }
+  }
+  const api={close(){db.close();key.fill(0);}};
+  for(const method of ['billing','prepare','bind','receive','refund','report']){
+    api[method]=(...args)=>run(method,args);
+  }
+  return api;
+}
+module.exports={simulation,persistentSimulation,verifyTestEvent:verify};

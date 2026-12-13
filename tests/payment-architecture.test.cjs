@@ -144,3 +144,96 @@ test('Shop partial refunds reconcile only signed outcomes and reserve the outsta
   assert.throws(()=>request('fourth',1));
   assert.equal(app.report(owner,'billing').history.length,0);
 });
+
+const {persistentSimulation}=require('../commercial/stripe-simulation.cjs');
+const fs=require('node:fs');
+const path=require('node:path');
+function diskFixture(t){
+  const dir=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'boustio-fixture-'));
+  const file=path.join(dir,'simulation.db');
+  const storage=randomBytes(32);
+  const config={businessId:'A',account:'acct_A',customer:'cus_A',owner:'owner',
+    connectSecret:randomBytes(32),billingSecret:randomBytes(32),clock:()=>1800000000000};
+  const handles=new Set();
+  t.after(()=>{
+    for(const handle of handles)handle.close();
+    fs.rmSync(dir,{recursive:true,force:true});
+  });
+  function open(create=false){
+    const app=persistentSimulation(config,file,storage,{create});
+    handles.add(app);
+    return app;
+  }
+  function deliver(app,event){
+    const raw=Buffer.from(JSON.stringify({livemode:false,account:'acct_A',...event}));
+    const mac=createHmac('sha256',config.connectSecret).update('1800000000.').update(raw).digest('hex');
+    return app.receive('connect',raw,'t=1800000000,v1='+mac);
+  }
+  return {file,storage,config,open,deliver};
+}
+
+test('Restart recovers signed events, a pending partial refund and separate Billing state',t=>{
+  const {file,storage,config,open,deliver}=diskFixture(t);
+  const app=open(true);
+  const plan=app.billing(owner,'subscribe');
+  const original=app.prepare(owner,snapshot);
+  app.bind(owner,'sale','pi_sale');
+  const paid={id:'evt_sale',type:'payment_intent.succeeded',data:{object:{id:'pi_sale',currency:'gbp',
+    amount:2499,amount_received:2499,status:'succeeded',metadata:{reference:'sale'}}}};
+  assert.equal(deliver(app,paid),'paid');
+  // A separate process exits immediately after reserving a refund, without closing the DB.
+  const input=Buffer.from(JSON.stringify([file,storage.toString('hex'),
+    config.billingSecret.toString('hex'),config.connectSecret.toString('hex')]));
+  const child=require('node:child_process').spawnSync(process.execPath,['-e',`
+    const {persistentSimulation}=require('./commercial/stripe-simulation.cjs');
+    const input=Buffer.alloc(Number(process.argv[1]));
+    for(let n=0;n<input.length;){
+      const count=require('node:fs').readSync(0,input,n,input.length-n,null);
+      if(!count)throw Error('Incomplete fixture');
+      n+=count;
+    }
+    const [file,key,b,c]=JSON.parse(input.toString());
+    const app=persistentSimulation({businessId:'A',owner:'owner',customer:'cus_A',account:'acct_A',
+      billingSecret:Buffer.from(b,'hex'),connectSecret:Buffer.from(c,'hex')},file,Buffer.from(key,'hex'));
+    const req=app.refund({uid:'owner',businessId:'A',active:true},'sale','part',500);
+    require('node:fs').writeSync(1,req.idempotencyKey);
+    process.exit(0);
+  `,String(input.length)],{cwd:path.resolve(__dirname,'..'),input,timeout:5000});
+  assert.equal(child.status,0,child.stderr.toString());
+  const next=open();
+  assert.deepEqual(next.billing(owner,'subscribe'),plan);
+  assert.deepEqual(next.prepare(owner,snapshot),original);
+  assert.equal(deliver(next,paid),'duplicate');
+  assert.throws(()=>deliver(next,{...paid,type:'payment_intent.payment_failed'}));
+  assert.throws(()=>next.refund(owner,'sale','part',501));
+  assert.throws(()=>app.refund(owner,'sale','other',500));
+  const refund=next.refund(owner,'sale','part',500);
+  assert.equal(refund.idempotencyKey,child.stdout.toString());
+  assert.equal(app.report(owner,'connect').pendingRefundMinor,500);
+  const event={id:'evt_refund',type:'refund.updated',data:{object:{id:'re_part',currency:'gbp',
+    payment_intent:'pi_sale',amount:500,status:'succeeded',metadata:refund.metadata}}};
+  assert.equal(deliver(next,event),'partially_refunded');
+  const recovered=open();
+  assert.equal(deliver(recovered,event),'duplicate');
+  assert.equal(recovered.report(owner,'connect').netBeforeFeesMinor,1999);
+  assert.equal(recovered.report(owner,'billing').paidMinor,0);
+  assert.equal(recovered.report(owner,'connect').history.filter(x=>x.status==='refund_requested').length,1);
+});
+
+test('Persistent simulation refuses missing, replaced, cross-account and corrupt state',t=>{
+  const {file,storage,config,open}=diskFixture(t);
+  assert.throws(()=>open());
+  const app=open(true);
+  app.prepare(owner,snapshot);
+  assert.throws(()=>open(true));
+  for(const patch of [{account:'acct_B'},{businessId:'B'},{owner:'other'},{customer:'cus_B'}])
+    assert.throws(()=>persistentSimulation({...config,...patch},file,storage));
+  assert.throws(()=>persistentSimulation(config,file,randomBytes(32)));
+  const bytes=fs.readFileSync(file);
+  for(const secret of [storage,config.billingSecret,config.connectSecret])assert.equal(bytes.includes(secret),false);
+  const db=new (require('node:sqlite').DatabaseSync)(file);
+  db.exec('UPDATE fixture SET payload=zeroblob(20)');
+  db.close();
+  assert.throws(()=>app.report(owner,'connect'));
+  assert.throws(()=>open());
+});

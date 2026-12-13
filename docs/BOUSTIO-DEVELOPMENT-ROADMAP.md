@@ -180,4 +180,8 @@ If the order response is lost, the subscriber storefront keeps the basket, metho
 
 The in-memory contract permits one outstanding refund per payment. Reuse the operation ID and amount after a lost response. A signed successful fixture changes the refunded amount. A failed or cancelled outcome releases the reservation and a deliberate new attempt needs a new operation ID. The Connect report separates pending, refunded and remaining refundable pennies from gross payments and net before fees. Subscription invoices remain separate.
 
-This fixture cannot recover after process restart. Durable storage, authenticated Stripe test deliveries, real provider status reconciliation and connection to the shop order ledger are still required before operational use.
+### Isolated restart recovery
+
+The default simulation remains in memory. The optional persistentSimulation fixture uses Node SQLite with a private local file per synthetic business. Initialise a fresh file explicitly and supply a separate 32-byte integrity key on every open. A transaction saves requests, reservations, audit history, event digests and balances together before returning. Retry with the original operation ID after an interruption. A missing or invalid file requires investigation. Never initialise a replacement as an automatic recovery step.
+
+The fixture authenticates snapshots but does not encrypt them or detect rollback to an older valid copy. Use synthetic data only. This local test does not establish production durability. Provider sandbox deliveries, durable webhook intake for out-of-order events, settlement reconciliation and connection to the shop order ledger remain outstanding.
