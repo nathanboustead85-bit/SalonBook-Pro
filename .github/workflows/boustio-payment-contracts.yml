@@ -1,0 +1,24 @@
+name: Boustio payment contracts
+on:
+  push:
+    branches: [boustio-release-integration]
+    paths:
+      - 'commercial/**'
+      - 'tests/payment-architecture.test.cjs'
+      - '.github/workflows/boustio-payment-contracts.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  payment-fixtures:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify billing and direct charge fixtures offline
+        run: node --test tests/payment-architecture.test.cjs
