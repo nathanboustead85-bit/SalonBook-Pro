@@ -191,7 +191,44 @@ form.onsubmit=async event=>{
 }
 const tracking=byId('tracking'),lookup=byId('lookup'),receipts=byId('receipts')
 let generation=0,timeout
+const rewards=byId('myRewards')
+function clearRewards(){
+  rewards.hidden=true
+  rewards.replaceChildren()
+}
+async function showRewards(current,idToken,request={action:'myRewards'}){
+  const valid=()=>current===generation&&tracking.open
+  if(!valid())return
+  rewards.hidden=false
+  rewards.textContent='Checking practice rewards…'
+  try{
+    const response=await post('/api/business-shop',{slug,...request},
+      {Authorization:'Bearer '+idToken,'X-Boustio-Synthetic':'emulator-test'})
+    if(!response.ok)throw Error()
+    const data=await response.json()
+    if(!valid())return
+    if(data.slug!==slug||data.synthetic!==true||data.acceptingOrders!==false||
+       typeof data.active!=='boolean'||!Number.isSafeInteger(data.revision))throw Error()
+    const {active,revision,balance,reward,vipAt,earned,vip}=data
+    const action=element('button',active?'Leave practice rewards':'Join practice rewards')
+    action.onclick=()=>showRewards(current,idToken,{action:active?'leaveRewards':'joinRewards',revision})
+    rewards.replaceChildren(element('h2','My rewards'))
+    if(active){
+      const heading=balance<0?'Shortfall of '+(-balance)+' points':balance+(balance===1?' point':' points')+' available'
+      rewards.append(element('strong',heading+(vip?' · VIP':'')),
+        element('p',earned+' attended · VIP at '+vipAt+' visits'),
+        element('p',balance>=reward?'Practice reward ready · '+reward+' points':'Points needed for a reward · '+(reward-balance)),
+        element('p','Leaving hides your balance. Visit and reward records stay on file.'))
+    }else{
+      rewards.append(element('p','See points from past and future attended visits at this business. One point per visit. No real discounts or marketing.'))
+    }
+    rewards.append(action)
+  }catch{
+    if(valid())rewards.textContent='Rewards unavailable. Sign in again to check your membership.'
+  }
+}
 function clearHistory(){
+  clearRewards()
   generation++
   clearTimeout(timeout)
   receipts.replaceChildren()
@@ -199,7 +236,7 @@ function clearHistory(){
   lookup.querySelector('button').disabled=false
 }
 tracking.ontoggle=()=>{if(!tracking.open)clearHistory()}
-lookup.oninput=()=>{generation++;receipts.replaceChildren();lookup.querySelector('button').disabled=false}
+lookup.oninput=()=>{generation++;clearRewards();receipts.replaceChildren();lookup.querySelector('button').disabled=false}
 function receiptCard(order,name){
   const card=document.createElement('section')
   const date=n=>new Date(n).toLocaleString('en-GB',{timeZone:'Europe/London'})+' UK'
@@ -244,6 +281,7 @@ lookup.onsubmit=async event=>{
     receipts.replaceChildren(...data.history.map(order=>receiptCard(order,data.name)))
     if(!data.history.length)receipts.textContent='No orders at this shop yet.'
     timeout=setTimeout(clearHistory,120000)
+    void showRewards(current,idToken)
   }catch{if(current===generation)receipts.textContent='Unable to load orders. Check your test sign-in.'}
   finally{if(current===generation)lookup.querySelector('button').disabled=false}
 }

@@ -843,6 +843,15 @@ def subscriber_page(browser, width, height):
                 json={"idToken": "practice"})
         if url == base + "/api/business-shop":
             payload = route.request.post_data_json
+            if payload["action"] in ("myRewards", "joinRewards", "leaveRewards"):
+                action = payload["action"]
+                assert route.request.headers["authorization"] == "Bearer practice"
+                assert payload["slug"] == slug
+                rev = ["myRewards", "joinRewards", "leaveRewards"].index(action)
+                if rev:
+                    assert payload["revision"] == rev - 1
+                return route.fulfill(json=dict(slug=slug, synthetic=True, acceptingOrders=False,
+                    revision=rev, active=rev == 1, earned=12, vip=True, vipAt=10, balance=7, reward=5))
             if payload["action"] == "history":
                 assert payload == {"action": "history", "slug": slug}
                 assert route.request.headers["authorization"] == "Bearer practice"
@@ -945,7 +954,14 @@ def subscriber_page(browser, width, height):
     assert "Order total £12.00" in receipt and "No payment collected" in receipt
     assert "buyer@example.test" not in receipt
     page.screenshot(path=out / f"receipt-{width}.png", full_page=True)
+    page.get_by_text("Join practice rewards", exact=True).click()
+    expect(page.locator("#myRewards")).to_contain_text("7 points available · VIP")
+    layout(page,width)
+    page.locator("#myRewards").screenshot(path=out / f"customer-rewards-{width}.png")
+    page.get_by_text("Leave practice rewards", exact=True).click()
+    expect(page.locator("#myRewards")).to_contain_text("Join practice rewards")
     page.click("#tracking summary")
+    expect(page.locator("#myRewards")).to_be_empty()
     expect(page.locator("#receipts")).to_be_empty()
     with_photo = True
     page.reload()

@@ -104,19 +104,8 @@ async function manual(db,actor,body){
     if([appointments,orders,entries].some(s=>s.size>500))return {status:503};
     let activity,customerVisits,reportDay;
     if(['attendance','report','loyalty','redeem','setRewards'].includes(action)){
-      const {activity:build,minute}=require('./appointment-activity.cjs');
-      const today=new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/London',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
-      const register=business.collection('practiceAttendance');
-      const visits=appointments.docs.map(doc=>{
-        const a=doc.data();
-        if(a.synthetic===true&&a.status==='confirmed'&&require('./financial-report.cjs').date(a.date)&&
-          a.date<today&&minute(a.start)<minute(a.end)){
-          const key=hash(JSON.stringify([slug,doc.id,doc.createTime.toMillis(),a.revision,a.staffId,a.serviceId,a.date,a.start,a.end]));
-          return {...a,key};
-        }
-        return {...a,key:null};
-      });
-      const past=visits.filter(a=>a.key);
+      const {activity:build}=require('./appointment-activity.cjs');
+      const {today,register,visits,past}=visitRegister(business,appointments);
       if(action==='attendance'){
         if(!past.some(a=>a.key===body.key))return conflict;
         const ref=register.doc(body.key),old=(await tx.get(ref)).data();
@@ -126,14 +115,7 @@ async function manual(db,actor,body){
         tx.set(ref,value);
         return {status:200,body:{slug,synthetic:true,version:value.version}};
       }
-      if(past.length){
-        const saved=await tx.getAll(...past.map(a=>register.doc(a.key)));
-        const byKey=new Map(saved.map(d=>[d.id,d.data()]));
-        for(const a of past){
-          const value=byKey.get(a.key);
-          a.outcome=value?.outcome??'unknown';a.version=value?.version??0;
-        }
-      }
+      await loadOutcomes(tx,register,past);
       if(action==='loyalty'||action==='redeem'||action==='setRewards')
         return require('./practice-loyalty.cjs').loyalty(tx,business,actor,body,past);
       activity=build(p,visits,body.from,body.to);
@@ -206,3 +188,41 @@ async function manual(db,actor,body){
   });
 }
 module.exports={manual};
+
+function visitRegister(business,appointments){
+  const slug=business.id;
+  const {minute}=require('./appointment-activity.cjs');
+  const today=new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/London',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+  const register=business.collection('practiceAttendance');
+  const visits=appointments.docs.map(doc=>{
+    const a=doc.data();
+    if(a.synthetic===true&&a.status==='confirmed'&&require('./financial-report.cjs').date(a.date)&&
+      a.date<today&&minute(a.start)<minute(a.end)){
+      const key=hash(JSON.stringify([slug,doc.id,doc.createTime.toMillis(),a.revision,a.staffId,a.serviceId,a.date,a.start,a.end]));
+      return {...a,key};
+    }
+    return {...a,key:null};
+  });
+  const past=visits.filter(a=>a.key);
+  return {today,register,visits,past};
+}
+
+async function loadOutcomes(tx,register,past){
+  if(past.length){
+    const saved=await tx.getAll(...past.map(a=>register.doc(a.key)));
+    const byKey=new Map(saved.map(d=>[d.id,d.data()]));
+    for(const a of past){
+      const value=byKey.get(a.key);
+      a.outcome=value?.outcome??'unknown';a.version=value?.version??0;
+    }
+  }
+}
+
+async function customerVisits(tx,business,uid){
+  const rows=await tx.get(business.collection('appointments').where('owner','==',uid).limit(501));
+  if(rows.size>500)return null;
+  const {register,past}=visitRegister(business,rows);
+  await loadOutcomes(tx,register,past);
+  return past;
+}
+module.exports.customerVisits=customerVisits;

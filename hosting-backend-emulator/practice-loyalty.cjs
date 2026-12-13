@@ -1,6 +1,7 @@
 'use strict';
 const {createHash}=require('node:crypto');
 const hash=s=>createHash('sha256').update(s).digest('hex');
+const memberKey=(slug,uid)=>hash(JSON.stringify([slug,'practice-loyalty',uid]));
 function balances(slug,visits,events,vipAt=10){
   const members=new Map();
   function member(id){
@@ -12,7 +13,7 @@ function balances(slug,visits,events,vipAt=10){
     if(!visit.key||seen.has(visit.key)||visit.synthetic!==true||visit.status!=='confirmed'||
       visit.outcome!=='attended'||typeof visit.owner!=='string'||!visit.owner.trim())continue;
     seen.add(visit.key);
-    const m=member(hash(JSON.stringify([slug,'practice-loyalty',visit.owner])));
+    const m=member(memberKey(slug,visit.owner));
     m.earned++;
     if(!m.lastVisit||m.lastVisit<visit.date)m.lastVisit=visit.date;
   }
@@ -57,3 +58,30 @@ async function loyalty(tx,business,actor,body,visits){
   return {status:200,body:{slug:body.slug,synthetic:true,reward,vipAt,revision,members,history}};
 }
 module.exports={balances,loyalty};
+
+// Called inside the authenticated subscriber-shop transaction. Never accept a member ID.
+module.exports.customer=async function customer(tx,business,uid,body,summary){
+  const member=memberKey(business.id,uid);
+  const ref=business.collection('practiceEnrolments').doc(member);
+  const prior=(await tx.get(ref)).data()??{active:false,revision:0};
+  const edit=body.action!=='myRewards';
+  if(edit&&body.revision!==prior.revision)return {status:409};
+  const active=edit?body.action==='joinRewards':prior.active;
+  const revision=prior.revision+Number(active!==prior.active);
+  const result={...summary,active,revision};
+  if(active){
+    const visits=await require('./manual-payments.cjs').customerVisits(tx,business,uid);
+    const events=await tx.get(business.collection('practiceRewards').where('member','==',member).limit(501));
+    if(!visits||events.size>500)return {status:503};
+    const rules=(await tx.get(business.collection('practiceSettings').doc('loyalty'))).data();
+    const reward=rules?.reward??5,vipAt=rules?.vipAt??10;
+    const [m]=balances(business.id,visits,events.docs.map(d=>d.data()),vipAt);
+    Object.assign(result,{reward,vipAt,balance:m?.balance??0,earned:m?.earned??0,vip:m?.vip??false});
+  }
+  if(active!==prior.active){
+    const change={active,revision,at:Date.now()};
+    tx.set(ref,change);
+    tx.create(ref.collection('audit').doc(String(revision)),change);
+  }
+  return {status:200,body:result};
+};

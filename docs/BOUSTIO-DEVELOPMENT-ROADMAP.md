@@ -159,7 +159,11 @@ Average recorded lifetime value divides cumulative linked appointment receipts a
 
 The isolated website uses sample rules only. A linked, confirmed appointment marked attended on a previous UK date earns one point. By default, five points can be exchanged for one simulated reward. By default, ten qualifying appointments confer practice VIP status regardless of spending. The authenticated business owner sees business-specific member references and the latest 20 redemptions. The ledger accepts up to 500 practice redemptions per business.
 
-Balances reflect attendance corrections. Negative balances show a shortfall and prevent redemption. No customer account, discount, consent, subscription, payment or message is changed. This preview does not synchronise Android's local loyalty plan. Customer enrolment, member-facing balances and real benefits remain outstanding.
+Balances reflect attendance corrections. Negative balances show a shortfall and prevent redemption. No customer account, discount, consent, subscription, payment or message is changed. This preview does not synchronise Android's local loyalty plan. Real benefits remain outstanding.
 
 
 Owners can set the points per reward and visits required for VIP independently from 1 to 100 in the practice website. Each business has its own revision and audit history. VIP status updates immediately against historical attendance. A new cost applies only to future redemptions. Refresh after a conflicting edit or an interrupted save before retrying.
+
+### Customer practice membership
+
+In each practice shop, open My orders & receipts and sign in with the test account used for bookings. Joining reveals that account’s balance and VIP status for this business. Leaving hides the balance. Owner practice calculations continue independently, including past spending and corrected attendance. This is a visibility preference only. It grants no marketing permission or monetary benefit. Closing the panel, editing sign-in fields, leaving the page or reaching the two-minute timeout clears the view. Production enrolment, consent and retention policies remain open.

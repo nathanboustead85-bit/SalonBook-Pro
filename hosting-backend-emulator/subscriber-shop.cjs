@@ -64,7 +64,8 @@ async function access(db,body,actor){
   if(!validSlug(body?.slug))return invalid;
   const {slug,action}=body;
   if(!actor && action!=='public')return denied;
-  const checkout=action==='checkout'||action==='history';
+  const rewards=['myRewards','joinRewards','leaveRewards'].includes(action);
+  const checkout=rewards||action==='checkout'||action==='history';
   if(checkout && (!actor || actor.previewBusiness || actor.firebase?.sign_in_provider!=='password' ||
       slugFor(actor.uid)===slug))return denied;
   if(actor && !checkout && (actor.firebase?.sign_in_provider!=='password' ||
@@ -113,6 +114,12 @@ async function access(db,body,actor){
       tx.create(ledger.doc(String(revision)),{...event,actor:actor.uid});
       movements.unshift(event);
       movements.length=Math.min(50,movements.length);
+    }
+    if(rewards){
+      const edit=action!=='myRewards';
+      if(!exact(body,edit?['action','slug','revision']:['action','slug'])||
+          edit&&(!Number.isSafeInteger(body.revision)||body.revision<0))return invalid;
+      return require('./practice-loyalty.cjs').customer(tx,business,actor.uid,body,summary);
     }
     if(action==='history'){
       if(!exact(body,['action','slug']))return invalid;
