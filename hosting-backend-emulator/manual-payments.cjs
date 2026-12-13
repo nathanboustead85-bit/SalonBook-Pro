@@ -17,8 +17,21 @@ async function manual(db,actor,body){
   const owner=!actor.previewBusiness&&slug==='test-'+hash(actor.uid).slice(0,32);
   if(!owner&&actor.previewBusiness!==slug)return denied;
   const fields=['action','slug'];
-  if(action==='report'){
+  if(['expense','voidExpense'].includes(action)){
     if(!owner)return denied;
+    if(typeof body.key!=='string'||!/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(body.key))return invalid;
+    if(action==='expense'){
+      if(!exact(body,[...fields,'key','day','category','amount','input'])||
+         !require('./financial-report.cjs').date(body.day)||!positive(amount)||
+         !['Rent','Utilities','Payroll','Marketing','Software','Fees','Other'].includes(body.category)||
+         !(body.input===null||Number.isSafeInteger(body.input)&&body.input>=0&&body.input<=amount))return invalid;
+    }else if(!exact(body,[...fields,'key','reason'])||!['duplicate','incorrect'].includes(reason))return invalid;
+  }else if(action==='report'){
+    if(!owner)return denied;
+    if(Object.hasOwn(body,'vat')){
+      if(!['unknown','none','0','5','20'].includes(body.vat))return invalid;
+      fields.push('vat');
+    }
     if(!exact(body,[...fields,'from','to'])||!require('./financial-report.cjs').validRange(body.from,body.to))return invalid;
   }else if(action==='read'){
     if(!exact(body,fields))return invalid;
@@ -39,6 +52,24 @@ async function manual(db,actor,body){
     if(!p?.syntheticOwner||'test-'+hash(p.syntheticOwner).slice(0,32)!==slug||p.business?.slug!==slug||
        p.business.acceptingBookings!==false||plan?.businessId!==slug||
        !entitlement(plan,slug,Date.now()).commercialAccess)return denied;
+    const expenses=business.collection('practiceExpenses');
+    if(action==='expense'||action==='voidExpense'){
+      const ref=expenses.doc(body.key);
+      const old=(await tx.get(ref)).data();
+      if(action==='expense'){
+        const record={day:body.day,category:body.category,amount,input:body.input};
+        if(old){
+          if(old.voided||Object.keys(record).some(k=>old[k]!==record[k]))return conflict;
+        }else{
+          if((await tx.get(expenses.limit(500))).size>=500)return conflict;
+          tx.create(ref,{...record,actor:actor.uid,createdAt:Date.now(),voided:false});
+        }
+      }else{
+        if(!old||old.voided&&old.reason!==reason)return conflict;
+        if(!old.voided)tx.update(ref,{voided:true,reason,voidedBy:actor.uid,voidedAt:Date.now()});
+      }
+      return {status:200,body:{slug,synthetic:true,verified:false,action,key:body.key}};
+    }
     let write=owner;
     if(!owner){
       const m=(await tx.get(business.collection('memberships').doc(actor.uid))).data();
@@ -51,8 +82,14 @@ async function manual(db,actor,body){
       .map(name=>tx.get(business.collection(name).limit(501))));
     if([appointments,orders,entries].some(s=>s.size>500))return {status:503};
     if(action==='report'){
+      const snapshot=await tx.get(expenses.limit(501));
+      if(snapshot.size>500)return {status:503};
+      const costs=snapshot.docs.map(doc=>{
+        const {day,amount,input,category,voided}=doc.data();
+        return {key:doc.id,day,amount,input,category,voided};
+      });
       const sales=orders.docs.map(doc=>({...doc.data(),reference:doc.id.slice(0,8),source:hash(slug+':order:'+doc.id)}));
-      const result=require('./financial-report.cjs').report(sales,entries.docs.map(doc=>doc.data()),body.from,body.to);
+      const result=require('./financial-report.cjs').report(sales,entries.docs.map(doc=>doc.data()),body.from,body.to,costs,body.vat);
       return {status:200,body:{synthetic:true,verified:false,slug,currency:'GBP',...result}};
     }
     const available=new Map();

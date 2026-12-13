@@ -42,3 +42,9 @@ Owners can void an entry with a reason and re-enter it. The private revision his
 Run a practice report from the test business dashboard. Inclusive UK dates filter active manual entries by their latest recording date and shop sales by fulfilment date. A matching manual receipt may have been entered outside that period. Matching is by business, order and amount. Manual receipts and sales overlap, so never sum the two. An unmatched order is a review item, not proof of non-payment. No bank settlement is verified.
 
 Optional owner-only unit costs are captured at checkout. Gross profit is sales less product cost, before fees and overheads. Missing costs suppress affected profit figures. The CSV includes the same date range and breakdowns. The 500-document preview limit still applies. Live settlement reconciliation, tax calculations and production accounting exports remain outstanding.
+
+## Expense and monthly reporting · 13 December 2026
+
+The isolated owner dashboard accepts dated gross expenses, categories and optional recoverable VAT in GBP. Use zero for no recovery and leave unknown amounts blank. Each submission has a retry key. Voiding retains the original amount, owner, dates and reason. The 500-document limit includes voided entries. Record product costs only once at checkout, net of recoverable VAT.
+
+Monthly comparisons use the selected date range and show months with activity. Income includes recorded appointment receipts and fulfilled orders once. Estimated net profit before income tax deducts product costs, gross expenses and the estimated VAT balance. VAT is a single-rate scenario on VAT-inclusive sales rounded to pennies per receipt or order. The non-registered option ignores recoverable VAT. Unknown treatment, missing costs or missing relevant input VAT suppress the affected estimate. This does not support mixed rates, tax adjustments or VAT filing. No payment or tax service is connected.

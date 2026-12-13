@@ -58,6 +58,14 @@ main button:disabled{color:#465f5e;background:#e2eeec}
 #financeBody small{display:block;color:#425f60}
 #finance button{margin:4px 0}
 @media(max-width:490px){#financeForm,#financeStats{grid-template-columns:1fr}#financeForm label{margin:0}#finance button{width:100%}}
+#expenses{background:#eff9f7;border-radius:14px;padding:14px;margin:12px 0}
+#expenses summary{font-weight:700;color:#005550;cursor:pointer}
+#expenses input{min-width:0}
+#financeLines .month{padding:14px 0;border-bottom:1px solid #d5e7e5}
+.month progress{display:block;width:100%;height:14px;accent-color:#007e75}
+.month progress:last-of-type{accent-color:#52627d}
+#financeLines .expenseRow{padding:10px 0;border-bottom:1px solid #d5e7e5}
+#financeLines .expenseRow button{background:#e1f4f1;color:#00554e}
 </style><main><h1>Test business setup</h1><p>Isolated emulator only. No live business or booking link is created.</p><label>Test email <input id="email" type="email"></label><label>Password <input id="password" type="password"></label><button id="login">Sign in</button><button id="logout" disabled>Sign out</button><label>Business name <input id="name" maxlength="80" disabled></label><section id="arrangement">
 <h2><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="3"/><path d="M2 10h20M6 15h5"/></svg>Customer payments</h2>
 <p><strong>Your business. Your money. Your choice.</strong></p>
@@ -96,8 +104,17 @@ main button:disabled{color:#465f5e;background:#e2eeec}
 </div></section><section id="finance">
 <h3>Financial reports</h3>
 <p>Practice figures · UK dates. Leave both dates blank for all time.</p>
+<details id="expenses"><summary>Record a practice expense</summary>
+<form id="expenseForm">
+<label>Date<input type="date" id="expenseDate" required></label>
+<label>Category<select id="expenseCategory"><option>Rent</option><option>Utilities</option><option>Payroll</option><option>Marketing</option><option>Software</option><option>Fees</option><option>Other</option></select></label>
+<label>Amount including VAT (£)<input type="number" min="0.01" step="0.01" max="999999.99" required id="expenseAmount"></label>
+<label>Recoverable VAT (£)<input type="number" min="0" step="0.01" max="999999.99" id="expenseVat"></label>
+<small>Leave blank if unknown. Enter 0 if none is recoverable. Exclude product costs already counted at checkout.</small>
+<button id="expenseSave" aria-label="Save expense">Save expense</button></form></details>
+<p role="status" id="expenseStatus"></p>
 <form id="financeForm"><label>From<input id="financialFrom" type="date"></label>
-<label>Through<input id="financialTo" type="date"></label><button>Run report</button></form>
+<label>Through<input id="financialTo" type="date"></label><label>Sales VAT assumption<select id="vatRate"><option value="unknown">Unknown</option><option value="none">Not VAT registered</option><option value="20">20% inclusive</option><option value="5">5% inclusive</option><option value="0">0% inclusive</option></select></label><button>Run report</button></form>
 <p id="financeStatus" role="status"></p>
 <div id="financeBody" hidden>
 <div id="financeStats"></div>
@@ -309,7 +326,8 @@ $('billNo').onclick=()=>{$('billConfirm').hidden=true;$('billChange').focus();};
 $('billYes').onclick=()=>bill('cancel');
 let manualSeq=0;
 function resetManual(){
-  clearReport();$('financeForm').reset();
+  clearReport();$('financeForm').reset();expenseSeq++;pendingExpense=null;
+  $('expenseForm').reset();$('expenseStatus').textContent='';$('expenses').open=false;$('expenseSave').disabled=false;
   manualSeq++;
   $('manualOpen').disabled=false;$('manualOpen').textContent='View payment records';
   $('manualBody').hidden=true;$('manualStatus').textContent='';
@@ -390,7 +408,7 @@ function clearReport(){
   $('financeStats').replaceChildren();$('financeLines').replaceChildren();$('financeStatus').textContent='';
 }
 function renderReport(data){
-  const pounds=n=>n==null?'Cost missing':(n/100).toLocaleString('en-GB',{style:'currency',currency:'GBP'});
+  const pounds=n=>n==null?'Unavailable':(n/100).toLocaleString('en-GB',{style:'currency',currency:'GBP'});
   const rows=[['Boustio practice report','From',data.from||'All','Through',data.to||'All'],
     ['GBP','Manual receipts are unverified. Do not add shop sales to receipts.']];
   function metric(label,value){
@@ -408,6 +426,43 @@ function renderReport(data){
   }
   metric('Manual receipts',data.receipts);metric('Fulfilled shop sales',data.sales);
   metric('Sales matched to receipts',data.matched);metric('Shop gross profit',data.profit);
+  const s=data.summary;
+  metric('Operating expenses',s.expenses);metric('Estimated net profit',s.net);
+  heading('Practice VAT estimate',['Sales assumption','Output VAT','Recoverable VAT','Balance']);
+  const assumption=$('vatRate').selectedOptions[0].text;
+  line([assumption,'Output '+pounds(s.output),'Recoverable '+pounds(s.input),'Balance '+pounds(s.balance)]);
+  const note=document.createElement('small');
+  note.textContent='One rate across all sales. Income uses appointment receipts plus fulfilled shop sales. Net profit deducts product costs, expenses and VAT balance before income tax. Use product costs net of recoverable VAT. Missing costs or VAT can prevent estimates. Not a VAT return.';
+  $('financeLines').append(note);rows.push([note.textContent]);
+  heading('Monthly comparison',['Month','Income GBP','Product costs GBP','Expenses GBP','VAT balance GBP','Estimated net GBP']);
+  const highest=Math.max(1,...data.monthly.map(m=>Math.max(m.income,m.cost===null?0:m.cost+m.expenses)));
+  for(const m of data.monthly){
+    const card=document.createElement('div');card.className='month';
+    const title=document.createElement('strong');title.textContent=m.month+' · Net '+pounds(m.net);card.append(title);
+    for(const [label,n] of [['Income',m.income],['Costs and expenses',m.cost===null?null:m.cost+m.expenses]]){
+      const text=document.createElement('small');text.textContent=label+' '+pounds(n);card.append(text);
+      if(n!=null){
+        const bar=document.createElement('progress');bar.max=highest;bar.value=n;
+        bar.setAttribute('aria-label',m.month+' '+text.textContent);card.append(bar);
+      }
+    }
+    $('financeLines').append(card);
+    rows.push([m.month,...[m.income,m.cost,m.expenses,m.balance,m.net].map(n=>n==null?'':n/100)]);
+  }
+  if(!data.monthly.length)line(['No activity in this period']);
+  heading('Expense records',['Date','Category','Gross GBP','Recoverable VAT GBP']);
+  for(const e of data.overheads){
+    const card=document.createElement('div');card.className='expenseRow';
+    card.textContent=e.day+' · '+e.category+' · '+pounds(e.amount)+' · Recoverable VAT '+pounds(e.input);
+    const reason=document.createElement('select');
+    reason.setAttribute('aria-label','Void reason for '+e.category+' '+e.day);
+    reason.append(new Option('Choose reason to void',''),new Option('Incorrect entry','incorrect'),new Option('Duplicate','duplicate'));
+    const button=document.createElement('button');button.textContent='Void expense';button.disabled=true;
+    reason.onchange=()=>button.disabled=!reason.value;
+    button.onclick=()=>saveExpense({action:'voidExpense',key:e.key,reason:reason.value});
+    card.append(reason,button);$('financeLines').append(card);
+    rows.push([e.day,e.category,e.amount/100,e.input==null?'':e.input/100]);
+  }
   heading('Receipts by entry date',['Source','Recorded']);
   line(['Appointments',pounds(data.appointments)]);line(['Shop',pounds(data.shopReceipts)]);
   const names=Object.fromEntries(Array.from($('preference').options,o=>[o.value,o.text]));
@@ -451,7 +506,7 @@ $('financeForm').onsubmit=async event=>{
   try{
     const r=await fetch('/api/manual-payments',{method:'POST',cache:'no-store',redirect:'error',
       headers:{Authorization:'Bearer '+token,'X-Boustio-Synthetic':'emulator-test','Content-Type':'application/json'},
-      body:JSON.stringify({action:'report',slug,from,to}),signal:AbortSignal.timeout(10000)});
+      body:JSON.stringify({action:'report',slug,from,to,vat:$('vatRate').value}),signal:AbortSignal.timeout(10000)});
     if(seq!==reportGeneration)return;
     if(r.status===401){clear();return;}
     if(!r.ok)throw Error();
@@ -465,4 +520,41 @@ $('financeForm').onsubmit=async event=>{
     $('financeStatus').textContent=range+' · Matched receipts can fall outside this period. Gross profit excludes fees and overheads.';
   }catch{if(seq===reportGeneration)$('financeStatus').textContent='Report unavailable. Refresh and try again.';}
 };
+let expenseSeq=0,pendingExpense=null;
+$('expenseForm').onsubmit=e=>{
+  e.preventDefault();
+  const amount=Math.round(Number($('expenseAmount').value)*100);
+  const raw=$('expenseVat').value,input=raw===''?null:Math.round(Number(raw)*100);
+  if(input>amount){$('expenseStatus').textContent='Recoverable VAT cannot exceed the expense.';return;}
+  const fields={day:$('expenseDate').value,category:$('expenseCategory').value,amount,input};
+  if(!pendingExpense||pendingExpense.signature!==JSON.stringify(fields))
+    pendingExpense={signature:JSON.stringify(fields),key:crypto.randomUUID()};
+  saveExpense({action:'expense',...fields,key:pendingExpense.key});
+};
+async function saveExpense(fields){
+  if(!local||!completed||!token||!billingSlug||$('expenseSave').disabled)return;
+  if(Date.now()>=expiry){clear();return;}
+  const seq=++expenseSeq,slug=billingSlug;
+  $('expenseSave').disabled=true;$('expenseStatus').textContent='Checking expense…';
+  clearReport();
+  try{
+    const r=await fetch('/api/manual-payments',{method:'POST',cache:'no-store',redirect:'error',
+      headers:{Authorization:'Bearer '+token,'X-Boustio-Synthetic':'emulator-test','Content-Type':'application/json'},
+      body:JSON.stringify({slug,...fields}),signal:AbortSignal.timeout(10000)});
+    if(seq!==expenseSeq)return;
+    if(r.status===401){clear();return;}
+    if(!r.ok)throw Error();
+    const data=await r.json();
+    if(seq!==expenseSeq)return;
+    if(Date.now()>=expiry){clear();return;}
+    if(data.slug!==slug||data.synthetic!==true||data.verified!==false||data.key!==fields.key||data.action!==fields.action)throw Error();
+    if(fields.action==='expense'){
+      pendingExpense=null;$('expenseForm').reset();$('expenses').open=false;
+    }
+    $('expenseStatus').textContent=fields.action==='expense'?'Expense saved. Current date filters apply.':'Expense voided. Audit retained.';
+    $('financeForm').requestSubmit();
+  }catch{
+    if(seq===expenseSeq)$('expenseStatus').textContent='Expense unconfirmed. Check the report before retrying.';
+  }finally{if(seq===expenseSeq)$('expenseSave').disabled=false;}
+}
 </script></html>

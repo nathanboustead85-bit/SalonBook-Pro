@@ -298,6 +298,7 @@ def premium_controls(browser, width, height):
     base = "http://127.0.0.1:5000"
     slug = "test-" + "b"*32
     actions = []
+    overheads = []
     state = dict(synthetic=True, liveBillingEnabled=False, slug=slug, amountMinor=2499,
                  currency="GBP", state="trial", endsAt=1800000000000, cancelAtEnd=False,
                  invoiceStatus="failed", recoveryRequested=False, version="a"*64,
@@ -327,9 +328,22 @@ def premium_controls(browser, width, height):
             body = route.request.post_data_json
             assert body["slug"] == slug
             action = body["action"]
+            if action in ("expense", "voidExpense"):
+                if action == "expense":
+                    assert body["amount"] == 1200 and body["input"] == 200
+                    overheads.append(body)
+                else:
+                    assert body["reason"] == "incorrect" and body["key"] == overheads[0]["key"]
+                    overheads.clear()
+                return route.fulfill(json={**body, "synthetic": True, "verified": False})
             if action == "report":
+                assert body["vat"] == "20"
+                monthly = dict(month="2026-12", income=8150, cost=4440, expenses=1200 if overheads else 0,
+                               input=200 if overheads else 0, output=1358, balance=1158 if overheads else 1358,
+                               net=1352 if overheads else 2352)
                 assert body["from"] == "2026-12-01" and body["to"] == "2026-12-13"
                 return route.fulfill(json={**body, "synthetic": True, "verified": False, "currency": "GBP",
+                    "summary": monthly, "monthly": [monthly], "overheads": overheads,
                     "appointments": 2550, "shopReceipts": 3600, "receipts": 6150, "sales": 5600,
                     "matched": 3600, "profit": 1160, "methods": {"cash": 2550, "square": 3600},
                     "unmatched": [{"day":"2026-12-13","ref":"c224ea1b","amount":2000}],
@@ -411,9 +425,21 @@ def premium_controls(browser, width, height):
     page.click("#financeForm button")
     expect(page.locator("#financeStatus")).to_contain_text("end date")
     page.fill("#financialTo", "2026-12-13")
+    page.select_option("#vatRate", "20")
     page.click("#financeForm button")
     expect(page.locator("#financeStats")).to_contain_text("£61.50")
     expect(page.locator("#financeLines")).to_contain_text("£11.60")
+    layout(page, width)
+    page.click("#expenses summary")
+    page.fill("#expenseDate", "2026-12-10")
+    page.fill("#expenseAmount", "12")
+    page.fill("#expenseVat", "13")
+    page.click("#expenseSave")
+    expect(page.locator("#expenseStatus")).to_contain_text("cannot exceed")
+    page.fill("#expenseVat", "2")
+    page.click("#expenseSave")
+    expect(page.locator("#financeStats")).to_contain_text("£13.52")
+    expect(page.locator("#finance progress")).to_have_count(2)
     layout(page, width)
     page.locator("#finance").screenshot(path=out / f"finance-{width}.png")
     with page.expect_download() as export:
@@ -421,6 +447,10 @@ def premium_controls(browser, width, height):
     csv = export.value.path().read_text()
     assert "'=Oil" in csv and "£61.50" in csv and "c224ea1b" in csv
     assert '",2,20,8.4,11.6' in csv and "13 Dec 2026" in page.locator("#financeStatus").inner_text()
+    assert "Monthly comparison" in csv and "Rent" in csv and "13.52" in csv
+    page.select_option(".expenseRow select", "incorrect")
+    page.click(".expenseRow button")
+    expect(page.locator("#financeStats")).to_contain_text("£23.52")
     page.fill("#financialTo", "2026-12-15")
     expect(page.locator("#financeDownload")).to_be_hidden()
     page.click("#logout")

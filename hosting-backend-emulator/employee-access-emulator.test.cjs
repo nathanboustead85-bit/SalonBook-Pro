@@ -378,6 +378,33 @@ test('customer booking and employee calendar enforce independent identities and 
         assert.equal(figures.sales,3600);
         assert.equal(figures.matched,3600);
         assert.equal(figures.profit,null);
+        const expense={action:'expense',key:require('node:crypto').randomUUID(),category:'Rent',
+          day:'2026-12-13',amount:1200,input:200};
+        await payments(staff,403,expense);
+        await payments(other,403,expense);
+        await payments(owner,400,{...expense,input:1500});
+        await payments(owner,400,{...expense,day:'2026-02-30'});
+        await payments(owner,400,{...expense,category:'invalid'});
+        await payments(owner,400,{...report,vat:'invalid'});
+        await payments(owner,200,expense);
+        await payments(owner,200,expense);
+        await payments(owner,409,{...expense,amount:900});
+        const withCost=await payments(owner,200,{...report,vat:'20'});
+        assert.equal(withCost.summary.income,6150);
+        assert.equal(withCost.summary.expenses,1200);
+        assert.equal(withCost.summary.input,200);
+        assert.equal(withCost.summary.net,null);
+        assert.equal(withCost.overheads.length,1);
+        assert.equal((await payments(other,200,{...report,slug:second})).summary.expenses,0);
+        const remove={action:'voidExpense',key:expense.key,reason:'incorrect'};
+        await payments(other,403,remove);
+        await payments(owner,200,remove);
+        await payments(owner,200,remove);
+        await payments(owner,409,expense);
+        assert.equal((await payments(owner,200,report)).summary.expenses,0);
+        const audit=(await ref.collection('practiceExpenses').doc(expense.key).get()).data();
+        assert.equal(audit.voidedBy,owner.uid);
+        assert.equal(audit.amount,1200);
         assert.equal(figures.items[0].missing,3);
         assert.deepEqual(figures.unmatched,[]);
         assert.equal((await payments(other,200,{...report,slug:second})).sales,0);
@@ -678,4 +705,24 @@ test('London dates, voids, negative margins and receipts outside the fulfilment 
   assert.equal(r.receipts,0);
   assert.equal(r.profit,-30);
   assert.equal(report([order],entries,'2026-07-03','2026-07-03').receipts,150);
+});
+
+test('monthly expenses, VAT assumptions and net estimates keep missing data distinct from zero',()=>{
+  const {report}=require('./financial-report.cjs');
+  const orders=[{status:'fulfilled',resolvedAt:Date.parse('2026-12-01T12:00Z'),total:12000,source:'a',
+    lines:[{id:'x',price:12000,quantity:1}],costs:{p_x:3000}}];
+  const entries=[{active:true,kind:'shop',amount:12000,source:'a',at:orders[0].resolvedAt},
+    {active:true,kind:'appointment',amount:6000,source:'b',at:orders[0].resolvedAt}];
+  const costs=[{day:'2026-12-13',amount:2400,input:400},{day:'2027-01-01',amount:1000,input:0}];
+  const run=(vat,expenses=costs)=>report(orders,entries,'','',expenses,vat);
+  assert.equal(run('unknown').summary.net,null);
+  assert.equal(run('none').summary.net,11600);
+  assert.equal(run('0').summary.net,12000);
+  assert.equal(run('5').summary.output,857);
+  assert.equal(run('20',[{...costs[0],input:null}]).summary.net,null);
+  const result=run('20');
+  assert.equal(result.summary.balance,2600);
+  assert.equal(result.summary.net,9000);
+  assert.deepEqual(result.monthly.map(m=>[m.month,m.net]),[['2026-12',10000],['2027-01',-1000]]);
+  assert.equal(report(orders,entries,'2026-12-01','2026-12-31',costs,'20').summary.expenses,2400);
 });
