@@ -387,6 +387,16 @@ def premium_controls(browser, width, height):
             if body["action"] == "contacts":
                 return route.fulfill(json=dict(slug=slug, synthetic=True,
                     contacts=[dict(name="Test Client",email="client@example.test")]))
+            if body.get("rows", [{}])[0].get("preferredName") == "Sam":
+                assert body["version"] == 2
+                assert body["rows"][0] == dict(name="Sam Test",email="sam@example.test",date="",start="",
+                    service="",staff="",phone="07700900042",preferredName="Sam",notes="Practice, note")
+                if body["action"] == "approve":
+                    assert body["token"] == "resume"
+                    imports.append("saved")
+                    return route.abort()
+                return route.fulfill(json=dict(synthetic=True,slug=slug,customers=1,appointments=0,
+                    issues=[],token="resume",expiresAt=1800000000000,approved="saved" in imports))
             assert body["rows"] == [dict(name="Test Client", email="client@example.test", date="2030-01-15",
                                          start="10:00", service="Cut", staff="Test professional")]
             imports.append(body["action"])
@@ -459,6 +469,22 @@ def premium_controls(browser, width, height):
     with page.expect_download() as customers:
         page.click("#templateFile")
     assert "Name,Email,Date,Start,Service,Staff" in customers.value.path().read_text()
+    assert "Phone,Preferred name,Notes" in customers.value.path().read_text()
+    extra = b'First name,Surname,Email,Phone,Nickname,Notes\nSam,Test,sam@example.test,+44 7700 900042,Sam,"Practice, note"'
+    upload_file("extended.csv", extra)
+    page.click("#smartPreview")
+    expect(page.locator("#smartRows")).to_contain_text("07700900042")
+    page.click("#smartClear")
+    upload_file("extended.csv", extra)
+    page.click("#smartRecover")
+    expect(page.locator("#smartStatus")).to_contain_text("Preview recovered")
+    layout(page, width)
+    page.locator("#smart").screenshot(path=out / f"recovery-{width}.png")
+    page.click("#smartApprove")
+    expect(page.locator("#smartStatus")).to_contain_text("unconfirmed")
+    page.click("#smartRecover")
+    expect(page.locator("#smartStatus")).to_contain_text("Already imported")
+    assert imports.count("saved") == 1
     page.select_option("#smartType", "catalogue")
     with page.expect_download() as template:
         page.click("#templateFile")

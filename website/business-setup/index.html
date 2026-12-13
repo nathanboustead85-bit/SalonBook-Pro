@@ -103,14 +103,15 @@ main button:disabled{color:#465f5e;background:#e2eeec}
 <p>Premium is separate · £24.99 monthly after a 30-day free trial. No billing in this test.</p>
 </section><button id="save" disabled>Save test setup</button><button id="resume" disabled>Check saved setup</button><section id="details" hidden><h2>Complete test setup</h2><label>Service <input id="service" maxlength="80"></label><label>Duration in minutes <input id="duration" type="number" min="15" max="480" value="30"></label><label>Opening time <input id="open" type="time" value="09:00"></label><label>Closing time <input id="close" type="time" value="17:00"></label><button id="complete">Complete setup</button></section><section id="dashboard" hidden><h2>Test business dashboard</h2><p id="summary"></p><a id="bookingLink" hidden>Open test booking page</a><p>Live bookings disabled</p><section id="smart">
 <h3>Boustio Smart Import</h3>
-<p>Use synthetic records with @example.test emails only. Choose a UTF-8 CSV or a single-sheet, values-only Excel workbook. Up to 100 records and 1 MB.</p>
+<p>Use synthetic records with @example.test emails only. Choose a UTF-8 CSV or a single-sheet, values-only Excel workbook. Up to 1 MB. Use up to 400 contact rows, including at most 150 appointments, or 100 catalogue rows. Split large mixed batches if prompted.</p>
 <p>For appointments, include a future date (YYYY-MM-DD), start (HH:MM), service and professional matching this business.</p>
 <label>Import type<select id="smartType"><option value="diary">Customers and appointments</option><option value="catalogue">Services, prices and staff</option></select></label>
 <small id="catalogInfo" hidden>One service and professional per row. Use minutes and GBP prices. New staff inherit business hours. No login or permissions are created.</small>
 <button id="templateFile">Download CSV template</button>
+<p>Use fictional numbers 07700 900000–900999 and synthetic notes only. After an interruption, reselect the same file and mapping, then check recovery.</p>
 <label>Practice file<input id="smartFile" type="file" accept=".csv,.xlsx"></label>
 <div id="mapFields"></div>
-<button id="smartPreview" hidden>Preview import</button>
+<button id="smartPreview" hidden>Preview import</button> <button id="smartRecover" hidden>Check recovery</button>
 <p role="status" id="smartStatus"></p>
 <ol id="smartRows"></ol>
 <button id="smartApprove" hidden>Approve practice import</button>
@@ -600,7 +601,7 @@ function invalidateImport(){
 }
 function clearImport(keepFile=false){
   invalidateImport();table=null;if(keepFile!==true)$('smartFile').value='';$('mapFields').replaceChildren();
-  $('smartPreview').hidden=true;$('smartClear').hidden=true;
+  $('smartRecover').hidden=true;$('smartPreview').hidden=true;$('smartClear').hidden=true;
 }
 $('smartClear').onclick=clearImport;
 $('mapFields').onchange=invalidateImport;
@@ -615,6 +616,8 @@ $('smartFile').onchange=async()=>{
     if(seq!==importGeneration)return;
     table=parsed;
     const names=catalogMode()?{service:['Service','Treatment'],duration:['Duration','Minutes','Duration minutes'],price:['Price','Price GBP'],staff:['Staff','Professional','Employee']}:{name:['Name','Full name','Customer','Client name'],email:['Email','Email address'],
+      first:['First name','Given name'],last:['Surname','Last name'],preferredName:['Preferred name','Nickname'],
+      phone:['Phone','Mobile','Telephone','Phone number'],notes:['Notes','Customer notes'],
       date:['Date','Appointment date'],start:['Start','Start time','Time'],service:['Service','Treatment'],
       staff:['Staff','Professional','Employee']};
     for(const [key,aliases] of Object.entries(names)){
@@ -629,11 +632,11 @@ $('smartFile').onchange=async()=>{
       if(matches.length===1)select.value=String(matches[0]);
       label.append(select);$('mapFields').append(label);
     }
-    $('smartStatus').textContent=(table.length-1)+(catalogMode()?' rows. Map service, minutes, price and staff.':' records. Map name and email. Map all four appointment fields together.');
-    $('smartClear').hidden=false;$('smartPreview').hidden=false;
+    $('smartStatus').textContent=(table.length-1)+(catalogMode()?' rows. Map service, minutes, price and staff.':' records. Map email and either full name or first name with optional surname. Map all four appointment fields together.');
+    $('smartRecover').hidden=false;$('smartClear').hidden=false;$('smartPreview').hidden=false;
   }catch{if(seq===importGeneration)$('smartStatus').textContent='Unsupported file. Check format, size, headers and formulas.';}
 };
-async function sendImport(approve){
+async function sendImport(approve,recover=false){
   if(!table||!local||!token||!completed||!billingSlug||$('smartPreview').disabled)return;
   if(Date.now()>=expiry){clear();return;}
   const seq=++importGeneration,slug=billingSlug;
@@ -646,40 +649,44 @@ async function sendImport(approve){
       if(seq!==importGeneration)return;
       const rows=catalogMode()?parser.catalogue(table,columns):parser.mapped(table,columns);
       if(!catalogMode()&&rows.some(r=>!/@example\.test$/i.test(r.email)))throw Error();
-      previewBatch={rows};
+      if(!catalogMode()&&rows.filter(r=>r.date||r.start||r.service||r.staff).length>150){
+        $('smartStatus').textContent='Split appointments into batches of 150 or fewer.';return;
+      }
+      previewBatch=catalogMode()?{rows}:{rows,version:2};
     }
     if(approve&&!previewBatch?.token)throw Error();
     $('smartStatus').textContent=approve?'Saving practice records…':'Checking records…';
     const response=await fetch('/api/smart-import',{method:'POST',cache:'no-store',redirect:'error',
       headers:{Authorization:'Bearer '+token,'X-Boustio-Synthetic':'emulator-test','Content-Type':'application/json'},
-      body:JSON.stringify({slug,action:catalogMode()?(approve?'catalogApprove':'catalogPreview'):(approve?'approve':'preview'),...previewBatch}),signal:AbortSignal.timeout(15000)});
+      body:JSON.stringify({slug,action:recover?(catalogMode()?'catalogRecover':'recover'):catalogMode()?(approve?'catalogApprove':'catalogPreview'):(approve?'approve':'preview'),...previewBatch}),signal:AbortSignal.timeout(15000)});
     if(seq!==importGeneration)return;
     if(response.status===401){clear();return;}
-    if(response.status===409){invalidateImport();$('smartStatus').textContent='Preview expired or records changed. Preview again.';return;}
+    if(response.status===409){invalidateImport();$('smartStatus').textContent=recover?'No matching active preview or completed import. Check history before starting again.':'Preview expired, limit reached or records changed. Review and preview again.';return;}
     if(!response.ok)throw Error();
     const data=await response.json();
     if(seq!==importGeneration)return;
     if(data.synthetic!==true||data.slug!==slug)throw Error();
     const counts=catalogMode()?data.services+' new service'+(data.services===1?'':'s')+' · '+data.staff+' new staff profile'+(data.staff===1?'':'s'):data.customers+' new customer'+(data.customers===1?'':'s')+' · '+data.appointments+' appointment'+(data.appointments===1?'':'s');
-    if(approve){
+    if(approve||recover&&data.approved){
       if(data.approved!==true)throw Error();
-      clearImport();hideContacts();closeHistory();$('smartStatus').textContent='Imported · '+counts;refreshCalendar();return;
+      clearImport();hideContacts();closeHistory();$('smartStatus').textContent=(recover?'Already imported · ':'Imported · ')+counts;refreshCalendar();return;
     }
     previewBatch.rows.forEach((row,i)=>{
       const item=document.createElement('li'),issue=data.issues.find(x=>x.row===i+2);
-      item.textContent=[row.name,row.email,row.date,row.start,row.service,row.duration&&row.duration+' min',row.price&&'£'+row.price,row.staff,issue?.issue].filter(Boolean).join(' · ');
+      item.textContent=[row.name,row.preferredName,row.email,row.phone,row.notes,row.date,row.start,row.service,row.duration&&row.duration+' min',row.price&&'£'+row.price,row.staff,issue?.issue].filter(Boolean).join(' · ');
       $('smartRows').append(item);
     });
     if(data.issues.length){$('smartStatus').textContent='Fix '+data.issues.length+' issues before approval. No records imported.';return;}
     if(!data.token)throw Error();
     previewBatch.token=data.token;$('smartApprove').hidden=false;
-    $('smartStatus').textContent=counts+'. Review each record before approving. Preview expires in 10 minutes.';
+    $('smartStatus').textContent=recover?'Preview recovered · '+counts+'. Review before approving. Expires '+new Date(data.expiresAt).toLocaleTimeString('en-GB')+' local time.':counts+'. Review each record before approving. Preview expires in 10 minutes.';
   }catch{
     if(seq!==importGeneration)return;
-    $('smartStatus').textContent=approve?'Import unconfirmed. Retry the same approval.':'Check column mapping, test emails and connection.';
+    $('smartStatus').textContent=approve?'Import unconfirmed. Retry the same approval.':'Check mappings, limits, test emails, fictional phone numbers and connection.';
     $('smartApprove').hidden=!approve||!previewBatch?.token;
   }finally{if(seq===importGeneration)$('smartPreview').disabled=false;}
 }
+$('smartRecover').onclick=()=>sendImport(false,true);
 $('smartPreview').onclick=()=>sendImport(false);
 $('smartApprove').onclick=()=>sendImport(true);
 let contactGeneration=0;
@@ -703,7 +710,7 @@ $('smartContacts').ontoggle=async()=>{
     if(Date.now()>=expiry){clear();return;}
     if(d.synthetic!==true||d.slug!==slug||!Array.isArray(d.contacts))throw Error();
     for(const person of d.contacts){
-      const li=document.createElement('li');li.textContent=person.name+' · '+person.email;list.append(li);
+      const li=document.createElement('li');li.textContent=[person.name,person.preferredName,person.email,person.phone,person.notes].filter(Boolean).join(' · ');list.append(li);
     }
     if(!d.contacts.length)list.textContent='No imported contacts yet.';
   }catch{if(seq===contactGeneration)list.textContent='Contacts unavailable. Close and reopen to retry.';}
@@ -713,7 +720,7 @@ $('smartType').onchange=()=>{clearImport();$('catalogInfo').hidden=!catalogMode(
 $('templateFile').onclick=()=>{
   const catalog=catalogMode(),a=document.createElement('a');
   const csv=catalog?'Service,Minutes,Price GBP,Staff\r\nPractice styling,45,32.50,Test Stylist\r\n':
-    'Name,Email,Date,Start,Service,Staff\r\nExample Client,client@example.test,,,,\r\n';
+    'Name,Email,Date,Start,Service,Staff,Phone,Preferred name,Notes\r\nExample Client,client@example.test,,,,,07700900001,Example,Practice only\r\n';
   a.download=catalog?'boustio-services.csv':'boustio-customers.csv';
   a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));
   a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);

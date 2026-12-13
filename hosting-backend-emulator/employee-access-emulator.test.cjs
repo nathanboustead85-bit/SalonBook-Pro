@@ -150,12 +150,15 @@ test('customer booking and employee calendar enforce independent identities and 
           assert.equal(check.token,undefined);
         }
         const proposed=await send(preview);
+        const restoreCatalogue={...preview,action:'catalogRecover'};
+        assert.equal((await send(restoreCatalogue)).token,proposed.token);
         assert.equal(proposed.services,1);
         assert.equal(proposed.staff,1);
         assert.deepEqual((await ref.get()).data(),original);
         const approve={...preview,action:'catalogApprove',token:proposed.token};
         await send({...approve,rows:[{...row,price:'99'}]},409);
         assert.deepEqual(await send(approve),await send(approve));
+        assert.equal((await send(restoreCatalogue)).approved,true);
         const catalogue=(await ref.get()).data();
         assert.equal(catalogue.services.at(-1).price,32.5);
         assert.deepEqual(catalogue.staff.at(-1).serviceIds,[catalogue.services.at(-1).id]);
@@ -178,6 +181,7 @@ test('customer booking and employee calendar enforce independent identities and 
         await send(diary);
         await send(undo);
         await send(approve,409);
+        await send(restoreCatalogue,409);
         assert.deepEqual((await ref.get()).data(),original);
         assert.ok((await send(history)).history.some(r=>r.token===undo.token&&r.undone&&!r.canUndo));
         assert.deepEqual((await send({...history,slug:second},200,other)).history,[]);
@@ -539,6 +543,48 @@ test('customer booking and employee calendar enforce independent identities and 
         assert.equal(figures.matched,3600);
         assert.equal((await shop(buyer,200,history)).history.find(o=>o.id===sale.id).costs,undefined);
         await shop(owner,200,{...publish,revision:13,listed:false});
+      }
+      {
+        const send=(data,status=200,actor=owner)=>request('smart-import',actor.token,status,{slug,...data});
+        const rows=Array.from({length:400},(_,i)=>({name:'Practice Person',email:'batch'+i+'@example.test',
+          phone:'07700900'+String(i).padStart(3,'0'),preferredName:'Pat',notes:'Practice notes',
+          date:'',start:'',staff:'',service:''}));
+        const preview={action:'preview',version:2,rows};
+        const recover={...preview,action:'recover'};
+        await send({...preview,rows:[...rows,rows[0]]},400);
+        await send({...preview,rows:rows.slice(0,151).map(r=>({...r,date}))},400);
+        await send({...preview,rows:[{...rows[0],notes:'x'.repeat(301)}]},400);
+        for(const patch of [{phone:'07712345678'},{notes:'=FORMULA()'},{preferredName:'123'}])
+          assert.equal((await send({...preview,rows:[{...rows[0],...patch}]})).issues.length,1);
+        const duplicate={...rows[1],phone:'+44 7700 900000'};
+        assert.equal((await send({...preview,rows:[rows[0],duplicate]})).issues.length,1);
+        const ready=await send(preview);
+        assert.equal(ready.customers,400);
+        await send(recover,403,staff);
+        await send({...recover,slug:second},409,other);
+        await send({...recover,rows:rows.slice(1)},409);
+        const restored=await send(recover);
+        assert.equal(restored.token,ready.token);
+        assert.equal(restored.recovered,true);
+        const approval={...preview,action:'approve',token:restored.token};
+        await send(approval);
+        const finished=await send(recover);
+        assert.equal(finished.approved,true);
+        assert.equal(finished.token,undefined);
+        assert.equal((await send(approval)).customers,400);
+        const contacts=(await send({action:'contacts'})).contacts.filter(c=>c.email.startsWith('batch'));
+        assert.equal(contacts.length,400);
+        assert.equal(contacts[0].preferredName,'Pat');
+        assert.equal(contacts[0].notes,'Practice notes');
+        assert.ok(contacts.every(c=>c.phone.startsWith('07700900')));
+        const changed={...rows[0],notes:'Changed',date,start:'16:00',staff:'Test professional',service:'Haircut'};
+        assert.equal((await send({...preview,rows:[changed]})).issues.length,1);
+        await send({action:'undo',token:ready.token});
+        await send(recover,409);
+        assert.equal((await send({action:'contacts'})).contacts.filter(c=>c.email.startsWith('batch')).length,0);
+        const expired=await send({...preview,rows:[rows[0]]});
+        await ref.collection('practiceImports').doc(expired.token).update({expiresAt:0});
+        await send({...recover,rows:[rows[0]]},409);
       }
     }
     const customer = await createIdentity('customer');

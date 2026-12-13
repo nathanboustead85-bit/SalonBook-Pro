@@ -62,3 +62,11 @@ Outstanding work includes verified provider export formats, additional customer 
 Download the customer or catalogue CSV from the import type selector. The catalogue also accepts values-only XLSX. Map service, minutes (15–480), price in GBP (up to two decimals) and staff. Use one row per pairing. Each new professional inherits business hours. The booking preview uses those profiles without granting accounts, membership or permissions. Existing service names require identical pricing and duration. Existing professionals are protected from edits. Preview limits are 100 records, 100 services and 100 staff per practice business catalogue.
 
 The owner can review the latest 50 approved batches and explicitly confirm undo. Older batches without a record snapshot remain read-only. Undo runs in one transaction and keeps the batch history. It refuses changes to imported records, linked receipts including voids, later dependent bookings and staff references. Undo dependent batches first. These checks cover isolated practice data only.
+
+## Smart Import practice batches and interrupted approvals
+
+The owner workflow now accepts up to 400 mapped rows including at most 150 appointments. A batch must also fit the transaction and business limits. Legacy requests retain the 100-row limit. Use synthetic example.test contacts and fictional UK numbers in the 07700 900000–900999 range only. Contacts can include a preferred name, telephone and single-line notes. Separate first and last name columns are supported.
+
+After a lost response, reselect the file with the same mapping. A business-scoped digest identifies the preview or completed approval. Recovery preserves the original ten-minute preview deadline and cannot restore an undone import. The browser does not persist the file for recovery.
+
+Remaining work includes provider-specific formats, larger staged migrations, recovery record cleanup and review before any real data use. All seven launch gates remain OPEN.

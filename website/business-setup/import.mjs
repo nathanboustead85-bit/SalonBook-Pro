@@ -94,17 +94,26 @@ export async function parse(file){
   const excel=/\.xlsx$/i.test(file.name)
   check(excel||/\.csv$/i.test(file.name))
   const table=excel?await workbook(bytes):csv(decode(bytes))
-  check(table.length>=2&&table.length<=101&&table[0].every(Boolean)&&
-    table.every(row=>row.length<=table[0].length&&row.every(value=>value.length<=100&&!/^[=+@-]/.test(value))))
+  check(table.length>=2&&table.length<=401&&table[0].every(Boolean)&&
+    table.every(row=>row.length<=table[0].length&&row.every(value=>value.length<=300&&(!/^[=+@-]/.test(value)||/^\+44 *7700 *900\d{3}$/.test(value)))))
   return table
 }
 export function mapped(table,columns){
   const indexes=Object.values(columns).filter(i=>i>=0)
-  check(columns.name>=0&&columns.email>=0&&new Set(indexes).size===indexes.length)
+  const split=columns.first>=0||columns.last>=0
+  check((split?columns.name<0&&columns.first>=0:columns.name>=0)&&columns.email>=0&&new Set(indexes).size===indexes.length)
   const count=['date','start','service','staff'].filter(k=>columns[k]>=0).length
   check(count===0||count===4)
   return table.slice(1).map(row=>{
     const r=Object.fromEntries(Object.entries(columns).map(([k,i])=>[k,row[i]??'']))
+    if(split)r.name=[r.first,r.last].filter(Boolean).join(' ')
+    delete r.first;delete r.last
+    for(const key of ['preferredName','notes','phone'])if(!r[key])delete r[key]
+    if(r.phone){
+      r.phone=r.phone.replace(/[ ()-]/g,'').replace(/^\+44/,'0')
+      if(/^7700900\d{3}$/.test(r.phone))r.phone='0'+r.phone
+      check(/^07700900\d{3}$/.test(r.phone))
+    }
     if(/^\d{5}$/.test(r.date))r.date=new Date((Number(r.date)-25569)*86400000).toISOString().slice(0,10)
     if(/^0\.\d+$/.test(r.start)){
       const mins=Number(r.start)*1440
@@ -116,6 +125,7 @@ export function mapped(table,columns){
 }
 
 export function catalogue(table,columns){
+  check(table.length<=101)
   const keys=['service','duration','price','staff']
   const indexes=keys.map(k=>columns[k])
   check(indexes.every(i=>Number.isInteger(i)&&i>=0&&i<table[0].length)&&new Set(indexes).size===4)

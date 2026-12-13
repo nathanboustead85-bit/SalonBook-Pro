@@ -81,6 +81,17 @@ async function undo(tx,business,profile,session,prior,uid){
   tx.update(session,{undoneAt:Date.now(),undoneBy:uid});
   return ok({slug,undone:true});
 }
+// No file content is stored in the recovery index. Require an exact mapped batch match.
+async function restore(tx,business,uid,signature,now){
+  const pointer=(await tx.get(business.collection('importRecovery').doc(signature))).data();
+  if(!pointer)return conflict;
+  const session=business.collection('practiceImports').doc(pointer.session);
+  const row=(await tx.get(session)).data();
+  if(!row||row.uid!==uid||row.digest!==signature||row.undoneAt)return conflict;
+  if(row.approvedAt)return ok({...row.result,recovered:true});
+  if(!row.summary||row.expiresAt<=now)return conflict;
+  return ok({...row.summary,token:session.id,recovered:true,expiresAt:row.expiresAt});
+}
 async function manage(db,business,uid,body){
   const {slug,action,token,rows}=body;
   if(process.env.FIRESTORE_EMULATOR_HOST!=='127.0.0.1:8080'||process.env.GCLOUD_PROJECT!=='demo-boustio-backend'||
@@ -88,8 +99,8 @@ async function manage(db,business,uid,body){
   const sessions=business.collection('practiceImports');
   const approve=action==='catalogApprove',mutate=approve||action==='undo';
   if(mutate&&(typeof token!=='string'||!/^[-a-f0-9]{36}$/.test(token)))return invalid;
-  if(Object.keys(body).length!==({history:2,undo:3,catalogPreview:3,catalogApprove:4})[action])return invalid;
-  if(action==='catalogPreview'||approve){
+  if(Object.keys(body).length!==({history:2,undo:3,catalogPreview:3,catalogApprove:4,catalogRecover:3})[action])return invalid;
+  if(action==='catalogPreview'||action==='catalogRecover'||approve){
     if(!Array.isArray(rows)||!rows.length||rows.length>100||rows.some(row=>!row||Object.keys(row).length!==4||
       !['service','staff','duration','price'].every(k=>typeof row[k]==='string'&&row[k]===row[k].trim()&&row[k].length<=80)))return invalid;
   }
@@ -109,6 +120,7 @@ async function manage(db,business,uid,body){
     }
     if(action==='undo')return undo(tx,business,p,session,prior,uid);
     const signature=digest([slug,uid,rows]);
+    if(action==='catalogRecover')return restore(tx,business,uid,signature,now);
     if(approve){
       if(!prior||prior.uid!==uid||prior.digest!==signature||prior.undoneAt)return conflict;
       if(prior.approvedAt)return ok(prior.result);
@@ -120,7 +132,8 @@ async function manage(db,business,uid,body){
     if(issues.length)return approve?conflict:ok(summary);
     const manifest={services:services.map(snapshot),staff:staff.map(snapshot)};
     if(!approve){
-      tx.create(session,{uid,digest:signature,fingerprint:digest(manifest),expiresAt:now+600000});
+      tx.set(business.collection('importRecovery').doc(signature),{session:session.id});
+      tx.create(session,{uid,digest:signature,fingerprint:digest(manifest),summary,expiresAt:now+600000});
       return ok({...summary,token:session.id});
     }
     if(digest(manifest)!==prior.fingerprint)return conflict;
@@ -131,4 +144,4 @@ async function manage(db,business,uid,body){
   });
   return mutate?withLease(db,slug,run):run();
 }
-module.exports={manage,snapshot};
+module.exports={manage,snapshot,restore};
