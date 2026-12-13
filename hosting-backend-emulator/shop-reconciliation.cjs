@@ -1,5 +1,6 @@
 'use strict';
 // Server-side fixture only. No HTTP route, order updates or provider calls.
+const {historyMatches}=require('./financial-report.cjs');
 const {createHash}=require('node:crypto');
 const {entitlement}=require('../commercial/subscription-entitlements.cjs');
 async function withOwner(db,auth,token,slug,collection,id,callback){
@@ -161,10 +162,8 @@ module.exports.customerSummary=async function customerSummary(db,actor,body){
     const {register,past}=require('./manual-payments.cjs').visitRegister(business,{docs:[doc]});
     const attended=past.length&&(await tx.get(register.doc(past[0].key))).data()?.outcome==='attended';
     const eligible=!!attended&&r.review===false&&r.tipStatus==='absent'&&!r.outstanding&&!r.refunds&&!r.tips;
+    if(!historyMatches(r))return unavailable;
     const transactions=(r.transactions??[]).map(({kind,amountMinor,at})=>({kind,amountMinor,at}));
-    if(transactions.some(t=>!['deposit','balance','tip'].includes(t.kind)||!Number.isSafeInteger(t.amountMinor)||
-       !Number.isSafeInteger(t.at)||t.at<=0||t.at>8640000000000000))return unavailable;
-    if(transactions.length&&transactions.reduce((sum,t)=>sum+t.amountMinor,0)!==r.deposit+r.balance-r.refunds+r.tips)return unavailable;
     const stamp=hash(JSON.stringify([source,review.updateTime.seconds,review.updateTime.nanoseconds]));
     const old=choice.data();
     if(old&&(old.uid!==actor.uid||!doc.createTime.isEqual(old.created)))return unavailable;

@@ -212,7 +212,7 @@ function settlements(orders,snapshots,from,to){
     const s=snapshots.get(order.source);
     if(s?.simulation!==true||s.source!==order.source||s.orderCreated!==order.orderCreated||
        s.resolvedAt!==order.resolvedAt||s.orderMinor!==order.total||s.paidMinor!==order.total||
-       !['paid','partially_refunded','refunded'].includes(s.review)||
+       s.paidMinor<=0||s.review!==(s.refundedMinor===0?'paid':s.refundedMinor===s.paidMinor?'refunded':'partially_refunded')||
        ![s.checkedAt,s.paidMinor,s.feeMinor,s.refundedMinor,s.netSettlementMinor].every(Number.isSafeInteger)||
        s.checkedAt<=0||s.feeMinor<0||s.feeMinor>s.paidMinor||s.refundedMinor<0||s.refundedMinor>s.paidMinor||
        s.netSettlementMinor!==s.paidMinor-s.refundedMinor-s.feeMinor)continue;
@@ -242,7 +242,7 @@ function appointmentPayments(visits,reviews,from,to){
        !Number.isSafeInteger(r.checkedAt)||r.checkedAt<=0||typeof r.review!=='boolean'||
        ![...keys,'total'].every(k=>Number.isSafeInteger(r[k])&&r[k]>=0&&r[k]<=99999999))continue;
     const paid=r.deposit+r.balance;
-    if(!r.total||paid>r.total||r.refunds>paid||r.outstanding!==(visit.status==='cancelled'?0:r.total-paid))continue;
+    if(!historyMatches(r)||!r.total||paid>r.total||r.refunds>paid||r.outstanding!==(visit.status==='cancelled'?0:r.total-paid))continue;
     totals.matched++;
     if(r.review||visit.status==='cancelled')totals.review++;
     totals.oldest=Math.min(totals.oldest??r.checkedAt,r.checkedAt);
@@ -252,3 +252,26 @@ function appointmentPayments(visits,reviews,from,to){
   return totals;
 }
 module.exports.appointmentPayments=appointmentPayments;
+
+ // Older snapshots have no history field. An explicit history must reconcile by component.
+function historyMatches(r){
+  if(r.transactions===undefined)return true;
+  if(!Array.isArray(r.transactions))return false;
+  const paid={deposit:0,balance:0,tip:0};
+  const refunded={deposit:0,balance:0,tip:0};
+  for(const t of r.transactions){
+    if(!t||!['deposit','balance','tip'].includes(t.kind)||!Number.isSafeInteger(t.amountMinor)||
+       !t.amountMinor||!Number.isSafeInteger(t.at)||t.at<=0||t.at>8640000000000000)return false;
+    const {kind,amountMinor}=t;
+    if(amountMinor>0){
+      if(paid[kind])return false;
+      paid[kind]=amountMinor;
+    }else{
+      refunded[kind]-=amountMinor;
+      if(refunded[kind]>paid[kind])return false;
+    }
+  }
+  return paid.deposit===r.deposit&&paid.balance===r.balance&&
+    refunded.deposit+refunded.balance===r.refunds&&paid.tip-refunded.tip===r.tips;
+}
+module.exports.historyMatches=historyMatches;

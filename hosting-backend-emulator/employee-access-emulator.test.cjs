@@ -1454,6 +1454,10 @@ test('Settlement totals require complete snapshots and UK fulfilment dates',()=>
     refundedMinor:1500,netSettlementMinor:-50,checkedAt:order.resolvedAt+1};
   const read=(patch={},orders=[order])=>settlements(orders,new Map([['a',{...snapshot,...patch}]]),'2026-06-02','2026-06-02');
   assert.equal(read().net,-50);
+  assert.equal(read({review:'paid',refundedMinor:0,netSettlementMinor:1450}).net,1450);
+  assert.equal(read({review:'partially_refunded',refundedMinor:500,netSettlementMinor:950}).net,950);
+  for(const review of ['paid','partially_refunded'])assert.equal(read({review}).net,null);
+  assert.equal(read({refundedMinor:500,netSettlementMinor:950}).net,null);
   for(const patch of [{orderCreated:11},{source:'b'},{netSettlementMinor:0},{feeMinor:null},{review:'refund_pending'}])
     assert.equal(read(patch).net,null);
   assert.equal(read({},[order,{...order,source:'b'}]).fees,null);
@@ -1468,6 +1472,14 @@ test('Appointment reviews exclude changed bookings and separate tips, refunds an
     refunds:500,tips:200,outstanding:0,review:true};
   const read=(patch={},v=visit)=>appointmentPayments([v],new Map([['a',{...r,...patch}]]),'2026-12-02','2026-12-02');
   assert.equal(read().tips,200);
+  const event=(kind,amountMinor)=>({kind,amountMinor,at:1000});
+  const history=[event('deposit',1500),event('balance',5000),event('balance',-500),event('tip',300),event('tip',-100)];
+  assert.equal(read({transactions:history}).matched,1);
+  for(const transactions of [null,[],[null],history.slice().reverse(),
+    [event('balance',6500),...history.slice(2)],
+    [...history.slice(0,2),event('balance',-300),event('deposit',-200),event('tip',200),event('tip',1),event('tip',-1)],
+    [...history.slice(0,2),event('balance',-400),event('tip',100)]])
+    assert.equal(read({transactions}).matched,0);
   assert.equal(read().refunds,500);
   assert.equal(read().outstanding,0);
   assert.equal(read().review,1);
