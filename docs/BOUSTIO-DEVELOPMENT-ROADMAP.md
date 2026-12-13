@@ -239,3 +239,7 @@ Signed-in booking owners can print or save a branded PDF for the selected visit.
 ### Appointment reconciliation report
 
 Practice dashboards and CSV exports group payments by appointment date. Net receipts include net tips and deduct service refunds once, before fees. Missing, stale and inconsistent reviews are excluded and counted separately. Component refund amounts require complete transaction histories for all matched reviews. Shop settlements and manual receipts remain separate.
+
+### Booking reconciliation details
+
+The practice report lists exceptions by appointment date and time with a shortened receipt reference. Only verified flagged or cancelled reviews display amounts. Excluded entries show the reason and a suggested check. The view is read-only and keeps individual references out of aggregate CSV exports.

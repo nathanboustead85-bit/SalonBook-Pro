@@ -113,6 +113,9 @@ main button:disabled{color:#465f5e;background:#e2eeec}
 :is(#settlements,#bookingPayments) dl div{background:white;padding:10px;border-radius:10px;border:1px solid #cbe7e2}
 :is(#settlements,#bookingPayments) dl div:last-child{background:#006b65;color:white}
 :is(#settlements,#bookingPayments) dt{font-size:14px}
+#bookingPayments summary{cursor:pointer;font-weight:700;padding:12px 0}
+#bookingPayments details{border-top:1px solid #b4dfd9;margin-top:12px}
+#bookingPayments article{background:white;border:1px solid #cbe7e2;border-radius:12px;padding:12px;margin-bottom:8px}
 #bookingPayments dl div:last-child{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap}
 :is(#settlements,#bookingPayments) dd{font-size:18px;font-weight:700;margin:4px 0 0}
 #financeLines .month{padding:14px 0;border-bottom:1px solid #d5e7e5}
@@ -892,6 +895,25 @@ function renderReport(data){
       const stamp=new Date(t.oldest).toLocaleString('en-GB',{timeZone:'Europe/London'});
       add(box,'p','Oldest review · '+stamp+' UK');
       rows.push(['Oldest appointment review (UK)',stamp]);
+    }
+    if(t.exceptions?.length){
+      const panel=add(box,'details','');
+      add(panel,'summary','Bookings to check ('+t.exceptions.length+')');
+      const guidance={
+        missing:'Missing review · Check the payment history before collecting money.',
+        stale:'Outdated review · Compare the latest booking with the original receipt.',
+        invalid:'Inconsistent record · Check payment and refund amounts against the receipt.',
+        cancelled:'Cancelled booking · Check whether a refund is due.',
+        flagged:'Flagged payment · Check the receipt for pending or failed payments.'
+      };
+      for(const item of t.exceptions){
+        const card=add(panel,'article','');
+        add(card,'strong',[item.date.split('-').reverse().join('/'),item.time,item.ref].filter(Boolean).join(' · '));
+        add(card,'p',guidance[item.reason]);
+        if(['flagged','cancelled'].includes(item.reason)){
+          add(card,'p','Included in totals · Net received '+pounds(item.net)+' · Service refunds '+pounds(item.refunds)+' · Outstanding '+pounds(item.outstanding));
+        }else add(card,'small','Excluded from totals');
+      }
     }
     add(box,'p','Practice figures by appointment date. Check manual receipts separately before collecting any balance.');
     $('financeLines').append(box);

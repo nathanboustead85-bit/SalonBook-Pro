@@ -1478,6 +1478,18 @@ test('Appointment reviews exclude changed bookings and separate tips, refunds an
   const detail=read({transactions:history});
   assert.deepEqual([detail.depositRefunds,detail.balanceRefunds,detail.tipRefunds],[0,500,100]);
   assert.equal(detail.netService,6000);
+  const source='abcdef0123456789'.repeat(4);
+  const mixed=appointmentPayments([{...visit,source,start:'09:30',email:'private'},visit,
+    {...visit,synthetic:false},{...visit,date:'2026-11-30'}],
+    new Map([[source,{...r,source,transactions:history,privateId:'secret'}]]),'2026-12-01','2026-12-31');
+  assert.deepEqual(mixed.exceptions,[
+    {date:visit.date,ref:'a',time:null,reason:'missing'},
+    {date:visit.date,ref:source.slice(0,16),time:'09:30',reason:'flagged',net:6200,refunds:500,outstanding:0}
+  ].sort((a,b)=>(a.date+(a.time??'')+a.ref).localeCompare(b.date+(b.time??'')+b.ref)));
+  assert.deepEqual(read({review:false}).exceptions,[]);
+  assert.equal(read({}, {...visit,status:'cancelled'}).exceptions[0].reason,'cancelled');
+  for(const [patch,reason] of [[{transactions:[]},'invalid'],[{version:2},'stale']])
+    assert.deepEqual(read(patch).exceptions,[{date:visit.date,ref:'a',time:null,reason}]);
   assert.equal(detail.netReceived,6200);
   assert.equal(read().depositRefunds,null);
   assert.equal(read().netReceived,6200);

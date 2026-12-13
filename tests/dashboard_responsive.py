@@ -405,6 +405,8 @@ def premium_controls(browser, width, height):
                                   "sales":5600 if i==12 else 0,"prior":4000 if i==6 else 0}
                                  for i in range(0,13,2)]},
                     "appointmentPayments":dict(bookings=3,matched=2,review=1,deposit=3000,balance=5000,refunds=500,
+                        exceptions=[dict(date="2026-12-02",time="09:30",ref="abcdef0123456789",reason="missing"),
+                          dict(date="2026-12-03",time="11:30",ref="fedcba9876543210",reason="flagged",net=6200,refunds=500,outstanding=0)],
                         missing=1,depositRefunds=200,balanceRefunds=300,tipRefunds=100,netService=7500,netReceived=8200,tips=700,outstanding=5000,oldest=1797163200000) if statements_complete else dict(bookings=3,matched=0,review=0),
                     "settlements":dict(orders=2,matched=2,gross=5600,refunds=500,fees=114,net=4986,oldest=1797163200000)
                         if statements_complete else dict(orders=2,matched=1,gross=None,refunds=None,fees=None,net=None,oldest=None),
@@ -761,6 +763,13 @@ def premium_controls(browser, width, height):
     for item in ["Missing reviews · 1","£82.00","£75.00","Tip refunds £1.00","Deposit refunds £2.00","Balance refunds £3.00"]:
         expect(page.locator("#bookingPayments")).to_contain_text(item)
     expect(page.locator("#bookingPayments dd").last).to_have_text("£50.00")
+    checks=page.locator("#bookingPayments details")
+    checks.locator("summary").click()
+    expect(checks.locator("article")).to_have_count(2)
+    expect(checks.locator("article").first).to_contain_text("02/12/2026 · 09:30 · abcdef0123456789")
+    expect(checks.locator("article").first).to_contain_text("Excluded from totals")
+    expect(checks.locator("article").last).to_contain_text("Net received £62.00")
+    layout(page,width)
     page.locator("#bookingPayments").screenshot(path=out / f"booking-payments-{width}.png")
     expect(page.locator("#settlements")).to_contain_text("£49.86")
     expect(page.locator("#settlements")).to_contain_text("£1.14")
@@ -838,6 +847,7 @@ def premium_controls(browser, width, height):
     expect(page.locator("#financeStats")).to_contain_text("£23.52")
     expect(page.locator("#settlements")).to_contain_text("Totals unavailable")
     expect(page.locator("#settlements dd")).to_have_count(0)
+    expect(page.locator("#bookingPayments details")).to_have_count(0)
     expect(page.locator("#bookingPayments dd")).to_have_count(0)
     page.fill("#financialTo", "2026-12-15")
     expect(page.locator("#settlements")).to_have_count(0)
