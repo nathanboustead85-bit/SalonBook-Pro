@@ -110,3 +110,11 @@ A retry of the same order keeps its original method even if the owner later disa
 The shop owner sees in-page alerts at three or fewer available units, including sold-out products. This initial threshold is fixed. Record deliveries as positive units, damage as negative units and count corrections in either direction. Available plus reserved units cannot exceed 9,999 per product.
 
 The emulator records stock changes in the same transaction as product saves, adjustments, checkout and resolution. Fulfilment releases the reservation without deducting available stock again. Cancellation restores available units. The owner sees the latest 50 movement events, newest first. Earlier shop activity is not backfilled. No external notifications are sent.
+
+## Product alerts, inventory valuation and margins
+
+Owners can override the initial three-unit alert per product. The alert uses available units and includes the threshold itself. Zero alerts only when sold out. Clearing the field restores the default. Threshold-only changes leave stock history untouched.
+
+The practice inventory panel includes hidden products and separates available and reserved units at current unit cost. A missing cost makes the displayed amount a known-cost subtotal. An explicit zero is a known cost. This is an operational estimate.
+
+The date-filtered finance report uses fulfilled sales and costs captured at checkout. Product gross margin is gross profit divided by sales, rounded to two percentage decimal places. Missing costs or zero sales leave the margin unavailable and the CSV field blank. Fees and overheads are excluded.

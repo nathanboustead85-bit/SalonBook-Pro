@@ -44,6 +44,20 @@ function product(p){
     units(p.stock) && typeof p.visible==='boolean';
 }
 const denied={status:403}, absent={status:404}, invalid={status:400};
+function valuation(state,reserved){
+  const totals={available:0,reserved:0,availableCost:0,reservedCost:0,missing:0};
+  for(const p of state.products){
+    const held=reserved.get(p.id)||0,cost=state.costs?.['p_'+p.id];
+    totals.available+=p.stock;
+    totals.reserved+=held;
+    if(cost==null)totals.missing+=p.stock+held;
+    else{
+      totals.availableCost+=p.stock*cost;
+      totals.reservedCost+=held*cost;
+    }
+  }
+  return totals;
+}
 async function access(db,body,actor){
   if(process.env.FUNCTIONS_EMULATOR!=='true'||process.env.GCLOUD_PROJECT!=='demo-boustio-backend'||
      process.env.FIRESTORE_EMULATOR_HOST!=='127.0.0.1:8080')throw Error('Emulator required');
@@ -227,6 +241,11 @@ async function access(db,body,actor){
       }else if(action==='product'){
         if(!edit)return denied;
         const keys=['slug','action','revision','product'];
+        if(Object.hasOwn(body,'threshold')){
+          if(!owner)return denied;
+          if(body.threshold!==null&&!units(body.threshold))return invalid;
+          keys.push('threshold');
+        }
         if(Object.hasOwn(body,'photo')){
           if(!owner)return denied;
           if(body.photo!==null&&!pixels(body.photo))return invalid;
@@ -260,15 +279,21 @@ async function access(db,body,actor){
         }
         state.products[i===-1?state.products.length:i]=body.product;
         record(i===-1?'Opening stock':'Product edit');
+        if(Object.hasOwn(body,'threshold')){
+          state.thresholds??={};
+          const key='p_'+body.product.id;
+          if(body.threshold===null)delete state.thresholds[key];
+          else state.thresholds[key]=body.threshold;
+        }
         if(Object.hasOwn(body,'unitCost')){
           state.costs??={};
           state.costs['p_'+body.product.id]=body.unitCost;
         }
       }
       state.revision++;
-      tx.update(shop,{delivery:state.delivery===true,photos,welcome:state.welcome??'',listed:state.listed,costs:state.costs??{},products:state.products,revision:state.revision});
+      tx.update(shop,{thresholds:state.thresholds??{},delivery:state.delivery===true,photos,welcome:state.welcome??'',listed:state.listed,costs:state.costs??{},products:state.products,revision:state.revision});
     }
-    return {status:200,body:{...summary,...(owner?{pending,report,...(movements.length?{movements}:{}),...(state.delivery===true?{delivery:true}:{}),...(report.pending?{reserved:Object.fromEntries(reserved)}:{}),...(Object.keys(photos).length?{photos}:{}),...(state.welcome?{welcome:state.welcome}:{}),costs:state.costs??{}}:{}),owner,edit,revision:state.revision,listed:state.listed,products:state.products}};
+    return {status:200,body:{...summary,...(owner?{pending,report,valuation:valuation(state,reserved),thresholds:state.thresholds??{},...(movements.length?{movements}:{}),...(state.delivery===true?{delivery:true}:{}),...(report.pending?{reserved:Object.fromEntries(reserved)}:{}),...(Object.keys(photos).length?{photos}:{}),...(state.welcome?{welcome:state.welcome}:{}),costs:state.costs??{}}:{}),owner,edit,revision:state.revision,listed:state.listed,products:state.products}};
   });
 }
 module.exports={provision,access};

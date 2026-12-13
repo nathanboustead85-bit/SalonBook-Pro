@@ -349,7 +349,10 @@ test('customer booking and employee calendar enforce independent identities and 
       await shop(staff,400,{...add,owner:staff.uid});
       await shop(staff,400,{...add,product:{...product,stock:-1}});
       await shop(staff,403,{...add,photo:'A'.repeat(65536)});
+      await shop(staff,403,{...add,threshold:1});
       await shop(staff,200,add);
+      assert.equal((await shop(staff,200)).valuation,undefined);
+      assert.equal((await shop(staff,200)).thresholds,undefined);
       await shop(staff,403,{action:'adjust',revision:1,id:'care',delta:1,reason:'Delivery received'});
       assert.equal((await shop(staff,200)).movements,undefined);
       await shop(owner,409,add);
@@ -607,6 +610,10 @@ test('customer booking and employee calendar enforce independent identities and 
         const queue=await shop(owner,200,{...shipping,revision:25,delivery:false});
         assert.equal(queue.pending.find(o=>o.id===placed.id).method,'delivery');
         assert.equal(queue.reserved.oil,2);
+        assert.equal(queue.valuation.reservedCost,1800);
+        assert.equal(queue.valuation.availableCost,900);
+        assert.ok(queue.valuation.missing>0);
+        assert.equal((await request(preview,owner.token,200)).valuation,undefined);
         await shop(owner,409,{action:'adjust',id:'oil',revision:26,delta:9998,reason:'Delivery received'});
         await shop(owner,409,{...tagged,revision:26,product:{...tagged.product,stock:9999}});
         assert.equal((await request(preview,owner.token,200)).movements,undefined);
@@ -635,6 +642,20 @@ test('customer booking and employee calendar enforce independent identities and 
           ['Count correction','Damaged','Delivery received','Restocked','Reserved']);
         assert.equal(counted.movements.filter(m=>m.orderId===placed.id&&m.reason==='Reserved').length,1);
         assert.equal(counted.movements[0].actor,undefined);
+        assert.equal(counted.valuation.availableCost,2700);
+        assert.equal(counted.valuation.reservedCost,0);
+        const alertEdit={...tagged,revision:33,threshold:0};
+        for(const threshold of [-1,10000,1.5,'2'])await shop(owner,400,{...alertEdit,threshold});
+        assert.equal((await shop(owner,200,alertEdit)).thresholds.p_oil,0);
+        await shop(owner,409,alertEdit);
+        assert.equal((await shop(other,200,{slug:second})).thresholds.p_oil,undefined);
+        const free=await shop(owner,200,{...alertEdit,revision:34,threshold:5,unitCost:0});
+        assert.equal(free.valuation.availableCost,0);
+        assert.equal(free.valuation.missing,counted.valuation.missing);
+        assert.equal(free.thresholds.p_oil,5);
+        const cleared=await shop(owner,200,{...alertEdit,revision:35,threshold:null,unitCost:900});
+        assert.equal(cleared.thresholds.p_oil,undefined);
+        assert.equal(cleared.movements[0].revision,counted.movements[0].revision);
         assert.equal((await shop(other,200,{slug:second})).movements,undefined);
       }
       {

@@ -196,6 +196,8 @@ main button:disabled{color:#465f5e;background:#e2eeec}
 <ul id="orders"></ul>
 <section id="inventory" hidden>
 <h4>Inventory</h4>
+<h4>Current stock at cost</h4>
+<p id="stockValue"></p>
 <p id="stockAlert" role="status"></p>
 <details id="adjustPanel"><summary>Adjust available stock</summary>
 <form id="adjustForm">
@@ -214,6 +216,8 @@ main button:disabled{color:#465f5e;background:#e2eeec}
 <label>Product name <input id="productName" maxlength="70" required></label>
 <label>Description <input id="productInfo" maxlength="250"></label>
 <label>Price (£) <input id="productPrice" type="number" min="0.01" max="999999.99" step="0.01" required></label>
+<label>Low-stock alert at or below (units)<input id="productThreshold" type="number" min="0" max="9999" step="1" placeholder="Default · 3"></label>
+<p>Leave blank for 3 units. Enter 0 for sold-out alerts only.</p>
 <label>Unit cost (£) · Optional, owner only<input id="productCost" type="number" min="0" max="999999.99" step="0.01"></label>
 <label>Stock <input id="productStock" type="number" min="0" max="9999" step="1" required></label>
 <label>Practice product photo<input type="file" id="productPhoto" accept="image/png,image/jpeg"></label>
@@ -249,14 +253,23 @@ function resetShop(){
 function resetInventory(){
   $('inventory').hidden=true;$('adjustPanel').open=$('movementPanel').open=false;
   $('adjustForm').reset();$('adjustItem').replaceChildren();$('stockHistory').replaceChildren();
-  $('stockAlert').textContent=$('stockCheck').textContent='';$('saveStock').disabled=true;
+  $('stockValue').textContent=$('stockAlert').textContent=$('stockCheck').textContent='';$('saveStock').disabled=true;
 }
 function renderInventory(shop){
   resetInventory();
   if(!shop.products.length)return;
   $('inventory').hidden=false;
-  const low=shop.products.filter(p=>p.stock<=3).sort((a,b)=>a.stock-b.stock);
-  $('stockAlert').textContent=low.length?'Low stock · '+low.map(p=>p.name+' ('+(p.stock||'sold out')+')').join(', '):'All products have more than 3 available.';
+  const value=shop.valuation;
+  if(value){
+    const money=n=>(n/100).toLocaleString('en-GB',{style:'currency',currency:'GBP'});
+    $('stockValue').textContent=value.available+' available · '+value.reserved+' reserved · '+
+      (value.missing?'Known cost subtotal ':'Total cost ')+money(value.availableCost+value.reservedCost)+
+      ' ('+money(value.availableCost)+' available, '+money(value.reservedCost)+' reserved)'+
+      (value.missing?' · Units missing cost — '+value.missing:'');
+  }
+  const threshold=p=>shop.thresholds?.['p_'+p.id]??3;
+  const low=shop.products.filter(p=>p.stock<=threshold(p)).sort((a,b)=>a.stock-b.stock);
+  $('stockAlert').textContent=low.length?'Low stock · '+low.map(p=>p.name+' ('+(p.stock||'sold out')+')').join(', '):'All products are above their alert levels.';
   $('adjustItem').add(new Option('Select a product',''));
   for(const p of shop.products)$('adjustItem').add(new Option(p.name+' · '+p.stock+' available · '+p.id.slice(0,8),p.id));
   for(const m of shop.movements||[]){
@@ -335,6 +348,7 @@ async function loadShop(slug,params={action:'read'}){
         if(saved)showPhoto(saved);
         editing=item.id;$('productCategory').value=item.category||'';$('productName').value=item.name;$('productInfo').value=item.description;
         const cost=shop.costs?.['p_'+item.id];
+        $('productThreshold').value=shop.thresholds?.['p_'+item.id]??'';
         $('productCost').value=cost==null?'':(cost/100).toFixed(2);
         $('productStock').value=item.stock;$('productPrice').value=(item.price/100).toFixed(2);
         $('productPicture').value=item.picture||'';$('productFeatured').checked=!!item.featured;
@@ -394,8 +408,9 @@ $('productForm').onsubmit=e=>{
   if(category)product.category=category;
   if($('productPicture').value)product.picture=$('productPicture').value;
   if($('productFeatured').checked)product.featured=true;
+  const threshold=$('productThreshold').value;
   const cost=$('productCost').value;
-  loadShop(activeShop.slug,{action:'product',revision:activeShop.revision,product,...(photoChange===undefined?{}:{photo:photoChange}),unitCost:cost===''?null:Math.round(Number(cost)*100)});
+  loadShop(activeShop.slug,{action:'product',revision:activeShop.revision,product,threshold:threshold===''?null:Number(threshold),...(photoChange===undefined?{}:{photo:photoChange}),unitCost:cost===''?null:Math.round(Number(cost)*100)});
 };
 let billingSlug='',billingGeneration=0,billing=null;
 function resetBilling(){
@@ -639,14 +654,15 @@ function renderReport(data){
   heading('Shop reconciliation',['Fulfilled','Order reference','Unmatched']);
   line(['Unmatched sales','',pounds(data.sales-data.matched)]);
   for(const item of data.unmatched)line([item.day,item.ref,pounds(item.amount)]);
-  heading('Products by fulfilment date',['Product','Units','Sales','Cost','Gross profit']);
+  const margin=item=>!item.missing&&item.profit!=null&&item.sales>0?Number((100*item.profit/item.sales).toFixed(2)):null;
+  heading('Products by fulfilment date',['Product','Units','Sales','Cost','Gross profit','Gross margin']);
   for(const item of data.items)line([item.name,item.units+' units','Sales '+pounds(item.sales),
-    item.missing?item.missing+' units missing cost':'Cost '+pounds(item.cost),'Profit '+pounds(item.profit)]);
+    item.missing?item.missing+' units missing cost':'Cost '+pounds(item.cost),'Profit '+pounds(item.profit),margin(item)==null?'Margin unavailable':'Gross margin '+margin(item)+'%']);
   heading('Daily activity',['UK date','Shop sales','Manual receipts']);
   for(const day of data.days)line([day.day,'Sales '+pounds(day.sales),'Receipts '+pounds(day.receipts)]);
-  rows.push([],['Product detail','Units','Sales GBP','Cost GBP','Gross profit GBP']);
+  rows.push([],['Product detail','Units','Sales GBP','Cost GBP','Gross profit GBP','Gross margin %']);
   const decimal=value=>value==null?'':value/100;
-  for(const item of data.items)rows.push([item.name,item.units,decimal(item.sales),decimal(item.cost),decimal(item.profit)]);
+  for(const item of data.items)rows.push([item.name,item.units,decimal(item.sales),decimal(item.cost),decimal(item.profit),margin(item)??'']);
   rows.push([],['Date','Shop sales GBP','Manual receipts GBP']);
   for(const day of data.days)rows.push([day.day,decimal(day.sales),decimal(day.receipts)]);
   $('financeDownload').onclick=()=>{

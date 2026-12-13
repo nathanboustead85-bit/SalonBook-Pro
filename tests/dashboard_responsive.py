@@ -330,7 +330,11 @@ def premium_controls(browser, width, height):
             return route.fulfill(path=root / "shop" / "thumbnail.mjs")
         if url == base + "/api/business-shop?slug=" + slug:
             return route.fulfill(json=dict(slug=slug, synthetic=True, acceptingOrders=False, owner=True,
-                pending=[], products=[dict(id="care", name="Practice shampoo", price=1200, stock=2, visible=True)],
+                pending=[], products=[dict(id="care", name="Practice shampoo", price=1200, stock=2, visible=True),
+                    dict(id="oil", name="Test oil", price=900, stock=4, visible=True),
+                    dict(id="tin", name="Test tin", price=600, stock=1, visible=True)],
+                thresholds=dict(p_oil=4,p_tin=0), reserved=dict(care=1),
+                valuation=dict(available=7,reserved=1,availableCost=1000,reservedCost=500,missing=5),
                 movements=[dict(at=1797000000000,reason="Damaged",changes=[dict(name="Practice shampoo",before=3,after=2,quantity=1)])],
                 revision=0, listed=False,
                 report=dict(sales=0, units=0, fulfilled=0, pending=0, cancelled=0)))
@@ -446,6 +450,12 @@ def premium_controls(browser, width, height):
               ["client@example.test", "Test Client", "2030-01-15", "10:00", "Cut", "Test professional"]]
     import base64
     expect(page.locator("#stockAlert")).to_contain_text("Practice shampoo (2)")
+    expect(page.locator("#stockAlert")).to_contain_text("Test oil (4)")
+    expect(page.locator("#stockAlert")).not_to_contain_text("Test tin")
+    expect(page.locator("#stockValue")).to_contain_text("Known cost subtotal £15.00")
+    page.locator("#shopProducts button").last.click()
+    expect(page.locator("#productThreshold")).to_have_value("0")
+    page.click("#productForm button[type=reset]")
     page.click("#adjustPanel summary")
     page.select_option("#adjustItem", "care")
     page.select_option("#adjustReason", "Damaged")
@@ -631,6 +641,8 @@ def premium_controls(browser, width, height):
     page.click("#financeForm button")
     expect(page.locator("#financeStats")).to_contain_text("£61.50")
     expect(page.locator("#financeLines")).to_contain_text("£11.60")
+    expect(page.locator("#financeLines")).to_contain_text("Gross margin 58%")
+    expect(page.locator("#financeLines")).to_contain_text("Gross margin 0%")
     layout(page, width)
     page.click("#expenses summary")
     page.fill("#expenseDate", "2026-12-10")
@@ -647,6 +659,7 @@ def premium_controls(browser, width, height):
     with page.expect_download() as export:
         page.click("#financeDownload")
     csv = export.value.path().read_text()
+    assert "Gross margin %" in csv and ",2,20,8.4,11.6,58" in csv
     assert "'=Oil" in csv and "£61.50" in csv and "c224ea1b" in csv
     assert '",2,20,8.4,11.6' in csv and "13 Dec 2026" in page.locator("#financeStatus").inner_text()
     assert "Monthly comparison" in csv and "Rent" in csv and "13.52" in csv
