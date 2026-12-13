@@ -217,3 +217,7 @@ The dashboard and CSV group confirmed and cancelled bookings by scheduled date. 
 ### Business deposit policy
 
 The owner practice website supports whole percentages from 0 (no deposit) through 100 (full payment), defaulting to 25. The isolated server records the rate when it creates test terms, rounds half pennies up and preserves existing terms. Stale edits require a reload. The owner may choose a fixed amount in pounds and pence instead. A service override takes priority over customer rules, then the business default applies. Returning means a linked appointment marked attended on an earlier date at this business. Unlinked customers use the new customer rule. Fixed amounts are capped at the booking price. Saved terms keep their original calculation. Real checkout remains outstanding.
+
+### Subscriber booking payment preview
+
+On the local emulator, signed-in customers selecting a subscriber appointment can review the server-calculated deposit and remainder or choose full payment. A zero deposit permits payment at the appointment. A zero catalogue price displays as unavailable. The server verifies availability, account, subscription, price and policy again before recording the selection on the synthetic booking. Changes require a fresh review. Confirmation records a preference only. It does not create a charge, provider session or paid receipt. Existing clients without the preview continue through the legacy test booking path. Live checkout, optional post-payment tips and real provider testing remain outstanding.

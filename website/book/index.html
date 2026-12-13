@@ -57,6 +57,14 @@ footer{text-align:center;padding:14px 0 28px}
 #testBooking button,.hero button{margin-top:10px}
 @media(max-width:900px){nav,main{padding:0 16px}.card{padding:18px}#bookingContent{grid-template-columns:1.25fr 1fr;gap:12px}.hero{padding:24px}.fields{grid-template-columns:1fr}.choices{gap:5px}}
 @media(max-width:710px){#bookingContent{grid-template-columns:1fr}.hero{margin:14px 0;padding:20px;border-radius:16px}nav{height:62px}.subtitle{max-width:150px;text-align:right;font-size:12px}.brand{font-size:26px}.card{padding:16px}.choices button{font-size:13px}h2{font-size:18px}nav,main{padding:0 12px}.choices span{font-size:11px}}
+#paymentReview{background:#effaf7;color:#074e4c;padding:16px;border:1px solid #b8dfd9;border-radius:16px;margin:16px 0;overflow-wrap:anywhere}
+#paymentReview h3{margin:0 0 8px}
+#paymentReview p{margin:10px 0;font-size:14px}
+#paymentReview dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,125px),1fr));gap:8px}
+#paymentReview dl div{padding:12px;background:white;border-radius:12px}
+#paymentReview dl div:first-child{background:#006e68;color:white}
+#paymentReview dd{font-size:21px;margin:4px 0 0;font-weight:700}
+#paymentReview select{width:100%;min-width:0}
 </style>
 </head>
 <body>
@@ -95,7 +103,14 @@ footer{text-align:center;padding:14px 0 28px}
       <div id="summary" class="summary"></div>
       <div class="notice"><strong>Preview only.</strong> These example times cannot be booked. No payment will be taken.</div>
       <button class="disabled-action" type="button" disabled>Booking unavailable — preview only</button>
-      <div id="testBooking" hidden><p>Isolated test booking only.</p><label for="testEmail">Test account email</label><input id="testEmail" type="email" autocomplete="username"><label for="testPassword">Test account password</label><input id="testPassword" type="password" autocomplete="current-password"><button id="testLogin" type="button">Sign in to test account</button><button id="testConfirm" type="button" disabled>Confirm test booking</button><p id="testResult" role="status"></p><a href="/manage/">My appointments</a></div>
+      <div id="testBooking" hidden><p>Isolated test booking only.</p><label for="testEmail">Test account email</label><input id="testEmail" type="email" autocomplete="username"><label for="testPassword">Test account password</label><input id="testPassword" type="password" autocomplete="current-password"><button id="testLogin" type="button">Sign in to test account</button><section id="paymentReview" hidden>
+<h3>Payment preview</h3>
+<p id="quoteTotal"></p>
+<label for="paymentChoice">Payment option</label>
+<select id="paymentChoice"></select>
+<dl aria-live="polite"><div><dt>At booking</dt><dd id="dueNow"></dd></div><div><dt>Remaining</dt><dd id="dueLater"></dd></div></dl>
+<p>Practice booking only. No payment will be taken.</p>
+</section><button id="testConfirm" type="button" disabled>Confirm test booking</button><p id="testResult" role="status"></p><a href="/manage/">My appointments</a></div>
     </section>
   </div>
 </main>
@@ -212,19 +227,53 @@ let testToken="",testExpiry=0,testBusy=false,testSession=0,testAttempt=null,test
 const storageKey="boustio-emulator-pending:"+slug;
 function restoreAttempt(){const raw=sessionStorage.getItem(storageKey);if(!raw)return null;const a=JSON.parse(raw);if(a.uid!==testUid)throw Error("Different account");if(a.sent!==true||typeof a.key!=="string"||a.selection?.slug!==slug||!["service","staff","date","start"].every(k=>typeof a.selection[k]==="string"))throw Error("Invalid pending booking");return a;}
 const result=$("testResult"),confirm=$("testConfirm");
-function ready(){confirm.disabled=!localTest||!testToken||Date.now()>=testExpiry||testBusy||!navigator.onLine||(!testAttempt?.sent&&(!time.value||time.disabled||!catalogue));confirm.textContent=testAttempt?.sent?"Retry pending test booking":"Confirm test booking";}
+const priced=localTest&&/^test-[a-f0-9]{32}$/.test(slug);
+let quoted=null,quoteSeq=0;
+function resetQuote(){
+ quoteSeq++;quoted=null;$("paymentReview").hidden=true;
+}
+function totals(){
+ if(!quoted)return;
+ const due=$("paymentChoice").value==="full"?quoted.totalMinor:quoted.depositMinor;
+ $("dueNow").textContent=quoted.totalMinor?price(due/100):"—";
+ $("dueLater").textContent=quoted.totalMinor?price((quoted.totalMinor-due)/100):"—";
+}
+$("paymentChoice").onchange=totals;
+async function quoteBooking(){
+ resetQuote();ready();
+ if(!priced||!testToken||testBusy||testAttempt?.sent||time.disabled||!time.value||Date.now()>=testExpiry)return;
+ const seq=quoteSeq,g=generation;
+ const payload={slug,service:service.value,staff:staff.value,date:date.value,start:time.value,key:crypto.randomUUID(),checkout:"preview"};
+ result.textContent="Checking booking terms…";
+ try{
+   const r=await fetch("/api/synthetic-booking",{method:"POST",cache:"no-store",redirect:"error",headers:{"Content-Type":"application/json","X-Boustio-Synthetic":"emulator-test",Authorization:"Bearer "+testToken},body:JSON.stringify(payload),signal:AbortSignal.timeout(10000)});
+   if(!r.ok)throw Error();
+   const data=await r.json();
+   if(seq!==quoteSeq||g!==generation||Date.now()>=testExpiry)return;
+   const q=data.quote;
+   if(data.synthetic!==true||data.acceptingBookings!==false||![q.totalMinor,q.depositMinor,q.version].every(Number.isSafeInteger)||q.depositMinor<0||q.depositMinor>q.totalMinor)throw Error();
+   const options=$("paymentChoice");
+   options.replaceChildren(new Option(!q.totalMinor?"No price set":!q.depositMinor?"Pay at appointment":q.depositMinor===q.totalMinor?"Full payment":"Deposit","required"));
+   if(q.depositMinor<q.totalMinor)options.add(new Option("Full payment","full"));
+   $("quoteTotal").textContent=selected()[0].name+(q.totalMinor?" · "+price(q.totalMinor/100):" · Price unavailable");
+   quoted=q;totals();$("paymentReview").hidden=false;result.textContent="Review your test booking.";
+ }catch{if(seq===quoteSeq)result.textContent="Preview unavailable. Select a time again.";}
+ finally{ready();}
+}
+function ready(){$("paymentChoice").disabled=testBusy;confirm.disabled=(!testAttempt?.sent&&priced&&!quoted)||!localTest||!testToken||Date.now()>=testExpiry||testBusy||!navigator.onLine||(!testAttempt?.sent&&(!time.value||time.disabled||!catalogue));confirm.textContent=testAttempt?.sent?"Retry pending test booking":"Confirm test booking";}
 $("testBooking").hidden=!localTest;
 $("testLogin").onclick=async()=>{
  if(!localTest||testBusy)return;
- const session=++testSession;testToken="";testAttempt=null;ready();
+ const session=++testSession;testToken="";testAttempt=null;resetQuote();ready();
  const email=$("testEmail").value.trim(),password=$("testPassword").value;$("testPassword").value="";
- try{const r=await fetch("http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=demo-key",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({email,password,returnSecureToken:true}),signal:AbortSignal.timeout(10000)});if(!r.ok)throw Error();const a=await r.json();if(session!==testSession)return;testUid=a.localId;testAttempt=restoreAttempt();testToken=a.idToken;testExpiry=Date.now()+Number(a.expiresIn)*1000;result.textContent=testAttempt?"Pending booking recovered — retry to confirm.":"Test account signed in";}catch{if(session===testSession)result.textContent="Sign-in unavailable";}finally{ready();}
+ try{const r=await fetch("http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=demo-key",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({email,password,returnSecureToken:true}),signal:AbortSignal.timeout(10000)});if(!r.ok)throw Error();const a=await r.json();if(session!==testSession)return;testUid=a.localId;testAttempt=restoreAttempt();testToken=a.idToken;testExpiry=Date.now()+Number(a.expiresIn)*1000;result.textContent=testAttempt?"Pending booking recovered — retry to confirm.":"Test account signed in";}catch{if(session===testSession)result.textContent="Sign-in unavailable";}finally{if(session===testSession&&priced)quoteBooking();ready();}
 };
 confirm.onclick=async()=>{
  ready();if(confirm.disabled)return;
  const [s,m]=selected(),day=date.value,start=time.value,session=testSession,g=generation;
  if(!testAttempt?.sent&&(!s||!m))return;
  const selection=testAttempt?.sent?testAttempt.selection:{slug,service:s.id,staff:m.id,date:day,start};
+ if(priced&&!testAttempt?.sent)selection.checkout=[$("paymentChoice").value,quoted.version,quoted.totalMinor,quoted.depositMinor].join(":");
  const fingerprint=JSON.stringify(selection);
  if(testAttempt&&testAttempt.fingerprint!==fingerprint){result.textContent="Previous booking unresolved — check My appointments before changing your selection.";return;}
  if(!testAttempt)testAttempt={fingerprint,key:crypto.randomUUID(),selection,uid:testUid};
@@ -239,14 +288,17 @@ confirm.onclick=async()=>{
  const persisted={...testAttempt,sent:true};sessionStorage.setItem(storageKey,JSON.stringify(persisted));testAttempt=persisted;
  const r=await fetch("/api/synthetic-booking",{method:"POST",headers:{"Content-Type":"application/json","X-Boustio-Synthetic":"emulator-test",Authorization:"Bearer "+testToken},body:JSON.stringify({...selection,key:testAttempt.key}),signal:AbortSignal.timeout(10000)});
  if(session!==testSession)return;
+ if(priced&&r.status===412){
+   sessionStorage.removeItem(storageKey);testAttempt=null;resetQuote();result.textContent="Booking terms changed. Select a time again to review the new amounts.";return;
+ }
  if(!r.ok)throw Error();const data=await r.json();if(data.synthetic!==true||data.acceptingBookings!==false||typeof data.id!=="string")throw Error();
- result.textContent="Test appointment confirmed. View My appointments.";sessionStorage.removeItem(storageKey);testAttempt=null;await updateTimes();
+ result.textContent="Test appointment confirmed. View My appointments.";sessionStorage.removeItem(storageKey);testAttempt=null;resetQuote();await updateTimes();
  }catch{if(session===testSession){if(!testAttempt?.sent)testAttempt=null;result.textContent=testAttempt?"Booking outcome unknown — check My appointments or retry the same selection.":"Booking not submitted — retry when connected.";}}finally{testBusy=false;ready();}
 };
-for(const el of [service,staff,date,time])el.addEventListener("change",ready);
+for(const el of [service,staff,date,time])el.addEventListener("change",quoteBooking);
 new MutationObserver(ready).observe(time,{attributes:true,childList:true});
 window.addEventListener("offline",ready);window.addEventListener("online",ready);
-window.addEventListener("pagehide",()=>{testSession++;testToken="";testExpiry=0;});
+window.addEventListener("pagehide",()=>{testSession++;testToken="";testExpiry=0;resetQuote();});
 loadCatalogue();
 </script>
 </body>

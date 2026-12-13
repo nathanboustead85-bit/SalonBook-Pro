@@ -41,7 +41,8 @@ async function reviewAppointment(db,auth,simulation,token,slug,id){
   if(typeof id!=='string'||!/^synthetic-[a-zA-Z0-9-]{1,80}$/.test(id))throw Error('Forbidden');
   return withOwner(db,auth,token,slug,'appointments',id,async(tx,business,doc,actor)=>{
     const booking=doc.data();
-    const terms=(await tx.get(business.collection('practiceBookingTerms').doc(id))).data();
+    const terms=booking.checkout?{...booking.checkout,businessId:slug,appointment:id,version:doc.updateTime}:
+      (await tx.get(business.collection('practiceBookingTerms').doc(id))).data();
     if(booking.synthetic!==true||terms?.businessId!==slug||terms.appointment!==id||
        !doc.updateTime.isEqual(terms.version))throw Error('Current test terms required');
     const result=simulation.reconcileAppointment(actor,{businessId:slug,id,synthetic:true,status:booking.status,
@@ -88,6 +89,7 @@ async function provisionTerms(db,auth,token,slug,id,totalMinor){
      !Number.isSafeInteger(totalMinor)||totalMinor<1||totalMinor>99999999)throw Error('Invalid booking terms');
   return withOwner(db,auth,token,slug,'appointments',id,async(tx,business,doc)=>{
     if(doc.data().synthetic!==true||doc.data().status!=='confirmed')throw Error('Unavailable');
+    if(doc.data().checkout)throw Error('Checkout terms already agreed');
     const ref=business.collection('practiceBookingTerms').doc(id);
     const previous=await tx.get(ref);
     if(previous.exists){

@@ -1068,6 +1068,60 @@ def subscriber_page(browser, width, height):
     page.close()
 
 
+def booking_checkout(browser, width, height):
+    page = browser.new_page(viewport={"width":width,"height":height})
+    page.set_default_timeout(4000)
+    base = "http://127.0.0.1:5000"
+    slug = "test-" + "b"*32
+    attempts = []
+    def fixture(route):
+        path = urlparse(route.request.url).path
+        if path == "/book/"+slug:
+            return route.fulfill(path=root / "book/index.html")
+        if path == "/api/catalogue":
+            return route.fulfill(json=dict(business=dict(name="Sample Studio",slug=slug,acceptingBookings=False),
+                services=[dict(id="cut",name="Cut and finish",durationMinutes=60,price=65)],
+                staff=[dict(id="alex",name="Alex",serviceIds=["cut"])]))
+        if path == "/api/availability":
+            return route.fulfill(json=dict(slug=slug,previewOnly=True,acceptingBookings=False,slots=["10:00","11:00"]))
+        if path.endswith("signInWithPassword"):
+            return route.fulfill(headers={"Access-Control-Allow-Origin":base,"Access-Control-Allow-Headers":"content-type",
+                "Access-Control-Allow-Methods":"POST"},json=dict(localId="buyer",idToken="practice",expiresIn="3600"))
+        if path == "/api/synthetic-booking":
+            body=route.request.post_data_json
+            assert route.request.headers["authorization"]=="Bearer practice"
+            if body["checkout"]=="preview":
+                return route.fulfill(json=dict(synthetic=True,acceptingBookings=False,quote=dict(totalMinor=6500,depositMinor=1625,version=2)))
+            attempts.append(body["checkout"])
+            if len(attempts)==1:
+                return route.fulfill(status=412,json={})
+            return route.fulfill(json=dict(synthetic=True,acceptingBookings=False,id="synthetic-test"))
+        return route.fulfill(json={})
+    page.route("**/*",fixture)
+    page.goto(base+"/book/"+slug)
+    page.select_option("#service","cut")
+    page.select_option("#staff","alex")
+    page.fill("#date",page.locator("#date").get_attribute("min"))
+    page.select_option("#time","10:00")
+    page.fill("#testEmail","buyer@example.test")
+    page.fill("#testPassword","practice")
+    page.click("#testLogin")
+    expect(page.locator("#dueNow")).to_have_text("£16.25")
+    expect(page.locator("#dueLater")).to_have_text("£48.75")
+    layout(page,width)
+    page.locator("#paymentReview").screenshot(path=out/f"checkout-{width}.png")
+    page.select_option("#paymentChoice","full")
+    expect(page.locator("#dueLater")).to_have_text("£0.00")
+    page.click("#testConfirm")
+    expect(page.locator("#testResult")).to_contain_text("terms changed")
+    expect(page.locator("#testConfirm")).to_be_disabled()
+    page.select_option("#time","11:00")
+    page.click("#testConfirm")
+    expect(page.locator("#testResult")).to_contain_text("confirmed")
+    assert attempts==["full:2:6500:1625","required:2:6500:1625"]
+    page.close()
+
+
 with sync_playwright() as p:
     browser = p.chromium.launch(executable_path=os.getenv("CHROMIUM"))
     page = browser.new_page(locale="en-GB", timezone_id="Europe/London", service_workers="block")
@@ -1176,6 +1230,7 @@ with sync_playwright() as p:
     for size in [(1280, 900), (768, 1024), (390, 844), (320, 650)]:
         storefront(browser, *size)
         subscriber_page(browser, *size)
+        booking_checkout(browser, *size)
         payment_preference(browser, *size)
         premium_controls(browser, *size)
     assert not errors, errors

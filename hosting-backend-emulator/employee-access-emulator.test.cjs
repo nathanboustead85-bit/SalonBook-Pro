@@ -89,6 +89,26 @@ test('customer booking and employee calendar enforce independent identities and 
       const ref=db.collection('previewBusinesses').doc(slug);
       const plan=ref.collection('privatePreview').doc('subscription');
       {
+        const customer=await createIdentity('checkout-guest');
+        const profile=(await ref.get()).data();
+        const original=profile.services;
+        await ref.update({services:original.map(s=>({...s,price:65}))});
+        const input={slug,service:'initial-service',staff:'initial-staff',date,start:'11:00',key:'checkout-fixture'};
+        const submit=(checkout,status)=>request('synthetic-booking',customer.token,status,{...input,checkout});
+        const preview=await submit('preview',200);
+        assert.deepEqual(preview.quote,{version:0,totalMinor:6500,depositMinor:1625});
+        const doc=ref.collection('appointments').doc('synthetic-'+input.key);
+        await submit('required:0:6500:1',412);
+        await submit('full:1:6500:1625',412);
+        assert.equal((await doc.get()).exists,false);
+        await submit('required:0:6500:1625',201);
+        await submit('required:0:6500:1625',200);
+        await submit('full:0:6500:1625',409);
+        assert.equal((await doc.get()).data().checkout.selectedMinor,1625);
+        await doc.delete();
+        await ref.update({services:original});
+      }
+      {
         const person={name:'Test Client',email:'client@example.test',date:'',start:'',service:'',staff:''};
         const visit={...person,date,start:'10:00',service:'Haircut',staff:'Test professional'};
         const rows=[visit,{...person,email:'two@example.test',name:'Second Client'}];

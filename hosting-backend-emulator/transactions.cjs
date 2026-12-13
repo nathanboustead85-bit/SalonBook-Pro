@@ -38,7 +38,9 @@ async function book(input,uid,actor=null){
  if(actor!==null&&!(await allowed(tx,ref,actor,'CREATE')))return {status:403};
  const c=business.data();
  if(!c||!scoped(c,slug)||c.business.slug!==slug||c.business.published!==true||c.business.acceptingBookings!==false)return {status:404};
- if(existing.exists){const a=existing.data();return a.synthetic===true&&a.owner===uid&&a.serviceId===service&&a.staffId===staff&&a.date===date&&a.start===start?{status:200,id:id.id}:{status:409};}
+ const checkout=input.checkout;
+ if(checkout!==undefined&&(actor!==null||fixed(slug)||typeof checkout!=='string'))return {status:400};
+ if(existing.exists){const a=existing.data();return a.checkout?.choice===checkout&&a.synthetic===true&&a.owner===uid&&a.serviceId===service&&a.staffId===staff&&a.date===date&&a.start===start?{status:200,id:id.id}:{status:409};}
  const s=c.services.find(x=>x.id===service&&x.active===true),m=c.staff.find(x=>x.id===staff&&x.active===true&&x.serviceIds.includes(service));
  if(!s||!m||!Number.isInteger(s.durationMinutes)||s.durationMinutes<=0)return {status:400};
  const day=['sunday','monday','tuesday','wednesday','thursday','friday','saturday'][d.getUTCDay()],h=(m.weeklySchedule||c.workingHours)[day],a=minutes(start),end=a+s.durationMinutes;
@@ -46,8 +48,28 @@ async function book(input,uid,actor=null){
  const records=await tx.get(ref.collection('appointments').where('date','==',date));
  const blocks=[...(m.weeklyBreaks||[]).filter(x=>x.day===day),...(m.timeOff||[]).filter(x=>x.date===date),...records.docs.map(x=>x.data()).filter(x=>x.staffId===staff&&x.status!=='cancelled')];
  if(blocks.some(x=>!(minutes(x.start)<minutes(x.end))||a<minutes(x.end)&&end>minutes(x.start)))return {status:409};
+ let agreed;
+ if(checkout!==undefined){
+   const {depositPolicy,selectDeposit}=require('./shop-reconciliation.cjs');
+   const plan=(await tx.get(ref.collection('privatePreview').doc('subscription'))).data();
+   if(plan?.businessId!==slug||!require('../commercial/subscription-entitlements.cjs').entitlement(plan,slug,Date.now()).commercialAccess)return {status:403};
+   const policy=await depositPolicy(tx,ref);
+   const totalMinor=Math.round(s.price*100);
+   if(typeof s.price!=='number'||!Number.isSafeInteger(totalMinor)||totalMinor<0||totalMinor>99999999||
+      Math.abs(s.price*100-totalMinor)>0.00001)return {status:400};
+   const history=await require('./manual-payments.cjs').customerVisits(tx,ref,uid);
+   if(!history)return {status:503};
+   const returning=history.some(v=>v.outcome==='attended'&&v.date<date);
+   const {depositMinor}=selectDeposit(policy,totalMinor,service,returning);
+   const version=policy.version;
+   const quote={totalMinor,depositMinor,version};
+   if(checkout==='preview')return {status:200,quote};
+   const mode=checkout.split(':')[0];
+   if(!['required','full'].includes(mode)||checkout!==[mode,version,totalMinor,depositMinor].join(':'))return {status:412};
+   agreed={...quote,choice:checkout,selectedMinor:mode==='full'?totalMinor:depositMinor};
+ }
  tx.set(lock,{revision:(guard.data()?.revision||0)+1});
- tx.create(id,{synthetic:true,serviceId:service,staffId:staff,date,start,end:label(end),status:'confirmed',owner:uid,revision:0});
+ tx.create(id,{synthetic:true,serviceId:service,staffId:staff,date,start,end:label(end),status:'confirmed',owner:uid,revision:0,...(agreed?{checkout:agreed}:{})});
  return {status:201,id:id.id};
  }));
 }
