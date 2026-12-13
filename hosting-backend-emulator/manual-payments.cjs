@@ -26,10 +26,15 @@ async function manual(db,actor,body){
          !['Rent','Utilities','Payroll','Marketing','Software','Fees','Other'].includes(body.category)||
          !(body.input===null||Number.isSafeInteger(body.input)&&body.input>=0&&body.input<=amount))return invalid;
     }else if(!exact(body,[...fields,'key','reason'])||!['duplicate','incorrect'].includes(reason))return invalid;
-  }else if(action==='loyalty'||action==='redeem'){
+  }else if(action==='loyalty'||action==='redeem'||action==='setRewards'){
     if(!owner)return denied;
-    if(action==='redeem'){
-      if(!exact(body,[...fields,'key','member','version'])||typeof body.key!=='string'||
+    if(action!=='loyalty'&&(action==='setRewards'||'revision' in body)&&
+       (!Number.isSafeInteger(body.revision)||body.revision<0))return invalid;
+    if(action==='setRewards'){
+      if(!exact(body,[...fields,'revision','reward','vipAt'])||
+         ![body.reward,body.vipAt].every(n=>Number.isInteger(n)&&n>=1&&n<=100))return invalid;
+    }else if(action==='redeem'){
+      if(!exact(body,[...fields,'key','member','version',...('revision' in body?['revision']:[])])||typeof body.key!=='string'||
          !/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(body.key)||
          typeof body.member!=='string'||!/^[a-f0-9]{64}$/.test(body.member)||!Number.isSafeInteger(version)||version<0)return invalid;
     }else if(!exact(body,fields))return invalid;
@@ -98,7 +103,7 @@ async function manual(db,actor,body){
       .map(name=>tx.get(business.collection(name).limit(501))));
     if([appointments,orders,entries].some(s=>s.size>500))return {status:503};
     let activity,customerVisits,reportDay;
-    if(['attendance','report','loyalty','redeem'].includes(action)){
+    if(['attendance','report','loyalty','redeem','setRewards'].includes(action)){
       const {activity:build,minute}=require('./appointment-activity.cjs');
       const today=new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/London',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
       const register=business.collection('practiceAttendance');
@@ -129,7 +134,7 @@ async function manual(db,actor,body){
           a.outcome=value?.outcome??'unknown';a.version=value?.version??0;
         }
       }
-      if(action==='loyalty'||action==='redeem')
+      if(action==='loyalty'||action==='redeem'||action==='setRewards')
         return require('./practice-loyalty.cjs').loyalty(tx,business,actor,body,past);
       activity=build(p,visits,body.from,body.to);
       reportDay=today;

@@ -537,6 +537,21 @@ test('customer booking and employee calendar enforce independent identities and 
         for(const r of visitsForRewards)await payments(owner,200,{...mark,key:r.key,outcome:'attended'});
         await payments(staff,403,redeem);
         await payments(other,409,{...redeem,slug:second});
+        const planUpdate={action:'setRewards',reward:4,vipAt:5,revision:0};
+        await payments(staff,403,planUpdate);
+        await payments(other,403,planUpdate);
+        for(const val of [0,101,1.5,'4',null]){
+          await payments(owner,400,{...planUpdate,reward:val});
+          await payments(owner,400,{...planUpdate,vipAt:val});
+        }
+        const changedPlan=await payments(owner,200,planUpdate);
+        assert.equal(changedPlan.members[0].vip,true);
+        assert.equal(changedPlan.revision,1);
+        assert.equal((await payments(other,200,{...loyalty,slug:second})).revision,0);
+        await payments(owner,409,planUpdate);
+        await payments(owner,409,redeem);
+        await payments(owner,200,{...planUpdate,revision:1,reward:5,vipAt:10});
+        redeem.revision=2;
         const twice=await Promise.all([payments(owner,200,redeem),payments(owner,200,redeem)]);
         for(const result of twice){
           assert.equal(result.members[0].balance,0);
@@ -546,6 +561,10 @@ test('customer booking and employee calendar enforce independent identities and 
         await payments(owner,409,{...redeem,key:require('node:crypto').randomUUID()});
         await payments(owner,200,{...mark,key:visitsForRewards[0].key,version:1,outcome:'unknown'});
         assert.equal((await payments(owner,200,loyalty)).members[0].balance,-1);
+        const adjusted=await payments(owner,200,{...planUpdate,revision:2});
+        assert.equal(adjusted.history[0].points,5);
+        assert.equal(adjusted.members[0].balance,-1);
+        assert.equal((await payments(owner,200,redeem)).history.length,1);
         for(const doc of extraVisits)await doc.delete();
         await pastVisit.update({status:'cancelled'});
         await payments(owner,409,{...mark,version:2});

@@ -342,11 +342,16 @@ def premium_controls(browser, width, height):
             body = route.request.post_data_json
             assert body["slug"] == slug
             action = body["action"]
-            if action in ("loyalty","redeem"):
+            if action in ("loyalty","redeem","setRewards"):
+                if action == "setRewards":
+                    assert body["revision"] == 0 and body["reward"] == 6 and body["vipAt"] == 12
+                    return route.fulfill(json=dict(slug=slug,synthetic=True,reward=6,vipAt=12,revision=1,
+                        members=[dict(id="e"*64,earned=10,redeemed=5,balance=5,vip=False,lastVisit="2026-12-10")],
+                        history=[dict(member="e"*64,at=1797000000000,points=5)]))
                 spent = 5 if action == "redeem" else 0
                 if spent:
                     assert body["member"] == "e"*64 and body["version"] == 0 and len(body["key"]) == 36
-                return route.fulfill(json=dict(slug=slug,synthetic=True,reward=5,vipAt=10,
+                return route.fulfill(json=dict(slug=slug,synthetic=True,reward=5,vipAt=10,revision=0,
                     members=[dict(id="e"*64,earned=10,redeemed=spent,balance=10-spent,vip=True,lastVisit="2026-12-10"),
                         dict(id="d"*64,earned=3,redeemed=0,balance=3,vip=False,lastVisit="2026-12-05")],
                     history=[dict(member="e"*64,at=1797000000000,points=5)] if spent else []))
@@ -656,9 +661,19 @@ def premium_controls(browser, width, height):
     rewards.get_by_text("Redeem practice reward").click()
     rewards.get_by_text("Confirm redemption").click()
     expect(rewards).to_contain_text("5 points available")
-    rewards.locator("summary").click()
+    rewards.get_by_text("Recent redemptions").click()
     layout(page,width)
     page.locator("#rewards").screenshot(path=out / f"loyalty-{width}.png")
+    rewards.get_by_text("Reward rules").click()
+    rewards.get_by_label("Points per reward").fill("6")
+    rewards.get_by_label("Visits for VIP").fill("12")
+    rewards.get_by_text("Save practice rules").click()
+    expect(page.locator("#rewardStatus")).to_contain_text("Rules saved. 1 member · 0 VIP")
+    expect(rewards).to_contain_text("1 more point to unlock")
+    expect(rewards).to_contain_text("VIP at 12 visits")
+    rewards.get_by_text("Reward rules").click()
+    layout(page,width)
+    page.locator("#rewards").screenshot(path=out / f"reward-settings-{width}.png")
     page.click("#manualOpen")
     page.select_option("#manualSale", "b"*64)
     expect(page.locator("#directCost")).to_be_visible()

@@ -50,6 +50,9 @@ main button:disabled{color:#465f5e;background:#e2eeec}
 #rewards strong{color:#005550}
 #rewards summary{padding:12px 0;cursor:pointer;font-weight:650}
 #rewards button{max-width:100%;margin:4px 0}
+#rewards form{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(min(100%,165px),1fr));align-items:end}
+#rewards label{display:grid;gap:4px;min-width:0}
+#rewards input{width:100%;box-sizing:border-box;min-width:0}
 #rewards button:disabled{opacity:.75}
 #manual{border:1px solid #cbe4e1;border-radius:18px;padding:18px;margin:18px 0;overflow-wrap:anywhere}
 #manual h3,#manual h4{margin:0;color:#005550}
@@ -197,7 +200,7 @@ main button:disabled{color:#465f5e;background:#e2eeec}
 </div></section>
 <section id="rewards">
 <h3>Loyalty &amp; rewards</h3>
-<p>Owner practice preview. Each marked attendance earns one point. Five points unlock a sample reward. Ten attended appointments earn VIP status.</p>
+<p>Owner practice preview. Each marked attendance earns one point.</p>
 <p>No discounts, payments or messages. Member references are specific to this practice shop.</p>
 <button id="rewardOpen">View loyalty balances</button>
 <p id="rewardStatus" role="status"></p>
@@ -646,21 +649,40 @@ async function loadRewards(request={action:'loyalty'}){
       body:JSON.stringify({slug,...request}),signal:AbortSignal.timeout(10000)});
     if(seq!==rewardSeq)return;
     if(response.status===401){clear();return;}
-    if(response.status===409){status.textContent='Reward unavailable. Refresh balances before trying again.';return;}
+    if(response.status===409){status.textContent='Balances or rules may have changed. Refresh before trying again.';return;}
     if(!response.ok)throw Error();
     const data=await response.json();
     if(seq!==rewardSeq)return;
     if(Date.now()>=expiry){clear();return;}
     if(data.slug!==slug||data.synthetic!==true)throw Error();
-    status.textContent=(request.action==='redeem'?'Practice reward recorded. ':'')+
-      (data.members.length?data.members.length+' members · '+data.members.filter(m=>m.vip).length+' VIP':'No linked attendance yet.');
+    status.textContent=(request.action==='redeem'?'Practice reward recorded. ':request.action==='setRewards'?'Rules saved. ':'')+
+      (data.members.length?data.members.length+(data.members.length===1?' member · ':' members · ')+data.members.filter(m=>m.vip).length+' VIP':'No linked attendance yet.');
+    const panel=add(body,'details','');
+    add(panel,'summary','Reward rules · '+data.reward+' pts · VIP at '+data.vipAt+' visits');
+    add(panel,'p','Changes apply to future redemptions and recalculate VIP status across all visits. Past spending stays the same.');
+    const form=add(panel,'form','');
+    function field(title,value){
+      const label=add(form,'label',title+' (1–100)');
+      const input=add(label,'input','');
+      Object.assign(input,{type:'number',min:'1',max:'100',required:true,value});
+      return input;
+    }
+    const cost=field('Points per reward',data.reward);
+    const threshold=field('Visits for VIP',data.vipAt);
+    const saveRules=add(form,'button','Save practice rules');
+    saveRules.type='submit';
+    saveRules.setAttribute('aria-label','Save practice rules');
+    form.onsubmit=e=>{
+      e.preventDefault();
+      loadRewards({action:'setRewards',revision:data.revision,reward:cost.valueAsNumber,vipAt:threshold.valueAsNumber});
+    };
     for(const m of data.members){
       const card=add(body,'article','');
       add(card,'strong','Member '+m.id.slice(0,10)+(m.vip?' · VIP':''));
       add(card,'p',m.balance+' points available · '+m.earned+' earned · '+m.redeemed+' spent');
       if(m.lastVisit)add(card,'p','Last visit · '+new Date(m.lastVisit).toLocaleDateString('en-GB',{dateStyle:'medium',timeZone:'UTC'}));
       if(m.balance<0)add(card,'p','Attendance corrected. Earn '+(-m.balance)+' points to clear the shortfall.');
-      else if(m.balance<data.reward)add(card,'p',(data.reward-m.balance)+' more points to unlock a reward.');
+      else if(m.balance<data.reward)add(card,'p',(data.reward-m.balance)+(data.reward-m.balance===1?' more point':' more points')+' to unlock a reward.');
       else{
         const open=add(card,'button','Redeem practice reward');
         open.onclick=()=>{
@@ -668,7 +690,7 @@ async function loadRewards(request={action:'loyalty'}){
           const prompt=add(card,'div','');
           add(prompt,'p','Spend '+data.reward+' points? '+(m.balance-data.reward)+' will remain.');
           const key=crypto.randomUUID();
-          add(prompt,'button','Confirm redemption').onclick=()=>loadRewards({action:'redeem',member:m.id,key,version:m.redeemed});
+          add(prompt,'button','Confirm redemption').onclick=()=>loadRewards({action:'redeem',member:m.id,key,revision:data.revision,version:m.redeemed});
           add(prompt,'button','Cancel').onclick=()=>{prompt.remove();open.hidden=false;open.focus();};
           prompt.querySelector('button').focus();
         };

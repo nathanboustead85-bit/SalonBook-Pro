@@ -1,8 +1,7 @@
 'use strict';
 const {createHash}=require('node:crypto');
 const hash=s=>createHash('sha256').update(s).digest('hex');
-const reward=5,vipAt=10;
-function balances(slug,visits,events){
+function balances(slug,visits,events,vipAt=10){
   const members=new Map();
   function member(id){
     if(!members.has(id))members.set(id,{id,earned:0,redeemed:0,lastVisit:null});
@@ -27,7 +26,19 @@ async function loyalty(tx,business,actor,body,visits){
   if(snapshot.size>500)return {status:503};
   const events=snapshot.docs.map(d=>d.data());
   const conflict={status:409};
-  let members=balances(body.slug,visits,events);
+  const settings=business.collection('practiceSettings').doc('loyalty');
+  const current=await tx.get(settings);
+  let {reward,vipAt,revision}=current.exists?current.data():{reward:5,vipAt:10,revision:0};
+  if(body.action==='setRewards'){
+    if(body.revision!==revision)return conflict;
+    reward=body.reward;
+    vipAt=body.vipAt;
+    revision++;
+    const change={reward,vipAt,revision,actor:actor.uid,at:Date.now()};
+    tx.set(settings,change);
+    tx.create(settings.collection('audit').doc(String(revision)),change);
+  }
+  let members=balances(body.slug,visits,events,vipAt);
   if(body.action==='redeem'){
     const existing=snapshot.docs.find(d=>d.id===body.key);
     if(existing){
@@ -35,14 +46,14 @@ async function loyalty(tx,business,actor,body,visits){
       if(old.member!==body.member||old.version!==body.version||old.actor!==actor.uid)return conflict;
     }else{
       const member=members.find(m=>m.id===body.member);
-      if(!member||member.balance<reward||member.redeemed!==body.version||events.length>=500)return conflict;
-      const event={member:member.id,version:body.version,points:reward,actor:actor.uid,at:Date.now()};
+      if((body.revision??0)!==revision||!member||member.balance<reward||member.redeemed!==body.version||events.length>=500)return conflict;
+      const event={member:member.id,version:body.version,points:reward,revision,actor:actor.uid,at:Date.now()};
       tx.create(ledger.doc(body.key),event);
       events.push(event);
-      members=balances(body.slug,visits,events);
+      members=balances(body.slug,visits,events,vipAt);
     }
   }
   const history=events.sort((a,b)=>b.at-a.at).slice(0,20).map(({member,points,at})=>({member,points,at}));
-  return {status:200,body:{slug:body.slug,synthetic:true,reward,vipAt,members,history}};
+  return {status:200,body:{slug:body.slug,synthetic:true,reward,vipAt,revision,members,history}};
 }
 module.exports={balances,loyalty};

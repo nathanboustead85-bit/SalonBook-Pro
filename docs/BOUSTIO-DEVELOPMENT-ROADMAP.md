@@ -157,6 +157,9 @@ Average recorded lifetime value divides cumulative linked appointment receipts a
 
 ## Owner loyalty preview
 
-The isolated website uses sample rules only. A linked, confirmed appointment marked attended on a previous UK date earns one point. Five points can be exchanged for one simulated reward. Ten qualifying appointments confer practice VIP status regardless of spending. The authenticated business owner sees business-specific member references and the latest 20 redemptions. The ledger accepts up to 500 practice redemptions per business.
+The isolated website uses sample rules only. A linked, confirmed appointment marked attended on a previous UK date earns one point. By default, five points can be exchanged for one simulated reward. By default, ten qualifying appointments confer practice VIP status regardless of spending. The authenticated business owner sees business-specific member references and the latest 20 redemptions. The ledger accepts up to 500 practice redemptions per business.
 
-Balances reflect attendance corrections. Negative balances show a shortfall and prevent redemption. No customer account, discount, consent, subscription, payment or message is changed. This preview does not synchronise Android's local loyalty plan. Owner-configurable terms, customer enrolment, member-facing balances and real benefits remain outstanding.
+Balances reflect attendance corrections. Negative balances show a shortfall and prevent redemption. No customer account, discount, consent, subscription, payment or message is changed. This preview does not synchronise Android's local loyalty plan. Customer enrolment, member-facing balances and real benefits remain outstanding.
+
+
+Owners can set the points per reward and visits required for VIP independently from 1 to 100 in the practice website. Each business has its own revision and audit history. VIP status updates immediately against historical attendance. A new cost applies only to future redemptions. Refresh after a conflicting edit or an interrupted save before retrying.
