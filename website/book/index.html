@@ -151,7 +151,7 @@ function updateSummary(){
  for(const [id,input] of [["days",date],["slots",time]])
    for(const b of $(id).children)b.setAttribute("aria-pressed",String(b.value===input.value));
  summary.textContent=s&&m&&day&&time.value&&!time.disabled?
-   "This is not a confirmed or reserved appointment.":
+   time.value+" · Preview only — not a confirmed or reserved appointment.":
    "Choose a service, professional, date and time to complete your preview.";
 }
 async function updateTimes(){
