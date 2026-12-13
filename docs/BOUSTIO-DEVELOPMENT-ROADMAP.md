@@ -74,3 +74,9 @@ Remaining work includes provider-specific formats, larger staged migrations, rec
 ## Customer directory exports
 
 Practice imports support UTF-8 comma and semicolon CSV, tab-separated TSV and values-only XLSX. Quote header labels containing delimiters. Review inferred column choices before preview. Duplicate matches require manual selection. A synthetic Square-style directory fixture exercises first and last name, email address, phone number, nickname and notes. Unmapped reference IDs stay out of the request. Verification against current provider exports and larger staged migrations remain outstanding. This file reader does not connect to any provider.
+
+## Staged practice directories
+
+For 401–1,000 customer-only rows, the browser checks mapped emails and fictional phone numbers for duplicates across the file. Select groups of up to 250 contacts. Each group requires its own server preview and owner approval. Changing group or mapping clears the pending approval. Reselect the same file, mapping and group for recovery. Clear the file when finished.
+
+The practice business limit is 1,000 total contacts including previously imported contacts. Capacity and existing records are checked per batch. A later rejection leaves earlier batches in place. Review history and undo individual batches if needed. The 400-row request limit, 150-appointment limit, 100-row catalogue limit and 1 MB file limit still apply. Larger mixed imports and real data remain outside this workflow.

@@ -102,7 +102,7 @@ export async function parse(file){
   const tab=/\.tsv$/i.test(file.name)
   check(excel||tab||/\.csv$/i.test(file.name))
   const table=excel?await workbook(bytes):csv(decode(bytes),tab?'\t':null)
-  check(table.length>=2&&table.length<=401&&table[0].every(Boolean)&&
+  check(table.length>=2&&table.length<=1001&&table[0].every(Boolean)&&
     table.every(row=>row.length<=table[0].length&&row.every(value=>value.length<=300&&(!/^[=+@-]/.test(value)||/^\+44 *7700 *900\d{3}$/.test(value)))))
   return table
 }
@@ -138,4 +138,17 @@ export function catalogue(table,columns){
   const indexes=keys.map(k=>columns[k])
   check(indexes.every(i=>Number.isInteger(i)&&i>=0&&i<table[0].length)&&new Set(indexes).size===4)
   return table.slice(1).map(row=>Object.fromEntries(keys.map(k=>[k,row[columns[k]]??''])))
+}
+
+export function contactStage(rows,index){
+  check(rows.length>400&&rows.length<=1000&&Number.isInteger(index)&&index>=0&&index*250<rows.length)
+  const emails=new Set(),phones=new Set()
+  for(const r of rows){
+    const email=r.email.trim().toLowerCase()
+    check(!r.date&&!r.start&&!r.staff&&!r.service&&/^\w[\w.+-]{0,62}@example\.test$/.test(email))
+    check(!emails.has(email)&&(!r.phone||!phones.has(r.phone)))
+    emails.add(email)
+    if(r.phone)phones.add(r.phone)
+  }
+  return rows.slice(index*250,index*250+250)
 }

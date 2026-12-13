@@ -387,6 +387,15 @@ def premium_controls(browser, width, height):
             if body["action"] == "contacts":
                 return route.fulfill(json=dict(slug=slug, synthetic=True,
                     contacts=[dict(name="Test Client",email="client@example.test")]))
+            if body.get("rows", [{}])[0].get("name") == "Stage Test":
+                start = int(body["rows"][0]["email"].split("@")[0][1:])
+                assert start in (0, 500)
+                assert [r["email"] for r in body["rows"]] == [f"s{i}@example.test" for i in range(start,min(501,start+250))]
+                if body["action"] == "approve":
+                    assert body["token"] == "stage0"
+                imports.append("stage-" + body["action"])
+                return route.fulfill(json=dict(synthetic=True,slug=slug,customers=len(body["rows"]),appointments=0,
+                    issues=[],token=f"stage{start}",approved=body["action"] == "approve"))
             if body.get("rows", [{}])[0].get("preferredName") == "Sam":
                 assert body["version"] == 2
                 assert body["rows"][0] == dict(name="Sam Test",email="sam@example.test",date="",start="",
@@ -495,6 +504,29 @@ def premium_controls(browser, width, height):
     page.click("#smartRecover")
     expect(page.locator("#smartStatus")).to_contain_text("Already imported")
     assert imports.count("saved") == 1
+    staged = ("Name,Email\n" + "\n".join(f"Stage Test,s{i}@example.test" for i in range(501))).encode()
+    upload_file("duplicate.csv", staged + b"\nStage Test,S0@example.test")
+    page.click("#smartPreview")
+    expect(page.locator("#smartStatus")).to_contain_text("duplicate emails")
+    expect(page.locator("#smartApprove")).to_be_hidden()
+    upload_file("stages.csv", staged)
+    expect(page.locator("#stageNumber option")).to_have_count(3)
+    page.click("#smartPreview")
+    expect(page.locator("#smartRows li")).to_have_count(250)
+    page.click("#smartApprove")
+    expect(page.locator("#stageNumber")).to_have_value("1")
+    expect(page.locator("#smartApprove")).to_be_hidden()
+    page.select_option("#stageNumber", "2")
+    page.click("#smartPreview")
+    expect(page.locator("#smartRows li")).to_have_count(1)
+    expect(page.locator("#smartRows")).to_contain_text("s500@example.test")
+    layout(page, width)
+    page.locator("#smart").screenshot(path=out / f"staged-{width}.png")
+    page.select_option("#stageNumber", "0")
+    expect(page.locator("#smartApprove")).to_be_hidden()
+    assert [x for x in imports if x.startswith("stage-")] == ["stage-preview","stage-approve","stage-preview"]
+    page.click("#smartClear")
+    expect(page.locator("#stageBox")).to_be_hidden()
     page.select_option("#smartType", "catalogue")
     with page.expect_download() as template:
         page.click("#templateFile")

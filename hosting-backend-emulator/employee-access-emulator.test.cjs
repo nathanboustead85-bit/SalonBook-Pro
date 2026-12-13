@@ -577,6 +577,14 @@ test('customer booking and employee calendar enforce independent identities and 
         assert.equal(contacts[0].preferredName,'Pat');
         assert.equal(contacts[0].notes,'Practice notes');
         assert.ok(contacts.every(c=>c.phone.startsWith('07700900')));
+        const next={...preview,rows:rows.slice(0,250).map((r,i)=>({...r,email:'stage'+i+'@example.test',phone:'07700900'+(400+i)}))};
+        const stage=await send(next);
+        await send({...next,action:'approve',token:stage.token});
+        assert.equal((await send({action:'contacts'})).contacts.filter(c=>/^(batch|stage)\d+@/.test(c.email)).length,650);
+        assert.equal((await send({...next,rows:[{...next.rows[0],email:'another@example.test'}]})).issues.length,1);
+        await send({...preview,rows:rows.map((r,i)=>({name:r.name,email:'overflow'+i+'@example.test',date:'',start:'',staff:'',service:''}))},409);
+        await send({action:'undo',token:stage.token});
+        assert.equal((await send(recover)).approved,true);
         const changed={...rows[0],notes:'Changed',date,start:'16:00',staff:'Test professional',service:'Haircut'};
         assert.equal((await send({...preview,rows:[changed]})).issues.length,1);
         await send({action:'undo',token:ready.token});

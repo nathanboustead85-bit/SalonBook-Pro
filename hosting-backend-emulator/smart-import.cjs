@@ -83,8 +83,8 @@ async function processImport(db,uid,body){
       const c=profile.data();
       if(c?.syntheticOwner!==uid||c.business?.slug!==slug||c.business.acceptingBookings!==false||
         plan.data()?.businessId!==slug||!entitlement(plan.data(),slug,Date.now()).commercialAccess)return denied;
-      const records=await tx.get(business.collection('importContacts').limit(501));
-      if(records.size>500)return conflict;
+      const records=await tx.get(business.collection('importContacts').limit(1001));
+      if(records.size>1000)return conflict;
       const list=records.docs.map(d=>d.data()).filter(r=>r.synthetic===true).map(({name,email,...rest})=>({name,email,...Object.fromEntries(extras.filter(k=>rest[k]).map(k=>[k,rest[k]]))}));
       return {status:200,body:{slug,synthetic:true,contacts:list.sort((a,b)=>a.name.localeCompare(b.name))}};
     });
@@ -118,12 +118,12 @@ async function processImport(db,uid,body){
       if(prior.approvedAt)return {status:200,body:prior.result};
       if(prior.expiresAt<=now)return conflict;
     }
-    const [people,bookings]=await Promise.all([tx.get(contacts.limit(501)),tx.get(appointments.limit(501))]);
+    const [people,bookings]=await Promise.all([tx.get(contacts.limit(1001)),tx.get(appointments.limit(501))]);
     const result=inspect(slug,normalized,c,new Map(people.docs.map(d=>[d.id,d.data()])),bookings.docs.map(d=>({...d.data(),id:d.id})));
     const summary={slug,synthetic:true,customers:result.contacts.size,appointments:result.visits.size,issues:result.issues};
     // Keep approval and rollback within 500 Firestore writes, including day locks.
     if(result.contacts.size+result.visits.size+result.days.size>490)return invalid;
-    if(people.size+summary.customers>500||bookings.size+summary.appointments>500)return conflict;
+    if(people.size+summary.customers>1000||bookings.size+summary.appointments>500)return conflict;
     if(result.issues.length)return commit?conflict:{status:200,body:summary};
     const fingerprint=hash(JSON.stringify([[...result.contacts],[...result.visits]]));
     if(!commit){
