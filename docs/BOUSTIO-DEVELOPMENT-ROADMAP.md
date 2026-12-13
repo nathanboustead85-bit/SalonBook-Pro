@@ -216,4 +216,4 @@ The dashboard and CSV group confirmed and cancelled bookings by scheduled date. 
 
 ### Business deposit policy
 
-The owner practice website supports whole percentages from 0 (no deposit) through 100 (full payment), defaulting to 25. The isolated server records the rate when it creates test terms, rounds half pennies up and preserves existing terms. Stale edits require a reload. Fixed amounts, service and customer overrides, and real checkout remain outstanding.
+The owner practice website supports whole percentages from 0 (no deposit) through 100 (full payment), defaulting to 25. The isolated server records the rate when it creates test terms, rounds half pennies up and preserves existing terms. Stale edits require a reload. The owner may choose a fixed amount in pounds and pence instead. A service override takes priority over customer rules, then the business default applies. Returning means a linked appointment marked attended on an earlier date at this business. Unlinked customers use the new customer rule. Fixed amounts are capped at the booking price. Saved terms keep their original calculation. Real checkout remains outstanding.

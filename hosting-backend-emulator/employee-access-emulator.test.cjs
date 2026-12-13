@@ -586,6 +586,19 @@ test('customer booking and employee calendar enforce independent identities and 
             assert.equal((await quote()).depositMinor,expected);
           }
           await ref.collection('practiceBookingTerms').doc(testBooking.id).delete();
+          const services=(await payments(owner,200,policy)).services;
+          const scope='service:'+services[0].id;
+          const fixed={scope,mode:'fixed',value:1200};
+          const newCustomer={scope:'new',mode:'percent',value:50};
+          const change={...edit,percent:25,version:5,rules:[newCustomer,fixed]};
+          for(const rules of [[fixed,fixed],[{...fixed,value:-1}],[{...fixed,scope:'service:foreign'}],null])
+            await payments(owner,400,{...change,rules});
+          await payments(owner,200,change);
+          assert.equal((await quote()).depositMinor,3250);
+          await ref.collection('practiceBookingTerms').doc(testBooking.id).delete();
+          await testBooking.update({serviceId:services[0].id});
+          assert.equal((await quote()).depositMinor,1200);
+          await ref.collection('practiceBookingTerms').doc(testBooking.id).delete();
           await testBooking.delete();
           const terms=ref.collection('practiceBookingTerms').doc(imported.id);
           const visit={id:imported.id,businessId:slug,synthetic:true,status:'confirmed',totalMinor:6500,depositMinor:1500};
@@ -620,6 +633,18 @@ test('customer booking and employee calendar enforce independent identities and 
         await payments(owner,409,mark);
         assert.equal((await payments(owner,200,period)).activity.register[0].outcome,'missed');
         await payments(owner,200,{...mark,version:1,outcome:'attended'});
+        {
+          const returning=ref.collection('appointments').doc('synthetic-returning-check');
+          await returning.create({owner:buyer.uid,synthetic:true,status:'confirmed',date:'2027-01-01',serviceId:'initial-service'});
+          const current=await payments(owner,200,{action:'depositPolicy'});
+          await payments(owner,200,{action:'setDeposit',version:current.version,percent:25,rules:[
+            {scope:'new',mode:'percent',value:50},{scope:'returning',mode:'percent',value:0}]});
+          const terms=await require('./shop-reconciliation.cjs').provisionTerms(db,auth,owner.token,slug,returning.id,6500);
+          assert.equal(terms.scope,'returning');
+          assert.equal(terms.depositMinor,0);
+          await ref.collection('practiceBookingTerms').doc(returning.id).delete();
+          await returning.delete();
+        }
         const overview=(await payments(owner,200,period)).customers;
         assert.equal(overview.visitors,1);
         assert.equal(JSON.stringify(overview).includes(buyer.uid),false);
@@ -1386,4 +1411,16 @@ test('Appointment reviews exclude changed bookings and separate tips, refunds an
   for(const patch of [{version:2},{source:'other'},{outstanding:500},{refunds:6600}])
     assert.equal(read(patch).deposit,null);
   assert.equal(read({}, {...visit,date:'2026-12-03'}).bookings,0);
+});
+
+test('Deposit overrides prioritise services, cap fixed amounts and preserve zero rates',()=>{
+  const {validRules,selectDeposit}=require('./shop-reconciliation.cjs');
+  const rules=[{scope:'default',mode:'fixed',value:990},{scope:'returning',mode:'percent',value:0},
+    {scope:'service:cut',mode:'percent',value:50}];
+  assert.ok(validRules(rules));
+  const amount=(price,service,known)=>selectDeposit({percent:25,rules},price,service,known).depositMinor;
+  assert.equal(amount(500,'other',false),500);
+  assert.equal(amount(6500,'other',false),990);
+  assert.equal(amount(6500,'other',true),0);
+  assert.equal(amount(6501,'cut',true),3251);
 });

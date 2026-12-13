@@ -56,12 +56,31 @@ async function reviewAppointment(db,auth,simulation,token,slug,id){
     return result;
   });
 }
+function validRules(rules){
+  if(!Array.isArray(rules)||rules.length>103)return false;
+  const seen=new Set();
+  return rules.every(r=>{
+    if(!r||typeof r.scope!=='string'||!/^(default|new|returning|service:[A-Za-z0-9_-]{1,128})$/.test(r.scope)||
+       seen.has(r.scope)||Object.keys(r).length!==3||!Number.isInteger(r.value))return false;
+    seen.add(r.scope);
+    return r.mode==='fixed'?r.value>0&&r.value<=99999999:
+      r.mode==='percent'&&r.scope!=='default'&&r.value>=0&&r.value<=100;
+  });
+}
+function selectDeposit(policy,total,serviceId,returning){
+  for(const scope of ['service:'+serviceId,returning?'returning':'new','default']){
+    const rule=policy.rules.find(r=>r.scope===scope);
+    if(rule)return {scope,depositMinor:rule.mode==='fixed'?Math.min(total,rule.value):Math.floor((total*rule.value+50)/100)};
+  }
+  return {scope:'default',depositMinor:Math.floor((total*policy.percent+50)/100)};
+}
 async function depositPolicy(tx,business){
   const doc=await tx.get(business.collection('practiceSettings').doc('deposit'));
-  const {percent,version}=doc.exists?doc.data():{percent:25,version:0};
+  const {percent,version,rules=[]}=doc.exists?doc.data():{percent:25,version:0};
   if(!Number.isInteger(percent)||percent<0||percent>100||!Number.isSafeInteger(version)||version<0)
     throw Error('Invalid deposit policy');
-  return {percent,version};
+  if(!validRules(rules))throw Error('Invalid deposit rules');
+  return {percent,version,rules};
 }
 // totalMinor comes from the server's synthetic price fixture, never the browser.
 async function provisionTerms(db,auth,token,slug,id,totalMinor){
@@ -78,10 +97,17 @@ async function provisionTerms(db,auth,token,slug,id,totalMinor){
       return old;
     }
     const policy=await depositPolicy(tx,business);
-    const depositMinor=Math.floor((totalMinor*policy.percent+50)/100);
-    const terms={businessId:slug,appointment:id,version:doc.updateTime,policy,totalMinor,depositMinor};
+    const booking=doc.data();
+    let returning=false;
+    if(policy.rules.some(r=>['new','returning'].includes(r.scope))&&typeof booking.owner==='string'&&booking.owner.trim()){
+      const visits=await require('./manual-payments.cjs').customerVisits(tx,business,booking.owner);
+      if(!visits)throw Error('Review attendance history');
+      returning=visits.some(v=>v.outcome==='attended'&&v.date<booking.date);
+    }
+    const applied=selectDeposit(policy,totalMinor,booking.serviceId||'',returning);
+    const terms={businessId:slug,appointment:id,version:doc.updateTime,policy,totalMinor,...applied};
     tx.create(ref,terms);
     return terms;
   });
 }
-module.exports={reviewOrder,reviewAppointment,depositPolicy,provisionTerms};
+module.exports={reviewOrder,reviewAppointment,depositPolicy,provisionTerms,validRules,selectDeposit};

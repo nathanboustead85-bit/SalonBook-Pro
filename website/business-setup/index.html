@@ -45,7 +45,10 @@ main button:disabled{color:#465f5e;background:#e2eeec}
 #billHistory details p{margin:0 0 10px;font-size:14px}
 #depositSettings{color:#064f4c;border:1px solid #b4dfd9;border-radius:16px;padding:16px;overflow-wrap:anywhere}
 #depositSettings h3{margin:0}
-#depositSettings input{box-sizing:border-box;display:block;width:100%;max-width:14rem;border:1px solid #84b9b4;border-radius:10px;padding:10px;font:inherit}
+#depositSettings input[hidden]{display:none}
+#depositSettings .rate{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,145px),1fr));gap:8px;align-items:end;margin:10px 0}
+#depositSettings .rate label{min-width:0;margin:0}
+#depositSettings input,#depositSettings select{box-sizing:border-box;display:block;width:100%;max-width:14rem;border:1px solid #84b9b4;border-radius:10px;padding:10px;font:inherit}
 #depositExample{padding:14px;background:#e1f6f2;font-weight:650;border-radius:12px}
 #depositSettings button{max-width:100%}
 #rewards{border:1px solid #cbe4e1;border-radius:18px;padding:18px;margin:18px 0;overflow-wrap:anywhere}
@@ -223,9 +226,13 @@ main button:disabled{color:#465f5e;background:#e2eeec}
 <p>Practice settings · Applies when new booking terms are agreed. Existing terms stay unchanged.</p>
 <button id="loadDeposit" type="button">View deposit settings</button>
 <form id="depositForm" hidden>
-<label>Deposit percentage<input type="number" id="depositPercent" min="0" max="100" step="1" required></label>
+<label>Business default<select id="defaultMode"><option value="percent">Percentage</option><option value="fixed">Fixed amount (£)</option></select></label>
+<label><span id="amountLabel">Deposit percentage</span><input type="number" id="depositPercent" min="0" max="100" step="1" required></label>
 <p>Default 25% · 0% for no deposit · 100% for full payment</p>
 <p id="depositExample" aria-live="polite"></p>
+<h4>Customer and service rules</h4>
+<p>Service rules take priority over customer rules. Returning customers have an earlier attended visit here. Fixed deposits never exceed the booking price.</p>
+<div id="rateOverrides"></div>
 <button type="submit">Save deposit rate</button>
 </form>
 <p role="status" id="depositStatus"></p>
@@ -664,22 +671,63 @@ async function manualRequest(fields={action:'read'}){
 $('manualOpen').onclick=()=>manualRequest();
 let depositSeq=0,depositVersion=null;
 function resetDeposit(){
-  depositSeq++;depositVersion=null;
+  depositSeq++;depositVersion=null;$('rateOverrides').replaceChildren();
   $('depositForm').hidden=true;$('loadDeposit').disabled=false;
   $('depositStatus').textContent='';$('depositExample').textContent='';$('depositPercent').value='';
 }
+function amountMode(field,fixed){
+  field.min=fixed?'0.01':'0';field.max=fixed?'999999.99':'100';field.step=fixed?'0.01':'1';
+}
+function displayRates(data){
+  const rules=data.rules||[];
+  const fixed=rules.find(r=>r.scope==='default');
+  $('defaultMode').value=fixed?'fixed':'percent';
+  $('depositPercent').value=fixed?(fixed.value/100).toFixed(2):data.percent;
+  $('depositPercent').dataset.percent=data.percent;
+  const choices=[['new','New customers'],['returning','Returning customers'],
+    ...(data.services||[]).map(s=>['service:'+s.id,s.name])];
+  for(const [scope,title] of choices){
+    const row=document.createElement('div'),label=document.createElement('label');
+    const mode=document.createElement('select'),value=document.createElement('input');
+    row.className='rate';row.dataset.scope=scope;
+    label.textContent=title;label.append(mode);
+    mode.add(new Option(scope.startsWith('service:')?'Inherit':'Default',''));mode.add(new Option('Percentage','percent'));mode.add(new Option('Fixed (£)','fixed'));
+    value.type='number';value.required=true;
+    function update(){
+      value.hidden=value.disabled=!mode.value;
+      amountMode(value,mode.value==='fixed');
+      value.setAttribute('aria-label',title+(mode.value==='fixed'?' pounds':' percent'));
+      value.placeholder=mode.value==='fixed'?'Amount in £':'Percentage';
+    }
+    const saved=rules.find(r=>r.scope===scope);
+    if(saved){mode.value=saved.mode;value.value=saved.mode==='fixed'?(saved.value/100).toFixed(2):saved.value;}
+    mode.onchange=()=>{value.value='';update();};
+    update();row.append(label,value);$('rateOverrides').append(row);
+  }
+}
+function collectRates(){
+  const field=$('depositPercent'),fixed=$('defaultMode').value==='fixed';
+  const rules=fixed?[{scope:'default',mode:'fixed',value:Math.round(field.valueAsNumber*100)}]:[];
+  for(const row of $('rateOverrides').children){
+    const mode=row.querySelector('select').value,n=row.querySelector('input').valueAsNumber;
+    if(mode)rules.push({scope:row.dataset.scope,mode,value:mode==='fixed'?Math.round(n*100):n});
+  }
+  return {percent:fixed?Number(field.dataset.percent):field.valueAsNumber,rules};
+}
 function exampleDeposit(){
   const field=$('depositPercent');
-  const amount=65*field.valueAsNumber;
+  const fixed=$('defaultMode').value==='fixed';
+  amountMode(field,fixed);$('amountLabel').textContent=fixed?'Deposit amount (£)':'Deposit percentage';
+  const amount=fixed?Math.min(6500,Math.round(field.valueAsNumber*100)):65*field.valueAsNumber;
   $('depositExample').textContent=field.validity.valid?
     '£65 appointment · £'+(amount/100).toFixed(2)+' deposit · £'+((6500-amount)/100).toFixed(2)+' remaining':
-    'Enter a whole percentage from 0 to 100.';
+    fixed?'Enter a positive amount in pounds and pence.':'Enter a whole percentage from 0 to 100.';
 }
 async function depositSettings(save){
   if(!local||!token||!completed||!billingSlug||$('loadDeposit').disabled)return;
   if(Date.now()>=expiry){clear();return;}
   const slug=billingSlug,status=$('depositStatus');
-  const payload=save?{slug,action:'setDeposit',percent:$('depositPercent').valueAsNumber,version:depositVersion}:{slug,action:'depositPolicy'};
+  const payload=save?{slug,action:'setDeposit',...collectRates(),version:depositVersion}:{slug,action:'depositPolicy'};
   resetDeposit();
   const seq=depositSeq;
   $('loadDeposit').disabled=true;status.textContent='Checking deposit settings…';
@@ -696,12 +744,13 @@ async function depositSettings(save){
     if(Date.now()>=expiry){clear();return;}
     if(data.slug!==slug||data.synthetic!==true||!Number.isSafeInteger(data.version)||!Number.isInteger(data.percent))throw Error();
     depositVersion=data.version;
-    $('depositPercent').value=data.percent;exampleDeposit();$('depositForm').hidden=false;
-    status.textContent=save?'Saved · '+data.percent+'%':'';
+    displayRates(data);exampleDeposit();$('depositForm').hidden=false;
+    status.textContent=save?($('defaultMode').value==='fixed'?'Deposit rules saved':'Saved · '+data.percent+'%'):'';
   }catch{if(seq===depositSeq)status.textContent='Unable to confirm the rate. Reload settings.';}
   finally{if(seq===depositSeq)$('loadDeposit').disabled=false;}
 }
 $('loadDeposit').onclick=()=>depositSettings(false);
+$('defaultMode').onchange=()=>{$('depositPercent').value='';exampleDeposit();};
 $('depositPercent').oninput=exampleDeposit;
 $('depositForm').onsubmit=e=>{e.preventDefault();depositSettings(true);};
 let rewardSeq=0;

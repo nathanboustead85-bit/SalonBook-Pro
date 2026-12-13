@@ -20,7 +20,8 @@ async function manual(db,actor,body){
   if(action==='depositPolicy'||action==='setDeposit'){
     if(!owner)return denied;
     if(action==='setDeposit'){
-      if(!exact(body,[...fields,'percent','version'])||!Number.isSafeInteger(version)||version<0||
+      if(!exact(body,[...fields,'percent','version',...(Object.hasOwn(body,'rules')?['rules']:[])])||
+         (Object.hasOwn(body,'rules')&&!require('./shop-reconciliation.cjs').validRules(body.rules))||!Number.isSafeInteger(version)||version<0||
          !Number.isInteger(body.percent)||body.percent<0||body.percent>100)return invalid;
     }else if(!exact(body,fields))return invalid;
   }else if(['expense','voidExpense'].includes(action)){
@@ -81,14 +82,17 @@ async function manual(db,actor,body){
        !entitlement(plan,slug,Date.now()).commercialAccess)return denied;
     if(action==='depositPolicy'||action==='setDeposit'){
       const ref=business.collection('practiceSettings').doc('deposit');
+      const services=(p.services??[]).filter(s=>s.active===true).map(({id,name})=>({id,name}));
       let policy=await require('./shop-reconciliation.cjs').depositPolicy(tx,business);
       if(action==='setDeposit'){
         if(policy.version!==version)return conflict;
-        policy={percent:body.percent,version:version+1};
+        const rules=body.rules??policy.rules;
+        if(rules.some(r=>r.scope.startsWith('service:')&&!services.some(s=>'service:'+s.id===r.scope)))return invalid;
+        policy={percent:body.percent,version:version+1,rules};
         tx.set(ref,policy);
         tx.create(ref.collection('audit').doc(String(policy.version)),{...policy,actor:actor.uid,at:Date.now()});
       }
-      return {status:200,body:{slug,synthetic:true,...policy}};
+      return {status:200,body:{slug,synthetic:true,services,...policy}};
     }
     const expenses=business.collection('practiceExpenses');
     if(action==='expense'||action==='voidExpense'){

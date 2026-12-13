@@ -345,8 +345,14 @@ def premium_controls(browser, width, height):
             action = body["action"]
             if action in ("depositPolicy","setDeposit"):
                 if action == "setDeposit":
-                    assert body["version"] == 0 and body["percent"] == 40
-                return route.fulfill(json=dict(slug=slug,synthetic=True,percent=body.get("percent",25),version=int(action=="setDeposit")))
+                    assert body["percent"] == 40
+                    if body["version"] == 0:
+                        assert body["rules"] == []
+                    else:
+                        assert body["version"] == 1
+                        assert body["rules"] == [dict(scope="default",mode="fixed",value=1250),
+                            dict(scope="returning",mode="percent",value=0),dict(scope="service:cut",mode="fixed",value=1500)]
+                return route.fulfill(json=dict(slug=slug,synthetic=True,percent=body.get("percent",25),version=body.get("version",-1)+1,rules=body.get("rules",[]),services=[dict(id="cut",name="Haircut")]))
             if action in ("loyalty","redeem","setRewards"):
                 if action == "setRewards":
                     assert body["revision"] == 0 and body["reward"] == 6 and body["vipAt"] == 12
@@ -687,6 +693,17 @@ def premium_controls(browser, width, height):
     page.click("#depositForm button")
     expect(page.locator("#depositStatus")).to_contain_text("Saved · 40%")
     expect(page.locator("#depositExample")).to_contain_text("£26.00 deposit · £39.00 remaining")
+    page.select_option("#defaultMode","fixed")
+    page.fill("#depositPercent","12.50")
+    for scope,mode,value in [("returning","percent","0"),("service:cut","fixed","15")]:
+        row = page.locator(f'#rateOverrides [data-scope="{scope}"]')
+        row.locator("select").select_option(mode)
+        row.locator("input").fill(value)
+    page.click("#depositForm button")
+    expect(page.locator("#depositStatus")).to_contain_text("Deposit rules saved")
+    expect(page.locator("#depositExample")).to_contain_text("£12.50 deposit · £52.50 remaining")
+    layout(page,width)
+    page.locator("#depositSettings").screenshot(path=out / f"deposit-rules-{width}.png")
     page.click("#rewardOpen")
     expect(page.locator("#rewardStatus")).to_contain_text("2 members · 1 VIP")
     expect(page.locator("#rewardBody")).to_contain_text("2 more points")
