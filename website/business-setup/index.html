@@ -177,12 +177,18 @@ main button:disabled{color:#465f5e;background:#e2eeec}
 <h4>Payment records</h4><ul id="manualRows"></ul></div></section>
 <section id="shopTools" hidden>
 <h3>My Boustio Shop</h3><p>Isolated catalogue only. No real sales or payments.</p>
+<form id="welcomeForm" autocomplete="off">
+<label>Shop welcome message <input id="welcomeText" maxlength="160" placeholder="Introduce your collection"></label>
+<button>Save welcome message</button>
+</form>
 <button id="visibility">Enable shop preview</button> <a id="shopLink" hidden>View my shop</a>
 <h4 id="shop-financials">Shop financials · All time</h4>
 <p>Practice figures only. No payments collected.</p><p id="shopReport"></p>
 <h4>Pending practice orders</h4><button id="reloadOrders">Refresh orders and products</button>
 <ul id="orders"></ul><h4>Products</h4><ul id="shopProducts"></ul>
 <form id="productForm" autocomplete="off">
+<label>Category (optional) <input id="productCategory" maxlength="32" list="shopCategories" placeholder="Hair care"></label>
+<datalist id="shopCategories"></datalist>
 <label>Product name <input id="productName" maxlength="70" required></label>
 <label>Description <input id="productInfo" maxlength="250"></label>
 <label>Price (£) <input id="productPrice" type="number" min="0.01" max="999999.99" step="0.01" required></label>
@@ -203,7 +209,7 @@ $('save').onclick=()=>{if(!saved&&!unknown&&$('name').value.trim().length>=2)set
 
 let activeShop=null,editing=null,shopGeneration=0;
 function resetShop(){
-  shopGeneration++;activeShop=null;editing=null;
+  shopGeneration++;$('welcomeForm').reset();$('shopCategories').replaceChildren();activeShop=null;editing=null;
   $('shopTools').hidden=true;$('shopLink').hidden=true;$('shopLink').removeAttribute('href');
   $('shopReport').textContent='';$('orders').replaceChildren();$('shopProducts').replaceChildren();$('productForm').reset();$('shopStatus').textContent='';
 }
@@ -226,6 +232,9 @@ async function loadShop(slug,params={action:'read'}){
     $('shopReport').textContent='£'+(r.sales/100).toFixed(2)+' fulfilled sales · '+r.units+' units · '+
       r.fulfilled+' fulfilled · '+r.pending+' pending · '+r.cancelled+' cancelled';
     clearReport();activeShop=shop;
+    $('welcomeText').value=shop.welcome||'';
+    const categories=new Set(shop.products.map(p=>p.category).filter(Boolean));
+    $('shopCategories').replaceChildren(...Array.from(categories,c=>new Option(c,c)));
     $('reloadOrders').onclick=()=>loadShop(slug);
     $('orders').replaceChildren();
     for(const order of shop.pending){
@@ -248,7 +257,7 @@ async function loadShop(slug,params={action:'read'}){
       li.textContent=item.name+' · £'+(item.price/100).toFixed(2)+' · '+item.stock+' units · '+(item.visible?'Listed':'Hidden');
       edit.textContent='Edit';
       edit.onclick=()=>{
-        editing=item.id;$('productName').value=item.name;$('productInfo').value=item.description;
+        editing=item.id;$('productCategory').value=item.category||'';$('productName').value=item.name;$('productInfo').value=item.description;
         const cost=shop.costs?.['p_'+item.id];
         $('productCost').value=cost==null?'':(cost/100).toFixed(2);
         $('productStock').value=item.stock;$('productPrice').value=(item.price/100).toFixed(2);
@@ -260,12 +269,18 @@ async function loadShop(slug,params={action:'read'}){
   }catch{if(current===shopGeneration){resetShop();$('shopStatus').textContent='Shop unavailable. Check saved setup to refresh.';}}
 }
 $('productForm').onreset=()=>{editing=null;};
+$('welcomeForm').onsubmit=e=>{
+  e.preventDefault();
+  if(activeShop)loadShop(activeShop.slug,{action:'welcome',revision:activeShop.revision,welcome:$('welcomeText').value.trim()});
+};
 $('visibility').onclick=()=>{if(activeShop)loadShop(activeShop.slug,{action:'visibility',revision:activeShop.revision,listed:!activeShop.listed});};
 $('productForm').onsubmit=e=>{
   e.preventDefault();
   if(!activeShop)return;
   const product={id:editing||crypto.randomUUID(),name:$('productName').value.trim(),description:$('productInfo').value.trim(),
     price:Math.round(Number($('productPrice').value)*100),stock:Number($('productStock').value),visible:$('productVisible').checked};
+  const category=$('productCategory').value.trim();
+  if(category)product.category=category;
   const cost=$('productCost').value;
   loadShop(activeShop.slug,{action:'product',revision:activeShop.revision,product,unitCost:cost===''?null:Math.round(Number(cost)*100)});
 };

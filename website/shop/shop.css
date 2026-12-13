@@ -97,3 +97,7 @@ h3{font-size:15px}
 #matches{grid-column:1/-1;color:var(--deep);font-weight:600}
 @media(max-width:850px){#browse{grid-template-columns:1fr 1fr}}
 @media(max-width:480px){#browse{grid-template-columns:1fr;gap:8px}}
+
+#welcome:not(:empty){max-width:65ch;margin-top:8px;color:#e1fff8}
+.categoryTag{align-self:flex-start;max-width:100%;border-radius:18px;background:var(--mint);color:var(--deep);font-size:13px;font-weight:700;padding:4px 12px}
+@media(min-width:851px){#browse:has(#categoryLabel:not([hidden])){grid-template-columns:1.6fr 1fr 1fr auto auto}}

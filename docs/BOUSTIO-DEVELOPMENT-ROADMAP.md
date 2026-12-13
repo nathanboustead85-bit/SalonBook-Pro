@@ -84,3 +84,7 @@ The practice business limit is 1,000 total contacts including previously importe
 ## Subscriber storefront browsing
 
 Within each isolated subscriber shop, search the listed product names and descriptions, filter by availability or sort by name and price. Clearing filters restores the business's catalogue order. Browsing uses the current shop response in memory and preserves basket quantities. The checkout server still checks price and stock. Live ordering and payments remain disabled.
+
+## Individual storefront presentation
+
+The practice business owner can save or clear a plain-text welcome message of up to 160 characters. Authorised product editors can assign a single optional category of up to 32 characters per product. Existing untagged items remain available under All categories. The storefront builds its filter from visible products only. Filters combine with stock and search without modifying the basket. The shop revision protects against concurrent edits. No live publication, payment or cloud permission changes are part of this stage.

@@ -353,6 +353,7 @@ test('customer booking and employee calendar enforce independent identities and 
       await shop(owner,200,{...add,revision:1,product:{...product,id:'hidden',visible:false}});
       const publish={action:'visibility',revision:2,listed:true};
       await shop(staff,403,publish);
+      await shop(staff,403,{action:'welcome',revision:2,welcome:'Staff edit'});
       await member.update({active:false});
       await shop(staff,403);
       await shop(owner,200,publish);
@@ -543,6 +544,27 @@ test('customer booking and employee calendar enforce independent identities and 
         assert.equal(figures.matched,3600);
         assert.equal((await shop(buyer,200,history)).history.find(o=>o.id===sale.id).costs,undefined);
         await shop(owner,200,{...publish,revision:13,listed:false});
+        const greeting={action:'welcome',revision:14,welcome:'Our salon favourites'};
+        await shop(other,403,greeting);
+        await shop(owner,400,{...greeting,welcome:'x'.repeat(161)});
+        await shop(owner,400,{...greeting,welcome:'<script>'});
+        await shop(owner,400,{...greeting,listed:true});
+        assert.equal((await shop(owner,200,greeting)).welcome,greeting.welcome);
+        await shop(owner,409,greeting);
+        assert.equal((await shop(other,200,{slug:second})).welcome,undefined);
+        await request(preview,owner.token,404);
+        const tagged={...add,revision:15,product:{...oil,stock:3,category:'Hair care'}};
+        await shop(owner,400,{...tagged,product:{...tagged.product,category:'x'.repeat(33)}});
+        await shop(owner,200,tagged);
+        await shop(owner,200,{...add,revision:16,product:{...product,id:'draft',visible:false,category:'Private range'}});
+        await shop(owner,200,{...publish,revision:17});
+        const display=await request(preview,owner.token,200);
+        assert.equal(display.welcome,greeting.welcome);
+        assert.equal(display.products.find(p=>p.id==='oil').category,'Hair care');
+        assert.equal(JSON.stringify(display).includes('Private range'),false);
+        await shop(owner,200,{...greeting,revision:18,welcome:''});
+        assert.equal((await request(preview,owner.token,200)).welcome,undefined);
+        await shop(owner,200,{...publish,revision:19,listed:false});
       }
       {
         const send=(data,status=200,actor=owner)=>request('smart-import',actor.token,status,{slug,...data});

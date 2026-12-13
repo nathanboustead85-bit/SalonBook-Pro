@@ -10,10 +10,14 @@ function element(tag,value){
 }
 function browse(products,cards){
   const query=byId('query'),sort=byId('sort'),available=byId('available')
+  const category=byId('category')
+  const names=[...new Set(products.map(p=>p.category).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'en-GB'))
+  category.replaceChildren(new Option('All categories',''),...names.map(n=>new Option(n,n)))
+  byId('categoryLabel').hidden=!names.length
   const entries=products.map((p,i)=>({p,card:cards[i],text:(p.name+' '+p.description).toLowerCase()}))
   function update(){
     const words=query.value.trim().toLowerCase().split(/\s+/)
-    const visible=entries.filter(e=>(!available.checked||e.p.inStock)&&words.every(word=>e.text.includes(word)))
+    const visible=entries.filter(e=>(!category.value||e.p.category===category.value)&&(!available.checked||e.p.inStock)&&words.every(word=>e.text.includes(word)))
     if(sort.value==='name')visible.sort((a,b)=>a.p.name.localeCompare(b.p.name,'en-GB'))
     if(sort.value==='low'||sort.value==='high'){
       const direction=sort.value==='low'?1:-1
@@ -25,11 +29,12 @@ function browse(products,cards){
   }
   function reset(){
     query.value=''
+    category.value=''
     sort.value='default'
     available.checked=false
     update()
   }
-  query.oninput=sort.onchange=available.onchange=update
+  query.oninput=category.onchange=sort.onchange=available.onchange=update
   byId('resetBrowse').onclick=()=>{reset();query.focus()}
   reset()
   byId('browse').hidden=!entries.length
@@ -37,6 +42,7 @@ function browse(products,cards){
 async function load(){
   if(!slug||location.origin!=='http://127.0.0.1:5000')return
   document.querySelector('.mark').textContent='B'
+  byId('welcome').textContent=''
   title.textContent='Business shop'
   status.textContent='Checking practice shop…'
   byId('browse').hidden=true
@@ -50,6 +56,11 @@ async function load(){
     const cards=data.products.map(item=>{
       const card=document.createElement('article')
       const price=(item.price/100).toLocaleString('en-GB',{style:'currency',currency:'GBP'})
+      if(item.category){
+        const badge=element('span',item.category)
+        badge.className='categoryTag'
+        card.append(badge)
+      }
       card.append(element('h2',item.name),element('p',item.description),element('strong',price),
         element('small',item.inStock?'In stock':'Sold out'))
       const add=element('button','Add to basket')
@@ -59,6 +70,7 @@ async function load(){
       return card
     })
     document.querySelector('.mark').textContent=Array.from(data.name.trim())[0]?.toUpperCase()||'B'
+    byId('welcome').textContent=data.welcome||''
     title.textContent=data.name
     book.href='/book/'+slug
     book.hidden=false

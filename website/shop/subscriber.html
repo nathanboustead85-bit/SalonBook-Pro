@@ -11,10 +11,11 @@
 </head>
 <body>
 <header><nav><a class="brand" href="/">Boustio</a><a id="book" hidden>Book a visit</a></nav></header>
-<main><section id="identity"><span class="mark" aria-hidden="true">B</span><div><small>Business shop</small><h1>Business shop</h1></div></section>
+<main><section id="identity"><span class="mark" aria-hidden="true">B</span><div><small>Business shop</small><h1>Business shop</h1><p id="welcome"></p></div></section>
 <p class="notice" role="status">This shop is unavailable.</p>
 <section id="browse" aria-label="Browse this shop" hidden>
 <label>Search this shop<input id="query" type="search" maxlength="100" autocomplete="off" placeholder="Product or description"></label>
+<label id="categoryLabel" hidden>Category<select id="category"></select></label>
 <label>Sort by<select id="sort"><option value="default">Shop order</option><option value="name">Name A–Z</option><option value="low">Lowest price</option><option value="high">Highest price</option></select></label>
 <label class="stock"><input id="available" type="checkbox"> In stock only</label>
 <button type="button" id="resetBrowse">Clear filters</button>

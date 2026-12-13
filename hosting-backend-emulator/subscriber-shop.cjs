@@ -28,8 +28,11 @@ async function provision(tx,business,uid,firstSetup){
   tx.create(shop,{synthetic:true,business:business.id,owner:uid,listed:false,revision:0,products:[]});
 }
 
+const label=(v,max)=>clean(v,max)&&v===v.trim()&&!/[<>\u007f-\u009f\u202a-\u202e\u2066-\u2069]/.test(v);
 function product(p){
-  return exact(p,['id','name','description','price','stock','visible']) &&
+  const categorized=p!=null&&Object.hasOwn(p,'category');
+  if(categorized&&(!label(p.category,32)||!p.category))return false;
+  return exact(p,['id','name','description','price','stock','visible',...(categorized?['category']:[])]) &&
     typeof p.id==='string' && /^[a-z0-9-]{1,40}$/.test(p.id) && clean(p.name,70) && p.name.trim().length>0 &&
     clean(p.description,250) && Number.isSafeInteger(p.price) && p.price>0 && p.price<=99999999 &&
     units(p.stock) && typeof p.visible==='boolean';
@@ -57,13 +60,13 @@ async function access(db,body,actor){
        state?.synthetic!==true || state.business!==slug || state.owner!==profile.syntheticOwner ||
        plan?.businessId!==slug || !Number.isSafeInteger(plan.startedAt) || plan.startedAt>Date.now() ||
        !entitlement(plan,slug,Date.now()).commercialAccess)return unavailable;
-    if(!Array.isArray(state.products)||!state.products.every(product)||
+    if((Object.hasOwn(state,'welcome')&&!label(state.welcome,160))||!Array.isArray(state.products)||!state.products.every(product)||
        !Number.isSafeInteger(state.revision)||typeof state.listed!=='boolean')return unavailable;
     const summary={synthetic:true,acceptingOrders:false,slug,name:profile.business.name};
     if(!actor){
       if(!state.listed||profile.business.published!==true)return absent;
-      return {status:200,body:{...summary,products:state.products.filter(p=>p.visible).map(p=>({
-        id:p.id,name:p.name,description:p.description,price:p.price,inStock:p.stock>0
+      return {status:200,body:{...summary,...(state.welcome?{welcome:state.welcome}:{}),products:state.products.filter(p=>p.visible).map(p=>({
+        id:p.id,name:p.name,...(p.category?{category:p.category}:{}),description:p.description,price:p.price,inStock:p.stock>0
       }))}};
     }
     const orders=business.collection('practiceOrders');
@@ -161,6 +164,9 @@ async function access(db,body,actor){
         report.pending--;
         count({...pending[index],status:body.status});
         pending.splice(index,1);
+      }else if(action==='welcome'){
+        if(!owner)return denied;
+        if(!exact(body,['slug','action','revision','welcome'])||!label(body.welcome,160))return invalid;
       }else if(action==='visibility'){
         if(!owner)return denied;
         if(!exact(body,['slug','action','revision','listed'])||typeof body.listed!=='boolean')return invalid;
@@ -175,7 +181,8 @@ async function access(db,body,actor){
         if(!exact(body,keys)||!product(body.product))return invalid;
       }else return invalid;
       if(body.revision!==state.revision)return {status:409};
-      if(action==='visibility')state.listed=body.listed;
+      if(action==='welcome')state.welcome=body.welcome;
+      else if(action==='visibility')state.listed=body.listed;
       else if(action==='product'){
         const i=state.products.findIndex(p=>p.id===body.product.id);
         if(i===-1 && state.products.length>=200)return {status:409};
@@ -186,9 +193,9 @@ async function access(db,body,actor){
         }
       }
       state.revision++;
-      tx.update(shop,{listed:state.listed,costs:state.costs??{},products:state.products,revision:state.revision});
+      tx.update(shop,{welcome:state.welcome??'',listed:state.listed,costs:state.costs??{},products:state.products,revision:state.revision});
     }
-    return {status:200,body:{...summary,...(owner?{pending,report,costs:state.costs??{}}:{}),owner,edit,revision:state.revision,listed:state.listed,products:state.products}};
+    return {status:200,body:{...summary,...(owner?{pending,report,...(state.welcome?{welcome:state.welcome}:{}),costs:state.costs??{}}:{}),owner,edit,revision:state.revision,listed:state.listed,products:state.products}};
   });
 }
 module.exports={provision,access};
