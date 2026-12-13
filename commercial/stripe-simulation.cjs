@@ -113,7 +113,18 @@ function engine({businessId,owner,account,customer,billingSecret,connectSecret,c
   }
   function reconcileAppointment(actor,visit){
     authorise(actor,'PAYMENTS_READ');
-    return appointmentState(visit);
+    const result=appointmentState(visit);
+    const references=new Map(Object.entries(result.parts).map(([kind,p])=>[p.reference,kind]));
+    result.transactions=[];
+    for(const entry of audit){
+      if(entry.lane!=='connect'||!references.has(entry.id))continue;
+      const kind=references.get(entry.id);
+      const refund=['partially_refunded','refunded'].includes(entry.status);
+      if(entry.status!=='paid'&&!refund)continue;
+      const amountMinor=refund?-entry.amountMinor:result.parts[kind].paidMinor;
+      result.transactions.push({kind,amountMinor,at:entry.at});
+    }
+    return result;
   }
   function prepareAppointment(actor,visit,part,tipMinor){
     authorise(actor,'PAYMENTS_CREATE');

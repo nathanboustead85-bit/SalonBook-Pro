@@ -14,6 +14,23 @@
 #preview button:disabled{cursor:default}
 @media(max-width:480px){main{padding:12px}section,article{padding:14px}}
 @media(max-width:360px){#preview dl div{padding:5px 0}#preview dl div:last-child{padding:8px}#preview p{margin:8px 0}#preview .tipBox{padding:10px}#preview .tipBox button{width:100%;margin:0}}
+#preview .brand{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;color:#006b64;border-bottom:2px solid #008d81;padding-bottom:12px;margin-bottom:16px}
+.brand b{font-size:25px;letter-spacing:-1px}
+.brand span{font-size:13px;font-weight:650}
+#preview .reference{font-size:13px;color:#406460}
+#preview .transactions{list-style:none;padding:0}
+#preview .transactions li{display:grid;grid-template-columns:1fr auto;gap:4px 10px;padding:10px 0;border-bottom:1px solid #d4e5e1;break-inside:avoid}
+.transactions small{grid-column:1/-1;color:#466660}
+#preview .printReceipt{background:white;color:#005c56}
+@media print{
+ @page{size:A4;margin:16mm}
+ body{background:white;print-color-adjust:exact}
+ main{max-width:none;padding:0}
+ main>:not(#preview),#preview>:not(.receipt),#preview button,#preview .tipChoice,#preview .tipBox{display:none!important}
+ #preview{border:none;margin:0;padding:0}
+ #preview h3{break-after:avoid}
+ #preview dl{break-inside:avoid}
+}
 </style>
 <main><h1>Boustio — My appointments</h1><p>Local emulator preview. Only synthetic appointments can be changed.</p><section><label>Business <select id="business"><option value="kody-blends">Kody Blends</option><option value="demo-boustio">Demo Boustio</option></select></label><label>Test email <input id="email" type="email" autocomplete="username"></label><label>Test password <input id="password" type="password" autocomplete="current-password"></label><button id="register">Register test account</button><button id="login">Sign in</button><button id="reset">Request password reset</button><button id="verify" disabled>Request email verification</button><button id="renew" disabled>Renew session</button><button id="signin">Start test session</button><button id="refresh" disabled>Refresh history</button><button id="signout" disabled>Sign out</button><p id="status" role="status">Signed out</p></section><section id="history" aria-label="Appointment history"></section><section id="preview" hidden aria-live="polite"></section></main>
 <script>
@@ -68,6 +85,14 @@ async function showPayment(a,g,selection={},updated=null){
    const active=()=>g===generation&&box.isConnected&&Date.now()<expires&&navigator.onLine&&!document.hidden;
    if(!active())return;
    note.textContent='Practice review · '+new Date(data.checkedAt).toLocaleString('en-GB',{timeZone:'Europe/London'})+' UK';
+   box.className='receipt';
+   const brand=add(box,'div','');brand.className='brand';
+   add(brand,'b','Boustio');add(brand,'span','Practice receipt');
+   box.prepend(brand);
+   const heading=box.querySelector('h2');
+   heading.textContent=data.business;
+   heading.nextElementSibling.textContent=[a.service,a.staff,data.date,data.start].join(' · ');
+   add(box,'p','Reference '+data.receipt).className='reference';
    const list=add(box,'dl','');
    const paid=data.deposit+data.balance-data.refunds+data.tips;
    const clean=value=>String(value).replace(/[\x00-\x1f\x7f]/g,' ');
@@ -80,6 +105,21 @@ async function showPayment(a,g,selection={},updated=null){
      lines.push(label+' · '+value);
    }
    if(data.review)lines.push(add(box,'p','This appointment needs a review. Check the balance with the business.').textContent);
+   add(box,'h3','Transaction history');
+   lines.push('','Transaction history');
+   const events=add(box,'ol','');events.className='transactions';
+   for(const entry of data.transactions||[]){
+     const label=({deposit:'Deposit',balance:'Service payment',tip:'Tip'})[entry.kind]+(entry.amountMinor<0?' refund':'');
+     const at=new Date(entry.at).toLocaleString('en-GB',{timeZone:'Europe/London'})+' UK';
+     const row=add(events,'li','');
+     add(row,'span',label);add(row,'strong',money(entry.amountMinor));add(row,'small',at);
+     lines.push(at+' · '+label+' · '+money(entry.amountMinor));
+   }
+   if(!events.children.length)lines.push(add(box,'p','No itemised transactions available.').textContent);
+   add(box,'p','Simulation only. No real payment or tax receipt.').className='reference';
+   const print=add(box,'button','Print practice receipt');
+   print.className='receiptDownload printReceipt';
+   print.onclick=()=>{if(active())window.print();};
    const download=add(box,'button','Download practice receipt');
    download.className='receiptDownload';
    download.onclick=()=>{

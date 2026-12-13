@@ -638,6 +638,7 @@ test('customer booking and employee calendar enforce independent identities and 
           const savedReview=ref.collection('practiceBookingReviews').doc(paidSource);
           const beforeRetry=await savedReview.get();
           assert.equal(beforeRetry.data().deposit,1500);
+          assert.deepEqual(beforeRetry.data().transactions.map(t=>t.amountMinor),[1500]);
           assert.equal(await sendVisit(deposit.reference),'duplicate');
           assert.ok(beforeRetry.updateTime.isEqual((await savedReview.get()).updateTime));
           await review();
@@ -668,7 +669,8 @@ test('customer booking and employee calendar enforce independent identities and 
         const tipReview=ref.collection('practiceBookingReviews').doc(tipSource);
         await summaryRequest(buyer,409);
         await tipReview.create({source:tipSource,simulation:true,version:(await pastVisit.get()).updateTime,checkedAt:Date.now(),
-          total:6500,deposit:1625,balance:4875,refunds:0,tips:0,outstanding:0,review:false,tipStatus:'absent'});
+          total:6500,deposit:1625,balance:4875,refunds:0,tips:0,outstanding:0,review:false,tipStatus:'absent',
+          transactions:[{kind:'deposit',amountMinor:1625,at:1000,privateId:'private'},{kind:'balance',amountMinor:4875,at:2000}]});
         assert.equal((await summaryRequest(buyer,200)).eligible,false);
         await payments(owner,200,{...mark,version:1,outcome:'attended'});
         {
@@ -676,6 +678,7 @@ test('customer booking and employee calendar enforce independent identities and 
           assert.equal(summary.eligible,true);
           assert.equal(summary.uid,undefined);
           assert.equal(summary.receipt,tipSource.slice(0,16));
+          assert.deepEqual(summary.transactions,[{kind:'deposit',amountMinor:1625,at:1000},{kind:'balance',amountMinor:4875,at:2000}]);
           assert.equal(summary.date,'2020-01-02');
           const choice={version:summary.version,tipMinor:500};
           await summaryRequest(rival,403,choice);

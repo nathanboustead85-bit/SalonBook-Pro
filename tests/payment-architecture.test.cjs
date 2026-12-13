@@ -421,6 +421,11 @@ test('Appointment deposit, outstanding balance and optional tip survive interrup
   deliver(app,{id:'evt_refund',type:'refund.updated',data:{object:{id:'re_balance',currency:'gbp',
     payment_intent:'pi_balance',metadata:refund.metadata,status:'succeeded',amount:1000}}});
   assert.equal(read().serviceNetMinor,5500);
+  const transactions=read().transactions;
+  assert.deepEqual(transactions.map(t=>[t.kind,t.amountMinor]),[
+    ['deposit',1500],['balance',5000],['tip',500],['tip',-500],['balance',-1000]]);
+  assert.ok(transactions.every(t=>Object.keys(t).sort().join(',')==='amountMinor,at,kind'));
+  assert.equal(app.reconcileAppointment(owner,{...visit,id:'other_visit'}).transactions.length,0);
   assert.equal(read().tipNetMinor,0);
   assert.equal(read().outstandingMinor,0);
   assert.throws(()=>start('balance'));

@@ -231,3 +231,7 @@ In the isolated subscriber booking flow, My appointments retains the selected bu
 The signed-in customer's payment summary offers a plain-text practice receipt with a scoped reference, service amounts, refunds, net tips and review time. Net paid excludes uncollected tip choices. Open summaries recheck every five seconds while visible and signed in. A refreshed download reflects the latest review. Previously downloaded files remain local snapshots.
 
 The isolated receiveAppointment adapter verifies and applies simulated Connect payment and refund deliveries, then updates the Firestore review. Replaying a delivery can repair an interrupted review write. Unchanged outcomes preserve the review version. This adapter requires an authorised test owner and is not a public Stripe endpoint. Real receipts, provider deliveries and automatic background recovery remain outstanding.
+
+### Printable appointment receipts (isolated practice)
+
+Signed-in booking owners can print or save a branded PDF for the selected visit. The history lists confirmed simulated deposits, balances, tips and refunds in server recording order with UK times. Earlier snapshots without history show that detail is unavailable. Printing excludes account controls and unrelated bookings. These documents are simulations only and cannot serve as tax receipts. Provider sandbox verification remains outstanding.

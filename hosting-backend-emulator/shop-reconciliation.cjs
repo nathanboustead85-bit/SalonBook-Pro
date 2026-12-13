@@ -53,12 +53,15 @@ async function reviewAppointment(db,auth,simulation,token,slug,id,inspectOnly=fa
     const previous=(await tx.get(ref)).data();
     const snapshot={
       source:result.source,version:doc.updateTime,checkedAt:Date.now(),simulation:true,
+      transactions:result.transactions,
       total:result.totalMinor,deposit:deposit.paidMinor,balance:balance.paidMinor,
       refunds:result.serviceRefundMinor,tips:result.tipNetMinor,tipStatus:tip.status,outstanding:result.outstandingMinor,
       review:result.reviewRequired||[deposit,balance,tip].some(p=>p.pendingRefundMinor>0||['failed','pending'].includes(p.status))
     };
+    // Firestore can return map keys in a different order on replay.
+    const historyKey=list=>JSON.stringify((list??[]).map(t=>[t.kind,t.amountMinor,t.at]));
     if(!previous||!doc.updateTime.isEqual(previous.version)||
-       Object.keys(snapshot).some(k=>!['checkedAt','version'].includes(k)&&snapshot[k]!==previous[k]))
+       Object.keys(snapshot).some(k=>!['checkedAt','version'].includes(k)&&(k==='transactions'?historyKey(snapshot[k])!==historyKey(previous[k]):snapshot[k]!==previous[k])))
       tx.set(ref,snapshot);
     return result;
   });
@@ -158,6 +161,10 @@ module.exports.customerSummary=async function customerSummary(db,actor,body){
     const {register,past}=require('./manual-payments.cjs').visitRegister(business,{docs:[doc]});
     const attended=past.length&&(await tx.get(register.doc(past[0].key))).data()?.outcome==='attended';
     const eligible=!!attended&&r.review===false&&r.tipStatus==='absent'&&!r.outstanding&&!r.refunds&&!r.tips;
+    const transactions=(r.transactions??[]).map(({kind,amountMinor,at})=>({kind,amountMinor,at}));
+    if(transactions.some(t=>!['deposit','balance','tip'].includes(t.kind)||!Number.isSafeInteger(t.amountMinor)||
+       !Number.isSafeInteger(t.at)||t.at<=0||t.at>8640000000000000))return unavailable;
+    if(transactions.length&&transactions.reduce((sum,t)=>sum+t.amountMinor,0)!==r.deposit+r.balance-r.refunds+r.tips)return unavailable;
     const stamp=hash(JSON.stringify([source,review.updateTime.seconds,review.updateTime.nanoseconds]));
     const old=choice.data();
     if(old&&(old.uid!==actor.uid||!doc.createTime.isEqual(old.created)))return unavailable;
@@ -166,7 +173,7 @@ module.exports.customerSummary=async function customerSummary(db,actor,body){
       if(!old)tx.create(preference,{uid:actor.uid,created:doc.createTime,tipMinor,version,at:Date.now()});
     }
     return {status:200,body:{synthetic:true,slug,id,version:stamp,eligible:eligible&&!old&&!save,
-      receipt:source.slice(0,16),business:p.business.name,date:a.date,start:a.start,
+      transactions,receipt:source.slice(0,16),business:p.business.name,date:a.date,start:a.start,
       selected:old?.tipMinor??tipMinor??null,total:r.total,deposit:r.deposit,balance:r.balance,
       refunds:r.refunds,tips:r.tips,outstanding:r.outstanding,checkedAt:r.checkedAt,review:r.review}};
   });

@@ -1093,6 +1093,9 @@ def visit_summary(browser,width,height):
                 tip_saved=True
                 assert body["tipMinor"]==500 and body["version"]=="a"*64
             return route.fulfill(json=dict(synthetic=True,slug=slug,id="visit",total=6500,deposit=1625,balance=4875,
+                transactions=[dict(kind="deposit",amountMinor=1625,at=1796904000000),
+                    dict(kind="balance",amountMinor=4875,at=1796986800000)]+(
+                    [dict(kind="balance",amountMinor=-500,at=1797163200000)] if tip_saved and "tipMinor" not in body else []),
                 receipt="a"*16,business="Sample Studio",date="2026-12-10",start="10:00",
                 refunds=500 if tip_saved and "tipMinor" not in body else 0,tips=0,outstanding=0,
                 checkedAt=1797163200000,eligible=not tip_saved,review=tip_saved and "tipMinor" not in body,
@@ -1124,7 +1127,18 @@ def visit_summary(browser,width,height):
     with page.expect_download() as revised:
         page.get_by_text("Download practice receipt").click()
     assert "Service refunds · £5.00" in revised.value.path().read_text()
+    expect(page.locator(".transactions li")).to_have_count(3)
+    expect(page.locator(".transactions li").last).to_contain_text("-£5.00")
     page.locator("#preview").screenshot(path=out/f"receipt-visit-{width}.png")
+    page.emulate_media(media="print")
+    expect(page.locator("#history")).to_be_hidden()
+    expect(page.locator("#email")).to_be_hidden()
+    expect(page.locator("#preview button").first).to_be_hidden()
+    expect(page.locator(".tipChoice")).to_be_hidden()
+    expect(page.locator(".brand")).to_contain_text("Boustio")
+    if width==1280:
+        page.pdf(path=out/"practice-receipt.pdf",format="A4",print_background=True)
+    page.emulate_media(media="screen")
     page.click("#signout")
     expect(page.locator("#preview")).to_be_empty()
     page.close()
