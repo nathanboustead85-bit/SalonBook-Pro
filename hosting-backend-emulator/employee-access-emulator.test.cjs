@@ -1041,6 +1041,12 @@ test('customer booking and employee calendar enforce independent identities and 
           assert.equal(final.returnCase.refundStatus,'confirmed');
           assert.equal(final.payment.refunded,1000);
           assert.equal(final.payment.history.length,1);
+          const returnsFor=async(who,business)=>(await request('manual-payments',who.token,200,
+            {slug:business,action:'report',from:'',to:''})).settlements.returns;
+          const activity=await returnsFor(owner,slug);
+          assert.equal(activity.reconciled,1000);
+          assert.equal(activity.restocked,1);
+          assert.deepEqual((await returnsFor(other,second)).details,[]);
         }
         assert.equal(cleared.movements[0].revision,counted.movements[0].revision);
         assert.equal((await shop(other,200,{slug:second})).movements,undefined);
@@ -1568,6 +1574,37 @@ test('Settlement totals require complete snapshots and UK fulfilment dates',()=>
   assert.equal(read({},[order,{...order,source:'b'}]).fees,null);
   assert.equal(read({},[{...order,status:'cancelled'}]).orders,0);
   assert.equal(read({},[{...order,resolvedAt:order.resolvedAt-3600000}]).orders,0);
+});
+
+test('Shop return history reconciles only matching confirmed refunds and separates stock from cash',()=>{
+  const {settlements}=require('./financial-report.cjs');
+  const order={source:'a',reference:'abc',status:'fulfilled',orderCreated:1,resolvedAt:Date.parse('2026-06-02T12:00Z'),
+    total:2000,lines:[{name:'Oil',price:1000,quantity:2,cost:99}]};
+  const stamp=order.resolvedAt+5000;
+  const item={kind:'return',status:'approved',requestedAt:stamp-4000,queuedAt:stamp-2000,restockedAt:stamp-1000,
+    quantities:[1],amount:1000,refundStatus:'confirmed',refundAt:stamp,actor:'private'};
+  const s={...order,simulation:true,review:'partially_refunded',paidMinor:2000,orderMinor:2000,refundedMinor:1000,
+    checkedAt:stamp+100,netSettlementMinor:950,feeMinor:50,refundHistory:[{at:stamp,amountMinor:1000}]};
+  const report=(patch={},statement={},from='')=>settlements([{...order,returnCase:{...item,...patch}}],
+    new Map([['a',{...s,...statement}]]),from,'');
+  const result=report();
+  assert.equal(result.net,950);
+  assert.equal(result.returns.reconciled,1000);
+  assert.equal(result.returns.restocked,1);
+  assert.equal(result.returns.unresolved,0);
+  assert.deepEqual(result.returns.details[0].lines,[{name:'Oil',quantity:1}]);
+  assert.equal(result.returns.details[0].actor,undefined);
+  assert.deepEqual(report({}, {},'2026-06-03').returns.details,[]);
+  for(const patch of [{refundStatus:'failed'},{refundStatus:undefined},{refundAt:stamp+1},{amount:1},{quantities:[3]}]){
+    const r=report(patch).returns;
+    assert.equal(r.reconciled,0);
+    assert.equal(r.unresolved,1);
+  }
+  for(const patch of [{source:'another'},{refundHistory:[]},{refundHistory:[...s.refundHistory,...s.refundHistory]}]){
+    const r=report({},patch).returns;
+    assert.equal(r.reconciled,0);
+    assert.equal(r.restocked,1);
+  }
 });
 
 test('Appointment reviews exclude changed bookings and separate tips, refunds and outstanding service amounts',()=>{

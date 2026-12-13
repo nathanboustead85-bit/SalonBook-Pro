@@ -202,7 +202,54 @@ function customerInsights(visits,entries,orders,report,today){
 }
 module.exports={validRange,report,date,customerInsights};
 
+// Return activity follows the same fulfilment period as the settlement report.
+// Never add these amounts to sales or subtract them from settlement net again.
+function returnActivity(cases){
+  const report={requested:0,reconciled:0,restocked:0,unresolved:0,details:[]};
+  const timestamp=n=>Number.isSafeInteger(n)&&n>0&&n<=8640000000000000;
+  for(const {order,item,statement} of cases){
+    const c=order.returnCase;
+    const row={ref:item.ref,day:item.day,status:'inconsistent'};
+    report.details.push(row);
+    const quantities=c.quantities??order.lines.map(l=>l.quantity);
+    if(!['return','refund'].includes(c.kind)||!['requested','approved','declined'].includes(c.status)||
+       !timestamp(c.requestedAt)||!Array.isArray(quantities)||quantities.length!==order.lines.length||
+       quantities.some((q,i)=>!Number.isSafeInteger(q)||q<0||q>order.lines[i].quantity))continue;
+    const amount=order.lines.reduce((n,l,i)=>n+l.price*quantities[i],0);
+    if(!Number.isSafeInteger(amount)||amount<=0||amount>order.total||amount!==(c.amount??order.total))continue;
+    const lines=order.lines.map((l,i)=>({name:l.name,quantity:quantities[i]})).filter(l=>l.quantity);
+    Object.assign(row,{kind:c.kind,requestedAt:c.requestedAt,amount,lines});
+    report.requested+=amount;
+    if(c.restockedAt!=null){
+      if(c.kind!=='return'||c.status!=='approved'||!timestamp(c.restockedAt))continue;
+      row.restockedAt=c.restockedAt;
+      report.restocked+=lines.reduce((n,l)=>n+l.quantity,0);
+    }
+    if(c.status!=='approved'){
+      if(!c.queuedAt&&!c.refundStatus)row.status=c.status;
+      continue;
+    }
+    if(!c.queuedAt&&!c.refundStatus){row.status='approved';continue;}
+    if(!timestamp(c.queuedAt))continue;
+    if(!c.refundStatus){row.status='queued';continue;}
+    if(c.refundStatus==='failed'){row.status='failed';continue;}
+    if(c.refundStatus!=='confirmed'||!timestamp(c.refundAt))continue;
+    const events=statement?.refundHistory;
+    if(!Number.isSafeInteger(item.net)||!Array.isArray(events)||
+       !events.every(e=>e&&timestamp(e.at)&&Number.isSafeInteger(e.amountMinor)&&e.amountMinor>0)||
+       events.reduce((n,e)=>n+e.amountMinor,0)!==item.refunds||
+       events.filter(e=>e.at===c.refundAt&&e.amountMinor===amount).length!==1)continue;
+    row.status='reconciled';
+    row.refundAt=c.refundAt;
+    report.reconciled+=amount;
+  }
+  report.unresolved=report.details.filter(d=>!['declined','reconciled'].includes(d.status)).length;
+  report.details.sort((a,b)=>(b.requestedAt||0)-(a.requestedAt||0));
+  return report;
+}
+
 function settlements(orders,snapshots,from,to){
+  const cases=[];
   const result={details:[],orders:0,matched:0,gross:0,refunds:0,fees:0,net:0,oldest:null};
   for(const order of orders){
     if(order.status!=='fulfilled')continue;
@@ -212,6 +259,7 @@ function settlements(orders,snapshots,from,to){
     const s=snapshots.get(order.source);
     const item={day,ref:order.reference,status:'invalid'};
     result.details.push(item);
+    if(order.returnCase)cases.push({order,item,statement:s});
     if(!s){item.status='missing';continue;}
     if(s.simulation!==true||s.source!==order.source)continue;
     if(s.orderCreated!==order.orderCreated||s.resolvedAt!==order.resolvedAt||s.orderMinor!==order.total){
@@ -233,6 +281,7 @@ function settlements(orders,snapshots,from,to){
     result.fees+=s.feeMinor;
     result.net+=s.netSettlementMinor;
   }
+  result.returns=returnActivity(cases);
   result.details.sort((a,b)=>Number('net' in a)-Number('net' in b)||b.day.localeCompare(a.day)||String(a.ref).localeCompare(String(b.ref)));
   if(!result.orders||result.matched!==result.orders){
     result.gross=result.refunds=result.fees=result.net=null;

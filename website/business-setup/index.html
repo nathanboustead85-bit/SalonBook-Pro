@@ -1002,6 +1002,29 @@ function renderReport(data){
         }
       }
     }
+    const activity=t.returns;
+    if(activity?.details.length){
+      const panel=add(box,'details','');
+      panel.id='returnActivity';
+      add(panel,'summary','Returns and refund requests ('+activity.details.length+')');
+      add(panel,'p','By order fulfilment date · '+activity.unresolved+' unresolved');
+      add(panel,'p','Requested '+pounds(activity.requested)+' · Reconciled refunds '+pounds(activity.reconciled)+' · Units restocked '+activity.restocked);
+      add(panel,'p','Requested values include declined cases. Reconciled refunds are already included in matched statements.');
+      rows.push([],['Shop returns by fulfilment date'],['Requests',activity.details.length],['Unresolved',activity.unresolved],
+        ['Requested value',activity.requested/100,'GBP'],['Reconciled refunds',activity.reconciled/100,'GBP'],['Units restocked',activity.restocked]);
+      const states={requested:'Awaiting review',approved:'Approved · Refund not queued',queued:'Refund queued',
+        failed:'Refund failed',declined:'Declined',inconsistent:'Check request and statement',reconciled:'Refund reconciled'};
+      const date=n=>new Date(n).toLocaleString('en-GB',{timeZone:'Europe/London'})+' UK';
+      for(const entry of activity.details){
+        const card=add(panel,'article','');
+        add(card,'strong','Order '+entry.ref+' · '+states[entry.status]);
+        if(!entry.lines)continue;
+        add(card,'p',(entry.kind==='return'?'Return':'Refund')+' requested '+date(entry.requestedAt)+' · '+pounds(entry.amount));
+        add(card,'p',entry.lines.map(l=>l.quantity+' × '+l.name).join(', '));
+        if(entry.restockedAt)add(card,'p','Restocked '+date(entry.restockedAt));
+        if(entry.refundAt)add(card,'p','Refund confirmed '+date(entry.refundAt));
+      }
+    }
     add(box,'p','Practice snapshots only. No bank payout verified. These sales are already included in income.');
     $('financeLines').append(box);
   }

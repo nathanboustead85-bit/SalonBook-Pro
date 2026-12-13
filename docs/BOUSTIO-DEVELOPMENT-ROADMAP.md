@@ -259,3 +259,7 @@ In the isolated shop a customer can request a whole-order return or refund revie
 ### Item returns and isolated refund processing
 
 One case per fulfilled order may cover a subset of quantities and a reason. Original line prices determine the amount. Approval permits separate owner actions to confirm receipt of saleable returns and to queue a simulated refund against a matched statement. Only the isolated fixture runner processes that queue. A signed matching refund outcome establishes the result and a fresh statement is required for updated receipt amounts. No live provider calls or automatic restocking.
+
+### Shop return activity in financial reports
+
+Owner reports use the UK fulfilment date to select orders and show current case outcomes. Requested value includes declined requests. Reconciled values require a matched statement with a unique matching confirmed event and a complete refund total. They are already included in settlement figures. Restored quantities and dates come from the recorded return case. CSV exports include aggregate figures only for this section.

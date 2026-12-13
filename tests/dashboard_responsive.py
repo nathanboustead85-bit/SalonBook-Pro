@@ -408,7 +408,9 @@ def premium_controls(browser, width, height):
                         exceptions=[dict(date="2026-12-02",time="09:30",ref="abcdef0123456789",reason="missing"),
                           dict(date="2026-12-03",time="11:30",ref="fedcba9876543210",reason="flagged",net=6200,refunds=500,outstanding=0)],
                         missing=1,depositRefunds=200,balanceRefunds=300,tipRefunds=100,netService=7500,netReceived=8200,tips=700,outstanding=5000,oldest=1797163200000) if statements_complete else dict(bookings=3,matched=0,review=0),
-                    "settlements":dict(details=[
+                    "settlements":dict(returns=dict(requested=500,reconciled=500,restocked=1,unresolved=0,
+                          details=[dict(ref="abcdef01",kind="return",amount=500,status="reconciled",requestedAt=1797000000000,
+                            restockedAt=1797000600000,refundAt=1797000700000,lines=[dict(name="Care oil",quantity=1)])]),details=[
                           dict(day="2026-12-02",ref="abcdef01",status="partially_refunded",gross=2000,refunds=500,fees=40,net=1460),
                           dict(day="2026-12-01",ref="12345678",status="paid",gross=3600,refunds=0,fees=74,net=3526)],
                         orders=2,matched=2,gross=5600,refunds=500,fees=114,net=4986,oldest=1797163200000)
@@ -781,6 +783,9 @@ def premium_controls(browser, width, height):
     expect(page.locator("#settlements")).to_contain_text("£1.14")
     layout(page,width)
     shop=page.locator("#settlements")
+    page.locator("#returnActivity summary").click()
+    for value in ["Reconciled refunds £5.00","Units restocked 1","1 × Care oil","Refund confirmed","Restocked"]:
+        expect(page.locator("#returnActivity")).to_contain_text(value)
     shop.get_by_text("Matched orders (2)",exact=True).click()
     expect(shop.locator("article").first).to_contain_text("Partially refunded")
     expect(shop.locator("article").first).to_contain_text("Net settlement £14.60")
@@ -839,6 +844,7 @@ def premium_controls(browser, width, height):
         page.click("#financeDownload")
     csv = export.value.path().read_text()
     assert '"Net settlement",49.86,"GBP"' in csv
+    assert '"Reconciled refunds",5,"GBP"' in csv and '"Units restocked",1' in csv
     assert '"Net received before fees",82,"GBP"' in csv and '"Tip refunds",1,"GBP"' in csv
     assert '"Net tips",7,"GBP"' in csv and '"Outstanding",50,"GBP"' in csv
     assert '"Average order value","GBP",28,40,-12,"GBP"' in csv
@@ -858,6 +864,7 @@ def premium_controls(browser, width, height):
     expect(page.locator("#financeStats")).to_contain_text("£23.52")
     expect(page.locator("#settlements")).to_contain_text("Totals unavailable")
     expect(page.locator("#settlements dd")).to_have_count(0)
+    expect(page.locator("#returnActivity")).to_have_count(0)
     shop.get_by_text("Orders to check (1)",exact=True).click()
     expect(shop.locator("article").first).to_contain_text("Refund pending")
     expect(shop).not_to_contain_text("£14.60")
