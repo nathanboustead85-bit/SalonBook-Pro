@@ -201,3 +201,9 @@ A signed synthetic cumulative statement supplies the fee in GBP pennies. Net set
 ### Owner settlement dashboard
 
 The emulator report and CSV show simulated shop settlements by UK fulfilment date. A server-side test can explicitly save a reviewed snapshot for a fulfilled order. No browser input supplies payment outcomes. Figures show the last saved review, not live provider activity. Refresh snapshots after refunds or statement changes. Missing, invalid or unmatched reviews suppress totals across the selected period. Gross payments, refunds, fees and net settlement stay separate from income and profit. No bank payout is verified.
+
+### Appointment payment simulation
+
+Use prepareAppointment and reconcileAppointment with trusted synthetic appointment terms in GBP pennies. The balance request covers the full service price or the remainder after a confirmed deposit. Retry an unresolved deposit with the same reference before opening a balance request. A failed intent can still succeed. A change to the agreed price or deposit requires separate review.
+
+For this fixture, a single optional tip follows full service payment. Service refunds flag review without automatically reopening a debt. Tip refunds leave service income unchanged. Cancelled appointments show no collectible balance and require review. These are provisional simulation decisions. No booking price is inferred from a manual receipt. Database-backed booking terms, hosted checkout, customer tip selection and provider sandbox verification remain outstanding.

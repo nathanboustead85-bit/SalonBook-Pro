@@ -84,6 +84,66 @@ function engine({businessId,owner,account,customer,billingSecret,connectSecret,c
     record(lane,id,'pending',actor.uid);
     return request;
   }
+  // Trusted practice appointment terms, in GBP pennies. Do not accept a browser balance.
+  function appointmentState(visit){
+    const {id,totalMinor,depositMinor}=visit;
+    check(visit.businessId===businessId&&valid(id)&&visit.synthetic===true);
+    check(['confirmed','cancelled'].includes(visit.status));
+    check(Number.isSafeInteger(totalMinor)&&totalMinor>0&&totalMinor<=99999999);
+    check(Number.isSafeInteger(depositMinor)&&depositMinor>=0&&depositMinor<=totalMinor);
+    const source=hash(businessId+':appointment:'+id);
+    const parts={};
+    for(const part of ['deposit','balance','tip']){
+      const reference=hash(JSON.stringify([source,part]));
+      const job=jobs.get('connect:'+reference);
+      if(job)check(job.visit?.source===source&&job.visit.totalMinor===totalMinor&&job.visit.depositMinor===depositMinor);
+      const paid=['paid','partially_refunded','refunded'].includes(job?.status);
+      parts[part]={reference,status:job?.status??'absent',requestedMinor:job?.amountMinor??0,
+        paidMinor:paid?job.amountMinor:0,refundedMinor:job?.refunded??0,pendingRefundMinor:job?.pendingRefund?.amount??0};
+    }
+    const {deposit,balance,tip}=parts;
+    const servicePaidMinor=deposit.paidMinor+balance.paidMinor;
+    const serviceRefundMinor=deposit.refundedMinor+balance.refundedMinor;
+    const cancelled=visit.status==='cancelled';
+    const review=cancelled||serviceRefundMinor>0||deposit.pendingRefundMinor>0||balance.pendingRefundMinor>0;
+    return {simulation:true,source,parts,totalMinor,servicePaidMinor,serviceRefundMinor,
+      outstandingMinor:cancelled?0:totalMinor-servicePaidMinor,
+      serviceNetMinor:servicePaidMinor-serviceRefundMinor,tipNetMinor:tip.paidMinor-tip.refundedMinor,
+      reviewRequired:review};
+  }
+  function reconcileAppointment(actor,visit){
+    authorise(actor,'PAYMENTS_READ');
+    return appointmentState(visit);
+  }
+  function prepareAppointment(actor,visit,part,tipMinor){
+    authorise(actor,'PAYMENTS_CREATE');
+    check(['deposit','balance','tip'].includes(part)&&visit.status==='confirmed');
+    const report=appointmentState(visit);
+    check(!report.reviewRequired);
+    const {deposit,balance}=report.parts;
+    const {source,totalMinor,outstandingMinor}=report;
+    const {depositMinor}=visit;
+    const {reference,status}=report.parts[part];
+    check(['absent','pending','failed'].includes(status));
+    let amountMinor;
+    if(part==='tip'){
+      check(outstandingMinor===0&&Number.isSafeInteger(tipMinor)&&tipMinor>0&&tipMinor<=99999999);
+      amountMinor=tipMinor;
+    }else{
+      check(tipMinor===undefined);
+      if(part==='deposit'){
+        check(balance.status==='absent'&&depositMinor>0);
+        amountMinor=depositMinor;
+      }else{
+        // An unresolved deposit may still succeed. Retry it instead of opening another charge.
+        check(['absent','paid'].includes(deposit.status)&&outstandingMinor>0);
+        amountMinor=outstandingMinor;
+      }
+    }
+    const request=prepare(actor,{businessId,id:reference,kind:part==='balance'?'appointment':part,amountMinor});
+    jobs.get('connect:'+reference).visit={source,totalMinor,depositMinor};
+    return {reference,request};
+  }
   // Trusted practiceOrders document snapshots only. Use the manual report's scoped source ID.
   function shopSource(order){
     check(order?.businessId===businessId&&typeof order.id==='string'&&/^[a-f0-9]{64}$/.test(order.id));
@@ -279,7 +339,7 @@ function engine({businessId,owner,account,customer,billingSecret,connectSecret,c
     if(shop.missingStatements)shop.feeMinor=shop.netSettlementMinor=null;
     return {history,paidMinor,refundedMinor,...(lane==='connect'?{shop,awaitingBinding,pendingRefundMinor,refundableMinor:paidMinor-refundedMinor-pendingRefundMinor}:{}),netBeforeFeesMinor:paidMinor-refundedMinor};
   }
-  return {billing,prepare,prepareShop,reconcileShop,bind,receive,refund,report};
+  return {billing,prepare,prepareAppointment,reconcileAppointment,prepareShop,reconcileShop,bind,receive,refund,report};
 }
 // One private SQLite file per synthetic tenant. Only initialise a new file explicitly.
 // The MAC authenticates the tenant and state before deserialisation. No event bodies,
@@ -331,7 +391,7 @@ function persistentSimulation(options,file,storageKey,{create=false}={}){
     }
   }
   const api={close(){db.close();key.fill(0);}};
-  for(const method of ['billing','prepare','prepareShop','reconcileShop','bind','receive','refund','report']){
+  for(const method of ['billing','prepare','prepareAppointment','reconcileAppointment','prepareShop','reconcileShop','bind','receive','refund','report']){
     api[method]=(...args)=>run(method,args);
   }
   return api;

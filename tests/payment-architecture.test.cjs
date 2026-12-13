@@ -365,3 +365,82 @@ test('Only current signed shop statements contribute fees and net settlement aft
   assert.equal(report().netSettlementMinor,1942);
   assert.equal(app.report(owner,'billing').shop,undefined);
 });
+
+const visit={businessId:'A',id:'test_visit',synthetic:true,status:'confirmed',totalMinor:6500,depositMinor:1500};
+function appointmentEvent(part,reference,amount,success=true){
+  return {id:'evt_'+part+(success?'_paid':'_failed'),type:success?'payment_intent.succeeded':'payment_intent.payment_failed',
+    data:{object:{id:'pi_'+part,currency:'gbp',amount,amount_received:success?amount:0,
+      status:success?'succeeded':'requires_payment_method',metadata:{reference}}}};
+}
+
+test('Appointment deposit, outstanding balance and optional tip survive interrupted payment and restart',t=>{
+  const {open,deliver}=diskFixture(t);
+  const app=open(true);
+  const start=(part,amount)=>app.prepareAppointment(staff,visit,part,amount);
+  const read=()=>open().reconcileAppointment(owner,visit);
+  const deposit=start('deposit');
+  assert.equal(deposit.request.amountMinor,1500);
+  assert.equal(deposit.request.stripeAccount,'acct_A');
+  assert.throws(()=>start('balance'));
+  assert.throws(()=>start('tip',500));
+  app.bind(staff,deposit.reference,'pi_deposit');
+  deliver(app,appointmentEvent('deposit',deposit.reference,1500,false));
+  assert.equal(read().outstandingMinor,6500);
+  assert.throws(()=>start('balance'));
+  assert.deepEqual(open().prepareAppointment(staff,visit,'deposit'),deposit);
+  const paid=appointmentEvent('deposit',deposit.reference,1500);
+  assert.equal(deliver(app,paid),'paid');
+  assert.equal(deliver(open(),paid),'duplicate');
+  assert.equal(read().outstandingMinor,5000);
+  assert.throws(()=>start('deposit'));
+  const balance=start('balance');
+  assert.equal(balance.request.amountMinor,5000);
+  assert.deepEqual(start('balance'),balance);
+  assert.throws(()=>start('tip',500));
+  assert.equal(deliver(app,appointmentEvent('balance',balance.reference,5000)),'queued');
+  app.bind(staff,balance.reference,'pi_balance');
+  assert.equal(read().outstandingMinor,0);
+  assert.throws(()=>start('balance'));
+  const tip=start('tip',500);
+  assert.throws(()=>start('tip',600));
+  app.bind(staff,tip.reference,'pi_tip');
+  deliver(app,appointmentEvent('tip',tip.reference,500));
+  assert.equal(read().servicePaidMinor,6500);
+  assert.equal(read().tipNetMinor,500);
+  assert.throws(()=>start('tip',500));
+  const tipRefund=app.refund(owner,tip.reference);
+  const returned={id:'evt_tip_returned',type:'refund.updated',data:{object:{id:'re_tip',currency:'gbp',
+    payment_intent:'pi_tip',metadata:tipRefund.metadata,status:'succeeded',amount:500}}};
+  assert.equal(deliver(app,returned),'refunded');
+  assert.equal(deliver(open(),returned),'duplicate');
+  assert.equal(read().tipNetMinor,0);
+  assert.equal(read().serviceNetMinor,6500);
+  assert.equal(read().outstandingMinor,0);
+  const refund=app.refund(owner,balance.reference,'partial',1000);
+  assert.equal(read().reviewRequired,true);
+  deliver(app,{id:'evt_refund',type:'refund.updated',data:{object:{id:'re_balance',currency:'gbp',
+    payment_intent:'pi_balance',metadata:refund.metadata,status:'succeeded',amount:1000}}});
+  assert.equal(read().serviceNetMinor,5500);
+  assert.equal(read().tipNetMinor,0);
+  assert.equal(read().outstandingMinor,0);
+  assert.throws(()=>start('balance'));
+  assert.equal(app.report(owner,'billing').paidMinor,0);
+  assert.equal(app.report(owner,'connect').shop.paidOrders,0);
+});
+
+test('Full appointment payments exclude competing deposits, changed terms and unauthorised access',()=>{
+  const {app}=fixture();
+  const start=patch=>app.prepareAppointment(owner,{...visit,...patch},'balance');
+  for(const patch of [{synthetic:false},{status:'cancelled'},{businessId:'B'},{totalMinor:1.5},{depositMinor:6501}])
+    assert.throws(()=>start(patch));
+  assert.throws(()=>app.reconcileAppointment(staff,visit));
+  assert.throws(()=>app.prepareAppointment({...staff,active:false},visit,'balance'));
+  assert.equal(start({}).request.amountMinor,6500);
+  assert.throws(()=>start({totalMinor:6600}));
+  assert.throws(()=>start({depositMinor:0}));
+  assert.throws(()=>app.prepareAppointment(owner,visit,'deposit'));
+  assert.throws(()=>app.prepareAppointment(owner,visit,'balance',1));
+  const cancelled=app.reconcileAppointment(owner,{...visit,status:'cancelled'});
+  assert.equal(cancelled.reviewRequired,true);
+  assert.equal(cancelled.outstandingMinor,0);
+});
