@@ -55,6 +55,22 @@ test('customer booking and employee calendar enforce independent identities and 
 
   try {
     {
+      const {withLease}=require('./booking-lease.cjs');
+      const scope='queue-test';
+      const ref=db.collection('syntheticBookingLeases').doc(scope);
+      await ref.create({expiresAt:Date.now()-1});
+      let active=0;
+      const operation=()=>withLease(db,scope,async()=>{
+        active++;
+        assert.equal(active,1);
+        await new Promise(resolve=>setTimeout(resolve,80));
+        active--;
+      });
+      await Promise.all([operation(),operation()]);
+      await assert.rejects(withLease(db,scope,async()=>{throw Error('fixture error');}),/fixture error/);
+      assert.equal((await ref.get()).exists,false);
+    }
+    {
       const owner=await createIdentity('shop-owner');
       const other=await createIdentity('shop-other');
       const details={action:'complete',service:'Haircut',duration:30,hours:['09:00','17:00']};
