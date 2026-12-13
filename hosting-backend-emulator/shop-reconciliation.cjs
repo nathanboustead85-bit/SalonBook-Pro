@@ -37,7 +37,7 @@ async function reviewOrder(db,auth,simulation,token,slug,id,{saveSnapshot=false}
 }
 
 // Test terms are provisioned separately by the server fixture. Never use a manual receipt as a price.
-async function reviewAppointment(db,auth,simulation,token,slug,id){
+async function reviewAppointment(db,auth,simulation,token,slug,id,inspectOnly=false){
   if(typeof id!=='string'||!/^synthetic-[a-zA-Z0-9-]{1,80}$/.test(id))throw Error('Forbidden');
   return withOwner(db,auth,token,slug,'appointments',id,async(tx,business,doc,actor)=>{
     const booking=doc.data();
@@ -47,15 +47,34 @@ async function reviewAppointment(db,auth,simulation,token,slug,id){
        !doc.updateTime.isEqual(terms.version))throw Error('Current test terms required');
     const result=simulation.reconcileAppointment(actor,{businessId:slug,id,synthetic:true,status:booking.status,
       totalMinor:terms.totalMinor,depositMinor:terms.depositMinor});
+    if(inspectOnly)return result;
     const {deposit,balance,tip}=result.parts;
-    tx.set(business.collection('practiceBookingReviews').doc(result.source),{
+    const ref=business.collection('practiceBookingReviews').doc(result.source);
+    const previous=(await tx.get(ref)).data();
+    const snapshot={
       source:result.source,version:doc.updateTime,checkedAt:Date.now(),simulation:true,
       total:result.totalMinor,deposit:deposit.paidMinor,balance:balance.paidMinor,
       refunds:result.serviceRefundMinor,tips:result.tipNetMinor,tipStatus:tip.status,outstanding:result.outstandingMinor,
       review:result.reviewRequired||[deposit,balance,tip].some(p=>p.pendingRefundMinor>0||['failed','pending'].includes(p.status))
-    });
+    };
+    if(!previous||!doc.updateTime.isEqual(previous.version)||
+       Object.keys(snapshot).some(k=>!['checkedAt','version'].includes(k)&&snapshot[k]!==previous[k]))
+      tx.set(ref,snapshot);
     return result;
   });
+}
+// Keep simulation changes outside retriable Firestore callbacks. An exact redelivery
+// can repair an interrupted snapshot write without applying the payment twice.
+async function receiveAppointment(db,auth,simulation,token,slug,id,raw,signature){
+  const current=await reviewAppointment(db,auth,simulation,token,slug,id,true);
+  if(!Buffer.isBuffer(raw)||raw.length>65536)throw Error('Invalid delivery');
+  const event=JSON.parse(raw.toString('utf8'));
+  const reference=event.data?.object?.metadata?.reference;
+  if(!['payment_intent.succeeded','payment_intent.payment_failed','refund.updated'].includes(event.type)||
+     !Object.values(current.parts).some(p=>p.reference===reference))throw Error('Unrelated event');
+  const outcome=simulation.receive('connect',raw,signature);
+  await reviewAppointment(db,auth,simulation,token,slug,id);
+  return outcome;
 }
 function validRules(rules){
   if(!Array.isArray(rules)||rules.length>103)return false;
@@ -112,7 +131,7 @@ async function provisionTerms(db,auth,token,slug,id,totalMinor){
     return terms;
   });
 }
-module.exports={reviewOrder,reviewAppointment,depositPolicy,provisionTerms,validRules,selectDeposit};
+module.exports={reviewOrder,receiveAppointment,reviewAppointment,depositPolicy,provisionTerms,validRules,selectDeposit};
 
 module.exports.customerSummary=async function customerSummary(db,actor,body){
   if(process.env.GCLOUD_PROJECT!=='demo-boustio-backend'||process.env.FIRESTORE_EMULATOR_HOST!=='127.0.0.1:8080'||
@@ -147,6 +166,7 @@ module.exports.customerSummary=async function customerSummary(db,actor,body){
       if(!old)tx.create(preference,{uid:actor.uid,created:doc.createTime,tipMinor,version,at:Date.now()});
     }
     return {status:200,body:{synthetic:true,slug,id,version:stamp,eligible:eligible&&!old&&!save,
+      receipt:source.slice(0,16),business:p.business.name,date:a.date,start:a.start,
       selected:old?.tipMinor??tipMinor??null,total:r.total,deposit:r.deposit,balance:r.balance,
       refunds:r.refunds,tips:r.tips,outstanding:r.outstanding,checkedAt:r.checkedAt,review:r.review}};
   });

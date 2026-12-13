@@ -574,12 +574,14 @@ test('customer booking and employee calendar enforce independent identities and 
           const actor={uid:owner.uid,businessId:slug,active:true};
           sim.prepare(actor,{businessId:slug,id:source,kind:'shop',amountMinor:orderMinor});
           sim.bind(actor,source,'pi_report');
-          function deliver(id,type,patch){
+          function deliver(id,type,patch,appointment=false){
             const t=Math.floor(Date.now()/1000);
             const raw=Buffer.from(JSON.stringify({id,type,livemode:false,account:'acct_report',data:{object:{
               metadata:{reference:source},currency:'gbp',amount:orderMinor,...patch}}}));
             const sig=createHmac('sha256',connectSecret).update(t+'.').update(raw).digest('hex');
-            sim.receive('connect',raw,'t='+t+',v1='+sig);
+            const signature='t='+t+',v1='+sig;
+            if(appointment)return require('./shop-reconciliation.cjs').receiveAppointment(db,auth,sim,owner.token,slug,imported.id,raw,signature);
+            sim.receive('connect',raw,signature);
           }
           deliver('evt_paid','payment_intent.succeeded',{id:'pi_report',status:'succeeded',amount_received:3600});
           deliver('evt_net','fixture.shop_statement',{id:'txn_report',payment_intent:'pi_report',refunded:0,fee:74,net:3526});
@@ -629,8 +631,15 @@ test('customer booking and employee calendar enforce independent identities and 
           await assert.rejects(review(other));
           const deposit=sim.prepareAppointment(actor,visit,'deposit');
           sim.bind(actor,deposit.reference,'pi_visit');
-          deliver('evt_visit','payment_intent.succeeded',{id:'pi_visit',status:'succeeded',amount:1500,
-            amount_received:1500,metadata:{reference:deposit.reference}});
+          const sendVisit=reference=>deliver('evt_visit','payment_intent.succeeded',{id:'pi_visit',status:'succeeded',amount:1500,
+            amount_received:1500,metadata:{reference}},true);
+          await assert.rejects(sendVisit(source));
+          assert.equal(await sendVisit(deposit.reference),'paid');
+          const savedReview=ref.collection('practiceBookingReviews').doc(paidSource);
+          const beforeRetry=await savedReview.get();
+          assert.equal(beforeRetry.data().deposit,1500);
+          assert.equal(await sendVisit(deposit.reference),'duplicate');
+          assert.ok(beforeRetry.updateTime.isEqual((await savedReview.get()).updateTime));
           await review();
         }
         const figures=await payments(owner,200,report);
@@ -666,6 +675,8 @@ test('customer booking and employee calendar enforce independent identities and 
           const summary=await summaryRequest(buyer,200);
           assert.equal(summary.eligible,true);
           assert.equal(summary.uid,undefined);
+          assert.equal(summary.receipt,tipSource.slice(0,16));
+          assert.equal(summary.date,'2020-01-02');
           const choice={version:summary.version,tipMinor:500};
           await summaryRequest(rival,403,choice);
           await summaryRequest(buyer,403,{...choice,slug:second});

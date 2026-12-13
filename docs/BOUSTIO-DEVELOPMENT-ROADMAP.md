@@ -225,3 +225,9 @@ On the local emulator, signed-in customers selecting a subscriber appointment ca
 ### Customer appointment payment summary
 
 In the isolated subscriber booking flow, My appointments retains the selected business. The signed-in booking customer can view the latest version-matched practice review, including the service price, payments, refunds, outstanding amount and net tips. An optional tip preference requires an earlier UK day marked attended, full service payment, no refund, no pending review and no prior tip. Leaving the amount blank and closing skips tipping. An accepted choice is stored once per appointment, separately from payment totals. Reopening reads the saved selection. No checkout session, card data, transfer or tip income is created. Provider confirmation and automated review refresh remain outstanding.
+
+### Practice receipts and review updates
+
+The signed-in customer's payment summary offers a plain-text practice receipt with a scoped reference, service amounts, refunds, net tips and review time. Net paid excludes uncollected tip choices. Open summaries recheck every five seconds while visible and signed in. A refreshed download reflects the latest review. Previously downloaded files remain local snapshots.
+
+The isolated receiveAppointment adapter verifies and applies simulated Connect payment and refund deliveries, then updates the Firestore review. Replaying a delivery can repair an interrupted review write. Unchanged outcomes preserve the review version. This adapter requires an authorised test owner and is not a public Stripe endpoint. Real receipts, provider deliveries and automatic background recovery remain outstanding.

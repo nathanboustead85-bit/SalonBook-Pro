@@ -1072,6 +1072,7 @@ def visit_summary(browser,width,height):
     page=browser.new_page(viewport={"width":width,"height":height})
     page.set_default_timeout(4000)
     slug="test-"+"b"*32
+    tip_saved=False
     base="http://127.0.0.1:5000"
     def fixture(route):
         path=urlparse(route.request.url).path
@@ -1084,14 +1085,18 @@ def visit_summary(browser,width,height):
             return route.fulfill(json=dict(previewOnly=True,acceptingBookings=False,appointments=[
                 dict(id="visit",service="Cut and finish",staff="Alex",date="2026-12-10",start="10:00",status="confirmed")]))
         if path=="/api/appointment-summary":
+            nonlocal tip_saved
             body=route.request.post_data_json
             assert body["slug"]==slug and body["id"]=="visit"
             assert route.request.headers["authorization"]=="Bearer practice"
             if "tipMinor" in body:
+                tip_saved=True
                 assert body["tipMinor"]==500 and body["version"]=="a"*64
             return route.fulfill(json=dict(synthetic=True,slug=slug,id="visit",total=6500,deposit=1625,balance=4875,
-                refunds=0,tips=0,outstanding=0,checkedAt=1797163200000,eligible="tipMinor" not in body,
-                version="a"*64,selected=body.get("tipMinor")))
+                receipt="a"*16,business="Sample Studio",date="2026-12-10",start="10:00",
+                refunds=500 if tip_saved and "tipMinor" not in body else 0,tips=0,outstanding=0,
+                checkedAt=1797163200000,eligible=not tip_saved,review=tip_saved and "tipMinor" not in body,
+                version="b"*64 if tip_saved and "tipMinor" not in body else "a"*64,selected=500 if tip_saved else None))
         return route.abort()
     page.route("**/*",fixture)
     page.goto(base+"/manage/?slug="+slug)
@@ -1110,6 +1115,16 @@ def visit_summary(browser,width,height):
     page.locator(".tipBox button").click()
     expect(page.locator("#preview")).to_contain_text("£5.00 · No charge made")
     expect(page.locator(".tipBox")).to_have_count(0)
+    with page.expect_download() as receipt:
+        page.get_by_text("Download practice receipt").click()
+    content=receipt.value.path().read_text()
+    assert "Sample Studio" in content and "Net paid · £65.00" in content
+    assert "£5.00" not in content and "buyer@example.test" not in content
+    expect(page.locator("#preview")).to_contain_text("£60.00",timeout=10000)
+    with page.expect_download() as revised:
+        page.get_by_text("Download practice receipt").click()
+    assert "Service refunds · £5.00" in revised.value.path().read_text()
+    page.locator("#preview").screenshot(path=out/f"receipt-visit-{width}.png")
     page.click("#signout")
     expect(page.locator("#preview")).to_be_empty()
     page.close()
