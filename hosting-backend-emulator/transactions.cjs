@@ -11,12 +11,13 @@ async function allowed(tx,ref,actor,action){
  const m=(await tx.get(ref.collection('memberships').doc(actor.uid))).data();
  return !!m&&m.synthetic===true&&m.active===true&&m.uid===actor.uid&&m.business===ref.id&&(m.role==='OWNER'||(m.role==='EMPLOYEE'&&Array.isArray(m.grants)&&m.grants.includes(action)));
 }
+const {confirmConflict}=require('./confirm-conflict.cjs');
 // Retry only explicitly aborted transactions, never an unknown commit outcome.
 async function runWithContentionRecovery(db,work){
  for(let attempt=0;;attempt++){
   try{return await db.runTransaction(work);}
   catch(error){
-   if(attempt>=2||!(error?.code===10||error?.code==='ABORTED'||error?.code==='aborted'))throw error;
+   if(attempt>=2||!(error?.code===10||error?.code==='ABORTED'||error?.code==='aborted'))return confirmConflict(db,work,error);
    await new Promise(resolve=>setTimeout(resolve,100*(attempt+1)));
   }
  }
@@ -28,7 +29,7 @@ async function book(input,uid,actor=null){
  const d=new Date(date+'T00:00:00Z');
  if(!Number.isFinite(+d)||d.toISOString().slice(0,10)!==date||date<=new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/London',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date()))return {status:400};
  const db=getFirestore(),ref=db.collection('previewBusinesses').doc(slug),id=ref.collection('appointments').doc('synthetic-'+key),lock=ref.collection('bookingLocks').doc(staff+'_'+date);
- return forBusiness(slug,()=>runWithContentionRecovery(db,async tx=>{
+ return forBusiness(slug,()=>runWithContentionRecovery(db,async (tx,checking)=>{
  const [business,existing,guard]=await Promise.all([tx.get(ref),tx.get(id),tx.get(lock)]);
  if(actor!==null&&!(await allowed(tx,ref,actor,'CREATE')))return {status:403};
  const c=business.data();
@@ -59,6 +60,9 @@ async function manage(input,uid,businessScope=null){
  if(!c||!scoped(c,slug)||c.business.slug!==slug||c.business.acceptingBookings!==false||!a||a.synthetic!==true||(businessScope!==null?false:a.owner!==owner))return {status:404};
  const rev=a.revision||0;
  if(action==='cancel'&&a.status==='cancelled')return {status:200,revision:rev};
+ // A matching move may have committed before the transport failed.
+ if(checking&&action==='reschedule'&&rev!==revision&&a.date===date&&a.start===start)
+   return {status:503};
  if(a.status!=='confirmed'||rev!==revision)return {status:409};
  const oldLock=ref.collection('bookingLocks').doc(a.staffId+'_'+a.date);
  if(action==='cancel'){

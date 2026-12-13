@@ -596,3 +596,21 @@ test('booking work queues independently per business and releases after errors',
   await Promise.all([rejected, second, third]);
   assert.deepEqual(events, ['started', 'independent', 'second', 'third']);
 });
+
+const {confirmConflict}=require('./confirm-conflict.cjs');
+test('only confirmed conflicts replace an ambiguous transaction failure',async()=>{
+  const error=new Error('unconfirmed');
+  let writes=0;
+  const db={runTransaction:async(fn,options)=>{
+    assert.equal(options.readOnly,true);
+    return fn({get:async key=>key,set:()=>writes++});
+  }};
+  assert.deepEqual(await confirmConflict(db,async(tx,checking)=>{
+    assert.equal(checking,true);
+    return {status:await tx.get(409)};
+  },error),{status:409});
+  for(const status of [200,201,403,404,503])
+    await assert.rejects(confirmConflict(db,async()=>({status}),error),e=>e===error);
+  await assert.rejects(confirmConflict(db,tx=>tx.set('x'),error),e=>e===error);
+  assert.equal(writes,0);
+});
