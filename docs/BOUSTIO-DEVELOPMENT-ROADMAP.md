@@ -167,3 +167,7 @@ Owners can set the points per reward and visits required for VIP independently f
 ### Customer practice membership
 
 In each practice shop, open My orders & receipts and sign in with the test account used for bookings. Joining reveals that account’s balance and VIP status for this business. Leaving hides the balance. Owner practice calculations continue independently, including past spending and corrected attendance. This is a visibility preference only. It grants no marketing permission or monetary benefit. Closing the panel, editing sign-in fields, leaving the page or reaching the two-minute timeout clears the view. Production enrolment, consent and retention policies remain open.
+
+### Smart Import contact checks
+
+For staged contact files of 401–1,000 records, preview and recovery check the complete mapped file locally before sending a batch. The first ten issues appear on screen. Download the full CSV for contact positions, fixed issue descriptions and first matches. Positions exclude the header and refer to parsed contacts, not physical spreadsheet lines. Correct the original file and reselect it. No automatic merging or deletion occurs. Existing business records and remaining field rules are still checked on the server per batch.

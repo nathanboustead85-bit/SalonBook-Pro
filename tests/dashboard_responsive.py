@@ -596,7 +596,23 @@ def premium_controls(browser, width, height):
     page.click("#smartPreview")
     expect(page.locator("#smartStatus")).to_contain_text("duplicate emails")
     expect(page.locator("#smartApprove")).to_be_hidden()
+    expect(page.locator("#issueList")).to_contain_text("Contact 502 · Duplicate email matches contact 1")
+    phones = ("Name,Email,Phone\n" + "\n".join(f"Stage Test,s{i}@example.test," +
+        ("07700 900012" if i == 0 else "7700900012" if i == 400 else "") for i in range(401)) +
+        "\nStage Test,invalid,123\nStage Test,empty@example.test,()").encode()
+    upload_file("phones.csv", phones)
+    page.click("#smartRecover")
+    expect(page.locator("#issueList")).to_contain_text("Contact 401 · Duplicate phone matches contact 1")
+    expect(page.locator("#smartApprove")).to_be_hidden()
+    with page.expect_download() as report:
+        page.click("#issueDownload")
+    assert report.value.path().read_text().splitlines() == [
+        "Contact,Issue,First matching contact", "401,Duplicate phone,1",
+        "402,Invalid test email,", "402,Invalid fictional phone,", "403,Invalid fictional phone,"]
+    layout(page,width)
+    page.locator("#smart").screenshot(path=out / f"contact-checks-{width}.png")
     upload_file("stages.csv", staged)
+    expect(page.locator("#fileIssues")).to_be_hidden()
     expect(page.locator("#stageNumber option")).to_have_count(3)
     page.click("#smartPreview")
     expect(page.locator("#smartRows li")).to_have_count(250)

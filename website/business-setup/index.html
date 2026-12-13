@@ -154,6 +154,12 @@ main button:disabled{color:#465f5e;background:#e2eeec}
 </div>
 <button id="smartPreview" hidden>Preview import</button> <button id="smartRecover" hidden>Check recovery</button>
 <p role="status" id="smartStatus"></p>
+<section id="fileIssues" hidden>
+<h3>Contact file checks</h3>
+<p>Count from the first contact, excluding the header. Correct the source file and select it again. The report excludes contact details.</p>
+<ul id="issueList"></ul>
+<button type="button" id="issueDownload">Download issue report (CSV)</button>
+</section>
 <ol id="smartRows"></ol>
 <button id="smartApprove" hidden>Approve practice import</button>
 <button id="smartClear" hidden>Clear preview</button>
@@ -1078,7 +1084,35 @@ async function saveExpense(fields){
   }finally{if(seq===expenseSeq)$('expenseSave').disabled=false;}
 }
 let importGeneration=0,table=null,previewBatch=null;
+function clearIssues(){
+  $('fileIssues').hidden=true;
+  $('issueList').replaceChildren();
+  $('issueDownload').onclick=null;
+}
+function showIssues(issues){
+  $('smartStatus').textContent=issues.length+(issues.length===1?' issue':' issues')+' found. Check for duplicate emails, duplicate phones and invalid contacts. No batch sent.';
+  $('fileIssues').hidden=false;
+  for(const {record,reason,first} of issues.slice(0,10)){
+    const li=document.createElement('li');
+    li.textContent='Contact '+record+' · '+reason+(first?' matches contact '+first:'');
+    $('issueList').append(li);
+  }
+  if(issues.length>10){
+    const li=document.createElement('li');
+    li.textContent='Download the report for all '+issues.length+' issues.';
+    $('issueList').append(li);
+  }
+  $('issueDownload').onclick=()=>{
+    const csv=['Contact,Issue,First matching contact',...issues.map(i=>[i.record,i.reason,i.first].join(','))].join('\r\n');
+    const link=document.createElement('a');
+    link.download='boustio-contact-issues.csv';
+    link.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));
+    link.click();
+    setTimeout(()=>URL.revokeObjectURL(link.href),1000);
+  };
+}
 function invalidateImport(){
+  clearIssues();
   importGeneration++;previewBatch=null;
   $('smartApprove').hidden=true;$('smartRows').replaceChildren();$('smartStatus').textContent='';
   $('smartPreview').disabled=false;
@@ -1134,11 +1168,13 @@ async function sendImport(approve,recover=false){
   $('smartPreview').disabled=true;$('smartApprove').hidden=true;
   try{
     if(!approve){
-      previewBatch=null;$('smartRows').replaceChildren();
+      clearIssues();previewBatch=null;$('smartRows').replaceChildren();
       const columns=Object.fromEntries(Array.from($('mapFields').querySelectorAll('select'),el=>[el.dataset.field,Number(el.value)]));
       const parser=await import('/business-setup/import.mjs');
       if(seq!==importGeneration)return;
-      let rows=catalogMode()?parser.catalogue(table,columns):parser.mapped(table,columns);
+      const scan=$('stageBox').hidden?null:parser.inspectContacts(table,columns);
+      if(scan?.issues.length){showIssues(scan.issues);return;}
+      let rows=scan?scan.rows:catalogMode()?parser.catalogue(table,columns):parser.mapped(table,columns);
       if(!catalogMode()&&rows.some(r=>!/@example\.test$/i.test(r.email)))throw Error();
       if(!catalogMode()&&rows.filter(r=>r.date||r.start||r.service||r.staff).length>150){
         $('smartStatus').textContent='Split appointments into batches of 150 or fewer.';return;

@@ -107,6 +107,10 @@ export async function parse(file){
   return table
 }
 export function mapped(table,columns){
+  return mapRows(table,columns,false)
+}
+
+function mapRows(table,columns,staged){
   const indexes=Object.values(columns).filter(i=>i>=0)
   const split=columns.first>=0||columns.last>=0
   check((split?columns.name<0&&columns.first>=0:columns.name>=0)&&columns.email>=0&&new Set(indexes).size===indexes.length)
@@ -120,7 +124,7 @@ export function mapped(table,columns){
     if(r.phone){
       r.phone=r.phone.replace(/[ ()-]/g,'').replace(/^\+44/,'0')
       if(/^7700900\d{3}$/.test(r.phone))r.phone='0'+r.phone
-      check(/^07700900\d{3}$/.test(r.phone))
+      if(!staged)check(/^07700900\d{3}$/.test(r.phone))
     }
     if(/^\d{5}$/.test(r.date))r.date=new Date((Number(r.date)-25569)*86400000).toISOString().slice(0,10)
     if(/^0\.\d+$/.test(r.start)){
@@ -140,15 +144,35 @@ export function catalogue(table,columns){
   return table.slice(1).map(row=>Object.fromEntries(keys.map(k=>[k,row[columns[k]]??''])))
 }
 
+function contactIssues(rows){
+  const emails=new Map(),phones=new Map(),issues=[]
+  rows.forEach((r,i)=>{
+    const record=i+1
+    const issue=(reason,first='')=>issues.push({record,reason,first})
+    function unique(map,value,reason){
+      if(map.has(value))issue(reason,map.get(value))
+      else map.set(value,record)
+    }
+    if(r.date||r.start||r.staff||r.service)issue('Separate appointments from contacts')
+    if(!/^[\p{L}][\p{L}\p{M} .’'-]{0,79}$/u.test(r.name?.trim()??''))issue('Invalid contact name')
+    const email=r.email.trim().toLowerCase()
+    if(!/^\w[\w.+-]{0,62}@example\.test$/.test(email))issue('Invalid test email')
+    else unique(emails,email,'Duplicate email')
+    if(Object.hasOwn(r,'phone')){
+      if(!/^07700900\d{3}$/.test(r.phone))issue('Invalid fictional phone')
+      else unique(phones,r.phone,'Duplicate phone')
+    }
+  })
+  return issues
+}
+
+export function inspectContacts(table,columns){
+  const rows=mapRows(table,columns,true)
+  return {rows,issues:contactIssues(rows)}
+}
+
 export function contactStage(rows,index){
   check(rows.length>400&&rows.length<=1000&&Number.isInteger(index)&&index>=0&&index*250<rows.length)
-  const emails=new Set(),phones=new Set()
-  for(const r of rows){
-    const email=r.email.trim().toLowerCase()
-    check(!r.date&&!r.start&&!r.staff&&!r.service&&/^\w[\w.+-]{0,62}@example\.test$/.test(email))
-    check(!emails.has(email)&&(!r.phone||!phones.has(r.phone)))
-    emails.add(email)
-    if(r.phone)phones.add(r.phone)
-  }
+  check(!contactIssues(rows).length)
   return rows.slice(index*250,index*250+250)
 }
