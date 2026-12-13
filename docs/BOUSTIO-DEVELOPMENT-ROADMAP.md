@@ -48,3 +48,11 @@ Optional owner-only unit costs are captured at checkout. Gross profit is sales l
 The isolated owner dashboard accepts dated gross expenses, categories and optional recoverable VAT in GBP. Use zero for no recovery and leave unknown amounts blank. Each submission has a retry key. Voiding retains the original amount, owner, dates and reason. The 500-document limit includes voided entries. Record product costs only once at checkout, net of recoverable VAT.
 
 Monthly comparisons use the selected date range and show months with activity. Income includes recorded appointment receipts and fulfilled orders once. Estimated net profit before income tax deducts product costs, gross expenses and the estimated VAT balance. VAT is a single-rate scenario on VAT-inclusive sales rounded to pennies per receipt or order. The non-registered option ignores recoverable VAT. Unknown treatment, missing costs or missing relevant input VAT suppress the affected estimate. This does not support mixed rates, tax adjustments or VAT filing. No payment or tax service is connected.
+
+## Smart Import web practice · 13 December 2026
+
+In the local owner dashboard choose a UTF-8 CSV or single-sheet values-only XLSX with up to 100 synthetic rows, 32 columns and 1 MiB. Suggested headers are Name, Email, Date, Start, Service and Staff. Use @example.test addresses. Leave the last four blank for contacts. Use future ISO dates, 24-hour quarter-hour starts and exact existing service and staff names for appointments. The browser parses the file locally. Only mapped fields are submitted. Never upload real personal data here.
+
+Review the preview and approve within ten minutes. The emulator keeps a digest, rechecks conflicts and permissions, and commits the whole batch in one transaction. Retrying an approved batch with its token returns the original result. Imported practice contacts remain separate from authentication accounts. Owner calendar entries block overlapping slots. No messages or live bookings are created.
+
+Outstanding work includes verified provider export formats, additional customer fields, staff and service creation, preview metadata cleanup, larger batches, undo and production privacy review. The existing Android import path is independent.

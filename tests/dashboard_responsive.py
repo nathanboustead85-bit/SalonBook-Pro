@@ -306,6 +306,7 @@ def premium_controls(browser, width, height):
                           dict(cycle=1, periodStart=1796321600000, at=1796321700000, amountMinor=2499, status="paid", reference="ab12ab12ab12"),
                           dict(cycle=1, periodStart=1796321600000, at=1796321600000, amountMinor=2499, status="pending", reference="ab12ab12ab12")])
     state["invoices"] = state["history"][:2]
+    imports = []
 
     def fixture(route):
         url = route.request.url
@@ -363,6 +364,21 @@ def premium_controls(browser, width, height):
                 owner=True, write=True, choices=[] if active else [sale], total=total,
                 rows=[] if action == "read" else [row], byKind=dict(appointment=0, shop=total),
                 byMethod={"square": total} if active else {}))
+        if url == base + "/business-setup/import.mjs":
+            return route.fulfill(path=root / "business-setup" / "import.mjs")
+        if url == base + "/api/smart-import":
+            body = route.request.post_data_json
+            assert body["slug"] == slug
+            if body["action"] == "contacts":
+                return route.fulfill(json=dict(slug=slug, synthetic=True,
+                    contacts=[dict(name="Test Client",email="client@example.test")]))
+            assert body["rows"] == [dict(name="Test Client", email="client@example.test", date="2030-01-15",
+                                         start="10:00", service="Cut", staff="Test professional")]
+            imports.append(body["action"])
+            if body["action"] == "approve":
+                assert body["token"] == "test-preview"
+            return route.fulfill(json=dict(synthetic=True, slug=slug, issues=[], customers=1, appointments=1,
+                                           token="test-preview", approved=body["action"] == "approve"))
         if url == base + "/api/premium-billing":
             body = route.request.post_data_json
             action = body["action"]
@@ -382,6 +398,49 @@ def premium_controls(browser, width, height):
     page.route("**/*", fixture)
     page.goto(base + "/business-setup/")
     page.click("#login")
+    import io
+    import zipfile
+    values = [["Email", "Customer", "Date", "Time", "Treatment", "Staff"],
+              ["client@example.test", "Test Client", "2030-01-15", "10:00", "Cut", "Test professional"]]
+    upload = page.locator("#smartFile")
+    expect(upload).to_be_visible()
+    def upload_file(name, data):
+        upload.set_input_files({"name": name, "mimeType": "application/octet-stream", "buffer": data})
+    upload_file("bad.csv", b"Name,Email\n=BAD,client@example.test")
+    expect(page.locator("#smartStatus")).to_contain_text("Unsupported")
+    upload_file("customers.csv", "\r\n".join(",".join(row) for row in values).encode())
+    page.click("#smartPreview")
+    expect(page.locator("#smartApprove")).to_be_visible()
+    expect(page.locator("#smartRows")).to_contain_text("Test Client")
+    assert imports == ["preview"]
+    page.locator("#mapFields select").first.select_option("-1")
+    expect(page.locator("#smartApprove")).to_be_hidden()
+    def workbook(formula):
+        data = io.BytesIO()
+        with zipfile.ZipFile(data, "w", zipfile.ZIP_DEFLATED) as z:
+            z.writestr("xl/workbook.xml", '<workbook><sheets><sheet name="Practice"/></sheets></workbook>')
+            sheet = "<worksheet><sheetData>"
+            for number, row in enumerate(values, 1):
+                sheet += "<row>"
+                for col, value in zip("ABCDEF", row):
+                    sheet += f'<c r="{col}{number}" t="inlineStr"><is><t>{value}</t></is>{formula}</c>'
+                sheet += "</row>"
+            z.writestr("xl/worksheets/sheet1.xml", sheet + "</sheetData></worksheet>")
+        return data.getvalue()
+    upload_file("formula.xlsx", workbook("<f>1+2</f>"))
+    expect(page.locator("#smartStatus")).to_contain_text("Unsupported")
+    upload_file("practice.xlsx", workbook(""))
+    page.click("#smartPreview")
+    expect(page.locator("#smartApprove")).to_be_visible()
+    layout(page, width)
+    page.locator("#smart").screenshot(path=out / f"import-{width}.png")
+    page.click("#smartApprove")
+    expect(page.locator("#smartStatus")).to_contain_text("Imported")
+    assert imports == ["preview", "preview", "approve"]
+    page.click("#smartContacts summary")
+    expect(page.locator("#contactList")).to_contain_text("client@example.test")
+    page.click("#smartContacts summary")
+    expect(page.locator("#contactList")).to_be_empty()
     page.click("#billOpen")
     expect(page.locator("#billHistory")).to_contain_text("£24.99 · failed")
     layout(page, width)

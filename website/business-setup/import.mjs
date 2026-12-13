@@ -1,0 +1,116 @@
+// Values only. Never fetch workbook relationships or execute spreadsheet expressions.
+function check(ok){if(!ok)throw Error('Invalid or unsupported file')}
+function csv(text){
+  const result=[]
+  let row=[],field='',quoted=false,closed=false
+  for(let i=0;i<=text.length;i++){
+    const c=text[i]??'\n'
+    if(quoted){
+      if(c==='"'){
+        if(text[i+1]==='"'){field+='"';i++}
+        else{quoted=false;closed=true}
+      }else field+=c
+    }else if(c===','||c==='\n'||c==='\r'){
+      row.push(field.trim());field='';closed=false
+      check(row.length<=32)
+      if(c!==','){
+        if(c==='\r'&&text[i+1]==='\n')i++
+        if(row.some(Boolean))result.push(row)
+        row=[]
+      }
+    }else if(c==='"'&&!field&&!closed)quoted=true
+    else{check(!closed);field+=c}
+  }
+  check(!quoted)
+  return result
+}
+const decode=bytes=>new TextDecoder('utf-8',{fatal:true}).decode(bytes)
+async function workbook(bytes){
+  const view=new DataView(bytes.buffer),u16=i=>view.getUint16(i,true),u32=i=>view.getUint32(i,true)
+  const end=bytes.length-22,parts=new Map()
+  check(end>0&&u32(end)===0x06054b50&&u16(end+10)<=128&&u16(end+20)===0)
+  let at=u32(end+16),total=0
+  for(let n=0;n<u16(end+10);n++){
+    check(u32(at)===0x02014b50&&!(u16(at+8)&1))
+    const method=u16(at+10),size=u32(at+20),length=u32(at+24),offset=u32(at+42)
+    const name=decode(bytes.slice(at+46,at+46+u16(at+28)))
+    check(!parts.has(name)&&!name.includes('..')&&!/vbaProject|externalLinks|embeddings|activex/i.test(name))
+    check(u32(offset)===0x04034b50&&u16(offset+8)===method)
+    const start=offset+30+u16(offset+26)+u16(offset+28)
+    check(start+size<=end&&length<=2097152&&(total+=length)<=4194304)
+    parts.set(name,{method,start,size,length,crc:u32(at+16)})
+    at+=46+u16(at+28)+u16(at+30)+u16(at+32)
+  }
+  check(at===end&&[...parts.keys()].filter(n=>/^xl\/worksheets\/[^/]+\.xml$/.test(n)).length===1)
+  async function xml(path){
+    const {method,start,size,length,crc}=parts.get(path)
+    let data=bytes.slice(start,start+size)
+    if(method===8){
+      const reader=new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw')).getReader()
+      data=new Uint8Array(length)
+      let count=0
+      try{
+        while(true){
+          const {value,done}=await reader.read()
+          if(done)break
+          check(count+value.length<=length)
+          data.set(value,count);count+=value.length
+        }
+        check(count===length)
+      }finally{await reader.cancel()}
+    }else check(method===0&&size===length)
+    let sum=-1
+    for(const b of data){sum^=b;for(let i=0;i<8;i++)sum=(sum>>>1)^((sum&1)?0xedb88320:0)}
+    check(((~sum)>>>0)===crc)
+    const text=decode(data)
+    check(!/<!DOCTYPE|<!ENTITY/i.test(text))
+    const doc=new DOMParser().parseFromString(text,'application/xml')
+    check(!doc.querySelector('parsererror'))
+    return doc
+  }
+  const tags=(el,tag)=>Array.from(el.getElementsByTagNameNS('*',tag))
+  const book=await xml('xl/workbook.xml')
+  check(tags(book,'sheet').length===1&&!['1','true'].includes(tags(book,'workbookPr')[0]?.getAttribute('date1904')))
+  const shared=parts.has('xl/sharedStrings.xml')?tags(await xml('xl/sharedStrings.xml'),'si').map(el=>el.textContent):[]
+  const sheet=await xml('xl/worksheets/sheet1.xml')
+  check(!tags(sheet,'f').length)
+  return tags(sheet,'row').map(row=>{
+    const values=[]
+    for(const cell of tags(row,'c')){
+      const col=cell.getAttribute('r').match(/^([A-Z]{1,2})\d+$/)[1]
+      const i=[...col].reduce((v,c)=>v*26+c.charCodeAt(0)-64,0)-1
+      check(i<32&&values[i]===undefined)
+      const type=cell.getAttribute('t')||'n'
+      check(['s','inlineStr','str','n'].includes(type))
+      const v=tags(cell,'v')[0]?.textContent||''
+      values[i]=(type==='s'?shared[Number(v)]:type==='inlineStr'?cell.textContent:v).trim()
+    }
+    return Array.from(values,v=>v??'')
+  }).filter(row=>row.some(Boolean))
+}
+export async function parse(file){
+  check(file&&file.size>0&&file.size<=1048576)
+  const bytes=new Uint8Array(await file.arrayBuffer())
+  const excel=/\.xlsx$/i.test(file.name)
+  check(excel||/\.csv$/i.test(file.name))
+  const table=excel?await workbook(bytes):csv(decode(bytes))
+  check(table.length>=2&&table.length<=101&&table[0].every(Boolean)&&
+    table.every(row=>row.length<=table[0].length&&row.every(value=>value.length<=100&&!/^[=+@-]/.test(value))))
+  return table
+}
+export function mapped(table,columns){
+  const indexes=Object.values(columns).filter(i=>i>=0)
+  check(columns.name>=0&&columns.email>=0&&new Set(indexes).size===indexes.length)
+  const count=['date','start','service','staff'].filter(k=>columns[k]>=0).length
+  check(count===0||count===4)
+  return table.slice(1).map(row=>{
+    const r=Object.fromEntries(Object.entries(columns).map(([k,i])=>[k,row[i]??'']))
+    if(/^\d{5}$/.test(r.date))r.date=new Date((Number(r.date)-25569)*86400000).toISOString().slice(0,10)
+    if(/^0\.\d+$/.test(r.start)){
+      const mins=Number(r.start)*1440
+      check(Math.abs(mins-Math.round(mins))<0.00001)
+      r.start=new Date(Math.round(mins)*60000).toISOString().slice(11,16)
+    }
+    return r
+  })
+}

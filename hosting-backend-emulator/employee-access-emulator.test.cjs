@@ -88,6 +88,53 @@ test('customer booking and employee calendar enforce independent identities and 
       assert.notEqual(slug,second);
       const ref=db.collection('previewBusinesses').doc(slug);
       const plan=ref.collection('privatePreview').doc('subscription');
+      {
+        const person={name:'Test Client',email:'client@example.test',date:'',start:'',service:'',staff:''};
+        const visit={...person,date,start:'10:00',service:'Haircut',staff:'Test professional'};
+        const rows=[visit,{...person,email:'two@example.test',name:'Second Client'}];
+        const preview={slug,action:'preview',rows};
+        const send=(data,status=200,who=owner)=>request('smart-import',who.token,status,data);
+        await send(preview,403,other);
+        await send(preview,401,{token:''});
+        await send({...preview,rows:Array(101).fill(person)},400);
+        const contacts=ref.collection('importContacts'),calendar=ref.collection('appointments');
+        for(const bad of [[person,person],[visit,visit],[person,{...person,name:'Other'}],
+            [visit,{...visit,email:'more@example.test',start:'10:15'}],
+            [{...person,email:'not-a-test-email'}],[{...visit,service:'Unknown'}],[{...visit,start:'18:00'}]]){
+          const checked=await send({...preview,rows:bad});
+          assert.ok(checked.issues.length);
+          assert.equal(checked.token,undefined);
+        }
+        const ready=await send(preview);
+        assert.equal(ready.customers,2);
+        assert.equal(ready.appointments,1);
+        assert.equal((await contacts.get()).size,0);
+        const approve={...preview,action:'approve',token:ready.token};
+        await send({...approve,rows:[person]},409);
+        await send({...approve,slug:second},409,other);
+        const clash=calendar.doc('held');
+        await clash.create({synthetic:true,status:'confirmed',staffId:'initial-staff',date,start:'10:15',end:'10:45'});
+        await send(approve,409);
+        assert.equal((await contacts.get()).size,0);
+        await clash.update({status:'cancelled'});
+        const stale=await send(preview);
+        await ref.collection('practiceImports').doc(stale.token).update({expiresAt:0});
+        await send({...approve,token:stale.token},409);
+        const result=await send(approve);
+        assert.equal(result.approved,true);
+        assert.deepEqual(await send(approve),result);
+        assert.equal((await contacts.get()).size,2);
+        const query={action:'contacts',slug};
+        const people=(await send(query)).contacts;
+        assert.equal(people.length,2);
+        assert.deepEqual(Object.keys(people[0]).sort(),['email','name']);
+        await send(query,403,other);
+        assert.deepEqual((await send({...query,slug:second},200,other)).contacts,[]);
+        assert.equal((await calendar.where('status','==','confirmed').get()).size,1);
+        assert.ok((await send(preview)).issues.length);
+        assert.equal((await send({...preview,slug:second},200,other)).customers,2);
+        assert.equal((await request('business-setup?calendar=1',owner.token,200)).appointments.some(a=>a.start==='10:00'),true);
+      }
       const trial=(await plan.get()).data();
       assert.equal(trial.status,'trial');
       {
@@ -230,6 +277,7 @@ test('customer booking and employee calendar enforce independent identities and 
       await shop(owner,403,{slug:second});
       await request(preview,owner.token,404);
       const staff=await createIdentity('shop-staff',slug);
+      await request('smart-import',staff.token,403,{slug,action:'preview',rows:[]});
       await request('premium-billing',staff.token,403,{slug,action:'read'});
       await request('premium-billing',staff.token,403,{slug,action:'overview'});
       const member=ref.collection('memberships').doc(staff.uid);
