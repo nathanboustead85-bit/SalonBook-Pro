@@ -76,7 +76,7 @@ test('customer booking and employee calendar enforce independent identities and 
       assert.equal(trial.status,'trial');
       {
         const {randomBytes,createHmac}=require('node:crypto');
-        const {bindFixture,receiveFixture}=require('./premium-ledger.cjs');
+        const {bindFixture,receiveFixture,advanceFixture,boundary}=require('./premium-ledger.cjs');
         const api=(account,status,fields={})=>request('premium-billing',account.token,status,
           {slug,action:'prepare',...fields});
         await api({token:''},401);
@@ -151,9 +151,16 @@ test('customer booking and employee calendar enforce independent identities and 
         assert.equal(paid.recoveryRequested,false);
         for(const sensitive of [owner.uid,ids.customer,ids.invoice,ids.subscription,key])
           assert.equal(JSON.stringify(paid).includes(sensitive),false);
+        const anchor=Date.UTC(2028,0,31,17,45);
+        assert.equal(boundary(anchor,1),Date.UTC(2028,1,29,17,45));
+        assert.equal(boundary(anchor,2),Date.UTC(2028,2,31,17,45));
+        assert.equal(boundary(anchor,13),Date.UTC(2029,1,28,17,45));
+        const due=boundary(trial.endsAt,1);
+        assert.equal(await advanceFixture(db,slug,due-1),'early');
         const stop={action:'cancel',version:paid.version};
         const ending=await api(owner,200,stop);
         assert.equal(ending.cancelAtEnd,true);
+        assert.equal(await advanceFixture(db,slug,due),'stopped');
         assert.equal(ending.endsAt,trial.endsAt);
         assert.equal((await plan.get()).data().cancelAtEnd,true);
         await api(owner,409,stop);
@@ -163,6 +170,35 @@ test('customer booking and employee calendar enforce independent identities and 
         assert.equal((await ledger.get()).data().idempotencyKey,key);
         assert.deepEqual((await plan.get()).data(),trial);
         assert.equal((await api(other,200,{slug:second})).status,'prepared');
+        const tick=()=>advanceFixture(db,slug,due);
+        assert.deepEqual((await Promise.all([tick(),tick()])).sort(),['created','unsettled']);
+        const renewal=(await ledger.get()).data();
+        assert.notEqual(renewal.idempotencyKey,key);
+        assert.equal(renewal.periodStart,due);
+        assert.equal(renewal.amountMinor,2499);
+        assert.equal((await receiveFixture(db,slug,...event)).duplicate,true);
+        await assert.rejects(receiveFixture(db,slug,...sign('evt_late_previous',true)));
+        assert.equal((await overview()).invoiceStatus,'pending');
+        const next={id:renewal.invoice};
+        await receiveFixture(db,slug,...sign('evt_failed_2',false,next));
+        const failedAgain=await overview();
+        assert.equal(failedAgain.recoveryRequested,false);
+        await api(owner,200,{action:'recover',version:failedAgain.version});
+        const due3=boundary(trial.endsAt,2);
+        assert.equal(await advanceFixture(db,slug,due3),'unsettled');
+        await receiveFixture(db,slug,...sign('evt_paid_2',true,next));
+        const review=await ledger.collection('recovery').doc(renewal.invoice).get();
+        assert.ok(review.data().resolvedAt);
+        assert.equal(await advanceFixture(db,slug,due3),'created');
+        const third=(await ledger.get()).data();
+        await receiveFixture(db,slug,...sign('evt_paid_3',true,{id:third.invoice}));
+        const result=await overview();
+        assert.deepEqual(result.invoices.map(row=>row.cycle),[3,2,1]);
+        assert.equal(new Set(result.invoices.map(row=>row.reference)).size,3);
+        assert.equal(result.invoices.reduce((sum,row)=>sum+row.amountMinor,0),7497);
+        assert.equal(result.history.length,8);
+        assert.deepEqual((await plan.get()).data(),trial);
+        assert.deepEqual((await api(other,200,{slug:second,action:'overview'})).invoices,[]);
       }
       const shop=(account,status,fields={})=>request('business-shop',account.token,status,{slug,action:'read',...fields});
       const preview='shop-preview?slug='+slug;

@@ -301,7 +301,10 @@ def premium_controls(browser, width, height):
     state = dict(synthetic=True, liveBillingEnabled=False, slug=slug, amountMinor=2499,
                  currency="GBP", state="trial", endsAt=1800000000000, cancelAtEnd=False,
                  invoiceStatus="failed", recoveryRequested=False, version="a"*64,
-                 history=[dict(at=1799000000000, amountMinor=2499, status="failed", reference="ab13ab13ab13")])
+                 history=[dict(cycle=2, periodStart=1799000000000, at=1799000000000, amountMinor=2499, status="failed", reference="ab13ab13ab13"),
+                          dict(cycle=1, periodStart=1796321600000, at=1796321700000, amountMinor=2499, status="paid", reference="ab12ab12ab12"),
+                          dict(cycle=1, periodStart=1796321600000, at=1796321600000, amountMinor=2499, status="pending", reference="ab12ab12ab12")])
+    state["invoices"] = state["history"][:2]
 
     def fixture(route):
         url = route.request.url
@@ -341,6 +344,12 @@ def premium_controls(browser, width, height):
     page.click("#login")
     page.click("#billOpen")
     expect(page.locator("#billHistory")).to_contain_text("£24.99 · failed")
+    layout(page, width)
+    expect(page.locator("#billHistory li")).to_have_count(2)
+    expect(page.locator("#billHistory li").first).to_contain_text("Cycle 2")
+    page.locator("#billHistory summary").last.click()
+    expect(page.locator("#billHistory details").last).to_contain_text("pending")
+    expect(page.locator("#billHistory details").last).to_contain_text("paid")
     layout(page, width)
     page.locator("#premium").screenshot(path=out / f"premium-{width}.png")
     page.click("#billRecover")

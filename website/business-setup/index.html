@@ -34,6 +34,9 @@ main button:disabled{color:#465f5e;background:#e2eeec}
 #premium .secondary{color:#005751;background:#e1f4f1}
 #billConfirm{border:1px solid #a8d9d1;border-radius:12px;padding:12px;margin-top:12px}
 @media(max-width:480px){#billStats{grid-template-columns:1fr}#premium button{width:100%;margin:4px 0}}
+#billHistory details{width:100%;border-radius:10px;background:#f1f8f7;padding:0 12px}
+#billHistory summary{cursor:pointer;color:#005550;padding:11px 0;font-weight:600}
+#billHistory details p{margin:0 0 10px;font-size:14px}
 </style><main><h1>Test business setup</h1><p>Isolated emulator only. No live business or booking link is created.</p><label>Test email <input id="email" type="email"></label><label>Password <input id="password" type="password"></label><button id="login">Sign in</button><button id="logout" disabled>Sign out</button><label>Business name <input id="name" maxlength="80" disabled></label><section id="arrangement">
 <h2><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="3"/><path d="M2 10h20M6 15h5"/></svg>Customer payments</h2>
 <p><strong>Your business. Your money. Your choice.</strong></p>
@@ -60,7 +63,7 @@ main button:disabled{color:#465f5e;background:#e2eeec}
 <p id="billingMessage" role="status"></p>
 <div id="billingBody" hidden>
 <div id="billStats"><div>Subscription<strong id="billState"></strong></div><div id="billPeriod">Period end<strong id="billEnd"></strong></div></div>
-<h4>Invoice history</h4><small>Activity for your practice subscription · UK time</small>
+<h4>Invoice history</h4><small>Practice invoices · Activity times shown in UK time</small>
 <ol id="billHistory"></ol>
 <p id="billHelp"></p>
 <button id="billRecover" hidden>Request recovery review</button>
@@ -174,14 +177,28 @@ function showBilling(data){
   $('billState').textContent=open&&data.cancelAtEnd?'Ending soon':states[data.state];
   $('billEnd').textContent=date;
   $('billHistory').replaceChildren();
-  for(const row of data.history){
+  const dates=new Intl.DateTimeFormat('en-GB',{timeZone:'UTC',dateStyle:'medium'});
+  const attempts=new Map();
+  for(const event of data.history){
+    if(!attempts.has(event.cycle))attempts.set(event.cycle,[]);
+    attempts.get(event.cycle).push(event);
+  }
+  for(const row of data.invoices){
     const li=document.createElement('li'),label=document.createElement('span'),detail=document.createElement('small');
     label.textContent='Invoice '+row.reference;
-    detail.textContent=new Date(row.at).toLocaleString('en-GB',{timeZone:'Europe/London'});
+    detail.textContent='Cycle '+row.cycle+' · From '+dates.format(row.periodStart)+' UTC';
     label.append(detail);
     const value=document.createElement('strong');
     value.textContent='£'+(row.amountMinor/100).toFixed(2)+' · '+row.status;
-    li.append(label,value);$('billHistory').append(li);
+    const timeline=document.createElement('details'),caption=document.createElement('summary');
+    caption.textContent='Payment activity';
+    timeline.append(caption);
+    for(const entry of attempts.get(row.cycle)||[]){
+      const line=document.createElement('p');
+      line.textContent=new Date(entry.at).toLocaleString('en-GB',{timeZone:'Europe/London'})+' · '+entry.status;
+      timeline.append(line);
+    }
+    li.append(label,value,timeline);$('billHistory').append(li);
   }
   if(!data.history.length)$('billHistory').textContent='No practice invoices yet.';
   $('billPrepare').hidden=!open||data.state!=='trial'||data.cancelAtEnd||data.invoiceStatus!=='unprepared';
@@ -220,7 +237,7 @@ async function bill(action='overview'){
     if(Date.now()>=expiry){clear();return;}
     if(data.synthetic!==true||data.liveBillingEnabled!==false||data.slug!==slug)throw Error();
     if(action==='prepare'){$('billOpen').disabled=false;return bill();}
-    if(!Array.isArray(data.history)||!data.version||data.amountMinor!==2499||data.currency!=='GBP')throw Error();
+    if(!Array.isArray(data.history)||!Array.isArray(data.invoices)||!data.version||data.amountMinor!==2499||data.currency!=='GBP')throw Error();
     showBilling(data);
   }catch{
     if(id===billingGeneration){

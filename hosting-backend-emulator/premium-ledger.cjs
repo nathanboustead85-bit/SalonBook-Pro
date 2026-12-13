@@ -53,11 +53,16 @@ async function manage(tx,{ledger,plan},trial,current,uid,action,version){
   const history=events.docs.map(doc=>doc.data()).filter(row=>row.invoice&&
     ['pending','failed','paid'].includes(row.status)).map(row=>({
       reference:hash(trial.businessId+':'+row.invoice).slice(0,12),
-      at:row.at,status:row.status,amountMinor:current.amountMinor,revision:row.revision??1
+      cycle:row.cycle??1,periodStart:row.periodStart??current.trialEndsAt,
+      at:row.at,status:row.status,amountMinor:row.amountMinor??current.amountMinor,revision:row.revision??1
     })).sort((a,b)=>b.revision-a.revision);
+  // Newest revision wins. A failed attempt and its recovery share one invoice.
+  const latest=new Map();
+  for(const row of history)if(!latest.has(row.cycle))latest.set(row.cycle,row);
+  const invoices=[...latest.values()];
   const {amountMinor,currency}=sandboxCheckout(trial.businessId);
   return {synthetic:true,liveBillingEnabled:false,slug:trial.businessId,amountMinor,currency,
-    state,endsAt:trial.endsAt,cancelAtEnd:trial.cancelAtEnd,invoiceStatus,history,version:stamp(),
+    invoices,state,endsAt:trial.endsAt,cancelAtEnd:trial.cancelAtEnd,invoiceStatus,history,version:stamp(),
     recoveryRequested:failed&&control.requestedFor===current.invoice};
 }
 function summary(record){
@@ -120,6 +125,43 @@ async function bindFixture(db,slug,{customer,subscription,invoice}){
   });
 }
 
+// UTC calendar arithmetic always starts at the original anchor to avoid February drift.
+function boundary(anchor,months){
+  requireValid(Number.isSafeInteger(anchor)&&Number.isSafeInteger(months)&&months>=0);
+  const date=new Date(anchor);
+  const day=date.getUTCDate();
+  date.setUTCMonth(date.getUTCMonth()+months+1,0);
+  date.setUTCDate(Math.min(day,date.getUTCDate()));
+  requireValid(Number.isSafeInteger(date.getTime()));
+  return date.getTime();
+}
+
+// Internal test-clock tick. No provider call and no automatic grant of access.
+// Advance at most one paid cycle. Overdue periods wait for a signed settlement.
+async function advanceFixture(db,slug,now){
+  requireValid(Number.isSafeInteger(now)&&now>=0);
+  const {ledger,plan}=scope(db,slug);
+  return db.runTransaction(async tx=>{
+    const [saved,subscription]=await tx.getAll(ledger,plan);
+    const state=saved.data(),access=subscription.data();
+    requireValid(state?.synthetic===true&&state.slug===slug&&access?.businessId===slug);
+    if(access.cancelAtEnd!==false||!['trial','active'].includes(access.status))return 'stopped';
+    if(state.status!=='paid')return 'unsettled';
+    const cycle=(state.cycle??1)+1;
+    const periodStart=boundary(state.trialEndsAt,cycle-1);
+    if(now<periodStart)return 'early';
+    const idempotencyKey=hash(JSON.stringify(['renewal',slug,state.subscription,periodStart]));
+    const invoice='in_'+idempotencyKey;
+    const binding=db.collection('syntheticBillingBindings').doc(invoice);
+    const revision=state.revision+1;
+    const next={invoice,cycle,periodStart,status:'pending',revision,amountMinor:state.amountMinor};
+    tx.create(binding,{slug});
+    tx.create(ledger.collection('audit').doc('cycle_'+cycle),{...next,at:Date.now()});
+    tx.update(ledger,{...next,idempotencyKey});
+    return 'created';
+  });
+}
+
 // This is deliberately not an HTTP handler. Test fixtures supply a random signing key.
 async function receiveFixture(db,slug,raw,signature,secret){
   const {ledger}=scope(db,slug);
@@ -135,7 +177,7 @@ async function receiveFixture(db,slug,raw,signature,secret){
   return db.runTransaction(async tx=>{
     const [saved,prior]=await tx.getAll(ledger,receipt);
     const state=saved.data();
-    requireValid(state?.synthetic===true&&state.slug===slug&&state.invoice===invoice.id&&
+    requireValid(state?.synthetic===true&&state.slug===slug&&
       state.customer===invoice.customer&&state.subscription===invoice.subscription&&
       invoice.currency===state.currency.toLowerCase()&&invoice.amount_due===state.amountMinor&&
       invoice.amount_paid===(paid?state.amountMinor:0)&&invoice.paid===paid);
@@ -143,13 +185,19 @@ async function receiveFixture(db,slug,raw,signature,secret){
       requireValid(prior.data().digest===digest&&prior.data().slug===slug);
       return {duplicate:true,...summary(state)};
     }
+    requireValid(state.invoice===invoice.id);
     requireValid(state.status==='pending'||(state.status==='failed'&&paid));
     const status=paid?'paid':'failed',revision=state.revision+1;
-    const transition={slug,status,revision,invoice:state.invoice,at:now,event:event.id};
+    const transition={slug,status,revision,invoice:state.invoice,at:now,event:event.id,
+      cycle:state.cycle??1,periodStart:state.periodStart??state.trialEndsAt,amountMinor:state.amountMinor};
+    if(paid&&state.status==='failed'){
+      const review=ledger.collection('recovery').doc(state.invoice);
+      if((await tx.get(review)).exists)tx.update(review,{resolvedAt:now,resolvedRevision:revision});
+    }
     tx.create(receipt,{...transition,digest});
     tx.create(ledger.collection('audit').doc(event.id),transition);
     tx.update(ledger,{status,revision});
     return {duplicate:false,...summary({...state,status,revision})};
   });
 }
-module.exports={ownerState,bindFixture,receiveFixture};
+module.exports={ownerState,bindFixture,receiveFixture,advanceFixture,boundary};

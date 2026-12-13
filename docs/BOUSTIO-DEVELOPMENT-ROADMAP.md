@@ -24,3 +24,9 @@ Next, verify Stripe test-mode Checkout, portal and invoice metadata against a pi
 ## Owner subscription controls · 12 December 2026
 
 In the local business setup dashboard, choose **Manage practice subscription**. The view shows the current period and the initial invoice's activity. The owner can prepare the billing record, request one recovery review per failed invoice, schedule cancellation at period end and reverse it before expiry. Refresh after an interrupted request. Updates use a version check and write an audit entry. Requests for recovery are recorded locally. No automatic retry, provider portal, live charge or paid entitlement is enabled. Multiple invoice cycles and provider reconciliation remain outstanding.
+
+## Recurring Premium simulation · 13 December 2026
+
+The internal emulator clock advances one settled invoice at a time. The calendar anchor is the original trial end in UTC. Short months clamp to their last day without changing later anniversaries. Cancellation blocks the next cycle. Unresolved invoices pause advancement. Only verified test settlement closes a recovery request. The owner view groups activity by cycle and displays the latest state for each invoice. Test activity timestamps reflect processing time, separate from the simulated cycle date.
+
+No background scheduler, real payment collection, entitlement extension, Stripe sandbox delivery or live credentials are involved. Provider test clocks, automatic retries and reconciliation against actual Stripe invoices are still required.
