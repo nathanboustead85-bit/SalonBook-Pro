@@ -500,7 +500,7 @@ test('customer booking and employee calendar enforce independent identities and 
         const figures=await payments(owner,200,report);
         assert.equal(figures.receipts,6150);
         const pastVisit=ref.collection('appointments').doc('attendance-test');
-        await pastVisit.set({date:'2020-01-02',start:'10:00',end:'10:30',synthetic:true,status:'confirmed',staffId:'initial-staff',serviceId:'initial-service'});
+        await pastVisit.set({owner:'synthetic-retention-example',date:'2020-01-02',start:'10:00',end:'10:30',synthetic:true,status:'confirmed',staffId:'initial-staff',serviceId:'initial-service'});
         const period={...report,from:'2020-01-02',to:'2020-01-02'};
         const attendance=(await payments(owner,200,period)).activity;
         const mark={action:'attendance',key:attendance.register[0].key,version:0,outcome:'missed'};
@@ -512,6 +512,10 @@ test('customer booking and employee calendar enforce independent identities and 
         await payments(owner,409,mark);
         assert.equal((await payments(owner,200,period)).activity.register[0].outcome,'missed');
         await payments(owner,200,{...mark,version:1,outcome:'attended'});
+        const overview=(await payments(owner,200,period)).customers;
+        assert.equal(overview.visitors,1);
+        assert.equal(JSON.stringify(overview).includes('synthetic-retention-example'),false);
+        assert.equal((await payments(other,200,{...period,slug:second})).customers.visitors,0);
         await pastVisit.update({status:'cancelled'});
         await payments(owner,409,{...mark,version:2});
         assert.equal((await payments(owner,200,period)).activity.register.length,0);
@@ -1135,4 +1139,29 @@ test('utilisation merges bookings, excludes breaks and distinguishes unmarked vi
   assert.equal(run([]).noShowRate,null);
   assert.equal(run(list,'').utilisation,undefined);
   assert.equal(run(list,'2028-01-01').utilisation,undefined);
+});
+
+test('customer cohorts deduplicate attendance, separate retention from rebooking and count shop sales once',()=>{
+  const {customerInsights,report}=require('./financial-report.cjs');
+  const at=day=>Date.parse(day+'T12:00Z');
+  const visit=(owner,date,outcome='attended')=>({owner,date,source:owner+date,synthetic:true,status:'confirmed',outcome});
+  const visits=[visit('a','2026-11-30'),visit('b','2026-11-30'),visit('a','2026-12-01'),
+    visit('a','2026-12-01'),visit('c','2026-12-01'),visit('c','2026-12-02'),
+    visit('a','2026-12-05','missed'),{...visit('a','2026-12-22'),status:'cancelled'},
+    visit('d','2026-12-01'),visit('d','2026-12-20','unknown'),visit(null,'2026-12-02')];
+  const payment=(source,day,amount)=>({source,at:at(day),kind:'appointment',active:true,amount});
+  const entries=[payment('a2026-11-30','2026-11-30',900),payment('a2026-12-01','2026-12-01',1000),
+    {...payment('x','2026-12-01',500),kind:'shop'},payment('lost','2026-12-02',80),
+    {...payment('d2026-12-01','2026-12-01',400),active:false}];
+  const order={customer:'a',status:'fulfilled',resolvedAt:at('2026-12-01'),total:500};
+  const orders=[order,{...order,customer:'e',total:600},{...order,status:'cancelled'},
+    {...order,resolvedAt:at('2026-12-03')},{...order,customer:'z',resolvedAt:at('2026-11-30')}];
+  const range=report([],[],'2026-12-01','2026-12-02');
+  const c=customerInsights(visits,entries,orders,range,'2026-12-13');
+  assert.deepEqual(c,{visitors:3,firstTime:2,returning:1,unlinkedVisits:1,prior:2,retained:1,
+    retention:50,rebooked:2,rebooking:66.7,paying:2,unlinkedAmount:80,averageLifetime:1500});
+  const empty=customerInsights([],[],[],report([],[],'',''),'2026-12-13');
+  assert.equal(empty.retention,null);
+  assert.equal(empty.rebooking,null);
+  assert.equal(empty.averageLifetime,null);
 });

@@ -67,6 +67,11 @@ main button:disabled{color:#465f5e;background:#e2eeec}
 #expenses{background:#eff9f7;border-radius:14px;padding:14px;margin:12px 0}
 #expenses summary{font-weight:700;color:#005550;cursor:pointer}
 #expenses input{min-width:0}
+#customerInsights{margin:16px 0;border-radius:14px;padding:16px;background:#edf9f6;color:#123d40}
+#customerInsights .figures{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(175px,100%),1fr));gap:8px}
+#customerInsights strong{display:block;font-size:20px;color:#005650}
+#customerInsights .figures div{background:white;padding:12px;border-radius:10px;overflow-wrap:anywhere}
+#customerInsights small{display:block;margin-top:10px;font-size:14px}
 #performance{margin-top:16px;border:1px solid #cbe4e1;border-radius:14px;padding:14px}
 #performance .source{border-bottom:1px solid #d5e7e5;padding:10px 0;display:grid;gap:4px}
 #performance small{display:block;font-size:14px;color:#395b60}
@@ -776,6 +781,37 @@ function renderReport(data){
   line(['Unmatched sales','',pounds(data.sales-data.matched)]);
   for(const item of data.unmatched)line([item.day,item.ref,pounds(item.amount)]);
   const margin=item=>!item.missing&&item.profit!=null&&item.sales>0?Number((100*item.profit/item.sales).toFixed(2)):null;
+  if(data.customers){
+    const c=data.customers,section=document.createElement('section');
+    section.id='customerInsights';$('financeLines').append(section);
+    const add=(parent,tag,text)=>{
+      const node=document.createElement(tag);node.textContent=text;parent.append(node);return node;
+    };
+    add(section,'h4','Customer retention and value');
+    const cards=add(section,'div','');cards.className='figures';
+    rows.push([],['Customer insights'],['Measure','Value','Unit']);
+    function metric(name,value,unit='customers'){
+      const card=add(cards,'div',name);
+      const display=value==null?'Unavailable':unit==='GBP'?pounds(value):unit==='%'?value+'%':String(value);
+      add(card,'strong',display);
+      rows.push([name,value==null?'':unit==='GBP'?value/100:value,unit]);
+      return card;
+    }
+    metric('Attended customers',c.visitors);
+    metric('First recorded visits',c.firstTime);
+    metric('Returning customers',c.returning);
+    const retention=metric('Retention',c.retention,'%');
+    add(retention,'small',c.prior==null?'Choose both dates':c.retained+' of '+c.prior+' previous visitors returned');
+    const rebooking=metric('Rebooking',c.rebooking,'%');
+    add(rebooking,'small',c.rebooked+' of '+c.visitors+' with a later booking');
+    const value=metric('Average recorded lifetime value',c.averageLifetime,'GBP');
+    add(value,'small',c.paying+' paying customers in this period');
+    add(section,'small','Visits require recorded attendance. Rebooking includes a later attended day or a confirmed booking today or later, even after the report period.');
+    add(section,'small','Lifetime value uses appointment receipts and fulfilled orders through the end date for customers who paid in this period. It is based on recorded income and may include deposits.');
+    add(section,'small','Excluded without customer links · '+c.unlinkedVisits+' attended visits · '+pounds(c.unlinkedAmount)+' income');
+    rows.push(['Previous visitors',c.prior??''],['Retained',c.retained??''],['Rebooked',c.rebooked],
+      ['Paying customers',c.paying],['Unlinked visits',c.unlinkedVisits],['Unlinked income',c.unlinkedAmount/100,'GBP']);
+  }
   if(data.activity){
     const box=document.createElement('section');
     box.id='appointmentActivity';$('financeLines').append(box);

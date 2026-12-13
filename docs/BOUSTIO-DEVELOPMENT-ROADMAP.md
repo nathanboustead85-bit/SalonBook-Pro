@@ -148,3 +148,9 @@ Owners can enter a direct cost in pounds when recording a practice appointment p
 Owner-only practice reports use appointment dates independently of receipt dates. For inclusive ranges up to 366 days, booked utilisation estimates the share of current scheduled minutes covered by non-cancelled appointments. Breaks and leave are excluded. Overlaps count once. Schedules are not historical timesheets. Missing capacity produces no rate.
 
 Cancellations use all appointments as the denominator. Owners may mark confirmed visits from earlier UK calendar days attended, missed or unmarked. Only marked outcomes enter the no-show rate. Corrections are versioned and audited separately from booking and financial data. Rescheduling invalidates earlier marks for that visit. CSV exports contain aggregates only for this section.
+
+## Customer retention and recorded value
+
+Owner reports count distinct customers with marked attendance. A returning customer has an earlier attended visit before the selected start. Retention divides the number who attended in both adjacent equal periods by the visitors in the previous period. Both dates are required. Rebooking counts a later calendar day after the first attended visit in the period, either attended or confirmed for today or later. It can include bookings beyond the range and can change with cancellations.
+
+Average recorded lifetime value divides cumulative linked appointment receipts and fulfilled shop sales through the end date by customers with either type of income in the selected period, including only those customers' history. Shop receipts are excluded to avoid double counting. This historical measure can include deposits and does not forecast future profit. Identity is business-scoped. Separate imported and registered identities are never matched by name. Unlinked visits and amounts are disclosed separately. No customer identifiers appear in these aggregate results or CSV rows.

@@ -90,7 +90,7 @@ async function manual(db,actor,body){
     const [appointments,orders,entries]=await Promise.all(['appointments','practiceOrders','manualReceipts']
       .map(name=>tx.get(business.collection(name).limit(501))));
     if([appointments,orders,entries].some(s=>s.size>500))return {status:503};
-    let activity;
+    let activity,customerVisits,reportDay;
     if(action==='attendance'||action==='report'){
       const {activity:build,minute}=require('./appointment-activity.cjs');
       const today=new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/London',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
@@ -123,6 +123,8 @@ async function manual(db,actor,body){
         }
       }
       activity=build(p,visits,body.from,body.to);
+      reportDay=today;
+      customerVisits=visits.map((v,i)=>({...v,source:hash(slug+':appointment:'+appointments.docs[i].id)}));
     }
     if(action==='report'){
       const snapshot=await tx.get(expenses.limit(501));
@@ -132,7 +134,9 @@ async function manual(db,actor,body){
         return {key:doc.id,day,amount,input,category,voided};
       });
       const sales=orders.docs.map(doc=>({...doc.data(),reference:doc.id.slice(0,8),source:hash(slug+':order:'+doc.id)}));
-      const result=require('./financial-report.cjs').report(sales,entries.docs.map(doc=>doc.data()),body.from,body.to,costs,body.vat);
+      const finance=require('./financial-report.cjs'),receipts=entries.docs.map(doc=>doc.data());
+      const result=finance.report(sales,receipts,body.from,body.to,costs,body.vat);
+      result.customers=finance.customerInsights(customerVisits,receipts,sales,result,reportDay);
       return {status:200,body:{synthetic:true,verified:false,slug,currency:'GBP',activity,...result}};
     }
     const available=new Map();

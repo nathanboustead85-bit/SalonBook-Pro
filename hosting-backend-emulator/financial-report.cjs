@@ -150,4 +150,54 @@ function report(orders,entries,from,to,expenses=[],vat='unknown'){
   }
   return {...current,comparison:{from:previous.from,to:previous.to,changes,trend,previousPerformance:previous.performance}};
 }
-module.exports={validRange,report,date};
+// Inputs are scoped to one business. Return counts and amounts only.
+function customerInsights(visits,entries,orders,report,today){
+  const {from,to,comparison}=report;
+  const inside=day=>(!from||day>=from)&&(!to||day<=to);
+  const identified=id=>typeof id==='string'&&id.trim().length>0;
+  const rate=(n,d)=>d?Number((100*n/d).toFixed(1)):null;
+  const owners=new Map(),first=new Map(),earlier=new Set(),prior=new Set(),latest=new Map();
+  let unlinkedVisits=0;
+  for(const v of visits){
+    if(v.synthetic!==true)continue;
+    if(identified(v.owner)&&v.source)owners.set(v.source,v.owner);
+    if(v.status!=='confirmed'||!date(v.date))continue;
+    const attended=v.date<today&&v.outcome==='attended';
+    if(!identified(v.owner)){
+      if(attended&&inside(v.date))unlinkedVisits++;
+      continue;
+    }
+    if(attended||v.date>=today){
+      if(!latest.has(v.owner)||latest.get(v.owner)<v.date)latest.set(v.owner,v.date);
+    }
+    if(!attended)continue;
+    if(comparison&&v.date>=comparison.from&&v.date<=comparison.to)prior.add(v.owner);
+    if(from&&v.date<from)earlier.add(v.owner);
+    if(inside(v.date)&&(!first.has(v.owner)||v.date<first.get(v.owner)))first.set(v.owner,v.date);
+  }
+  let returning=0,retained=0,rebooked=0;
+  for(const [id,day] of first){
+    if(earlier.has(id))returning++;
+    if(prior.has(id))retained++;
+    if(latest.get(id)>day)rebooked++;
+  }
+  // Paying customers in this window define the cohort. Sum their observed income through the end date.
+  const customers=new Set(),values=new Map();
+  let unlinkedAmount=0;
+  function add(id,at,amount){
+    const day=uk.format(at);
+    if(to&&day>to)return;
+    if(!identified(id)){if(inside(day))unlinkedAmount+=amount;return;}
+    if(inside(day))customers.add(id);
+    values.set(id,(values.get(id)||0)+amount);
+  }
+  for(const row of entries)if(row.active&&row.kind==='appointment')add(owners.get(row.source),row.at,row.amount);
+  for(const order of orders)if(order.status==='fulfilled')add(order.customer,order.resolvedAt,order.total);
+  let lifetime=0;
+  for(const id of customers)lifetime+=values.get(id);
+  return {visitors:first.size,firstTime:first.size-returning,returning,unlinkedVisits,
+    prior:comparison?prior.size:null,retained:comparison?retained:null,retention:rate(retained,prior.size),
+    rebooked,rebooking:rate(rebooked,first.size),paying:customers.size,unlinkedAmount,
+    averageLifetime:customers.size?Math.round(lifetime/customers.size):null};
+}
+module.exports={validRange,report,date,customerInsights};

@@ -357,6 +357,8 @@ def premium_controls(browser, width, height):
                                net=1352 if overheads else 2352)
                 assert body["from"] == "2026-12-01" and body["to"] == "2026-12-13"
                 return route.fulfill(json={**body, "synthetic": True, "verified": False, "currency": "GBP",
+                    "customers":dict(visitors=3,firstTime=2,returning=1,unlinkedVisits=0,prior=2,retained=1,
+                        retention=50,rebooked=2,rebooking=66.7,paying=2,averageLifetime=5075,unlinkedAmount=0),
                     "activity":dict(rows=[dict(name="Sam",total=4,cancelled=1,cancellationRate=25,
                         attended=1,missed=1,unknown=1,noShowRate=50,booked=120,available=480,utilisation=25)],
                         register=[dict(date="2026-12-09",start="10:00",staff="Sam",service="Cut",key="c"*64,version=0,outcome="unknown")]),
@@ -666,6 +668,10 @@ def premium_controls(browser, width, height):
     page.click("#financeForm button")
     expect(page.locator("#financeStats")).to_contain_text("£61.50")
     expect(page.locator("#financeLines")).to_contain_text("£11.60")
+    expect(page.locator("#customerInsights")).to_contain_text("1 of 2 previous visitors returned")
+    expect(page.locator("#customerInsights")).to_contain_text("66.7%")
+    expect(page.locator("#customerInsights")).to_contain_text("£50.75")
+    page.locator("#customerInsights").screenshot(path=out / f"retention-{width}.png")
     expect(page.locator("#appointmentActivity")).to_contain_text("120 of 480 min")
     expect(page.locator("#appointmentActivity")).to_contain_text("No-shows · 1 (50%)")
     page.click("#appointmentActivity summary")
@@ -717,6 +723,7 @@ def premium_controls(browser, width, height):
     assert '"Shop gross margin","%",20.71,15.25,5.46,"percentage points"' in csv
     assert "'=Cut" in csv and '"Sam",1,25.5,25.5,5.5,20,25.2,0.3' in csv
     assert '"Sam",4,1,25,1,1,1,50,120,480,25' in csv
+    assert '"Average recorded lifetime value",50.75,"GBP"' in csv and '"Retention",50,"%"' in csv
     assert "Income share %" in csv and '"Fulfilled orders",2,56,28,68.71' in csv
     assert "Previous period" in csv and ",56,40,16,40" in csv and "2026-11-30" in csv
     assert "Gross margin %" in csv and ",2,20,8.4,11.6,58" in csv
@@ -728,6 +735,7 @@ def premium_controls(browser, width, height):
     expect(page.locator("#financeStats")).to_contain_text("£23.52")
     page.fill("#financialTo", "2026-12-15")
     expect(page.locator("#comparison")).to_have_count(0)
+    expect(page.locator("#customerInsights")).to_have_count(0)
     expect(page.locator("#performance")).to_have_count(0)
     expect(page.locator("#financeDownload")).to_be_hidden()
     page.click("#logout")
