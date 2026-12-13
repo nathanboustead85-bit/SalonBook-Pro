@@ -90,3 +90,57 @@ test('Verified fixture transitions, isolation, replay rejection and full refund 
   assert.equal(app.report(owner,'connect').refundedMinor,2499);
   assert.equal(app.report(owner,'billing').history.length,0);
 });
+
+test('Shop partial refunds reconcile only signed outcomes and reserve the outstanding request',()=>{
+  const {app,send}=fixture();
+  app.prepare(owner,snapshot);
+  app.bind(owner,'sale','pi_sale');
+  const payment={id:'pi_sale',metadata:{reference:'sale'},amount:2499,amount_received:2499,currency:'gbp',status:'succeeded'};
+  const paid={id:'evt_paid',type:'payment_intent.succeeded',account:'acct_A',data:{object:payment}};
+  send('connect',paid);
+  const report=()=>app.report(owner,'connect');
+  const request=(op,n)=>app.refund(owner,'sale',op,n);
+  const event=(id,req,status='succeeded')=>({...paid,id:'evt_'+id,type:'refund.updated',
+    data:{object:{id:'re_'+id,amount:req.amount,metadata:req.metadata,payment_intent:'pi_sale',currency:'gbp',status}}});
+  for(const n of [0,-1,0.1,2500,'100'])assert.throws(()=>request('first',n));
+  assert.throws(()=>app.refund(staff,'sale','first',999));
+  const first=request('first',999);
+  assert.equal(request('first',999),first);
+  assert.throws(()=>request('first',998));
+  assert.throws(()=>request('overlap',100));
+  assert.equal(report().pendingRefundMinor,999);
+  assert.equal(report().refundableMinor,1500);
+  assert.equal(report().netBeforeFeesMinor,2499);
+  const success=event('first',first);
+  for(const patch of [{amount:1},{payment_intent:'pi_other'},{metadata:{reference:'sale',operation:'other'}},{currency:'usd'}])
+    assert.throws(()=>send('connect',{...success,data:{object:{...success.data.object,...patch}}}));
+  assert.throws(()=>send('connect',{...success,account:'acct_B'}));
+  assert.equal(send('connect',success),'partially_refunded');
+  assert.equal(send('connect',success),'duplicate');
+  assert.equal(request('first',999),first);
+  assert.equal(report().netBeforeFeesMinor,1500);
+  assert.throws(()=>request('excess',1501));
+  assert.throws(()=>app.refund(owner,'sale'));
+  const second=request('second',1500);
+  assert.notEqual(second.idempotencyKey,first.idempotencyKey);
+  assert.throws(()=>send('connect',{...event('first',second),id:'evt_reused'}));
+  assert.equal(send('connect',event('second',second,'failed')),'refund_failed');
+  assert.equal(report().pendingRefundMinor,0);
+  assert.equal(report().refundableMinor,1500);
+  assert.equal(request('second',1500),second);
+  const canceled=request('cancel',1500);
+  const cancellation=event('cancel',canceled,'canceled');
+  assert.equal(send('connect',cancellation),'refund_canceled');
+  assert.equal(send('connect',cancellation),'duplicate');
+  assert.equal(report().refundableMinor,1500);
+  assert.equal(report().refundedMinor,999);
+  const final=request('third',1500);
+  assert.throws(()=>send('connect',event('late',second)));
+  assert.equal(send('connect',event('third',final)),'refunded');
+  assert.equal(report().paidMinor,2499);
+  assert.equal(report().refundedMinor,2499);
+  assert.equal(report().netBeforeFeesMinor,0);
+  assert.equal(report().history.at(-1).requestKey,final.idempotencyKey);
+  assert.throws(()=>request('fourth',1));
+  assert.equal(app.report(owner,'billing').history.length,0);
+});

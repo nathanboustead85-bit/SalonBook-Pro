@@ -175,3 +175,9 @@ For staged contact files of 401–1,000 records, preview and recovery check the 
 ### Interrupted practice checkout
 
 If the order response is lost, the subscriber storefront keeps the basket, method, account and order key together in memory. Re-enter the test password and choose Check order status. The emulator checks the signed-in customer's exact order in this shop without reserving stock or submitting a new order. A missing match returns the basket for review. An unchanged retry reuses the original key. After navigating away, sign in under My orders & receipts before reordering. This provides no payment or settlement confirmation.
+
+### Connect partial refund simulation
+
+The in-memory contract permits one outstanding refund per payment. Reuse the operation ID and amount after a lost response. A signed successful fixture changes the refunded amount. A failed or cancelled outcome releases the reservation and a deliberate new attempt needs a new operation ID. The Connect report separates pending, refunded and remaining refundable pennies from gross payments and net before fees. Subscription invoices remain separate.
+
+This fixture cannot recover after process restart. Durable storage, authenticated Stripe test deliveries, real provider status reconciliation and connection to the shop order ledger are still required before operational use.

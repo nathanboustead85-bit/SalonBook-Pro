@@ -26,15 +26,15 @@ function simulation({businessId,owner,account,customer,billingSecret,connectSecr
   const plan=sandboxCheckout(businessId);
   check(valid(owner)&&valid(account)&&account.startsWith('acct_')&&valid(customer)&&customer.startsWith('cus_'));
   check([billingSecret,connectSecret].every(s=>Buffer.isBuffer(s)&&s.length>=32)&&!billingSecret.equals(connectSecret));
-  const jobs=new Map(),seen=new Map(),audit=[];
+  const jobs=new Map(),seen=new Map(),refundIds=new Set(),audit=[];
   let trial=null;
   function authorise(actor,permission){
     check(actor?.businessId===businessId&&valid(actor.uid)&&actor.active===true);
     check(actor.uid===owner||(permission!=='billing'&&actor.role==='EMPLOYEE'&&
       Array.isArray(actor.grants)&&actor.grants.includes(permission)));
   }
-  function record(lane,id,status,source){
-    audit.push(Object.freeze({businessId,lane,id,status,source,at:clock()}));
+  function record(lane,id,status,source,details={}){
+    audit.push(Object.freeze({businessId,lane,id,status,source,...details,at:clock()}));
   }
   function billing(actor,action){
     authorise(actor,'billing');
@@ -100,8 +100,26 @@ function simulation({businessId,owner,account,customer,billingSecret,connectSecr
     check(valid(id)&&obj.currency==='gbp');
     const job=jobs.get(lane+':'+id);
     check(job);
+    if(refund&&!billing){
+      const pending=job.pendingRefund;
+      check(pending&&obj.payment_intent===job.intent&&obj.amount===pending.amount);
+      check(obj.metadata.operation===pending.metadata.operation);
+      check(obj.id.startsWith('re_')&&!refundIds.has(obj.id));
+      check(['succeeded','failed','canceled'].includes(obj.status));
+      const success=obj.status==='succeeded';
+      if(success){
+        job.refunded=(job.refunded??0)+pending.amount;
+        job.status=job.refunded===job.amountMinor?'refunded':'partially_refunded';
+      }
+      const outcome=success?job.status:'refund_'+obj.status;
+      refundIds.add(obj.id);
+      job.pendingRefund=null;
+      seen.set(key,digest);
+      record(lane,id,outcome,e.id,{amountMinor:pending.amount,refundId:obj.id,requestKey:pending.idempotencyKey});
+      return outcome;
+    }
     const transitions=billing?{'invoice.paid':'paid','invoice.payment_failed':'failed'}:
-      {'payment_intent.succeeded':'paid','payment_intent.payment_failed':'failed','refund.updated':'refunded'};
+      {'payment_intent.succeeded':'paid','payment_intent.payment_failed':'failed'};
     check(Object.hasOwn(transitions,e.type));
     const status=transitions[e.type];
     if(billing){
@@ -109,35 +127,51 @@ function simulation({businessId,owner,account,customer,billingSecret,connectSecr
       if(status==='paid')check(obj.paid===true&&obj.amount_paid===job.amountMinor);
       else check(obj.paid===false);
     }else{
-      check(job.intent&&job.intent===(refund?obj.payment_intent:obj.id)&&obj.amount===job.amountMinor);
+      check(job.intent&&job.intent===obj.id&&obj.amount===job.amountMinor);
       if(status==='paid')check(obj.status==='succeeded'&&obj.amount_received===job.amountMinor);
-      if(refund)check(obj.status==='succeeded'&&job.refundRequested===true);
     }
-    check(refund?job.status==='paid':job.status==='pending'||(job.status==='failed'&&status==='paid'));
+    check(job.status==='pending'||(job.status==='failed'&&status==='paid'));
     job.status=status;
     seen.set(key,digest);
     record(lane,id,status,e.id);
     return status;
   }
-  function refund(actor,id){
+  // Explicit operations have stable identities even if the caller loses the response.
+  function refund(actor,id,operation,amountMinor){
     authorise(actor,'PAYMENTS_REFUND');
     const job=jobs.get('connect:'+id);
-    check(job?.status==='paid');
-    if(!job.refundRequested)record('connect',id,'refund_requested',actor.uid);
-    job.refundRequested=true;
-    return {simulation:true,stripeAccount:account,payment_intent:job.intent,amount:job.amountMinor,
-      metadata:{reference:id},idempotencyKey:hash('refund:'+job.request.idempotencyKey)};
+    check(valid(id)&&job?.intent);
+    const full=operation===undefined&&amountMinor===undefined;
+    if(full)amountMinor=job.amountMinor;
+    else check(valid(operation)&&Number.isSafeInteger(amountMinor)&&amountMinor>0);
+    const requests=job.refunds??=new Map();
+    const prior=requests.get(operation);
+    if(prior){
+      check(prior.amount===amountMinor);
+      return prior;
+    }
+    check(['paid','partially_refunded'].includes(job.status)&&!job.pendingRefund);
+    check(amountMinor<=job.amountMinor-(job.refunded??0));
+    const idempotencyKey=full?hash('refund:'+job.request.idempotencyKey):
+      hash(JSON.stringify(['refund',job.request.idempotencyKey,operation]));
+    const request=Object.freeze({simulation:true,stripeAccount:account,payment_intent:job.intent,amount:amountMinor,
+      metadata:Object.freeze(full?{reference:id}:{reference:id,operation}),idempotencyKey});
+    requests.set(operation,request);
+    job.pendingRefund=request;
+    record('connect',id,'refund_requested',actor.uid,{amountMinor,requestKey:idempotencyKey});
+    return request;
   }
   function report(actor,lane){
     check(['billing','connect'].includes(lane));
     authorise(actor,lane==='billing'?'billing':'PAYMENTS_READ');
     const history=audit.filter(entry=>entry.lane===lane);
-    let paidMinor=0,refundedMinor=0;
+    let paidMinor=0,refundedMinor=0,pendingRefundMinor=0;
     for(const [key,job] of jobs)if(key.startsWith(lane+':')){
-      if(['paid','refunded'].includes(job.status))paidMinor+=job.amountMinor;
-      if(job.status==='refunded')refundedMinor+=job.amountMinor;
+      if(['paid','partially_refunded','refunded'].includes(job.status))paidMinor+=job.amountMinor;
+      refundedMinor+=job.refunded??0;
+      pendingRefundMinor+=job.pendingRefund?.amount??0;
     }
-    return {history,paidMinor,refundedMinor,netBeforeFeesMinor:paidMinor-refundedMinor};
+    return {history,paidMinor,refundedMinor,...(lane==='connect'?{pendingRefundMinor,refundableMinor:paidMinor-refundedMinor-pendingRefundMinor}:{}),netBeforeFeesMinor:paidMinor-refundedMinor};
   }
   return {billing,prepare,bind,receive,refund,report};
 }
