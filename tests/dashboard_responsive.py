@@ -342,6 +342,14 @@ def premium_controls(browser, width, height):
             body = route.request.post_data_json
             assert body["slug"] == slug
             action = body["action"]
+            if action in ("loyalty","redeem"):
+                spent = 5 if action == "redeem" else 0
+                if spent:
+                    assert body["member"] == "e"*64 and body["version"] == 0 and len(body["key"]) == 36
+                return route.fulfill(json=dict(slug=slug,synthetic=True,reward=5,vipAt=10,
+                    members=[dict(id="e"*64,earned=10,redeemed=spent,balance=10-spent,vip=True,lastVisit="2026-12-10"),
+                        dict(id="d"*64,earned=3,redeemed=0,balance=3,vip=False,lastVisit="2026-12-05")],
+                    history=[dict(member="e"*64,at=1797000000000,points=5)] if spent else []))
             if action in ("expense", "voidExpense"):
                 if action == "expense":
                     assert body["amount"] == 1200 and body["input"] == 200
@@ -638,6 +646,19 @@ def premium_controls(browser, width, height):
     page.click("#billChange")
     expect(page.locator("#billState")).to_have_text("Free trial")
     assert actions == ["overview", "recover", "cancel", "resume"]
+    page.click("#rewardOpen")
+    expect(page.locator("#rewardStatus")).to_contain_text("2 members · 1 VIP")
+    expect(page.locator("#rewardBody")).to_contain_text("2 more points")
+    rewards = page.locator("#rewardBody")
+    rewards.get_by_text("Redeem practice reward").click()
+    rewards.get_by_text("Cancel", exact=True).click()
+    expect(rewards).to_contain_text("10 points available")
+    rewards.get_by_text("Redeem practice reward").click()
+    rewards.get_by_text("Confirm redemption").click()
+    expect(rewards).to_contain_text("5 points available")
+    rewards.locator("summary").click()
+    layout(page,width)
+    page.locator("#rewards").screenshot(path=out / f"loyalty-{width}.png")
     page.click("#manualOpen")
     page.select_option("#manualSale", "b"*64)
     expect(page.locator("#directCost")).to_be_visible()

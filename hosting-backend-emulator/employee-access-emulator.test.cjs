@@ -516,6 +516,37 @@ test('customer booking and employee calendar enforce independent identities and 
         assert.equal(overview.visitors,1);
         assert.equal(JSON.stringify(overview).includes('synthetic-retention-example'),false);
         assert.equal((await payments(other,200,{...period,slug:second})).customers.visitors,0);
+        const loyalty={action:'loyalty'};
+        await payments(staff,403,loyalty);
+        await payments(other,403,loyalty);
+        const initialRewards=await payments(owner,200,loyalty);
+        assert.equal(initialRewards.members.length,1);
+        assert.equal(initialRewards.members[0].balance,1);
+        assert.equal(JSON.stringify(initialRewards).includes('synthetic-retention-example'),false);
+        const redeem={action:'redeem',member:initialRewards.members[0].id,key:require('node:crypto').randomUUID(),version:0};
+        await payments(owner,409,redeem);
+        await payments(owner,400,{...redeem,points:1});
+        const extraVisits=[];
+        for(let day=3;day<=6;day++){
+          const doc=ref.collection('appointments').doc('reward-test-'+day);
+          extraVisits.push(doc);
+          await doc.set({...((await pastVisit.get()).data()),date:'2020-01-0'+day});
+        }
+        const visitsForRewards=(await payments(owner,200,{...period,from:'2020-01-03',to:'2020-01-06'})).activity.register;
+        assert.equal(visitsForRewards.length,4);
+        for(const r of visitsForRewards)await payments(owner,200,{...mark,key:r.key,outcome:'attended'});
+        await payments(staff,403,redeem);
+        await payments(other,409,{...redeem,slug:second});
+        const twice=await Promise.all([payments(owner,200,redeem),payments(owner,200,redeem)]);
+        for(const result of twice){
+          assert.equal(result.members[0].balance,0);
+          assert.equal(result.history.length,1);
+          assert.equal(result.history[0].actor,undefined);
+        }
+        await payments(owner,409,{...redeem,key:require('node:crypto').randomUUID()});
+        await payments(owner,200,{...mark,key:visitsForRewards[0].key,version:1,outcome:'unknown'});
+        assert.equal((await payments(owner,200,loyalty)).members[0].balance,-1);
+        for(const doc of extraVisits)await doc.delete();
         await pastVisit.update({status:'cancelled'});
         await payments(owner,409,{...mark,version:2});
         assert.equal((await payments(owner,200,period)).activity.register.length,0);
@@ -1164,4 +1195,21 @@ test('customer cohorts deduplicate attendance, separate retention from rebooking
   assert.equal(empty.retention,null);
   assert.equal(empty.rebooking,null);
   assert.equal(empty.averageLifetime,null);
+});
+
+test('practice loyalty awards once per linked attended appointment and keeps VIP after redemption',()=>{
+  const {balances}=require('./practice-loyalty.cjs');
+  const visits=Array.from({length:10},(_,i)=>({key:String(i),date:'2026-01-01',synthetic:true,
+    status:'confirmed',outcome:'attended',owner:'customer'}));
+  const v=visits[0];
+  const sample=[...visits,v,{...v,key:'m',outcome:'missed'},{...v,key:'c',status:'cancelled'},
+    {...v,key:'n',owner:null},{...v,key:'real',synthetic:false}];
+  const [member]=balances('one',sample,[]);
+  assert.equal(member.earned,10);
+  assert.equal(member.vip,true);
+  assert.equal(balances('one',visits.slice(1),[])[0].vip,false);
+  assert.notEqual(member.id,balances('two',visits,[])[0].id);
+  const [after]=balances('one',sample,[{member:member.id,points:5}]);
+  assert.equal(after.balance,5);
+  assert.equal(after.vip,true);
 });

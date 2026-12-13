@@ -43,6 +43,14 @@ main button:disabled{color:#465f5e;background:#e2eeec}
 #billHistory details{width:100%;border-radius:10px;background:#f1f8f7;padding:0 12px}
 #billHistory summary{cursor:pointer;color:#005550;padding:11px 0;font-weight:600}
 #billHistory details p{margin:0 0 10px;font-size:14px}
+#rewards{border:1px solid #cbe4e1;border-radius:18px;padding:18px;margin:18px 0;overflow-wrap:anywhere}
+#rewards h3{color:#005550;margin:0}
+#rewards p{margin:8px 0}
+#rewards article{background:#edf9f6;padding:14px;border-radius:12px;margin:12px 0}
+#rewards strong{color:#005550}
+#rewards summary{padding:12px 0;cursor:pointer;font-weight:650}
+#rewards button{max-width:100%;margin:4px 0}
+#rewards button:disabled{opacity:.75}
 #manual{border:1px solid #cbe4e1;border-radius:18px;padding:18px;margin:18px 0;overflow-wrap:anywhere}
 #manual h3,#manual h4{margin:0;color:#005550}
 #manual p{margin:8px 0}
@@ -187,6 +195,14 @@ main button:disabled{color:#465f5e;background:#e2eeec}
 <section id="financeLines"></section>
 <button id="financeDownload">Download CSV</button>
 </div></section>
+<section id="rewards">
+<h3>Loyalty &amp; rewards</h3>
+<p>Owner practice preview. Each marked attendance earns one point. Five points unlock a sample reward. Ten attended appointments earn VIP status.</p>
+<p>No discounts, payments or messages. Member references are specific to this practice shop.</p>
+<button id="rewardOpen">View loyalty balances</button>
+<p id="rewardStatus" role="status"></p>
+<div id="rewardBody"></div>
+</section>
 <section id="manual">
 <h3>Manual payments</h3>
 <p>Practice records only. No money moves. These entries are unverified and may overlap with shop sales.</p>
@@ -436,6 +452,7 @@ $('productForm').onsubmit=e=>{
 };
 let billingSlug='',billingGeneration=0,billing=null;
 function resetBilling(){
+  resetRewards();
   clearImport();hideContacts();closeHistory();$('smartType').value='diary';$('catalogInfo').hidden=true;
   resetManual();
   billingGeneration++;billingSlug='';billing=null;
@@ -609,6 +626,64 @@ async function manualRequest(fields={action:'read'}){
   finally{if(seq===manualSeq){$('manualOpen').disabled=false;$('manualOpen').textContent='Refresh payment records';}}
 }
 $('manualOpen').onclick=()=>manualRequest();
+let rewardSeq=0;
+function resetRewards(){
+  rewardSeq++;
+  $('rewardOpen').disabled=false;$('rewardBody').replaceChildren();$('rewardStatus').textContent='';
+}
+async function loadRewards(request={action:'loyalty'}){
+  if(!local||!token||!completed||!billingSlug||$('rewardOpen').disabled)return;
+  if(Date.now()>=expiry){clear();return;}
+  resetRewards();
+  const seq=rewardSeq,slug=billingSlug,body=$('rewardBody'),status=$('rewardStatus');
+  $('rewardOpen').disabled=true;status.textContent='Checking practice balances…';
+  const add=(parent,tag,text)=>{
+    const node=document.createElement(tag);node.textContent=text;parent.append(node);return node;
+  };
+  try{
+    const response=await fetch('/api/manual-payments',{method:'POST',cache:'no-store',redirect:'error',
+      headers:{Authorization:'Bearer '+token,'X-Boustio-Synthetic':'emulator-test','Content-Type':'application/json'},
+      body:JSON.stringify({slug,...request}),signal:AbortSignal.timeout(10000)});
+    if(seq!==rewardSeq)return;
+    if(response.status===401){clear();return;}
+    if(response.status===409){status.textContent='Reward unavailable. Refresh balances before trying again.';return;}
+    if(!response.ok)throw Error();
+    const data=await response.json();
+    if(seq!==rewardSeq)return;
+    if(Date.now()>=expiry){clear();return;}
+    if(data.slug!==slug||data.synthetic!==true)throw Error();
+    status.textContent=(request.action==='redeem'?'Practice reward recorded. ':'')+
+      (data.members.length?data.members.length+' members · '+data.members.filter(m=>m.vip).length+' VIP':'No linked attendance yet.');
+    for(const m of data.members){
+      const card=add(body,'article','');
+      add(card,'strong','Member '+m.id.slice(0,10)+(m.vip?' · VIP':''));
+      add(card,'p',m.balance+' points available · '+m.earned+' earned · '+m.redeemed+' spent');
+      if(m.lastVisit)add(card,'p','Last visit · '+new Date(m.lastVisit).toLocaleDateString('en-GB',{dateStyle:'medium',timeZone:'UTC'}));
+      if(m.balance<0)add(card,'p','Attendance corrected. Earn '+(-m.balance)+' points to clear the shortfall.');
+      else if(m.balance<data.reward)add(card,'p',(data.reward-m.balance)+' more points to unlock a reward.');
+      else{
+        const open=add(card,'button','Redeem practice reward');
+        open.onclick=()=>{
+          open.hidden=true;
+          const prompt=add(card,'div','');
+          add(prompt,'p','Spend '+data.reward+' points? '+(m.balance-data.reward)+' will remain.');
+          const key=crypto.randomUUID();
+          add(prompt,'button','Confirm redemption').onclick=()=>loadRewards({action:'redeem',member:m.id,key,version:m.redeemed});
+          add(prompt,'button','Cancel').onclick=()=>{prompt.remove();open.hidden=false;open.focus();};
+          prompt.querySelector('button').focus();
+        };
+      }
+    }
+    if(data.history.length){
+      const history=add(body,'details','');
+      add(history,'summary','Recent redemptions');
+      for(const e of data.history)add(history,'p',new Date(e.at).toLocaleString('en-GB',{timeZone:'Europe/London'})+' UK · '+e.member.slice(0,10)+' · '+e.points+' points');
+    }
+  }catch{
+    if(seq===rewardSeq){body.replaceChildren();status.textContent='Unable to confirm. Refresh balances and check recent redemptions.';}
+  }finally{if(seq===rewardSeq)$('rewardOpen').disabled=false;}
+}
+$('rewardOpen').onclick=()=>loadRewards();
 let reportGeneration=0;
 function clearReport(){
   reportGeneration++;
@@ -857,7 +932,7 @@ function renderReport(data){
             const result=await response.json();
             if(seq!==reportGeneration)return;
             if(!result.synthetic||result.slug!==slug||result.version!==visit.version+1)throw Error();
-            $('financeForm').requestSubmit();
+            resetRewards();$('financeForm').requestSubmit();
           }catch{
             if(seq===reportGeneration){clearReport();$('financeStatus').textContent='Attendance unconfirmed. Run the report again to check the saved outcome.';}
           }
