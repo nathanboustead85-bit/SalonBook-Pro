@@ -1475,6 +1475,16 @@ test('Appointment reviews exclude changed bookings and separate tips, refunds an
   const event=(kind,amountMinor)=>({kind,amountMinor,at:1000});
   const history=[event('deposit',1500),event('balance',5000),event('balance',-500),event('tip',300),event('tip',-100)];
   assert.equal(read({transactions:history}).matched,1);
+  const detail=read({transactions:history});
+  assert.deepEqual([detail.depositRefunds,detail.balanceRefunds,detail.tipRefunds],[0,500,100]);
+  assert.equal(detail.netService,6000);
+  assert.equal(detail.netReceived,6200);
+  assert.equal(read().depositRefunds,null);
+  assert.equal(read().netReceived,6200);
+  assert.equal(read({version:2}).stale,1);
+  assert.equal(read({transactions:[]}).invalid,1);
+  assert.equal(read({transactions:[]}).netReceived,null);
+  assert.equal(appointmentPayments([visit],new Map(),'','').missing,1);
   for(const transactions of [null,[],[null],history.slice().reverse(),
     [event('balance',6500),...history.slice(2)],
     [...history.slice(0,2),event('balance',-300),event('deposit',-200),event('tip',200),event('tip',1),event('tip',-1)],

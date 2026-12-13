@@ -235,3 +235,7 @@ The isolated receiveAppointment adapter verifies and applies simulated Connect p
 ### Printable appointment receipts (isolated practice)
 
 Signed-in booking owners can print or save a branded PDF for the selected visit. The history lists confirmed simulated deposits, balances, tips and refunds in server recording order with UK times. Earlier snapshots without history show that detail is unavailable. Printing excludes account controls and unrelated bookings. These documents are simulations only and cannot serve as tax receipts. Provider sandbox verification remains outstanding.
+
+### Appointment reconciliation report
+
+Practice dashboards and CSV exports group payments by appointment date. Net receipts include net tips and deduct service refunds once, before fees. Missing, stale and inconsistent reviews are excluded and counted separately. Component refund amounts require complete transaction histories for all matched reviews. Shop settlements and manual receipts remain separate.

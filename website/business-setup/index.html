@@ -866,13 +866,28 @@ function renderReport(data){
     add(box,'h4','Appointment payments');
     add(box,'p',t.bookings?t.matched+' of '+t.bookings+' bookings reviewed · '+t.review+' flagged':'No bookings in this period.');
     rows.push([],['Practice appointment payments by booking date'],['Bookings',t.bookings,'Reviewed',t.matched,'Flagged',t.review]);
-    if(t.matched<t.bookings)add(box,'strong','Missing or outdated reviews are excluded.');
+    if(t.matched<t.bookings){
+      add(box,'strong','Figures cover reviewed bookings only.');
+      for(const [label,key] of [['Missing reviews','missing'],['Outdated reviews','stale'],['Inconsistent records','invalid']]){
+        if(t[key]){add(box,'p',label+' · '+t[key]);rows.push([label,t[key]]);}
+      }
+    }
     if(t.matched){
       const grid=add(box,'dl','');
-      for(const [label,key] of [['Deposits paid','deposit'],['Other service payments','balance'],['Service refunds','refunds'],['Net tips','tips'],['Outstanding','outstanding']]){
+      for(const [label,key] of [['Deposits paid','deposit'],['Other service payments','balance'],['Service refunds','refunds'],['Net service payments','netService'],['Net tips','tips'],['Net received before fees','netReceived'],['Outstanding','outstanding']]){
+        if(!Number.isSafeInteger(t[key]))continue;
         const cell=add(grid,'div','');
         add(cell,'dt',label);add(cell,'dd',pounds(t[key]));
         rows.push([label,t[key]/100,'GBP']);
+      }
+      if(Number.isSafeInteger(t.depositRefunds)){
+        add(box,'h5','Refunds already deducted');
+        const parts=[['Deposit refunds',t.depositRefunds],['Balance refunds',t.balanceRefunds],['Tip refunds',t.tipRefunds]];
+        add(box,'p',parts.map(([label,n])=>label+' '+pounds(n)).join(' · '));
+        rows.push(['Refunds already deducted'],...parts.map(([label,n])=>[label,n/100,'GBP']));
+      }else{
+        const note='Refund breakdown unavailable because some reviews lack transaction history.';
+        add(box,'p',note);rows.push([note]);
       }
       const stamp=new Date(t.oldest).toLocaleString('en-GB',{timeZone:'Europe/London'});
       add(box,'p','Oldest review · '+stamp+' UK');

@@ -231,24 +231,35 @@ function settlements(orders,snapshots,from,to){
 module.exports.settlements=settlements;
 
 function appointmentPayments(visits,reviews,from,to){
-  const totals={bookings:0,matched:0,review:0,deposit:0,balance:0,refunds:0,tips:0,outstanding:0,oldest:null};
+  const totals={missing:0,stale:0,invalid:0,depositRefunds:0,balanceRefunds:0,tipRefunds:0,bookings:0,matched:0,review:0,deposit:0,balance:0,refunds:0,tips:0,outstanding:0,oldest:null};
   const keys=['deposit','balance','refunds','tips','outstanding'];
   for(const visit of visits){
     if(visit.synthetic!==true||!['confirmed','cancelled'].includes(visit.status)||!date(visit.date)||
        (from&&visit.date<from)||(to&&visit.date>to))continue;
     totals.bookings++;
     const r=reviews.get(visit.source);
-    if(r?.simulation!==true||r.source!==visit.source||!visit.version.isEqual(r.version)||
+    if(!r){totals.missing++;continue;}
+    if(r.simulation!==true||r.source!==visit.source||!r.version)continue;
+    if(!visit.version.isEqual(r.version)){totals.stale++;continue;}
+    if(
        !Number.isSafeInteger(r.checkedAt)||r.checkedAt<=0||typeof r.review!=='boolean'||
        ![...keys,'total'].every(k=>Number.isSafeInteger(r[k])&&r[k]>=0&&r[k]<=99999999))continue;
     const paid=r.deposit+r.balance;
     if(!historyMatches(r)||!r.total||paid>r.total||r.refunds>paid||r.outstanding!==(visit.status==='cancelled'?0:r.total-paid))continue;
     totals.matched++;
+    if(!r.transactions){
+      totals.depositRefunds=totals.balanceRefunds=totals.tipRefunds=null;
+    }else if(totals.depositRefunds!==null){
+      for(const t of r.transactions)if(t.amountMinor<0)totals[t.kind+'Refunds']-=t.amountMinor;
+    }
     if(r.review||visit.status==='cancelled')totals.review++;
     totals.oldest=Math.min(totals.oldest??r.checkedAt,r.checkedAt);
     for(const key of keys)totals[key]+=r[key];
   }
-  if(!totals.matched)for(const key of keys)totals[key]=null;
+  totals.invalid=totals.bookings-totals.matched-totals.missing-totals.stale;
+  if(!totals.matched)for(const key of [...keys,'depositRefunds','balanceRefunds','tipRefunds'])totals[key]=null;
+  totals.netService=totals.matched?totals.deposit+totals.balance-totals.refunds:null;
+  totals.netReceived=totals.matched?totals.netService+totals.tips:null;
   return totals;
 }
 module.exports.appointmentPayments=appointmentPayments;

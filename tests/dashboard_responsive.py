@@ -405,7 +405,7 @@ def premium_controls(browser, width, height):
                                   "sales":5600 if i==12 else 0,"prior":4000 if i==6 else 0}
                                  for i in range(0,13,2)]},
                     "appointmentPayments":dict(bookings=3,matched=2,review=1,deposit=3000,balance=5000,refunds=500,
-                        tips=700,outstanding=5000,oldest=1797163200000) if statements_complete else dict(bookings=3,matched=0,review=0),
+                        missing=1,depositRefunds=200,balanceRefunds=300,tipRefunds=100,netService=7500,netReceived=8200,tips=700,outstanding=5000,oldest=1797163200000) if statements_complete else dict(bookings=3,matched=0,review=0),
                     "settlements":dict(orders=2,matched=2,gross=5600,refunds=500,fees=114,net=4986,oldest=1797163200000)
                         if statements_complete else dict(orders=2,matched=1,gross=None,refunds=None,fees=None,net=None,oldest=None),
                     "appointments": 2550, "shopReceipts": 3600, "receipts": 6150, "sales": 5600,
@@ -758,6 +758,8 @@ def premium_controls(browser, width, height):
     expect(page.locator("#financeStats")).to_contain_text("£61.50")
     expect(page.locator("#bookingPayments")).to_contain_text("2 of 3 bookings reviewed")
     expect(page.locator("#bookingPayments")).to_contain_text("£7.00")
+    for item in ["Missing reviews · 1","£82.00","£75.00","Tip refunds £1.00","Deposit refunds £2.00","Balance refunds £3.00"]:
+        expect(page.locator("#bookingPayments")).to_contain_text(item)
     expect(page.locator("#bookingPayments dd").last).to_have_text("£50.00")
     page.locator("#bookingPayments").screenshot(path=out / f"booking-payments-{width}.png")
     expect(page.locator("#settlements")).to_contain_text("£49.86")
@@ -817,6 +819,7 @@ def premium_controls(browser, width, height):
         page.click("#financeDownload")
     csv = export.value.path().read_text()
     assert '"Net settlement",49.86,"GBP"' in csv
+    assert '"Net received before fees",82,"GBP"' in csv and '"Tip refunds",1,"GBP"' in csv
     assert '"Net tips",7,"GBP"' in csv and '"Outstanding",50,"GBP"' in csv
     assert '"Average order value","GBP",28,40,-12,"GBP"' in csv
     assert '"Shop gross margin","%",20.71,15.25,5.46,"percentage points"' in csv
