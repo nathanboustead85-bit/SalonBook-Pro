@@ -132,3 +132,7 @@ The isolated owner report counts active appointment receipts and fulfilled shop 
 ## Outstanding website security verification
 
 An owner-supplied screenshot reports incomplete protection for the Boustio Website reCAPTCHA key. The sender and key status remain unverified. Before launch, verify the alert independently in the official console, check approved domains, review Firebase App Check separately and test server-side enforcement for sign-up and booking abuse in isolation. Track Firebase Support's staging permission response separately. This entry changes no key, permission, deployment or launch gate.
+
+## Transaction activity and margin comparisons
+
+For a complete date range, the owner report compares counts and average values separately for appointment receipts and fulfilled orders. This helps distinguish changes in transaction volume from changes in spend. A receipt can be a deposit. Counts do not represent unique customers. Gross and estimated net margin changes use percentage points (pp). The CSV identifies each unit, preserves losses and leaves unavailable figures blank. Both periods use the same business records and VAT assumption.

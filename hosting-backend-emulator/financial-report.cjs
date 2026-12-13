@@ -124,6 +124,6 @@ function report(orders,entries,from,to,expenses=[],vat='unknown'){
   for(const [r,key,base] of [[current,'sales',start],[previous,'prior',start-length*day]]){
     for(const row of r.days)trend[Math.floor((Date.parse(row.day)-base)/day/step)][key]+=row.sales;
   }
-  return {...current,comparison:{from:previous.from,to:previous.to,changes,trend}};
+  return {...current,comparison:{from:previous.from,to:previous.to,changes,trend,previousPerformance:previous.performance}};
 }
 module.exports={validRange,report,date};

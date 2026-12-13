@@ -360,11 +360,13 @@ def premium_controls(browser, width, height):
                     "performance": dict(appointmentCount=1, orderCount=2, appointmentAverage=2550, orderAverage=2800, average=2717, appointmentShare=31.29, shopShare=68.71, shopMargin=20.71, netMargin=16.59 if overheads else 28.86),
                     "summary": monthly, "monthly": [monthly], "overheads": overheads,
                     "comparison": {"from":"2026-11-18","to":"2026-11-30",
+                        "previousPerformance":dict(appointmentCount=1,orderCount=1,appointmentAverage=2520,
+                            orderAverage=4000,shopMargin=15.25,netMargin=None),
                         "changes":[dict(key="average",value=2717,prior=3260,difference=-543,percent=-16.7),
                                    dict(key="income",value=8150,prior=6520,difference=1630,percent=25),
                                    dict(key="appointments",value=2550,prior=2520,difference=30,percent=1.2),
                                    dict(key="sales",value=5600,prior=4000,difference=1600,percent=40),
-                                   dict(key="profit",value=1160,prior=None,difference=None,percent=None),
+                                   dict(key="profit",value=1160,prior=610,difference=550,percent=90.2),
                                    dict(key="expenses",value=monthly["expenses"],prior=0,difference=monthly["expenses"],percent=None),
                                    dict(key="net",value=monthly["net"],prior=None,difference=None,percent=None)],
                         "trend":[{"from":f"2026-12-{i+1:02}","to":f"2026-12-{min(i+2,13):02}",
@@ -663,6 +665,11 @@ def premium_controls(browser, width, height):
     expect(page.locator("#comparison")).to_contain_text("+£16.00 (+40%)")
     expect(page.locator("#comparison")).to_contain_text("Change unavailable")
     expect(page.locator("#comparison meter")).to_have_count(14)
+    expect(page.locator(".activityChange")).to_have_count(7)
+    expect(page.locator(".activityChange").filter(has_text="Transactions")).to_contain_text("Previous 2 · +1")
+    expect(page.locator(".activityChange").filter(has_text="Average order value")).to_contain_text("Previous £40.00 · -£12.00")
+    expect(page.locator(".activityChange").filter(has_text="Shop gross margin")).to_contain_text("+5.46 pp")
+    expect(page.locator(".activityChange").filter(has_text="Estimated net margin")).to_contain_text("Change unavailable")
     expect(page.locator("#financeLines")).to_contain_text("Gross margin 58%")
     expect(page.locator("#financeLines")).to_contain_text("Gross margin 0%")
     layout(page, width)
@@ -681,6 +688,8 @@ def premium_controls(browser, width, height):
     with page.expect_download() as export:
         page.click("#financeDownload")
     csv = export.value.path().read_text()
+    assert '"Average order value","GBP",28,40,-12,"GBP"' in csv
+    assert '"Shop gross margin","%",20.71,15.25,5.46,"percentage points"' in csv
     assert "Income share %" in csv and '"Fulfilled orders",2,56,28,68.71' in csv
     assert "Previous period" in csv and ",56,40,16,40" in csv and "2026-11-30" in csv
     assert "Gross margin %" in csv and ",2,20,8.4,11.6,58" in csv

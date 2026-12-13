@@ -1049,3 +1049,25 @@ test('performance counts fulfilled orders once and separates appointment receipt
   const empty=report([],[],'','').performance;
   for(const key of ['average','appointmentAverage','orderAverage','shopMargin','shopShare','netMargin'])assert.equal(empty[key],null);
 });
+
+test('previous performance uses the preceding UK dates and preserves losses, zero and missing averages',()=>{
+  const {report}=require('./financial-report.cjs');
+  const order={status:'fulfilled',source:'a',resolvedAt:Date.parse('2026-10-24T23:30Z'),total:400,
+    lines:[{id:'x',quantity:2,price:200}],costs:{p_x:250}};
+  const entries=[{kind:'shop',source:'a',amount:400,active:true,at:order.resolvedAt},
+    {kind:'appointment',source:'b',amount:100,active:true,at:Date.parse('2026-10-25T01:30Z')},
+    {kind:'appointment',source:'c',amount:200,active:true,at:Date.parse('2026-10-26T01:30Z')}];
+  const r=report([order],entries,'2026-10-26','2026-10-26',[],'none');
+  const prior=r.comparison.previousPerformance;
+  assert.equal(prior.orderCount,1);
+  assert.equal(prior.appointmentCount,1);
+  assert.equal(prior.orderAverage,400);
+  assert.equal(prior.appointmentAverage,100);
+  assert.equal(prior.shopMargin,-25);
+  assert.equal(prior.netMargin,0);
+  assert.equal(r.performance.orderCount,0);
+  assert.equal(r.performance.orderAverage,null);
+  assert.equal(r.performance.appointmentAverage,200);
+  assert.equal(report([order],entries,'2026-10-26','').comparison,undefined);
+  assert.equal(report([order],entries,'2026-10-26','2026-10-26').comparison.previousPerformance.netMargin,null);
+});

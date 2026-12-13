@@ -682,6 +682,33 @@ function renderReport(data){
       add(row,'small','Previous '+pounds(m.prior)+' · '+change);
       rows.push([labels[m.key],gbp(m.value),gbp(m.prior),gbp(m.difference),m.percent??'']);
     }
+    if(c.previousPerformance&&data.performance){
+      const prior=c.previousPerformance,current=data.performance;
+      const count=p=>p.orderCount+p.appointmentCount;
+      const display=(n,unit)=>n==null?'Unavailable':unit==='GBP'?pounds(n):n+(unit==='%'?'%':'');
+      add(section,'h4','Transaction activity and margins');
+      add(section,'small','Counts include appointment receipts and fulfilled orders. Margin changes are in percentage points.');
+      rows.push([],['Performance metric','Unit','Current','Previous','Difference','Difference unit']);
+      for(const [name,unit,now,then] of [
+        ['Transactions','count',count(current),count(prior)],
+        ['Appointment receipts','count',current.appointmentCount,prior.appointmentCount],
+        ['Fulfilled orders','count',current.orderCount,prior.orderCount],
+        ['Average appointment receipt','GBP',current.appointmentAverage,prior.appointmentAverage],
+        ['Average order value','GBP',current.orderAverage,prior.orderAverage],
+        ['Shop gross margin','%',current.shopMargin,prior.shopMargin],
+        ['Estimated net margin','%',current.netMargin,prior.netMargin]
+      ]){
+        const delta=now==null||then==null?null:Number((now-then).toFixed(2));
+        const points=unit==='%';
+        const row=add(section,'div','','change activityChange');
+        add(row,'b',name);
+        add(row,'strong',display(now,unit));
+        const change=delta==null?'Change unavailable':signed(delta)+(points?delta+' pp':display(delta,unit));
+        add(row,'small','Previous '+display(then,unit)+' · '+change);
+        const number=n=>unit==='GBP'?gbp(n):n??'';
+        rows.push([name,unit,number(now),number(then),number(delta),points?'percentage points':unit]);
+      }
+    }
     add(section,'h4','Fulfilled shop sales');
     add(section,'small','Selected dates above, previous dates below. Both bars use the same scale.');
     rows.push([],['From','Through','Shop sales GBP','Previous from','Previous through','Previous shop sales GBP']);
