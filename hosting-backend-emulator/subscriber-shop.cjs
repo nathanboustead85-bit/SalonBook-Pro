@@ -29,6 +29,8 @@ async function provision(tx,business,uid,firstSetup){
 }
 
 const label=(v,max)=>clean(v,max)&&v===v.trim()&&!/[<>\u007f-\u009f\u202a-\u202e\u2066-\u2069]/.test(v);
+// 128 x 128 RGB pixels. Eight thumbnails leave room for the existing 200 products.
+const pixels=value=>typeof value==='string'&&value.length===65536&&!/[^A-Za-z0-9+/]/.test(value);
 function product(p){
   const picture=p!=null&&Object.hasOwn(p,'picture');
   const featured=p!=null&&Object.hasOwn(p,'featured');
@@ -66,11 +68,14 @@ async function access(db,body,actor){
        !entitlement(plan,slug,Date.now()).commercialAccess)return unavailable;
     if((Object.hasOwn(state,'welcome')&&!label(state.welcome,160))||!Array.isArray(state.products)||!state.products.every(product)||
        !Number.isSafeInteger(state.revision)||typeof state.listed!=='boolean')return unavailable;
+    const photos=state.photos??{};
+    if(typeof photos!=='object'||Array.isArray(photos)||Object.keys(photos).length>8||
+      Object.entries(photos).some(([key,value])=>!pixels(value)||!state.products.some(p=>'p_'+p.id===key)))return unavailable;
     const summary={synthetic:true,acceptingOrders:false,slug,name:profile.business.name};
     if(!actor){
       if(!state.listed||profile.business.published!==true)return absent;
       return {status:200,body:{...summary,...(state.welcome?{welcome:state.welcome}:{}),products:state.products.filter(p=>p.visible).map(p=>({
-        id:p.id,name:p.name,...(p.picture?{picture:p.picture}:{}),...(p.featured?{featured:true}:{}),
+        id:p.id,name:p.name,...(photos['p_'+p.id]?{photo:photos['p_'+p.id]}:{}),...(p.picture?{picture:p.picture}:{}),...(p.featured?{featured:true}:{}),
         ...(p.category?{category:p.category}:{}),description:p.description,price:p.price,inStock:p.stock>0
       }))}};
     }
@@ -178,6 +183,11 @@ async function access(db,body,actor){
       }else if(action==='product'){
         if(!edit)return denied;
         const keys=['slug','action','revision','product'];
+        if(Object.hasOwn(body,'photo')){
+          if(!owner)return denied;
+          if(body.photo!==null&&!pixels(body.photo))return invalid;
+          keys.push('photo');
+        }
         if(Object.hasOwn(body,'unitCost')){
           if(!owner)return denied;
           if(body.unitCost!==null&&(!Number.isSafeInteger(body.unitCost)||body.unitCost<0||body.unitCost>99999999))return invalid;
@@ -191,6 +201,12 @@ async function access(db,body,actor){
       else if(action==='product'){
         const i=state.products.findIndex(p=>p.id===body.product.id);
         if(i===-1 && state.products.length>=200)return {status:409};
+        if(Object.hasOwn(body,'photo')){
+          const key='p_'+body.product.id;
+          if(body.photo===null)delete photos[key];
+          else photos[key]=body.photo;
+          if(Object.keys(photos).length>8)return conflict;
+        }
         state.products[i===-1?state.products.length:i]=body.product;
         if(Object.hasOwn(body,'unitCost')){
           state.costs??={};
@@ -198,9 +214,9 @@ async function access(db,body,actor){
         }
       }
       state.revision++;
-      tx.update(shop,{welcome:state.welcome??'',listed:state.listed,costs:state.costs??{},products:state.products,revision:state.revision});
+      tx.update(shop,{photos,welcome:state.welcome??'',listed:state.listed,costs:state.costs??{},products:state.products,revision:state.revision});
     }
-    return {status:200,body:{...summary,...(owner?{pending,report,...(state.welcome?{welcome:state.welcome}:{}),costs:state.costs??{}}:{}),owner,edit,revision:state.revision,listed:state.listed,products:state.products}};
+    return {status:200,body:{...summary,...(owner?{pending,report,...(Object.keys(photos).length?{photos}:{}),...(state.welcome?{welcome:state.welcome}:{}),costs:state.costs??{}}:{}),owner,edit,revision:state.revision,listed:state.listed,products:state.products}};
   });
 }
 module.exports={provision,access};

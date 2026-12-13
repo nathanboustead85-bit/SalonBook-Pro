@@ -324,8 +324,12 @@ def premium_controls(browser, width, height):
                 setup=dict(name="Sample Cuts", slug=slug, details=dict(service="Cut", duration=30, hours=["09:00", "17:00"]))))
         if url.endswith("/api/business-setup?calendar=1"):
             return route.fulfill(json=dict(appointments=[], synthetic=True, acceptingBookings=False))
+        if url == base + "/shop/thumbnail.mjs":
+            return route.fulfill(path=root / "shop" / "thumbnail.mjs")
         if url == base + "/api/business-shop?slug=" + slug:
-            return route.fulfill(status=403, json={"error": "Unavailable"})
+            return route.fulfill(json=dict(slug=slug, synthetic=True, acceptingOrders=False, owner=True,
+                pending=[], products=[], revision=0, listed=False,
+                report=dict(sales=0, units=0, fulfilled=0, pending=0, cancelled=0)))
         if url == base + "/api/manual-payments":
             body = route.request.post_data_json
             assert body["slug"] == slug
@@ -436,6 +440,25 @@ def premium_controls(browser, width, height):
     import zipfile
     values = [["Email", "Customer", "Date", "Time", "Treatment", "Staff"],
               ["client@example.test", "Test Client", "2030-01-15", "10:00", "Cut", "Test professional"]]
+    import base64
+    photo = page.locator("#productPhoto")
+    expect(photo).to_be_visible()
+    photo.set_input_files(dict(name="fake.png", mimeType="image/png", buffer=b"<svg/>"))
+    expect(page.locator("#photoStatus")).to_contain_text("unchanged")
+    for kind in ("jpeg", "png"):
+        data = page.evaluate("""kind => {
+            const c=document.createElement('canvas')
+            c.width=48; c.height=24
+            const ctx=c.getContext('2d')
+            ctx.fillStyle='#00756e'; ctx.fillRect(0,0,48,24)
+            return c.toDataURL('image/'+kind).split(',')[1]
+        }""", kind)
+        photo.set_input_files(dict(name="care."+kind, mimeType="image/"+kind, buffer=base64.b64decode(data)))
+        expect(page.locator("#photoStatus")).to_have_text("Ready to save")
+        assert page.locator("#photoPreview").evaluate("c => c.getContext('2d').getImageData(64,64,1,1).data[1]") in range(113,122)
+        page.click("#removePhoto")
+        expect(page.locator("#photoPreview")).to_be_hidden()
+    page.click("#productForm button[type=reset]")
     upload = page.locator("#smartFile")
     expect(upload).to_be_visible()
     def upload_file(name, data):
@@ -671,7 +694,8 @@ def subscriber_page(browser, width, height):
     slug = "test-" + "a" * 32
     base = "http://127.0.0.1:5000"
     assets = {"/shop/" + slug: "subscriber.html", "/shop/subscriber.mjs": "subscriber.mjs",
-              "/shop/shop.css": "shop.css"}
+              "/shop/shop.css": "shop.css", "/shop/thumbnail.mjs": "thumbnail.mjs"}
+    with_photo = False
 
     def fixture(route):
         url = route.request.url
@@ -697,7 +721,7 @@ def subscriber_page(browser, width, height):
                 "acceptingOrders": False, "products": [
                     {"id": "repair", "picture": "tube", "name": "Conditioner", "description": "Repair & shine", "category": "Treatments",
                      "price": 950, "inStock": False},
-                    {"id": "care", "featured": True, "picture": "pump", "name": "Hydrating shampoo", "description": "Gentle daily care · 250 ml", "category": "Hair care",
+                    {"id": "care", **({"photo": "AHVu"*16384} if with_photo else {}), "featured": True, "picture": "pump", "name": "Hydrating shampoo", "description": "Gentle daily care · 250 ml", "category": "Hair care",
                      "price": 1200, "inStock": True}]})
         for path, asset in assets.items():
             if url == base + path:
@@ -779,6 +803,13 @@ def subscriber_page(browser, width, height):
     page.screenshot(path=out / f"receipt-{width}.png", full_page=True)
     page.click("#tracking summary")
     expect(page.locator("#receipts")).to_be_empty()
+    with_photo = True
+    page.reload()
+    expect(page.locator(".photo canvas")).to_have_count(1)
+    expect(page.locator(".photo svg")).to_have_count(1)
+    assert page.locator(".photo canvas").evaluate("c => [...c.getContext('2d').getImageData(64,64,1,1).data]") == [0,117,110,255]
+    layout(page, width)
+    page.screenshot(path=out / f"photo-shop-{width}.png", full_page=True)
     page.close()
 
 

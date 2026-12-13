@@ -92,3 +92,9 @@ The practice business owner can save or clear a plain-text welcome message of up
 ## Featured products and packaging illustrations
 
 Practice product editors can choose a pump bottle, dropper, tube or tin with the business initial. Leaving the illustration blank preserves text-only cards. Featured items appear first within the filtered results in catalogue order. Explicit name and price sorting override featured placement. Visibility and stock rules still apply. The server accepts only the four illustration identifiers. User photo uploads and external image links remain unsupported.
+
+## Isolated product photos
+
+Owners may add, replace or remove up to eight synthetic product photos per practice shop. The browser checks JPEG or PNG headers, file size (4 MiB), dimensions (8,192 per side) and area (16 million pixels). It fits the decoded image into a white 128 × 128 square and sends only RGB pixels. The emulator accepts fixed-length base64 pixels under the existing shop revision and ownership checks. The file, metadata and filename stay local. A photo overrides the illustration until removed.
+
+Only listed products in an available practice storefront expose their thumbnails. Hiding a product retains its saved thumbnail for the owner. Clearing a photo takes effect on product save. This bounded emulator feature does not provision storage or enable production uploads. Production media storage, access review and retention remain outstanding.

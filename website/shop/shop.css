@@ -101,3 +101,5 @@ h3{font-size:15px}
 #welcome:not(:empty){max-width:65ch;margin-top:8px;color:#e1fff8}
 .categoryTag{align-self:flex-start;max-width:100%;border-radius:18px;background:var(--mint);color:var(--deep);font-size:13px;font-weight:700;padding:4px 12px}
 @media(min-width:851px){#browse:has(#categoryLabel:not([hidden])){grid-template-columns:1.6fr 1fr 1fr auto auto}}
+
+.photo canvas{display:block;width:100%;height:174px;object-fit:contain;background:white}

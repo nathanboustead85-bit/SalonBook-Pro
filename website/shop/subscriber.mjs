@@ -1,3 +1,4 @@
+import {paint} from './thumbnail.mjs'
 const slug=location.pathname.match(/^\/shop\/(test-[a-f0-9]{32})\/?$/)?.[1]
 const status=document.querySelector('[role=status]')
 const title=document.querySelector('h1')
@@ -81,10 +82,16 @@ async function load(){
     const cards=data.products.map((item,index)=>{
       const card=document.createElement('article')
       const price=(item.price/100).toLocaleString('en-GB',{style:'currency',currency:'GBP'})
-      if(shapes.has(item.picture)){
+      if(item.photo||shapes.has(item.picture)){
         const photo=element('div','')
         photo.className='photo'
-        photo.append(illustration(item.picture,index,data.name))
+        if(item.photo){
+          const canvas=document.createElement('canvas')
+          canvas.setAttribute('role','img')
+          canvas.setAttribute('aria-label',item.name)
+          paint(canvas,item.photo)
+          photo.append(canvas)
+        }else photo.append(illustration(item.picture,index,data.name))
         if(item.featured)photo.append(element('b','Featured'))
         card.append(photo)
       }else if(item.featured)card.append(element('strong','Featured'))

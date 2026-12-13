@@ -194,6 +194,11 @@ main button:disabled{color:#465f5e;background:#e2eeec}
 <label>Price (£) <input id="productPrice" type="number" min="0.01" max="999999.99" step="0.01" required></label>
 <label>Unit cost (£) · Optional, owner only<input id="productCost" type="number" min="0" max="999999.99" step="0.01"></label>
 <label>Stock <input id="productStock" type="number" min="0" max="9999" step="1" required></label>
+<label>Practice product photo<input type="file" id="productPhoto" accept="image/png,image/jpeg"></label>
+<p>Use synthetic JPEG or PNG files up to 4 MB and 16 megapixels. Up to eight photos per shop. Saving a photo replaces the illustration on the card.</p>
+<canvas id="photoPreview" width="128" height="128" hidden aria-label="Product photo preview"></canvas>
+<button type="button" id="removePhoto" hidden>Remove photo</button>
+<p id="photoStatus" role="status"></p>
 <label>Product illustration<select id="productPicture">
 <option value="">No illustration</option><option value="pump">Pump bottle</option>
 <option value="dropper">Dropper bottle</option><option value="tube">Tube</option><option value="tin">Tin</option>
@@ -262,6 +267,9 @@ async function loadShop(slug,params={action:'read'}){
       li.textContent=item.name+(item.featured?' · Featured':'')+' · £'+(item.price/100).toFixed(2)+' · '+item.stock+' units · '+(item.visible?'Listed':'Hidden');
       edit.textContent='Edit';
       edit.onclick=()=>{
+        resetPhoto();
+        const saved=shop.photos?.['p_'+item.id];
+        if(saved)showPhoto(saved);
         editing=item.id;$('productCategory').value=item.category||'';$('productName').value=item.name;$('productInfo').value=item.description;
         const cost=shop.costs?.['p_'+item.id];
         $('productCost').value=cost==null?'':(cost/100).toFixed(2);
@@ -274,7 +282,35 @@ async function loadShop(slug,params={action:'read'}){
     $('shopTools').hidden=false;$('shopStatus').textContent=shop.listed?'Preview enabled':'Private shop';
   }catch{if(current===shopGeneration){resetShop();$('shopStatus').textContent='Shop unavailable. Check saved setup to refresh.';}}
 }
-$('productForm').onreset=()=>{editing=null;};
+let photoChange,photoVersion=0,photoBusy=false;
+function resetPhoto(){
+  photoVersion++;photoChange=undefined;photoBusy=false;
+  $('productPhoto').value='';$('photoStatus').textContent='';
+  $('photoPreview').width=128;$('photoPreview').hidden=$('removePhoto').hidden=true;
+}
+async function showPhoto(saved,file){
+  const version=++photoVersion;
+  photoBusy=true;$('photoStatus').textContent='Preparing photo…';
+  try{
+    const {paint,thumbnail}=await import('/shop/thumbnail.mjs');
+    const pixels=file?await thumbnail(file):saved;
+    if(version!==photoVersion)return;
+    paint($('photoPreview'),pixels);
+    if(file)photoChange=pixels;
+    $('photoPreview').hidden=$('removePhoto').hidden=false;
+    $('photoStatus').textContent=file?'Ready to save':'Saved photo';
+  }catch{
+    if(version!==photoVersion)return;
+    $('productPhoto').value='';
+    $('photoStatus').textContent='Photo unchanged. Check the file type and size.';
+  }finally{if(version===photoVersion)photoBusy=false;}
+}
+$('productPhoto').onchange=()=>{
+  const file=$('productPhoto').files[0];
+  if(file)showPhoto(null,file);
+};
+$('removePhoto').onclick=()=>{resetPhoto();photoChange=null;$('photoStatus').textContent='Save product to remove the photo.';};
+$('productForm').onreset=()=>{editing=null;resetPhoto();};
 $('welcomeForm').onsubmit=e=>{
   e.preventDefault();
   if(activeShop)loadShop(activeShop.slug,{action:'welcome',revision:activeShop.revision,welcome:$('welcomeText').value.trim()});
@@ -282,7 +318,10 @@ $('welcomeForm').onsubmit=e=>{
 $('visibility').onclick=()=>{if(activeShop)loadShop(activeShop.slug,{action:'visibility',revision:activeShop.revision,listed:!activeShop.listed});};
 $('productForm').onsubmit=e=>{
   e.preventDefault();
-  if(!activeShop)return;
+  if(!activeShop||photoBusy)return;
+  if(photoChange&&Object.keys(activeShop.photos||{}).length>=8&&!activeShop.photos?.['p_'+editing]){
+    $('photoStatus').textContent='Remove another photo first. The shop has eight photos.';return;
+  }
   const product={id:editing||crypto.randomUUID(),name:$('productName').value.trim(),description:$('productInfo').value.trim(),
     price:Math.round(Number($('productPrice').value)*100),stock:Number($('productStock').value),visible:$('productVisible').checked};
   const category=$('productCategory').value.trim();
@@ -290,7 +329,7 @@ $('productForm').onsubmit=e=>{
   if($('productPicture').value)product.picture=$('productPicture').value;
   if($('productFeatured').checked)product.featured=true;
   const cost=$('productCost').value;
-  loadShop(activeShop.slug,{action:'product',revision:activeShop.revision,product,unitCost:cost===''?null:Math.round(Number(cost)*100)});
+  loadShop(activeShop.slug,{action:'product',revision:activeShop.revision,product,...(photoChange===undefined?{}:{photo:photoChange}),unitCost:cost===''?null:Math.round(Number(cost)*100)});
 };
 let billingSlug='',billingGeneration=0,billing=null;
 function resetBilling(){

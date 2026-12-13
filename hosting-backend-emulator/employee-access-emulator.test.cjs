@@ -348,6 +348,7 @@ test('customer booking and employee calendar enforce independent identities and 
       await shop(staff,403,{...add,slug:second});
       await shop(staff,400,{...add,owner:staff.uid});
       await shop(staff,400,{...add,product:{...product,stock:-1}});
+      await shop(staff,403,{...add,photo:'A'.repeat(65536)});
       await shop(staff,200,add);
       await shop(owner,409,add);
       await shop(owner,200,{...add,revision:1,product:{...product,id:'hidden',visible:false}});
@@ -557,11 +558,19 @@ test('customer booking and employee calendar enforce independent identities and 
         await shop(owner,400,{...tagged,product:{...tagged.product,category:'x'.repeat(33)}});
         await shop(owner,400,{...tagged,product:{...tagged.product,picture:'https://example.test/image.png'}});
         await shop(owner,400,{...tagged,product:{...tagged.product,featured:'true'}});
-        await shop(owner,200,tagged);
-        await shop(owner,200,{...add,revision:16,product:{...product,id:'draft',picture:'tin',featured:true,visible:false,category:'Private range'}});
+        for(const photo of ['data:image/png;base64,AAAA','A'.repeat(65535),'!'.repeat(65536),123])
+          await shop(owner,400,{...tagged,photo});
+        const samplePhoto='A'.repeat(65536);
+        await shop(owner,200,{...tagged,photo:samplePhoto});
+        assert.equal((await shop(owner,200)).photos.p_oil,samplePhoto);
+        assert.equal((await shop(other,200,{slug:second})).photos,undefined);
+        await shop(owner,200,{...add,revision:16,photo:'B'.repeat(65536),product:{...product,id:'draft',picture:'tin',featured:true,visible:false,category:'Private range'}});
         await shop(owner,200,{...publish,revision:17});
         const display=await request(preview,owner.token,200);
         assert.equal(display.welcome,greeting.welcome);
+        assert.equal(display.products.find(p=>p.id==='oil').photo,samplePhoto);
+        assert.equal(JSON.stringify(display).includes('B'.repeat(100)),false);
+        assert.equal(display.photos,undefined);
         assert.equal(display.products.find(p=>p.id==='oil').category,'Hair care');
         assert.equal(JSON.stringify(display).includes('Private range'),false);
         assert.deepEqual(display.products.filter(p=>p.featured).map(p=>[p.id,p.picture]),[['oil','dropper']]);
@@ -569,6 +578,11 @@ test('customer booking and employee calendar enforce independent identities and 
         await shop(owner,200,{...greeting,revision:18,welcome:''});
         assert.equal((await request(preview,owner.token,200)).welcome,undefined);
         await shop(owner,200,{...publish,revision:19,listed:false});
+        await shop(owner,409,{...tagged,photo:null});
+        await shop(owner,200,{...tagged,revision:20});
+        assert.equal((await shop(owner,200)).photos.p_oil,samplePhoto);
+        await shop(owner,200,{...tagged,revision:21,photo:null});
+        assert.equal((await shop(owner,200)).photos.p_oil,undefined);
       }
       {
         const send=(data,status=200,actor=owner)=>request('smart-import',actor.token,status,{slug,...data});
