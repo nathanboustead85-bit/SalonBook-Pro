@@ -951,7 +951,7 @@ def subscriber_page(browser, width, height):
                 return route.fulfill(json=dict(slug=slug, synthetic=True, acceptingOrders=False,
                     revision=rev, active=rev == 1, earned=12, vip=True, vipAt=10, balance=7, reward=5))
             if payload["action"] == "requestReturn":
-                assert payload==dict(action="requestReturn",slug=slug,id="a"*64,kind="refund")
+                assert payload==dict(action="requestReturn",slug=slug,id="a"*64,kind="refund",quantities=[1],reason="Damaged")
                 return route.fulfill(json=dict(returnCase=dict(kind="refund",status="requested",requestedAt=1797010000000)))
             if payload["action"] == "history":
                 assert payload == {"action": "history", "slug": slug}
@@ -1094,6 +1094,11 @@ def subscriber_page(browser, width, height):
     page.emulate_media(media="screen")
     assert "Request refund" not in printed
     expect(page.get_by_text("Request refund",exact=True)).to_have_count(1)
+    page.locator(".returnCase input").fill("0")
+    expect(page.get_by_text("Request refund",exact=True)).to_be_disabled()
+    page.locator(".returnCase input").fill("1")
+    page.locator(".returnCase select").select_option("Damaged")
+    expect(page.locator(".returnCase")).to_contain_text("Requested value £12.00")
     page.get_by_text("Request refund",exact=True).click()
     expect(page.locator("#receipts")).to_contain_text("Refund request")
     expect(page.locator("#receipts")).to_contain_text("No refund issued here")

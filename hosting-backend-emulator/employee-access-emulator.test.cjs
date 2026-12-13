@@ -984,6 +984,64 @@ test('customer booking and employee calendar enforce independent identities and 
         assert.equal(free.thresholds.p_oil,5);
         const cleared=await shop(owner,200,{...alertEdit,revision:35,threshold:null,unitCost:900});
         assert.equal(cleared.thresholds.p_oil,undefined);
+        {
+          const id=sale.id;
+          const ask={action:'requestReturn',kind:'return',id,reason:'Damaged',quantities:[1]};
+          for(const quantities of [[3],[-1],[0],[1.5],[1,1],[]])await shop(buyer,400,{...ask,quantities});
+          await shop(buyer,400,{...ask,reason:'invalid'});
+          const item=(await shop(buyer,200,ask)).returnCase;
+          assert.equal(item.amount,1000);
+          assert.equal(item.selected[0].quantity,1);
+          await shop(buyer,409,{...ask,quantities:[2]});
+          const stock={action:'restockReturn',id},queue={action:'queueRefund',id};
+          await shop(owner,409,stock);
+          await shop(owner,200,{action:'reviewReturn',decision:'approved',id});
+          await shop(staff,403,stock);
+          await shop(buyer,403,queue);
+          await shop(owner,409,queue);
+          const before=cleared.products.find(p=>p.id==='oil').stock;
+          await Promise.all([shop(owner,200,stock),shop(owner,200,stock)]);
+          const updated=await shop(owner,200);
+          assert.equal(updated.products.find(p=>p.id==='oil').stock,before+1);
+          assert.equal(updated.revision,cleared.revision+1);
+          assert.equal(updated.movements[0].reason,'Return received');
+          const {reviewOrder,processQueuedRefund}=require('./shop-reconciliation.cjs');
+          const {randomBytes,createHmac}=require('node:crypto');
+          const connectSecret=randomBytes(32);
+          const sim=require('../commercial/stripe-simulation.cjs').simulation({businessId:slug,owner:owner.uid,
+            account:'acct_returns',customer:'cus_returns',billingSecret:randomBytes(32),connectSecret});
+          const args=[db,auth,sim,owner.token,slug,id];
+          const {source}=await reviewOrder(...args);
+          const actor={uid:owner.uid,businessId:slug,active:true};
+          sim.prepare(actor,{businessId:slug,id:source,kind:'shop',amountMinor:2000});
+          sim.bind(actor,source,'pi_returns');
+          function deliver(event,type,patch){
+            const t=Math.floor(Date.now()/1000);
+            const raw=Buffer.from(JSON.stringify({id:event,type,livemode:false,account:'acct_returns',data:{object:{
+              metadata:{reference:source},currency:'gbp',amount:2000,...patch}}}));
+            const sig=createHmac('sha256',connectSecret).update(t+'.').update(raw).digest('hex');
+            sim.receive('connect',raw,'t='+t+',v1='+sig);
+          }
+          deliver('evt_return_paid','payment_intent.succeeded',{id:'pi_returns',status:'succeeded',amount_received:2000});
+          deliver('evt_return_statement','fixture.shop_statement',{id:'txn_returns',payment_intent:'pi_returns',refunded:0,fee:50,net:1950});
+          await reviewOrder(...args,{saveSnapshot:true});
+          await assert.rejects(processQueuedRefund(...args));
+          await shop(owner,200,queue);
+          const refund=await processQueuedRefund(...args);
+          assert.equal(refund.amount,1000);
+          assert.deepEqual(await processQueuedRefund(...args),refund);
+          const receiptFor=async()=> (await shop(buyer,200,history)).history.find(o=>o.id===id);
+          assert.equal((await receiptFor()).returnCase.refundStatus,undefined);
+          deliver('evt_return_refund','refund.updated',{id:'re_item',payment_intent:'pi_returns',amount:1000,
+            status:'succeeded',metadata:refund.metadata});
+          deliver('evt_return_final','fixture.shop_statement',{id:'txn_after',payment_intent:'pi_returns',refunded:1000,fee:50,net:950});
+          await processQueuedRefund(...args);
+          await processQueuedRefund(...args);
+          const final=await receiptFor();
+          assert.equal(final.returnCase.refundStatus,'confirmed');
+          assert.equal(final.payment.refunded,1000);
+          assert.equal(final.payment.history.length,1);
+        }
         assert.equal(cleared.movements[0].revision,counted.movements[0].revision);
         assert.equal((await shop(other,200,{slug:second})).movements,undefined);
       }

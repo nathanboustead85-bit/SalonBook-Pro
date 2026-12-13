@@ -397,7 +397,7 @@ async function loadShop(slug,params={action:'read'}){
     if(!response.ok)throw Error();
     const shop=await response.json();
     if(current!==shopGeneration||Date.now()>=expiry)return;
-    if(params.action==='reviewReturn')return loadShop(slug);
+    if(['reviewReturn','queueRefund','restockReturn'].includes(params.action))return loadShop(slug);
     if(shop.slug!==slug||shop.synthetic!==true||shop.acceptingOrders!==false||!shop.owner)throw Error();
     const r=shop.report;
     $('shopReport').textContent='£'+(r.sales/100).toFixed(2)+' fulfilled sales · '+r.units+' units · '+
@@ -415,12 +415,27 @@ async function loadShop(slug,params={action:'read'}){
       const date=n=>new Date(n).toLocaleString('en-GB',{timeZone:'Europe/London'})+' UK';
       row.textContent=item.id.slice(0,8)+' · '+item.kind+' requested '+date(item.requestedAt)+' · '+
         item.lines.map(line=>line.quantity+' × '+line.name).join(', ')+' · Order total £'+(item.total/100).toFixed(2);
+      if(item.selected)row.append(' · '+item.reason+' · Requested '+item.selected.map(l=>l.quantity+' × '+l.name).join(', ')+' · £'+(item.amount/100).toFixed(2));
       if(item.status==='requested')for(const decision of ['approved','declined']){
         const button=document.createElement('button');
         button.textContent=decision==='approved'?'Approve request':'Decline request';
         button.onclick=()=>loadShop(slug,{action:'reviewReturn',id:item.id,decision});
         row.append(button);
       }else row.append(' · '+item.status+' '+date(item.reviewedAt));
+      if(item.status==='approved'){
+        function control(action,label){
+          const button=document.createElement('button');
+          button.textContent=label;
+          button.onclick=()=>loadShop(slug,{action,id:item.id});
+          row.append(button);
+        }
+        if(item.kind==='return'){
+          if(item.restockedAt)row.append(' · Restocked '+date(item.restockedAt));
+          else control('restockReturn','Confirm received and restock');
+        }
+        if(item.queuedAt)row.append(' · Simulated refund '+(item.refundStatus||'queued'));
+        else control('queueRefund','Queue simulated refund');
+      }
       $('returnList').append(row);
     }
     for(const order of shop.pending){

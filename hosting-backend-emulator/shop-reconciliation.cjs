@@ -1,5 +1,5 @@
 'use strict';
-// Server-side fixture only. No HTTP route, order updates or provider calls.
+// Server-side fixture only. No HTTP route or provider calls.
 const {historyMatches}=require('./financial-report.cjs');
 const {createHash}=require('node:crypto');
 const {entitlement}=require('../commercial/subscription-entitlements.cjs');
@@ -20,6 +20,29 @@ async function withOwner(db,auth,token,slug,collection,id,callback){
       throw Error('Unavailable');
     return callback(tx,business,order,{uid:actor.uid,businessId:slug,active:true});
   });
+}
+// Called only by the isolated fixture runner. Never initiate a refund within a retryable Firestore transaction.
+async function processQueuedRefund(db,auth,simulation,token,slug,id){
+  if(typeof id!=='string'||!/^[a-f0-9]{64}$/.test(id))throw Error('Forbidden');
+  const [actor,source,amount]=await withOwner(db,auth,token,slug,'practiceOrders',id,(tx,business,doc,actor)=>{
+    const {returnCase:item,status,total,lines}=doc.data();
+    if(status!=='fulfilled'||item?.status!=='approved'||!item.queuedAt)throw Error('Not queued');
+    const result=simulation.reconcileShop(actor,{businessId:slug,id,status,total,lines});
+    if(result.review==='amount_mismatch')throw Error('Amount changed');
+    return [actor,result.source,item.amount??total];
+  });
+  const request=simulation.refund(actor,source,'shop-return',amount);
+  const event=simulation.report(actor,'connect').history.find(e=>e.id===source&&e.requestKey===request.idempotencyKey&&
+    ['partially_refunded','refunded','refund_failed','refund_canceled'].includes(e.status));
+  if(event)await withOwner(db,auth,token,slug,'practiceOrders',id,(tx,business,doc,who)=>{
+    const item=doc.data().returnCase;
+    if(item.refundStatus)return;
+    const refundStatus=event.status.startsWith('refund_')?'failed':'confirmed';
+    tx.create(doc.ref.collection('returnEvents').doc('refundResult'),{actor:who.uid,at:event.at,refundStatus,amount});
+    tx.update(doc.ref,{returnCase:{...item,refundStatus,refundAt:event.at}});
+  });
+  await reviewOrder(db,auth,simulation,token,slug,id,{saveSnapshot:true});
+  return request;
 }
 async function reviewOrder(db,auth,simulation,token,slug,id,{saveSnapshot=false}={}){
   if(typeof id!=='string'||!/^[a-f0-9]{64}$/.test(id))throw Error('Forbidden');
@@ -135,7 +158,7 @@ async function provisionTerms(db,auth,token,slug,id,totalMinor){
     return terms;
   });
 }
-module.exports={reviewOrder,receiveAppointment,reviewAppointment,depositPolicy,provisionTerms,validRules,selectDeposit};
+module.exports={processQueuedRefund,reviewOrder,receiveAppointment,reviewAppointment,depositPolicy,provisionTerms,validRules,selectDeposit};
 
 module.exports.customerSummary=async function customerSummary(db,actor,body){
   if(process.env.GCLOUD_PROJECT!=='demo-boustio-backend'||process.env.FIRESTORE_EMULATOR_HOST!=='127.0.0.1:8080'||

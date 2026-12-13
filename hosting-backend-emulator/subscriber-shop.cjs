@@ -121,10 +121,43 @@ async function access(db,body,actor){
           edit&&(!Number.isSafeInteger(body.revision)||body.revision<0))return invalid;
       return require('./practice-loyalty.cjs').customer(tx,business,actor.uid,body,summary);
     }
+    if(action==='restockReturn'||action==='queueRefund'){
+      if(actor.previewBusiness||actor.uid!==state.owner)return denied;
+      if(!exact(body,['action','slug','id'])||typeof body.id!=='string'||!/^[a-f0-9]{64}$/.test(body.id))return invalid;
+      const ref=orders.doc(body.id),doc=await tx.get(ref),order=doc.data(),item=order?.returnCase;
+      if(order?.status!=='fulfilled'||item?.status!=='approved')return conflict;
+      const restock=action==='restockReturn',field=restock?'restockedAt':'queuedAt';
+      if(restock&&item.kind!=='return')return conflict;
+      if(item[field])return {status:200,body:{...summary,returnCase:item}};
+      const at=Date.now();
+      if(restock){
+        const pending=await tx.get(orders.where('status','==','pending'));
+        const lines=item.selected||order.lines;
+        for(const line of lines){
+          const product=state.products.find(p=>p.id===line.id);
+          const held=pending.docs.reduce((n,d)=>n+(d.data().lines.find(l=>l.id===line.id)?.quantity||0),0);
+          if(!product||!units(product.stock+line.quantity+held))return conflict;
+          product.stock+=line.quantity;
+        }
+        record('Return received',body.id,lines);
+        tx.update(shop,{revision:state.revision+1,products:state.products});
+      }else{
+        const source=createHash('sha256').update(slug+':order:'+body.id).digest('hex');
+        const statement=(await tx.get(business.collection('practiceSettlements').doc(source))).data();
+        const match=require('./financial-report.cjs').settlements([{...order,source,orderCreated:doc.createTime.toMillis()}],
+          new Map([[source,statement]]),'','');
+        if(!match.matched||match.gross-match.refunds<(item.amount??order.total))return conflict;
+      }
+      const next={...item,[field]:at};
+      tx.create(ref.collection('returnEvents').doc(action),{actor:actor.uid,at,action,amount:item.amount??order.total});
+      tx.update(ref,{returnCase:next});
+      return {status:200,body:{...summary,returnCase:next}};
+    }
     if(action==='requestReturn'||action==='reviewReturn'){
       const request=action==='requestReturn';
       if(!request&&(actor.previewBusiness||actor.uid!==state.owner))return denied;
-      if(!exact(body,['action','slug','id',request?'kind':'decision'])||
+      const specific=request&&Object.hasOwn(body,'quantities');
+      if(!exact(body,['action','slug','id',request?'kind':'decision',...(specific?['quantities','reason']:[])])||
          typeof body.id!=='string'||!/^[a-f0-9]{64}$/.test(body.id)||
          (request?!['return','refund'].includes(body.kind):!['approved','declined'].includes(body.decision)))return invalid;
       const ref=orders.doc(body.id),order=(await tx.get(ref)).data();
@@ -132,13 +165,24 @@ async function access(db,body,actor){
       if(order.status!=='fulfilled')return conflict;
       const prior=order.returnCase;
       const respond=returnCase=>({status:200,body:{...summary,returnCase}});
-      if(request&&prior)return prior.kind===body.kind?respond(prior):conflict;
+      let detail={};
+      if(specific){
+        const {quantities,reason}=body;
+        if(!['Changed mind','Damaged','Wrong item','Other'].includes(reason)||!Array.isArray(quantities)||
+           quantities.length!==order.lines.length||quantities.some((q,i)=>!units(q)||q>order.lines[i].quantity))return invalid;
+        const selected=order.lines.map((line,i)=>({...line,quantity:quantities[i]})).filter(l=>l.quantity);
+        const amount=selected.reduce((sum,l)=>sum+l.price*l.quantity,0);
+        if(!Number.isSafeInteger(amount)||amount<=0||amount>order.total)return invalid;
+        detail={selected,amount,reason,quantities};
+      }
+      if(request&&prior)return prior.kind===body.kind&&prior.reason===detail.reason&&
+        JSON.stringify(prior.quantities)===JSON.stringify(detail.quantities)?respond(prior):conflict;
       if(!request&&prior?.status!=='requested')return prior?.status===body.decision?respond(prior):conflict;
       const at=Date.now();
-      const next=request?{kind:body.kind,status:'requested',requestedAt:at}:
+      const next=request?{...detail,kind:body.kind,status:'requested',requestedAt:at}:
         {...prior,status:body.decision,reviewedAt:at};
       tx.create(ref.collection('returnEvents').doc(request?'request':'decision'),
-        {actor:actor.uid,at,kind:next.kind,status:next.status});
+        {actor:actor.uid,at,kind:next.kind,status:next.status,...detail});
       tx.update(ref,{returnCase:next});
       return respond(next);
     }

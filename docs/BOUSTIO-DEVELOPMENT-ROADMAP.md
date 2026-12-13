@@ -255,3 +255,7 @@ Signed-in customers can print one practice order or download itemised text. Curr
 ### Shop returns and refund reviews
 
 In the isolated shop a customer can request a whole-order return or refund review once per fulfilled order. Only the shop owner can approve or decline. Each transition records the authenticated actor and server time in a separate create-only event. Equivalent retries return the current case. Decisions do not initiate refunds, change sales or restock items. Item-level requests and provider sandbox refund execution remain outstanding.
+
+### Item returns and isolated refund processing
+
+One case per fulfilled order may cover a subset of quantities and a reason. Original line prices determine the amount. Approval permits separate owner actions to confirm receipt of saleable returns and to queue a simulated refund against a matched statement. Only the isolated fixture runner processes that queue. A signed matching refund outcome establishes the result and a fresh statement is required for updated receipt amounts. No live provider calls or automatic restocking.

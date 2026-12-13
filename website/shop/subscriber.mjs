@@ -305,19 +305,39 @@ function receiptCard(order,name,idToken,current){
     const show=item=>{
       panel.replaceChildren(element('strong',item.kind==='return'?'Return request':'Refund request'),
         element('p','Requested · '+date(item.requestedAt)))
+      if(item.selected)panel.append(element('p',item.reason+' · '+item.selected.map(l=>l.quantity+' × '+l.name).join(', ')+' · '+pounds(item.amount)))
+      if(item.queuedAt)panel.append(element('p','Simulated refund · '+(item.refundStatus||'queued')))
       if(item.reviewedAt)panel.append(element('p',item.status+' · '+date(item.reviewedAt)))
       panel.append(element('p','Practice review only. No refund issued here.'))
     }
     if(order.returnCase)show(order.returnCase)
     else{
-      panel.append(element('p','Whole order · Practice review only'))
+      panel.append(element('p','Choose quantities · Use zero to leave an item out. One request per order.'))
+      const total=element('strong','')
+      const inputs=order.lines.map(line=>{
+        const label=element('label',line.name+' · '+pounds(line.price)+' each')
+        const input=element('input','')
+        input.type='number';input.min='0';input.max=String(line.quantity);input.value=input.max;input.required=true
+        label.append(input);panel.append(label);return input
+      })
+      const reason=element('select','')
+      reason.setAttribute('aria-label','Return reason')
+      for(const value of ['Changed mind','Damaged','Wrong item','Other'])reason.add(new Option(value,value))
+      panel.append(reason,total)
+      const refresh=()=>{
+        const sum=inputs.reduce((n,input,i)=>n+input.valueAsNumber*order.lines[i].price,0)
+        const valid=inputs.every(input=>input.validity.valid)&&sum>0
+        total.textContent=valid?'Requested value '+pounds(sum):'Choose a valid quantity'
+        panel.querySelectorAll('button').forEach(b=>b.disabled=!valid)
+      }
+      inputs.forEach(input=>input.oninput=refresh)
       for(const kind of ['return','refund']){
         const button=element('button','Request '+kind)
         button.onclick=async()=>{
           if(current!==generation||!tracking.open)return
           panel.textContent='Sending request…'
           try{
-            const response=await post('/api/business-shop',{action:'requestReturn',slug,id:order.id,kind},
+            const response=await post('/api/business-shop',{action:'requestReturn',slug,id:order.id,kind,quantities:inputs.map(i=>i.valueAsNumber),reason:reason.value},
               {Authorization:'Bearer '+idToken,'X-Boustio-Synthetic':'emulator-test'})
             if(!response.ok)throw Error()
             const data=await response.json()
@@ -326,6 +346,7 @@ function receiptCard(order,name,idToken,current){
         }
         panel.append(button)
       }
+      refresh()
     }
   }
   return card

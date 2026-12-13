@@ -121,3 +121,8 @@ h3{font-size:15px}
   #shopPrint p{break-inside:avoid;font-size:11pt;margin:8pt 0}
   #shopPrint p:first-of-type{font-size:15pt;font-weight:bold}
 }
+
+.returnCase{display:grid;gap:10px;padding:12px;background:var(--mint);border-radius:14px;overflow-wrap:anywhere}
+.returnCase label,.returnCase select,.returnCase input{min-width:0;max-width:100%;width:100%;box-sizing:border-box}
+.returnCase select,.returnCase input{padding:10px;border:1px solid #70afa6;border-radius:10px;background:white;color:#064f4c;font:inherit}
+.returnCase button:disabled{opacity:.55}
