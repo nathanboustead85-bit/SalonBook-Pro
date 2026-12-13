@@ -82,6 +82,24 @@ async function access(db,body,actor){
     }
     const orders=business.collection('practiceOrders');
     const conflict={status:409};
+    const ledger=shop.collection('stockMovements');
+    const previous=new Map(state.products.map(p=>[p.id,p.stock]));
+    const movements=[];
+    function record(reason,orderId=null,lines=[]){
+      const quantities=new Map(lines.map(l=>[l.id,l.quantity]));
+      const changes=[];
+      for(const p of state.products){
+        const before=previous.get(p.id)??0;
+        if(before===p.stock&&!quantities.has(p.id))continue;
+        changes.push({id:p.id,name:p.name,before,after:p.stock,quantity:quantities.get(p.id)??Math.abs(p.stock-before)});
+      }
+      if(!changes.length)return;
+      const revision=state.revision+1;
+      const event={revision,at:Date.now(),reason,orderId,changes};
+      tx.create(ledger.doc(String(revision)),{...event,actor:actor.uid});
+      movements.unshift(event);
+      movements.length=Math.min(50,movements.length);
+    }
     if(action==='history'){
       if(!exact(body,['action','slug']))return invalid;
       const rows=await tx.get(orders.where('customer','==',actor.uid));
@@ -125,6 +143,7 @@ async function access(db,body,actor){
       // Private checkout snapshot. Receipt and catalogue projections exclude costs.
       const costs=Object.fromEntries(lines.map(line=>['p_'+line.id,state.costs?.['p_'+line.id]??null]));
       const order={customer:actor.uid,...(selected?{method}:{}),signature,lines,costs,total,status:'pending',createdAt:Date.now()};
+      record('Reserved',id,lines);
       tx.create(ref,order);
       tx.update(shop,{revision:state.revision+1,products:state.products});
       return receipt(order);
@@ -151,7 +170,14 @@ async function access(db,body,actor){
     }
     const pending=[],reserved=new Map();
     if(owner){
-      const snapshot=await tx.get(orders);
+      const recent=await tx.get(ledger.orderBy('revision','desc').limit(50));
+      for(const doc of recent.docs){
+        const {revision,at,reason,orderId,changes}=doc.data();
+        movements.push({revision,at,reason,orderId,changes});
+      }
+    }
+    if(owner||action==='product'&&edit){
+      const snapshot=await tx.get(owner?orders:orders.where('status','==','pending'));
       for(const doc of snapshot.docs){
         const order=doc.data();
         count(order);
@@ -177,11 +203,18 @@ async function access(db,body,actor){
             p.stock+=line.quantity;
           }
         }
+        record(body.status==='cancelled'?'Restocked':'Fulfilled',body.id,pending[index].lines);
         tx.update(orders.doc(body.id),{status:body.status,resolvedAt:Date.now()});
         for(const line of pending[index].lines)reserved.set(line.id,reserved.get(line.id)-line.quantity);
         report.pending--;
         count({...pending[index],status:body.status});
         pending.splice(index,1);
+      }else if(action==='adjust'){
+        if(!owner)return denied;
+        if(!exact(body,['slug','action','revision','id','delta','reason'])||
+          typeof body.id!=='string'||!Number.isSafeInteger(body.delta)||!body.delta||
+          !['Delivery received','Damaged','Count correction'].includes(body.reason)||
+          (body.reason==='Delivery received'&&body.delta<0)||(body.reason==='Damaged'&&body.delta>0))return invalid;
       }else if(action==='delivery'){
         if(!owner)return denied;
         if(!exact(body,['slug','action','revision','delivery'])||typeof body.delivery!=='boolean')return invalid;
@@ -207,11 +240,17 @@ async function access(db,body,actor){
         if(!exact(body,keys)||!product(body.product))return invalid;
       }else return invalid;
       if(body.revision!==state.revision)return {status:409};
-      if(action==='delivery')state.delivery=body.delivery;
+      if(action==='adjust'){
+        const p=state.products.find(p=>p.id===body.id);
+        if(!p||!units(p.stock+body.delta)||!units(p.stock+body.delta+(reserved.get(p.id)||0)))return conflict;
+        p.stock+=body.delta;
+        record(body.reason);
+      }else if(action==='delivery')state.delivery=body.delivery;
       else if(action==='welcome')state.welcome=body.welcome;
       else if(action==='visibility')state.listed=body.listed;
       else if(action==='product'){
         const i=state.products.findIndex(p=>p.id===body.product.id);
+        if(!units(body.product.stock+(reserved.get(body.product.id)||0)))return conflict;
         if(i===-1 && state.products.length>=200)return {status:409};
         if(Object.hasOwn(body,'photo')){
           const key='p_'+body.product.id;
@@ -220,6 +259,7 @@ async function access(db,body,actor){
           if(Object.keys(photos).length>8)return conflict;
         }
         state.products[i===-1?state.products.length:i]=body.product;
+        record(i===-1?'Opening stock':'Product edit');
         if(Object.hasOwn(body,'unitCost')){
           state.costs??={};
           state.costs['p_'+body.product.id]=body.unitCost;
@@ -228,7 +268,7 @@ async function access(db,body,actor){
       state.revision++;
       tx.update(shop,{delivery:state.delivery===true,photos,welcome:state.welcome??'',listed:state.listed,costs:state.costs??{},products:state.products,revision:state.revision});
     }
-    return {status:200,body:{...summary,...(owner?{pending,report,...(state.delivery===true?{delivery:true}:{}),...(report.pending?{reserved:Object.fromEntries(reserved)}:{}),...(Object.keys(photos).length?{photos}:{}),...(state.welcome?{welcome:state.welcome}:{}),costs:state.costs??{}}:{}),owner,edit,revision:state.revision,listed:state.listed,products:state.products}};
+    return {status:200,body:{...summary,...(owner?{pending,report,...(movements.length?{movements}:{}),...(state.delivery===true?{delivery:true}:{}),...(report.pending?{reserved:Object.fromEntries(reserved)}:{}),...(Object.keys(photos).length?{photos}:{}),...(state.welcome?{welcome:state.welcome}:{}),costs:state.costs??{}}:{}),owner,edit,revision:state.revision,listed:state.listed,products:state.products}};
   });
 }
 module.exports={provision,access};

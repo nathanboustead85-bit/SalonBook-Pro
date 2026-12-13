@@ -328,7 +328,9 @@ def premium_controls(browser, width, height):
             return route.fulfill(path=root / "shop" / "thumbnail.mjs")
         if url == base + "/api/business-shop?slug=" + slug:
             return route.fulfill(json=dict(slug=slug, synthetic=True, acceptingOrders=False, owner=True,
-                pending=[], products=[], revision=0, listed=False,
+                pending=[], products=[dict(id="care", name="Practice shampoo", price=1200, stock=2, visible=True)],
+                movements=[dict(at=1797000000000,reason="Damaged",changes=[dict(name="Practice shampoo",before=3,after=2,quantity=1)])],
+                revision=0, listed=False,
                 report=dict(sales=0, units=0, fulfilled=0, pending=0, cancelled=0)))
         if url == base + "/api/manual-payments":
             body = route.request.post_data_json
@@ -441,6 +443,21 @@ def premium_controls(browser, width, height):
     values = [["Email", "Customer", "Date", "Time", "Treatment", "Staff"],
               ["client@example.test", "Test Client", "2030-01-15", "10:00", "Cut", "Test professional"]]
     import base64
+    expect(page.locator("#stockAlert")).to_contain_text("Practice shampoo (2)")
+    page.click("#adjustPanel summary")
+    page.select_option("#adjustItem", "care")
+    page.select_option("#adjustReason", "Damaged")
+    page.fill("#stockDelta", "-3")
+    expect(page.locator("#saveStock")).to_be_disabled()
+    page.fill("#stockDelta", "-1")
+    expect(page.locator("#saveStock")).to_be_enabled()
+    expect(page.locator("#stockCheck")).to_contain_text("2 → 1")
+    page.click("#movementPanel summary")
+    expect(page.locator("#stockHistory")).to_contain_text("3 → 2")
+    layout(page, width)
+    page.locator("#inventory").screenshot(path=out / f"inventory-{width}.png")
+    page.click("#adjustPanel summary")
+    page.click("#movementPanel summary")
     photo = page.locator("#productPhoto")
     expect(photo).to_be_visible()
     photo.set_input_files(dict(name="fake.png", mimeType="image/png", buffer=b"<svg/>"))

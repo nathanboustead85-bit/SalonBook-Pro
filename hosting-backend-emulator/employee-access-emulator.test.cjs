@@ -350,6 +350,8 @@ test('customer booking and employee calendar enforce independent identities and 
       await shop(staff,400,{...add,product:{...product,stock:-1}});
       await shop(staff,403,{...add,photo:'A'.repeat(65536)});
       await shop(staff,200,add);
+      await shop(staff,403,{action:'adjust',revision:1,id:'care',delta:1,reason:'Delivery received'});
+      assert.equal((await shop(staff,200)).movements,undefined);
       await shop(owner,409,add);
       await shop(owner,200,{...add,revision:1,product:{...product,id:'hidden',visible:false}});
       const publish={action:'visibility',revision:2,listed:true};
@@ -423,6 +425,8 @@ test('customer booking and employee calendar enforce independent identities and 
       const done=await shop(owner,200,{...cancel,revision:6,id:next.id,status:'fulfilled'});
       assert.equal(done.products[0].stock,1);
       assert.deepEqual(done.pending,[]);
+      assert.equal(done.movements[0].reason,'Fulfilled');
+      assert.equal(done.movements[0].changes[0].before,done.movements[0].changes[0].after);
       assert.deepEqual(done.report,{fulfilled:1,sales:3600,units:3,pending:0,cancelled:1});
       assert.deepEqual((await shop(owner,200)).report,done.report);
       assert.equal((await shop(other,200,{slug:second})).report.sales,0);
@@ -603,6 +607,9 @@ test('customer booking and employee calendar enforce independent identities and 
         const queue=await shop(owner,200,{...shipping,revision:25,delivery:false});
         assert.equal(queue.pending.find(o=>o.id===placed.id).method,'delivery');
         assert.equal(queue.reserved.oil,2);
+        await shop(owner,409,{action:'adjust',id:'oil',revision:26,delta:9998,reason:'Delivery received'});
+        await shop(owner,409,{...tagged,revision:26,product:{...tagged.product,stock:9999}});
+        assert.equal((await request(preview,owner.token,200)).movements,undefined);
         assert.equal(queue.products.find(p=>p.id==='oil').stock,1);
         assert.equal((await shop(buyer,200,dispatch)).id,placed.id);
         assert.equal((await shop(buyer,200,history)).history.find(o=>o.id===placed.id).method,'delivery');
@@ -613,6 +620,22 @@ test('customer booking and employee calendar enforce independent identities and 
         assert.equal(pickup.method,'collection');
         await shop(owner,200,{...cancel,revision:28,id:pickup.id});
         await shop(owner,200,{...publish,revision:29,listed:false});
+        const adjust={action:'adjust',revision:30,id:'oil',delta:5,reason:'Delivery received'};
+        await shop(other,403,adjust);
+        for(const delta of [0,1.5,-2,'3'])await shop(owner,400,{...adjust,delta});
+        await shop(owner,400,{...adjust,reason:'Damaged'});
+        await shop(owner,409,{...adjust,delta:-4,reason:'Damaged'});
+        const received=await shop(owner,200,adjust);
+        assert.equal(received.products.find(p=>p.id==='oil').stock,8);
+        await shop(owner,409,adjust);
+        const loss=await shop(owner,200,{...adjust,revision:31,delta:-6,reason:'Damaged'});
+        assert.equal(loss.movements[0].changes[0].after,2);
+        const counted=await shop(owner,200,{...adjust,revision:32,delta:1,reason:'Count correction'});
+        assert.deepEqual(counted.movements.slice(0,5).map(m=>m.reason),
+          ['Count correction','Damaged','Delivery received','Restocked','Reserved']);
+        assert.equal(counted.movements.filter(m=>m.orderId===placed.id&&m.reason==='Reserved').length,1);
+        assert.equal(counted.movements[0].actor,undefined);
+        assert.equal((await shop(other,200,{slug:second})).movements,undefined);
       }
       {
         const send=(data,status=200,actor=owner)=>request('smart-import',actor.token,status,{slug,...data});

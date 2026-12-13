@@ -1,5 +1,10 @@
 <!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Boustio | Test business setup</title><style>
 #shopTools{max-width:620px;background:#f4faf9;color:#113b39;border:1px solid #d7e9e6;border-radius:16px;padding:16px;font:15px system-ui;overflow-wrap:anywhere}
+#inventory{padding:14px;border:1px solid #b7dbd6;border-radius:14px;background:white;overflow-wrap:anywhere}
+#inventory select,#inventory input{box-sizing:border-box;display:block;width:100%;min-width:0;padding:10px;font:inherit;border:1px solid #87aaa7;border-radius:9px}
+#inventory summary{cursor:pointer;font-weight:700;color:#005a55;padding:12px 0}
+#inventory li{margin:8px 0}
+#stockAlert{background:#e3f7f2;color:#004f50;padding:10px;border-radius:8px}
 #shopTools label{display:block;margin:10px 0}
 #shopTools input:not([type=checkbox]){display:block;box-sizing:border-box;width:100%;border:1px solid #70938c;border-radius:8px;padding:10px;font:inherit}
 #shopTools button,#shopTools a{display:inline-block;font:inherit;color:white;background:#006c66;border:0;border-radius:9px;padding:11px;margin:4px;cursor:pointer}
@@ -187,7 +192,21 @@ main button:disabled{color:#465f5e;background:#e2eeec}
 <h4 id="shop-financials">Shop financials · All time</h4>
 <p>Practice figures only. No payments collected.</p><p id="shopReport"></p>
 <h4>Pending practice orders</h4><button id="reloadOrders">Refresh orders and products</button>
-<ul id="orders"></ul><h4>Products</h4><ul id="shopProducts"></ul>
+<ul id="orders"></ul>
+<section id="inventory" hidden>
+<h4>Inventory</h4>
+<p id="stockAlert" role="status"></p>
+<details id="adjustPanel"><summary>Adjust available stock</summary>
+<form id="adjustForm">
+<label>Product<select id="adjustItem" required></select></label>
+<label>Reason<select id="adjustReason"><option>Delivery received</option><option>Damaged</option><option>Count correction</option></select></label>
+<label>Change in units<input id="stockDelta" type="number" min="-9999" max="9999" step="1" required></label>
+<p>Use positive units for deliveries and negative units for damage. Corrections can go either way.</p>
+<p id="stockCheck" role="status"></p>
+<button id="saveStock" disabled>Apply adjustment</button>
+</form></details>
+<details id="movementPanel"><summary>Stock movements · latest 50</summary><ol id="stockHistory"></ol></details>
+</section><h4>Products</h4><ul id="shopProducts"></ul>
 <form id="productForm" autocomplete="off">
 <label>Category (optional) <input id="productCategory" maxlength="32" list="shopCategories" placeholder="Hair care"></label>
 <datalist id="shopCategories"></datalist>
@@ -221,10 +240,50 @@ $('save').onclick=()=>{if(!saved&&!unknown&&$('name').value.trim().length>=2)set
 
 let activeShop=null,editing=null,shopGeneration=0;
 function resetShop(){
+  resetInventory();
   shopGeneration++;$('welcomeForm').reset();$('shopCategories').replaceChildren();activeShop=null;editing=null;
   $('shopTools').hidden=true;$('shopLink').hidden=true;$('shopLink').removeAttribute('href');
   $('shopReport').textContent='';$('orders').replaceChildren();$('shopProducts').replaceChildren();$('productForm').reset();$('shopStatus').textContent='';
 }
+function resetInventory(){
+  $('inventory').hidden=true;$('adjustPanel').open=$('movementPanel').open=false;
+  $('adjustForm').reset();$('adjustItem').replaceChildren();$('stockHistory').replaceChildren();
+  $('stockAlert').textContent=$('stockCheck').textContent='';$('saveStock').disabled=true;
+}
+function renderInventory(shop){
+  resetInventory();
+  if(!shop.products.length)return;
+  $('inventory').hidden=false;
+  const low=shop.products.filter(p=>p.stock<=3).sort((a,b)=>a.stock-b.stock);
+  $('stockAlert').textContent=low.length?'Low stock · '+low.map(p=>p.name+' ('+(p.stock||'sold out')+')').join(', '):'All products have more than 3 available.';
+  $('adjustItem').add(new Option('Select a product',''));
+  for(const p of shop.products)$('adjustItem').add(new Option(p.name+' · '+p.stock+' available · '+p.id.slice(0,8),p.id));
+  for(const m of shop.movements||[]){
+    const row=document.createElement('li');
+    row.textContent=new Date(m.at).toLocaleString('en-GB',{timeZone:'Europe/London'})+' UK · '+m.reason+
+      (m.orderId?' · Order '+m.orderId.slice(0,8):'')+' · '+m.changes.map(c=>c.name+' × '+c.quantity+' · '+c.before+' → '+c.after+' available').join(', ');
+    $('stockHistory').append(row);
+  }
+  if(!$('stockHistory').children.length)$('stockHistory').textContent='No recorded stock movements yet.';
+}
+function checkStock(){
+  const p=activeShop?.products.find(p=>p.id===$('adjustItem').value);
+  const delta=$('stockDelta').valueAsNumber,reason=$('adjustReason').value;
+  const next=p?.stock+delta;
+  const ok=p&&Number.isInteger(delta)&&delta!==0&&next>=0&&next+(activeShop.reserved?.[p.id]||0)<=9999&&
+    (reason!=='Damaged'||delta<0)&&(reason!=='Delivery received'||delta>0);
+  $('saveStock').disabled=!ok;
+  $('stockCheck').textContent=ok?p.stock+' → '+next+' available':'Check the product, reason and quantity.';
+  return ok;
+}
+$('adjustForm').oninput=checkStock;
+$('adjustForm').onsubmit=e=>{
+  e.preventDefault();
+  if(!checkStock())return;
+  $('saveStock').disabled=true;
+  loadShop(activeShop.slug,{action:'adjust',revision:activeShop.revision,id:$('adjustItem').value,
+    delta:$('stockDelta').valueAsNumber,reason:$('adjustReason').value});
+};
 async function loadShop(slug,params={action:'read'}){
   if(!local||!token||!completed||Date.now()>=expiry)return;
   const current=++shopGeneration;
@@ -243,7 +302,7 @@ async function loadShop(slug,params={action:'read'}){
     const r=shop.report;
     $('shopReport').textContent='£'+(r.sales/100).toFixed(2)+' fulfilled sales · '+r.units+' units · '+
       r.fulfilled+' fulfilled · '+r.pending+' pending · '+r.cancelled+' cancelled';
-    clearReport();activeShop=shop;
+    clearReport();activeShop=shop;renderInventory(shop);
     $('welcomeText').value=shop.welcome||'';
     const categories=new Set(shop.products.map(p=>p.category).filter(Boolean));
     $('shopCategories').replaceChildren(...Array.from(categories,c=>new Option(c,c)));

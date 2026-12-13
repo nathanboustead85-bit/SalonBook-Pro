@@ -104,3 +104,9 @@ Only listed products in an available practice storefront expose their thumbnails
 Collection is the default in the subscriber storefront. Owners can enable simulated delivery for their own shop. No address, charge, dispatch or payment is involved. The order method is recorded at checkout and appears on the owner's pending list and the customer's practice receipt. Older orders retain their original history.
 
 A retry of the same order keeps its original method even if the owner later disables delivery. Changing the method under an existing order key is rejected. Available units exclude pending reservations. The owner sees reserved units across all pending orders. Fulfilment consumes the reservation and cancellation returns the units. Production shipping, rates and address handling remain outstanding.
+
+## Practice inventory
+
+The shop owner sees in-page alerts at three or fewer available units, including sold-out products. This initial threshold is fixed. Record deliveries as positive units, damage as negative units and count corrections in either direction. Available plus reserved units cannot exceed 9,999 per product.
+
+The emulator records stock changes in the same transaction as product saves, adjustments, checkout and resolution. Fulfilment releases the reservation without deducting available stock again. Cancellation restores available units. The owner sees the latest 50 movement events, newest first. Earlier shop activity is not backfilled. No external notifications are sent.
