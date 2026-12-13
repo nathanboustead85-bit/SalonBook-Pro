@@ -124,9 +124,27 @@ async function access(db,body,actor){
     if(action==='history'){
       if(!exact(body,['action','slug']))return invalid;
       const rows=await tx.get(orders.where('customer','==',actor.uid));
+      const sourceFor=doc=>createHash('sha256').update(slug+':order:'+doc.id).digest('hex');
+      const refs=rows.docs.filter(doc=>doc.data().status==='fulfilled')
+        .map(doc=>business.collection('practiceSettlements').doc(sourceFor(doc)));
+      const statements=new Map(refs.length?(await tx.getAll(...refs)).map(d=>[d.id,d.data()]):[]);
       const history=rows.docs.map(doc=>{
         const {lines,total,status,createdAt,resolvedAt,method}=doc.data();
-        return {id:doc.id,...(method?{method}:{}),lines,total,status,createdAt,resolvedAt:resolvedAt??null};
+        const source=sourceFor(doc),statement=statements.get(source);
+        let payment;
+        if(status==='fulfilled'&&statement&&Number.isSafeInteger(resolvedAt)){
+          const order={source,total,status,resolvedAt,orderCreated:doc.createTime.toMillis()};
+          const match=require('./financial-report.cjs').settlements([order],statements,'','');
+          if(match.matched){
+            const events=statement.refundHistory;
+            const complete=Array.isArray(events)&&events.every(e=>e&&Number.isSafeInteger(e.at)&&e.at>0&&
+              e.at<=8640000000000000&&Number.isSafeInteger(e.amountMinor)&&e.amountMinor>0)&&
+              events.reduce((sum,e)=>sum+e.amountMinor,0)===match.refunds;
+            payment={paid:match.gross,refunded:match.refunds,
+              history:complete?events.map(({at,amountMinor})=>({at,amountMinor})):null};
+          }
+        }
+        return {id:doc.id,...(payment?{payment}:{}),...(method?{method}:{}),lines,total,status,createdAt,resolvedAt:resolvedAt??null};
       }).sort((a,b)=>b.createdAt-a.createdAt||a.id.localeCompare(b.id));
       return {status:200,body:{...summary,history}};
     }

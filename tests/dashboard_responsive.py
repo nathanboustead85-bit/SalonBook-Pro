@@ -956,7 +956,10 @@ def subscriber_page(browser, width, height):
                 return route.fulfill(json={"slug": slug, "synthetic": True, "acceptingOrders": False,
                     "name": "Sample Cuts", "history": [{"id": "a"*64, "status": "fulfilled", "method": "delivery",
                     "createdAt": 1797000000000, "resolvedAt": 1797000600000, "total": 1200,
-                    "lines": [{"name": "Hydrating shampoo", "price": 1200, "quantity": 1}]}]})
+                    "payment":{"paid":1200,"refunded":300,"history":[{"at":1797010000000,"amountMinor":300}]},
+                    "lines": [{"name": "Hydrating shampoo", "price": 1200, "quantity": 1}]},
+                    {"id":"b"*64,"status":"cancelled","createdAt":1796990000000,"total":500,
+                     "lines":[{"name":"Other purchase","quantity":1,"price":500}]}]})
             assert payload["slug"] == slug
             attempts.append(payload)
             if len(attempts) == 1:
@@ -1071,11 +1074,21 @@ def subscriber_page(browser, width, height):
     expect(page.locator("#lookup input[type=password]")).to_have_value("")
     layout(page, width)
     with page.expect_download() as download:
-        page.click("#receipts button")
+        page.get_by_text("Download receipt",exact=True).first.click()
     receipt = download.value.path().read_text()
     assert "Simulated delivery" in receipt
     assert "Order total £12.00" in receipt and "No payment collected" in receipt
     assert "buyer@example.test" not in receipt
+    assert "Net paid £9.00" in receipt and "Refund · " in receipt
+    expect(page.locator("#receipts")).to_contain_text("Other purchase")
+    page.evaluate("window.print=()=>{window.printed=document.body.innerText}")
+    page.emulate_media(media="print")
+    page.get_by_text("Print receipt",exact=True).first.click()
+    printed=page.evaluate("window.printed")
+    assert "Sample Cuts" in printed and "Net paid £9.00" in printed
+    assert "Other purchase" not in printed and "Download receipt" not in printed
+    expect(page.locator("#shopPrint")).to_have_count(0)
+    page.emulate_media(media="screen")
     page.screenshot(path=out / f"receipt-{width}.png", full_page=True)
     page.get_by_text("Join practice rewards", exact=True).click()
     expect(page.locator("#myRewards")).to_contain_text("7 points available · VIP")

@@ -110,3 +110,14 @@ h3{font-size:15px}
 #myRewards h2,#myRewards p{margin:0}
 #myRewards strong{font-size:1.2rem;line-height:1.25}
 #myRewards button{width:100%;white-space:normal}
+
+#receipts button{margin:4px;max-width:calc(100% - 8px)}
+#shopPrint{display:none}
+@media print{
+  body:has(> #shopPrint)>:not(#shopPrint){display:none!important}
+  body:has(> #shopPrint){display:block;background:white;margin:0;padding:0}
+  #shopPrint{display:block;color:#073e3a;background:white;overflow-wrap:anywhere;padding:8mm}
+  #shopPrint strong{display:block;font-size:20pt;color:#006b65;border-bottom:2px solid;padding-bottom:8pt}
+  #shopPrint p{break-inside:avoid;font-size:11pt;margin:8pt 0}
+  #shopPrint p:first-of-type{font-size:15pt;font-weight:bold}
+}

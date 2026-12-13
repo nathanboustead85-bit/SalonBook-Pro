@@ -586,6 +586,9 @@ test('customer booking and employee calendar enforce independent identities and 
           deliver('evt_paid','payment_intent.succeeded',{id:'pi_report',status:'succeeded',amount_received:3600});
           deliver('evt_net','fixture.shop_statement',{id:'txn_report',payment_intent:'pi_report',refunded:0,fee:74,net:3526});
           await check();
+          const customerReceipt=async()=> (await shop(buyer,200,history)).history.find(o=>o.id===next.id);
+          assert.deepEqual((await customerReceipt()).payment,{paid:3600,refunded:0,history:[]});
+          assert.equal((await shop(rival,200,history)).history.some(o=>o.id===next.id),false);
           const {reviewAppointment}=require('./shop-reconciliation.cjs');
           const review=(who=owner)=>reviewAppointment(db,auth,sim,who.token,slug,imported.id);
           await assert.rejects(review());

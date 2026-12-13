@@ -247,3 +247,7 @@ The practice report lists exceptions by appointment date and time with a shorten
 ### Boustio Shop settlement details
 
 The owner report groups fulfilled orders by UK fulfilment date within the selected business. Matched orders show gross payment, refunds, processing fees and net settlement. Unresolved orders show a short reference and guidance without statement amounts. Period totals remain unavailable until every order matches. This read-only simulation does not verify bank payouts or initiate payment or refund requests.
+
+### Customer shop receipts
+
+Signed-in customers can print one practice order or download itemised text. Current matched statements show simulated payments, cumulative refunds and the amount paid after refunds. Individual refund dates appear only when confirmed events reconcile to the refund total. Older statements may lack that history. Merchant fees and internal payment identifiers remain private. These simulations provide no proof of real payment or tax invoice.

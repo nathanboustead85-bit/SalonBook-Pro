@@ -331,9 +331,18 @@ test('Shop snapshot reconciliation uses scoped order IDs and never assumes fulfi
   assert.equal(read({total:100,lines:[{id:'care',price:100,quantity:1}]}).review,'amount_mismatch');
   assert.equal(read({id:'b'.repeat(64)}).paidMinor,0);
   assert.equal(JSON.stringify(read()).includes('private'),false);
-  app.refund(owner,source,'partial',500);
+  const pending=app.refund(owner,source,'partial',500);
   assert.equal(read().review,'refund_pending');
   assert.equal(read().netBeforeFeesMinor,2499);
+  assert.deepEqual(read().refundHistory,[]);
+  const update={id:'evt_shop_refund',type:'refund.updated',data:{object:{id:'re_shop',currency:'gbp',
+    payment_intent:'pi_shop',metadata:pending.metadata,amount:500,status:'succeeded'}}};
+  deliver(app,update);
+  assert.equal(deliver(app,update),'duplicate');
+  const entries=read().refundHistory;
+  assert.ok(Number.isSafeInteger(entries[0].at));
+  assert.deepEqual(entries,[{at:entries[0].at,amountMinor:500}]);
+  assert.deepEqual(read({id:'b'.repeat(64)}).refundHistory,[]);
 });
 
 test('Only current signed shop statements contribute fees and net settlement after refunds',t=>{

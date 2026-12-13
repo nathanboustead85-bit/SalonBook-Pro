@@ -267,7 +267,18 @@ function receiptCard(order,name){
     ...(order.method?[methodLabel(order.method)]:[]),
     order.status+(order.resolvedAt?' · '+date(order.resolvedAt):''),
     ...order.lines.map(line=>line.quantity+' × '+line.name+' at '+pounds(line.price)+' = '+pounds(line.quantity*line.price)),
-    'Order total '+pounds(order.total),'No payment collected']
+    'Order total '+pounds(order.total)]
+  const payment=order.payment
+  if(payment){
+    lines.push('Practice payment '+pounds(payment.paid),'Refunds '+pounds(payment.refunded))
+    if(payment.refunded){
+      if(payment.history)for(const entry of payment.history)lines.push('Refund · '+date(entry.at)+' · '+pounds(entry.amountMinor))
+      else lines.push('Individual refund dates unavailable')
+    }
+    lines.push('Net paid '+pounds(payment.paid-payment.refunded))
+  }else lines.push('No confirmed practice statement')
+  lines.push('No payment collected · Simulation only')
+  card.append(element('strong','Boustio Shop'))
   for(const line of lines)card.append(element('p',line))
   const save=element('button','Download receipt')
   save.onclick=()=>{
@@ -277,7 +288,15 @@ function receiptCard(order,name){
     a.click()
     setTimeout(()=>URL.revokeObjectURL(a.href),1000)
   }
-  card.append(save)
+  const print=element('button','Print receipt')
+  print.onclick=()=>{
+    const copy=card.cloneNode(true)
+    copy.querySelectorAll('button').forEach(button=>button.remove())
+    copy.id='shopPrint'
+    document.body.append(copy)
+    try{window.print()}finally{copy.remove()}
+  }
+  card.append(save,print)
   return card
 }
 lookup.onsubmit=async event=>{

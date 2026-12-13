@@ -196,7 +196,9 @@ function engine({businessId,owner,account,customer,billingSecret,connectSecret,c
       order.status==='fulfilled'&&!paid?'fulfilled_without_payment':
       job?.inbox?.length?'awaiting_binding':job?.status??'unmatched';
     const posted=review==='amount_mismatch'?null:settlement(job);
-    return {simulation:true,source,review,orderMinor:order.total,paidMinor:paid,
+    const refundHistory=audit.filter(e=>e.lane==='connect'&&e.id===source&&
+      ['partially_refunded','refunded'].includes(e.status)).map(({at,amountMinor})=>({at,amountMinor}));
+    return {simulation:true,source,review,refundHistory,orderMinor:order.total,paidMinor:paid,
       feeMinor:posted?.fee??null,netSettlementMinor:posted?.net??null,
       refundedMinor:refunded,netBeforeFeesMinor:paid-refunded};
   }
