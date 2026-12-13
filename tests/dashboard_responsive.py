@@ -1068,6 +1068,53 @@ def subscriber_page(browser, width, height):
     page.close()
 
 
+def visit_summary(browser,width,height):
+    page=browser.new_page(viewport={"width":width,"height":height})
+    page.set_default_timeout(4000)
+    slug="test-"+"b"*32
+    base="http://127.0.0.1:5000"
+    def fixture(route):
+        path=urlparse(route.request.url).path
+        if path=="/manage/":
+            return route.fulfill(path=root/"manage/index.html")
+        if path.endswith("signInWithPassword"):
+            return route.fulfill(headers={"Access-Control-Allow-Origin":base,"Access-Control-Allow-Headers":"content-type",
+                "Access-Control-Allow-Methods":"POST"},json=dict(localId="buyer",idToken="practice",expiresIn="3600"))
+        if path=="/api/customer-history":
+            return route.fulfill(json=dict(previewOnly=True,acceptingBookings=False,appointments=[
+                dict(id="visit",service="Cut and finish",staff="Alex",date="2026-12-10",start="10:00",status="confirmed")]))
+        if path=="/api/appointment-summary":
+            body=route.request.post_data_json
+            assert body["slug"]==slug and body["id"]=="visit"
+            assert route.request.headers["authorization"]=="Bearer practice"
+            if "tipMinor" in body:
+                assert body["tipMinor"]==500 and body["version"]=="a"*64
+            return route.fulfill(json=dict(synthetic=True,slug=slug,id="visit",total=6500,deposit=1625,balance=4875,
+                refunds=0,tips=0,outstanding=0,checkedAt=1797163200000,eligible="tipMinor" not in body,
+                version="a"*64,selected=body.get("tipMinor")))
+        return route.abort()
+    page.route("**/*",fixture)
+    page.goto(base+"/manage/?slug="+slug)
+    page.fill("#email","buyer@example.test")
+    page.fill("#password","practice")
+    page.click("#login")
+    page.get_by_role("button",name="Payment summary").click()
+    expect(page.locator("#preview")).to_contain_text("£48.75")
+    amount=page.locator(".tipBox input")
+    expect(amount).to_have_value("")
+    amount.fill("0.001")
+    expect(page.locator(".tipBox button")).to_be_disabled()
+    amount.fill("5.00")
+    layout(page,width)
+    page.locator("#preview").screenshot(path=out/f"visit-summary-{width}.png")
+    page.locator(".tipBox button").click()
+    expect(page.locator("#preview")).to_contain_text("£5.00 · No charge made")
+    expect(page.locator(".tipBox")).to_have_count(0)
+    page.click("#signout")
+    expect(page.locator("#preview")).to_be_empty()
+    page.close()
+
+
 def booking_checkout(browser, width, height):
     page = browser.new_page(viewport={"width":width,"height":height})
     page.set_default_timeout(4000)
@@ -1231,6 +1278,7 @@ with sync_playwright() as p:
         storefront(browser, *size)
         subscriber_page(browser, *size)
         booking_checkout(browser, *size)
+        visit_summary(browser,*size)
         payment_preference(browser, *size)
         premium_controls(browser, *size)
     assert not errors, errors

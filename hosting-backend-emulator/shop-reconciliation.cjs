@@ -51,7 +51,7 @@ async function reviewAppointment(db,auth,simulation,token,slug,id){
     tx.set(business.collection('practiceBookingReviews').doc(result.source),{
       source:result.source,version:doc.updateTime,checkedAt:Date.now(),simulation:true,
       total:result.totalMinor,deposit:deposit.paidMinor,balance:balance.paidMinor,
-      refunds:result.serviceRefundMinor,tips:result.tipNetMinor,outstanding:result.outstandingMinor,
+      refunds:result.serviceRefundMinor,tips:result.tipNetMinor,tipStatus:tip.status,outstanding:result.outstandingMinor,
       review:result.reviewRequired||[deposit,balance,tip].some(p=>p.pendingRefundMinor>0||['failed','pending'].includes(p.status))
     });
     return result;
@@ -113,3 +113,41 @@ async function provisionTerms(db,auth,token,slug,id,totalMinor){
   });
 }
 module.exports={reviewOrder,reviewAppointment,depositPolicy,provisionTerms,validRules,selectDeposit};
+
+module.exports.customerSummary=async function customerSummary(db,actor,body){
+  if(process.env.GCLOUD_PROJECT!=='demo-boustio-backend'||process.env.FIRESTORE_EMULATOR_HOST!=='127.0.0.1:8080'||
+     actor?.firebase?.sign_in_provider!=='password'||actor.previewBusiness||!actor.uid)return {status:403};
+  const {slug,id,tipMinor,version}=body??{};
+  const save=tipMinor!==undefined;
+  if(typeof slug!=='string'||!/^test-[a-f0-9]{32}$/.test(slug)||typeof id!=='string'||!/^[a-zA-Z0-9_-]{1,128}$/.test(id)||
+    Object.keys(body).length!==(save?4:2)||save&&(!Number.isSafeInteger(tipMinor)||tipMinor<=0||tipMinor>99999999||
+    typeof version!=='string'||!/^[a-f0-9]{64}$/.test(version)))return {status:400};
+  const hash=v=>createHash('sha256').update(v).digest('hex');
+  const business=db.collection('previewBusinesses').doc(slug);
+  const source=hash(slug+':appointment:'+id);
+  const preference=business.collection('practiceTipChoices').doc(source);
+  return db.runTransaction(async tx=>{
+    const [profile,plan,doc,review,choice]=await tx.getAll(business,business.collection('privatePreview').doc('subscription'),
+      business.collection('appointments').doc(id),business.collection('practiceBookingReviews').doc(source),preference);
+    const p=profile.data(),a=doc.data(),r=review.data();
+    if(!p?.syntheticOwner||'test-'+hash(p.syntheticOwner).slice(0,32)!==slug||p.business?.slug!==slug||
+       p.business.published!==true||p.business.acceptingBookings!==false||plan.data()?.businessId!==slug||
+       !entitlement(plan.data(),slug,Date.now()).commercialAccess||a?.synthetic!==true||a.owner!==actor.uid)return {status:403};
+    const unavailable={status:409};
+    if(!r||!require('./financial-report.cjs').appointmentPayments(
+      [{...a,source,version:doc.updateTime}],new Map([[source,r]]),'','').matched)return unavailable;
+    const {register,past}=require('./manual-payments.cjs').visitRegister(business,{docs:[doc]});
+    const attended=past.length&&(await tx.get(register.doc(past[0].key))).data()?.outcome==='attended';
+    const eligible=!!attended&&r.review===false&&r.tipStatus==='absent'&&!r.outstanding&&!r.refunds&&!r.tips;
+    const stamp=hash(JSON.stringify([source,review.updateTime.seconds,review.updateTime.nanoseconds]));
+    const old=choice.data();
+    if(old&&(old.uid!==actor.uid||!doc.createTime.isEqual(old.created)))return unavailable;
+    if(save){
+      if(!eligible||version!==stamp||old&&old.tipMinor!==tipMinor)return unavailable;
+      if(!old)tx.create(preference,{uid:actor.uid,created:doc.createTime,tipMinor,version,at:Date.now()});
+    }
+    return {status:200,body:{synthetic:true,slug,id,version:stamp,eligible:eligible&&!old&&!save,
+      selected:old?.tipMinor??tipMinor??null,total:r.total,deposit:r.deposit,balance:r.balance,
+      refunds:r.refunds,tips:r.tips,outstanding:r.outstanding,checkedAt:r.checkedAt,review:r.review}};
+  });
+};

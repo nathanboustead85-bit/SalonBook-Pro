@@ -654,7 +654,34 @@ test('customer booking and employee calendar enforce independent identities and 
         await payments(owner,200,mark);
         await payments(owner,409,mark);
         assert.equal((await payments(owner,200,period)).activity.register[0].outcome,'missed');
+        const summaryRequest=(user,status,extra={})=>request('appointment-summary',user.token,status,{slug,id:pastVisit.id,...extra});
+        const tipSource=require('node:crypto').createHash('sha256').update(slug+':appointment:'+pastVisit.id).digest('hex');
+        const tipReview=ref.collection('practiceBookingReviews').doc(tipSource);
+        await summaryRequest(buyer,409);
+        await tipReview.create({source:tipSource,simulation:true,version:(await pastVisit.get()).updateTime,checkedAt:Date.now(),
+          total:6500,deposit:1625,balance:4875,refunds:0,tips:0,outstanding:0,review:false,tipStatus:'absent'});
+        assert.equal((await summaryRequest(buyer,200)).eligible,false);
         await payments(owner,200,{...mark,version:1,outcome:'attended'});
+        {
+          const summary=await summaryRequest(buyer,200);
+          assert.equal(summary.eligible,true);
+          assert.equal(summary.uid,undefined);
+          const choice={version:summary.version,tipMinor:500};
+          await summaryRequest(rival,403,choice);
+          await summaryRequest(buyer,403,{...choice,slug:second});
+          await summaryRequest(buyer,400,{...choice,tipMinor:-1});
+          await summaryRequest(buyer,409,{...choice,version:'0'.repeat(64)});
+          await tipReview.update({tipStatus:'pending'});
+          assert.equal((await summaryRequest(buyer,200)).eligible,false);
+          await tipReview.update({tipStatus:'absent'});
+          await summaryRequest(buyer,409,choice);
+          choice.version=(await summaryRequest(buyer,200)).version;
+          const saved=await Promise.all([summaryRequest(buyer,200,choice),summaryRequest(buyer,200,choice)]);
+          assert.ok(saved.every(s=>s.selected===500&&!s.eligible&&s.tips===0));
+          await summaryRequest(buyer,409,{...choice,tipMinor:600});
+          await ref.collection('practiceTipChoices').doc(tipSource).delete();
+          await tipReview.delete();
+        }
         {
           const returning=ref.collection('appointments').doc('synthetic-returning-check');
           await returning.create({owner:buyer.uid,synthetic:true,status:'confirmed',date:'2027-01-01',serviceId:'initial-service'});

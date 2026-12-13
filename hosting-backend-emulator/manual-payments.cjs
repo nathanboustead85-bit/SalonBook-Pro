@@ -253,3 +253,5 @@ async function customerVisits(tx,business,uid){
   return past;
 }
 module.exports.customerVisits=customerVisits;
+
+module.exports.visitRegister=visitRegister;

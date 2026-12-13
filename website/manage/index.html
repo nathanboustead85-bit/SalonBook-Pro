@@ -1,5 +1,18 @@
 <!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Boustio | My appointments</title>
-<style>body{font:16px system-ui;background:#f3f8f7;color:#173b38;margin:0}main{max-width:640px;margin:auto;padding:24px}section,article{background:white;border:1px solid #d4e5e1;border-radius:14px;padding:18px;margin:12px 0}button,select,input{font:inherit;padding:10px;margin:5px;border:1px solid #53857e;border-radius:8px}button{background:#086b60;color:white}button:disabled{opacity:.5}label{display:block}h1{color:#086b60}</style>
+<style>body{overflow-anchor:none;font:16px system-ui;background:#f3f8f7;color:#173b38;margin:0}main{max-width:640px;margin:auto;padding:24px}section,article{background:white;border:1px solid #d4e5e1;border-radius:14px;padding:18px;margin:12px 0}button,select,input{font:inherit;padding:10px;margin:5px;border:1px solid #53857e;border-radius:8px}button{background:#086b60;color:white}button:disabled{opacity:.5}label{display:block}h1{color:#086b60}button,input,select{max-width:calc(100% - 10px);box-sizing:border-box}
+#preview{overflow-wrap:anywhere}
+#preview h2{margin:0;color:#005c56;font-size:22px}
+#preview dl div{display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-bottom:1px solid #d4e5e1}
+#preview dd{margin:0;font-weight:700}
+#preview dl div:last-child{background:#ddf6f1;color:#005c56;padding:12px;border-radius:10px}
+#preview .tipBox{background:#f0faf7;padding:14px;border-radius:14px}
+#preview .tipBox p{margin:6px 0}
+#preview .tipBox input{width:100%;margin:6px 0}
+#preview button{cursor:pointer}
+#preview button:disabled{cursor:default}
+@media(max-width:480px){main{padding:12px}section,article{padding:14px}}
+@media(max-width:360px){#preview dl div{padding:5px 0}#preview dl div:last-child{padding:8px}#preview p{margin:8px 0}#preview .tipBox{padding:10px}#preview .tipBox button{width:100%;margin:0}}
+</style>
 <main><h1>Boustio — My appointments</h1><p>Local emulator preview. Only synthetic appointments can be changed.</p><section><label>Business <select id="business"><option value="kody-blends">Kody Blends</option><option value="demo-boustio">Demo Boustio</option></select></label><label>Test email <input id="email" type="email" autocomplete="username"></label><label>Test password <input id="password" type="password" autocomplete="current-password"></label><button id="register">Register test account</button><button id="login">Sign in</button><button id="reset">Request password reset</button><button id="verify" disabled>Request email verification</button><button id="renew" disabled>Renew session</button><button id="signin">Start test session</button><button id="refresh" disabled>Refresh history</button><button id="signout" disabled>Sign out</button><p id="status" role="status">Signed out</p></section><section id="history" aria-label="Appointment history"></section><section id="preview" hidden aria-live="polite"></section></main>
 <script>
 'use strict';
@@ -15,9 +28,61 @@ function clear(message){clearTimeout(poll);generation++;token='';refreshToken=''
 function session(t,seconds,refresh=''){clear('Loading history');token=t;$('verify').disabled=false;refreshToken=refresh;$('renew').disabled=!refresh;expires=Date.now()+seconds*1000;timer=setTimeout(()=>clear('Session expired — start a new test session'),seconds*1000);$('refresh').disabled=false;$('signout').disabled=false;return load();}
 async function load(){clearTimeout(poll);if(!navigator.onLine||document.hidden)return;const g=++generation;$('history').replaceChildren();$('preview').replaceChildren();$('preview').hidden=true;if(!token||Date.now()>=expires){clear('Session expired — start a new test session');return;} $('status').textContent='Loading history';
 try{const r=await fetch('/api/customer-history?slug='+encodeURIComponent($('business').value),{headers:{Authorization:'Bearer '+token,'X-Boustio-Synthetic':'emulator-test'},cache:'no-store',signal:AbortSignal.timeout(10000)});if(g!==generation)return;if(r.status===401){clear('Session expired — start a new test session');return;}if(!r.ok)throw Error();const data=await r.json();if(g!==generation)return;if(data.previewOnly!==true||data.acceptingBookings!==false||!Array.isArray(data.appointments))throw Error();$('status').textContent=data.appointments.length?'Appointment history loaded':'No appointments';
-for(const a of data.appointments){const card=document.createElement('article');const p=document.createElement('p');p.textContent=[a.service,a.staff,a.date,a.start,a.status].join(' · ');card.append(p);for(const action of ['Cancel','Reschedule']){const b=document.createElement('button');b.textContent=action+' preview';b.disabled=a.status!=='confirmed';b.onclick=()=>{if(g!==generation)return;openManagement(a,action,g);};card.append(b);}$('history').append(card);}
+for(const a of data.appointments){const card=document.createElement('article');const p=document.createElement('p');p.textContent=[a.service,a.staff,a.date,a.start,a.status].join(' · ');card.append(p);for(const action of ['Cancel','Reschedule']){const b=document.createElement('button');b.textContent=action+' preview';b.disabled=a.status!=='confirmed';b.onclick=()=>{if(g!==generation)return;openManagement(a,action,g);};card.append(b);}
+if(/^test-[a-f0-9]{32}$/.test($('business').value)){
+ const summary=document.createElement('button');summary.textContent='Payment summary';
+ summary.onclick=()=>{if(g===generation)showPayment(a,g);};card.append(summary);
+}
+$('history').append(card);}
 }catch{if(g===generation)$('status').textContent='History unavailable — retrying automatically';}finally{if(g===generation&&token)scheduleHistory();}}
 function scheduleHistory(){clearTimeout(poll);if(token&&navigator.onLine&&!document.hidden)poll=setTimeout(()=>{if(!$('preview').hidden||loading){scheduleHistory();return;}load();},5000);}
+async function showPayment(a,g,selection={}){
+ const panel=$('preview'),slug=$('business').value;
+ if(g!==generation||!token||Date.now()>=expires)return;
+ const box=document.createElement('div');
+ panel.replaceChildren(box);panel.hidden=false;
+ function add(parent,tag,text){
+   const el=document.createElement(tag);el.textContent=text;parent.append(el);return el;
+ }
+ const money=n=>(n/100).toLocaleString('en-GB',{style:'currency',currency:'GBP'});
+ add(box,'h2','Payment summary');
+ add(box,'p',a.service+' · '+a.staff+' · '+a.date);
+ const note=add(box,'p','Checking practice payments…');
+ const close=add(panel,'button','Close summary');
+ close.onclick=()=>{panel.replaceChildren();panel.hidden=true;};
+ panel.scrollIntoView({block:'nearest'});
+ try{
+   const response=await fetch('/api/appointment-summary',{method:'POST',cache:'no-store',redirect:'error',
+     headers:{Authorization:'Bearer '+token,'Content-Type':'application/json','X-Boustio-Synthetic':'emulator-test'},
+     body:JSON.stringify({slug,id:a.id,...selection}),signal:AbortSignal.timeout(10000)});
+   if(g!==generation||!box.isConnected)return;
+   if(response.status===401){clear('Session expired');return;}
+   if(!response.ok)throw Error();
+   const data=await response.json();
+   if(g!==generation||!box.isConnected||Date.now()>=expires)return;
+   if(data.synthetic!==true||data.slug!==slug||data.id!==a.id)throw Error();
+   note.textContent='Practice review · '+new Date(data.checkedAt).toLocaleString('en-GB',{timeZone:'Europe/London'})+' UK';
+   const list=add(box,'dl','');
+   for(const [label,key] of [['Service price','total'],['Deposit paid','deposit'],['Other service payments','balance'],
+       ['Service refunds','refunds'],['Net tips','tips'],['Outstanding','outstanding']]){
+     const row=add(list,'div','');add(row,'dt',label);add(row,'dd',money(data[key]));
+   }
+   if(data.review)add(box,'p','This appointment needs a review. Check the balance with the business.');
+   if(data.selected!=null)add(box,'strong','Practice tip selected · '+money(data.selected)+' · No charge made.');
+   if(data.eligible){
+     const block=add(box,'div','');block.className='tipBox';
+     add(block,'strong','Optional tip for '+a.staff);
+     add(block,'p','Practice only. No money will be taken. Close to skip.');
+     const label=add(block,'label','Tip amount (£)');
+     const amount=add(label,'input','');
+     Object.assign(amount,{type:'number',min:'0.01',step:'0.01',max:'999999.99',required:true,placeholder:'0.00'});
+     const save=add(block,'button','Save practice tip');save.disabled=true;
+     amount.oninput=()=>{save.disabled=!amount.validity.valid;};
+     save.onclick=()=>{if(amount.validity.valid)showPayment(a,g,{version:data.version,tipMinor:Math.round(amount.valueAsNumber*100)});};
+   }
+   panel.scrollIntoView({block:'nearest'});
+ }catch{if(g===generation&&box.isConnected)note.textContent='No current summary available. Reopen to check before retrying.';}
+}
 function openManagement(a,action,g){
  const panel=$('preview'),slug=$('business').value;
  panel.replaceChildren();panel.hidden=false;

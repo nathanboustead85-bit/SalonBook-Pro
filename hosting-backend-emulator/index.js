@@ -14,12 +14,19 @@ exports.previewApi=onRequest({region:'us-central1'},async (req,res)=>{
   const fail=(status)=>res.status(status).json({error:'Unavailable'});
   if(process.env.FUNCTIONS_EMULATOR!=='true'||process.env.GCLOUD_PROJECT!=='demo-boustio-backend'||process.env.FIRESTORE_EMULATOR_HOST!=='127.0.0.1:8080')return fail(503);
   let uid,claims;
-  if(['/api/smart-import','/api/manual-payments','/api/premium-billing','/api/business-shop','/api/business-setup','/api/synthetic-manage','/api/synthetic-booking','/api/customer-history','/api/business-calendar','/api/business-booking','/api/business-manage','/api/business-customers'].includes(req.path)){
+  if(['/api/appointment-summary','/api/smart-import','/api/manual-payments','/api/premium-billing','/api/business-shop','/api/business-setup','/api/synthetic-manage','/api/synthetic-booking','/api/customer-history','/api/business-calendar','/api/business-booking','/api/business-manage','/api/business-customers'].includes(req.path)){
     if(req.get('X-Boustio-Synthetic')!=='emulator-test'||(['/api/business-setup','/api/business-shop'].includes(req.path)? !['GET','POST'].includes(req.method)||(req.method==='POST'&&!req.is('application/json')) : ['/api/customer-history','/api/business-calendar','/api/business-customers'].includes(req.path)?req.method!=='GET':req.method!=='POST'||!req.is('application/json')))return fail(403);
     if(process.env.FIREBASE_AUTH_EMULATOR_HOST!=='127.0.0.1:9099')return fail(503);
     const match=/^Bearer ([^\s]+)$/.exec(req.get('Authorization')||'');
     if(!match)return fail(401);
     try{const token=await getAuth().verifyIdToken(match[1],true);if(!token.uid)return fail(401);uid=token.uid;claims=token;}catch{return fail(401);}
+  }
+  if(req.path==='/api/appointment-summary'){
+    if(Object.keys(req.query).length)return fail(400);
+    try{
+      const result=await require('./shop-reconciliation.cjs').customerSummary(getFirestore(),claims,req.body);
+      return result.status===200?res.json(result.body):fail(result.status);
+    }catch{return fail(503);}
   }
   if(req.path==='/api/smart-import'){
     if(claims.firebase?.sign_in_provider!=='password'||claims.previewBusiness||req.body?.slug!==testSlug(uid))return fail(403);

@@ -228,6 +228,7 @@ const storageKey="boustio-emulator-pending:"+slug;
 function restoreAttempt(){const raw=sessionStorage.getItem(storageKey);if(!raw)return null;const a=JSON.parse(raw);if(a.uid!==testUid)throw Error("Different account");if(a.sent!==true||typeof a.key!=="string"||a.selection?.slug!==slug||!["service","staff","date","start"].every(k=>typeof a.selection[k]==="string"))throw Error("Invalid pending booking");return a;}
 const result=$("testResult"),confirm=$("testConfirm");
 const priced=localTest&&/^test-[a-f0-9]{32}$/.test(slug);
+if(priced)$("testBooking").querySelector("a").href="/manage/?slug="+slug;
 let quoted=null,quoteSeq=0;
 function resetQuote(){
  quoteSeq++;quoted=null;$("paymentReview").hidden=true;

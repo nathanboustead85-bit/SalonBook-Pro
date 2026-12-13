@@ -221,3 +221,7 @@ The owner practice website supports whole percentages from 0 (no deposit) throug
 ### Subscriber booking payment preview
 
 On the local emulator, signed-in customers selecting a subscriber appointment can review the server-calculated deposit and remainder or choose full payment. A zero deposit permits payment at the appointment. A zero catalogue price displays as unavailable. The server verifies availability, account, subscription, price and policy again before recording the selection on the synthetic booking. Changes require a fresh review. Confirmation records a preference only. It does not create a charge, provider session or paid receipt. Existing clients without the preview continue through the legacy test booking path. Live checkout, optional post-payment tips and real provider testing remain outstanding.
+
+### Customer appointment payment summary
+
+In the isolated subscriber booking flow, My appointments retains the selected business. The signed-in booking customer can view the latest version-matched practice review, including the service price, payments, refunds, outstanding amount and net tips. An optional tip preference requires an earlier UK day marked attended, full service payment, no refund, no pending review and no prior tip. Leaving the amount blank and closing skips tipping. An accepted choice is stored once per appointment, separately from payment totals. Reopening reads the saved selection. No checkout session, card data, transfer or tip income is created. Provider confirmation and automated review refresh remain outstanding.
