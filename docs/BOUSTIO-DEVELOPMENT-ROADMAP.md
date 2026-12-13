@@ -36,3 +36,9 @@ No background scheduler, real payment collection, entitlement extension, Stripe 
 The test business dashboard records a single current receipt per confirmed appointment or fulfilled practice order. The server checks order totals. Appointment amounts are manually attested because preview services lack agreed prices. External methods are unverified. No collection, provider call or refund occurs. Do not add these totals to sales as the underlying transactions can overlap.
 
 Owners can void an entry with a reason and re-enter it. The private revision history preserves the actor, method, amount and timestamp. Employee API access requires active membership and PAYMENTS_READ, with PAYMENTS_RECORD for recording. Corrections are owner-only. The preview fails closed above 500 documents in any input collection. Pagination, split payments, partial refunds and provider settlement matching remain outstanding.
+
+## Owner financial reporting · 13 December 2026
+
+Run a practice report from the test business dashboard. Inclusive UK dates filter active manual entries by their latest recording date and shop sales by fulfilment date. A matching manual receipt may have been entered outside that period. Matching is by business, order and amount. Manual receipts and sales overlap, so never sum the two. An unmatched order is a review item, not proof of non-payment. No bank settlement is verified.
+
+Optional owner-only unit costs are captured at checkout. Gross profit is sales less product cost, before fees and overheads. Missing costs suppress affected profit figures. The CSV includes the same date range and breakdowns. The 500-document preview limit still applies. Live settlement reconciliation, tax calculations and production accounting exports remain outstanding.

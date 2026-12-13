@@ -17,7 +17,10 @@ async function manual(db,actor,body){
   const owner=!actor.previewBusiness&&slug==='test-'+hash(actor.uid).slice(0,32);
   if(!owner&&actor.previewBusiness!==slug)return denied;
   const fields=['action','slug'];
-  if(action==='read'){
+  if(action==='report'){
+    if(!owner)return denied;
+    if(!exact(body,[...fields,'from','to'])||!require('./financial-report.cjs').validRange(body.from,body.to))return invalid;
+  }else if(action==='read'){
     if(!exact(body,fields))return invalid;
   }else{
     fields.push('source','version');
@@ -47,6 +50,11 @@ async function manual(db,actor,body){
     const [appointments,orders,entries]=await Promise.all(['appointments','practiceOrders','manualReceipts']
       .map(name=>tx.get(business.collection(name).limit(501))));
     if([appointments,orders,entries].some(s=>s.size>500))return {status:503};
+    if(action==='report'){
+      const sales=orders.docs.map(doc=>({...doc.data(),reference:doc.id.slice(0,8),source:hash(slug+':order:'+doc.id)}));
+      const result=require('./financial-report.cjs').report(sales,entries.docs.map(doc=>doc.data()),body.from,body.to);
+      return {status:200,body:{synthetic:true,verified:false,slug,currency:'GBP',...result}};
+    }
     const available=new Map();
     for(const doc of appointments.docs){
       const a=doc.data();

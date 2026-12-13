@@ -104,7 +104,9 @@ async function access(db,body,actor){
         total+=p.price*quantity;
         lines.push({id,name:p.name,quantity,price:p.price});
       }
-      const order={customer:actor.uid,signature,lines,total,status:'pending',createdAt:Date.now()};
+      // Private checkout snapshot. Receipt and catalogue projections exclude costs.
+      const costs=Object.fromEntries(lines.map(line=>['p_'+line.id,state.costs?.['p_'+line.id]??null]));
+      const order={customer:actor.uid,signature,lines,costs,total,status:'pending',createdAt:Date.now()};
       tx.create(ref,order);
       tx.update(shop,{revision:state.revision+1,products:state.products});
       return receipt(order);
@@ -164,7 +166,13 @@ async function access(db,body,actor){
         if(!exact(body,['slug','action','revision','listed'])||typeof body.listed!=='boolean')return invalid;
       }else if(action==='product'){
         if(!edit)return denied;
-        if(!exact(body,['slug','action','revision','product'])||!product(body.product))return invalid;
+        const keys=['slug','action','revision','product'];
+        if(Object.hasOwn(body,'unitCost')){
+          if(!owner)return denied;
+          if(body.unitCost!==null&&(!Number.isSafeInteger(body.unitCost)||body.unitCost<0||body.unitCost>99999999))return invalid;
+          keys.push('unitCost');
+        }
+        if(!exact(body,keys)||!product(body.product))return invalid;
       }else return invalid;
       if(body.revision!==state.revision)return {status:409};
       if(action==='visibility')state.listed=body.listed;
@@ -172,11 +180,15 @@ async function access(db,body,actor){
         const i=state.products.findIndex(p=>p.id===body.product.id);
         if(i===-1 && state.products.length>=200)return {status:409};
         state.products[i===-1?state.products.length:i]=body.product;
+        if(Object.hasOwn(body,'unitCost')){
+          state.costs??={};
+          state.costs['p_'+body.product.id]=body.unitCost;
+        }
       }
       state.revision++;
-      tx.update(shop,{listed:state.listed,products:state.products,revision:state.revision});
+      tx.update(shop,{listed:state.listed,costs:state.costs??{},products:state.products,revision:state.revision});
     }
-    return {status:200,body:{...summary,...(owner?{pending,report}:{}),owner,edit,revision:state.revision,listed:state.listed,products:state.products}};
+    return {status:200,body:{...summary,...(owner?{pending,report,costs:state.costs??{}}:{}),owner,edit,revision:state.revision,listed:state.listed,products:state.products}};
   });
 }
 module.exports={provision,access};

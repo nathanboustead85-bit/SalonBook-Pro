@@ -327,6 +327,15 @@ def premium_controls(browser, width, height):
             body = route.request.post_data_json
             assert body["slug"] == slug
             action = body["action"]
+            if action == "report":
+                assert body["from"] == "2026-12-01" and body["to"] == "2026-12-13"
+                return route.fulfill(json={**body, "synthetic": True, "verified": False, "currency": "GBP",
+                    "appointments": 2550, "shopReceipts": 3600, "receipts": 6150, "sales": 5600,
+                    "matched": 3600, "profit": 1160, "methods": {"cash": 2550, "square": 3600},
+                    "unmatched": [{"day":"2026-12-13","ref":"c224ea1b","amount":2000}],
+                    "items": [{"name":"=Oil","units":2,"sales":2000,"cost":840,"profit":1160,"missing":0},
+                              {"name":"Care","units":3,"sales":3600,"cost":3600,"profit":0,"missing":0}],
+                    "days": [{"day":"2026-12-13","sales":5600,"receipts":6150}]})
             sale = dict(source="a"*64, label="Order 4231abcd", kind="shop", amount=3600, version=0)
             if action == "record":
                 assert body["amount"] == 3600 and body["method"] == "square" and body["version"] == 0
@@ -397,6 +406,23 @@ def premium_controls(browser, width, height):
     page.click("#manualRows button")
     expect(page.locator("#manualTotal")).to_have_text("£0.00")
     expect(page.locator("#manualRows")).to_contain_text("Voided")
+    page.fill("#financialFrom", "2026-12-01")
+    page.fill("#financialTo", "2026-11-30")
+    page.click("#financeForm button")
+    expect(page.locator("#financeStatus")).to_contain_text("end date")
+    page.fill("#financialTo", "2026-12-13")
+    page.click("#financeForm button")
+    expect(page.locator("#financeStats")).to_contain_text("£61.50")
+    expect(page.locator("#financeLines")).to_contain_text("£11.60")
+    layout(page, width)
+    page.locator("#finance").screenshot(path=out / f"finance-{width}.png")
+    with page.expect_download() as export:
+        page.click("#financeDownload")
+    csv = export.value.path().read_text()
+    assert "'=Oil" in csv and "£61.50" in csv and "c224ea1b" in csv
+    assert '",2,20,8.4,11.6' in csv and "13 Dec 2026" in page.locator("#financeStatus").inner_text()
+    page.fill("#financialTo", "2026-12-15")
+    expect(page.locator("#financeDownload")).to_be_hidden()
     page.click("#logout")
     expect(page.locator("#premium")).to_be_hidden()
     expect(page.locator("#manualRows")).to_be_empty()

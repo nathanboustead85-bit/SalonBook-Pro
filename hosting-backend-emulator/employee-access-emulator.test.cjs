@@ -368,12 +368,46 @@ test('customer booking and employee calendar enforce independent identities and 
         const totals=await payments(owner,200,cash);
         assert.deepEqual(totals.byKind,{appointment:2550,shop:3600});
         assert.equal(totals.total,6150);
+        const report={action:'report',from:'',to:''};
+        await payments(other,403,report);
+        await payments(staff,403,report);
+        await payments(owner,400,{...report,from:'2026-02-30'});
+        await payments(owner,400,{...report,from:'2026-12-13',to:'2026-12-12'});
+        const figures=await payments(owner,200,report);
+        assert.equal(figures.receipts,6150);
+        assert.equal(figures.sales,3600);
+        assert.equal(figures.matched,3600);
+        assert.equal(figures.profit,null);
+        assert.equal(figures.items[0].missing,3);
+        assert.deepEqual(figures.unmatched,[]);
+        assert.equal((await payments(other,200,{...report,slug:second})).sales,0);
+        assert.equal((await payments(owner,200,{...report,to:'2000-01-01'})).receipts,0);
         assert.equal((await shop(owner,200)).report.sales,3600);
         assert.equal((await visit.get()).data().status,'confirmed');
       }
       await shop(owner,200,{...publish,revision:7,listed:false});
       await shop(buyer,404,basket);
       await request(preview,owner.token,404);
+      {
+        const oil={...product,id:'oil',name:'Oil',stock:5,price:1000};
+        const create={...add,product:oil,revision:8,unitCost:420};
+        await shop(owner,400,{...create,unitCost:-1});
+        await shop(owner,200,create);
+        await shop(owner,200,{...publish,revision:9});
+        assert.equal((await request(preview,owner.token,200)).products.find(p=>p.id==='oil').unitCost,undefined);
+        const sale=await shop(buyer,200,{...basket,key:require('node:crypto').randomUUID(),
+          items:[{id:'oil',quantity:2,price:1000}]});
+        await shop(owner,200,{...create,revision:11,product:{...oil,stock:3},unitCost:900});
+        await shop(owner,200,{...cancel,id:sale.id,revision:12,status:'fulfilled'});
+        const figures=await request('manual-payments',owner.token,200,{slug,action:'report',from:'',to:''});
+        assert.equal(figures.items.find(p=>p.id==='oil').profit,1160);
+        assert.equal(figures.unmatched.length,1);
+        assert.equal(figures.sales,5600);
+        assert.equal(figures.receipts,6150);
+        assert.equal(figures.matched,3600);
+        assert.equal((await shop(buyer,200,history)).history.find(o=>o.id===sale.id).costs,undefined);
+        await shop(owner,200,{...publish,revision:13,listed:false});
+      }
     }
     const customer = await createIdentity('customer');
     const employee = await createIdentity('employee', slug);
@@ -629,4 +663,19 @@ test('only confirmed conflicts replace an ambiguous transaction failure',async()
     await assert.rejects(confirmConflict(db,async()=>({status}),error),e=>e===error);
   await assert.rejects(confirmConflict(db,tx=>tx.set('x'),error),e=>e===error);
   assert.equal(writes,0);
+});
+
+test('London dates, voids, negative margins and receipts outside the fulfilment range',()=>{
+  const {report}=require('./financial-report.cjs');
+  const at=Date.parse('2026-07-01T23:30:00Z');
+  const order={status:'fulfilled',resolvedAt:at,source:'id',total:150,
+    lines:[{id:'x',name:'Test',price:150,quantity:1}],costs:{p_x:180}};
+  const entries=[{active:true,source:'id',kind:'shop',at:at+86400000,amount:150,method:'cash'},
+    {active:false,source:'old',kind:'appointment',at,amount:50,method:'cash'}];
+  const r=report([order],entries,'2026-07-02','2026-07-02');
+  assert.equal(r.sales,150);
+  assert.equal(r.matched,150);
+  assert.equal(r.receipts,0);
+  assert.equal(r.profit,-30);
+  assert.equal(report([order],entries,'2026-07-03','2026-07-03').receipts,150);
 });
