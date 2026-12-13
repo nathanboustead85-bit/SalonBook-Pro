@@ -37,6 +37,15 @@ main button:disabled{color:#465f5e;background:#e2eeec}
 #billHistory details{width:100%;border-radius:10px;background:#f1f8f7;padding:0 12px}
 #billHistory summary{cursor:pointer;color:#005550;padding:11px 0;font-weight:600}
 #billHistory details p{margin:0 0 10px;font-size:14px}
+#manual{border:1px solid #cbe4e1;border-radius:18px;padding:18px;margin:18px 0;overflow-wrap:anywhere}
+#manual h3,#manual h4{margin:0;color:#005550}
+#manual p{margin:8px 0}
+#manualSummary{background:#e8f7f4;padding:14px;border-radius:12px;margin:12px 0}
+#manualTotal{display:block;font-size:24px;color:#005550}
+#manual ul{list-style:none;padding:0}
+#manual li{border-top:1px solid #cbe4e1;padding:12px 0}
+#manual summary{cursor:pointer;font-weight:600;color:#006c66;padding:10px 0}
+#manual button{margin:6px 0}
 </style><main><h1>Test business setup</h1><p>Isolated emulator only. No live business or booking link is created.</p><label>Test email <input id="email" type="email"></label><label>Password <input id="password" type="password"></label><button id="login">Sign in</button><button id="logout" disabled>Sign out</button><label>Business name <input id="name" maxlength="80" disabled></label><section id="arrangement">
 <h2><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="3"/><path d="M2 10h20M6 15h5"/></svg>Customer payments</h2>
 <p><strong>Your business. Your money. Your choice.</strong></p>
@@ -72,7 +81,21 @@ main button:disabled{color:#465f5e;background:#e2eeec}
 <div id="billConfirm" hidden><p id="billQuestion"></p>
 <button id="billYes">Confirm cancellation</button>
 <button id="billNo" class="secondary">Keep subscription</button></div>
-</div></section><section id="shopTools" hidden>
+</div></section><section id="manual">
+<h3>Manual payments</h3>
+<p>Practice records only. No money moves. These entries are unverified and may overlap with shop sales.</p>
+<button id="manualOpen">View payment records</button>
+<p id="manualStatus" role="status"></p>
+<div id="manualBody" hidden>
+<div id="manualSummary">Recorded receipts · All time<strong id="manualTotal"></strong>
+<p id="manualKinds"></p><p id="manualMethods"></p></div>
+<form id="manualForm" hidden>
+<label>Appointment or order<select id="manualSale" required></select></label>
+<label>Payment method<select id="manualMethod" required></select></label>
+<label>Amount received (£)<input type="number" id="manualAmount" min="0.01" max="999999.99" step="0.01" required></label>
+<button>Record payment</button></form>
+<h4>Payment records</h4><ul id="manualRows"></ul></div></section>
+<section id="shopTools" hidden>
 <h3>My Boustio Shop</h3><p>Isolated catalogue only. No real sales or payments.</p>
 <button id="visibility">Enable shop preview</button> <a id="shopLink" hidden>View my shop</a>
 <h4 id="shop-financials">Shop financials · All time</h4>
@@ -164,6 +187,7 @@ $('productForm').onsubmit=e=>{
 };
 let billingSlug='',billingGeneration=0,billing=null;
 function resetBilling(){
+  resetManual();
   billingGeneration++;billingSlug='';billing=null;
   $('premium').hidden=true;$('billingBody').hidden=true;$('billConfirm').hidden=true;
   $('billOpen').disabled=false;$('billOpen').textContent='Manage practice subscription';
@@ -255,4 +279,79 @@ $('billChange').onclick=()=>{
 };
 $('billNo').onclick=()=>{$('billConfirm').hidden=true;$('billChange').focus();};
 $('billYes').onclick=()=>bill('cancel');
+let manualSeq=0;
+function resetManual(){
+  manualSeq++;
+  $('manualOpen').disabled=false;$('manualOpen').textContent='View payment records';
+  $('manualBody').hidden=true;$('manualStatus').textContent='';
+  for(const id of ['manualSale','manualMethod','manualRows','manualTotal','manualKinds','manualMethods'])$(id).replaceChildren();
+  $('manualForm').reset();$('manualForm').onsubmit=null;$('manualSale').onchange=null;
+}
+function renderManual(data){
+  const money=n=>'£'+(n/100).toFixed(2);
+  const methods=Array.from($('preference').options).filter(o=>o.value!=='later');
+  const names=Object.fromEntries(methods.map(o=>[o.value,o.text]));
+  $('manualTotal').textContent=money(data.total);
+  $('manualKinds').textContent='Appointments '+money(data.byKind.appointment)+' · Shop '+money(data.byKind.shop);
+  $('manualMethods').textContent=Object.entries(data.byMethod).map(([key,n])=>names[key]+' '+money(n)).join(' · ');
+  $('manualMethod').replaceChildren(new Option('Select a method',''),...methods.map(o=>o.cloneNode(true)));
+  $('manualSale').replaceChildren(new Option('Select a sale',''),...data.choices.map(s=>new Option(s.label,s.source)));
+  const selected=()=>data.choices.find(s=>s.source===$('manualSale').value);
+  $('manualSale').onchange=()=>{
+    const amount=selected()?.amount;
+    $('manualAmount').readOnly=amount!=null;
+    $('manualAmount').value=amount==null?'':(amount/100).toFixed(2);
+  };
+  $('manualSale').onchange();
+  $('manualForm').hidden=!data.write||!data.choices.length;
+  $('manualForm').onsubmit=e=>{
+    e.preventDefault();
+    const sale=selected();
+    if(sale)manualRequest({action:'record',source:sale.source,version:sale.version,
+      amount:Math.round(Number($('manualAmount').value)*100),method:$('manualMethod').value});
+  };
+  $('manualRows').replaceChildren();
+  const reasons={wrong_amount:'Wrong amount',wrong_method:'Wrong method',wrong_sale:'Wrong sale',duplicate:'Duplicate'};
+  for(const row of data.rows){
+    const li=document.createElement('li');
+    li.textContent=row.label+' · '+money(row.amount)+' · '+names[row.method]+' · '+
+      new Date(row.at).toLocaleString('en-GB',{timeZone:'Europe/London'})+' UK'+(row.active?'':' · Voided · '+reasons[row.reason]);
+    if(data.owner&&row.active){
+      const details=document.createElement('details'),caption=document.createElement('summary');
+      caption.textContent='Correct entry';
+      const note=document.createElement('p'),reason=document.createElement('select'),button=document.createElement('button');
+      note.textContent='Void this entry, then record the correct payment. This does not issue a refund.';
+      reason.setAttribute('aria-label','Reason for correction');
+      reason.append(new Option('Select reason',''),...Object.entries(reasons).map(([key,label])=>new Option(label,key)));
+      button.textContent='Confirm void';button.disabled=true;reason.onchange=()=>button.disabled=!reason.value;
+      button.onclick=()=>manualRequest({action:'void',source:row.source,version:row.version,reason:reason.value});
+      details.append(caption,note,reason,button);li.append(details);
+    }
+    $('manualRows').append(li);
+  }
+  if(!data.rows.length)$('manualRows').textContent='No manual payments recorded.';
+  $('manualBody').hidden=false;
+}
+async function manualRequest(fields={action:'read'}){
+  if(!local||!token||!billingSlug||!completed||$('manualOpen').disabled)return;
+  if(Date.now()>=expiry){clear();return;}
+  const seq=++manualSeq,slug=billingSlug;
+  $('manualBody').hidden=true;$('manualOpen').disabled=true;$('manualStatus').textContent='Checking records…';
+  try{
+    const response=await fetch('/api/manual-payments',{method:'POST',cache:'no-store',redirect:'error',
+      headers:{Authorization:'Bearer '+token,'X-Boustio-Synthetic':'emulator-test','Content-Type':'application/json'},
+      body:JSON.stringify({slug,...fields}),signal:AbortSignal.timeout(10000)});
+    if(seq!==manualSeq)return;
+    if(response.status===401){clear();return;}
+    if(!response.ok)throw Error();
+    const data=await response.json();
+    if(seq!==manualSeq)return;
+    if(Date.now()>=expiry){clear();return;}
+    if(data.slug!==slug||data.synthetic!==true||data.verified!==false||data.currency!=='GBP')throw Error();
+    renderManual(data);
+    $('manualStatus').textContent=fields.action==='void'?'Entry voided. History retained.':fields.action==='record'?'Payment recorded.':'';
+  }catch{if(seq===manualSeq)$('manualStatus').textContent='Records unconfirmed. Refresh before trying again.';}
+  finally{if(seq===manualSeq){$('manualOpen').disabled=false;$('manualOpen').textContent='Refresh payment records';}}
+}
+$('manualOpen').onclick=()=>manualRequest();
 </script></html>

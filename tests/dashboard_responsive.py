@@ -323,6 +323,23 @@ def premium_controls(browser, width, height):
             return route.fulfill(json=dict(appointments=[], synthetic=True, acceptingBookings=False))
         if url == base + "/api/business-shop?slug=" + slug:
             return route.fulfill(status=403, json={"error": "Unavailable"})
+        if url == base + "/api/manual-payments":
+            body = route.request.post_data_json
+            assert body["slug"] == slug
+            action = body["action"]
+            sale = dict(source="a"*64, label="Order 4231abcd", kind="shop", amount=3600, version=0)
+            if action == "record":
+                assert body["amount"] == 3600 and body["method"] == "square" and body["version"] == 0
+            if action == "void":
+                assert body["reason"] == "wrong_method" and body["version"] == 1
+            active = action == "record"
+            total = 3600 if active else 0
+            row = {**sale, "active": active, "version": 1 if active else 2, "method": "square",
+                   "at": 1799000000000, "reason": "wrong_method"}
+            return route.fulfill(json=dict(slug=slug, synthetic=True, verified=False, currency="GBP",
+                owner=True, write=True, choices=[] if active else [sale], total=total,
+                rows=[] if action == "read" else [row], byKind=dict(appointment=0, shop=total),
+                byMethod={"square": total} if active else {}))
         if url == base + "/api/premium-billing":
             body = route.request.post_data_json
             action = body["action"]
@@ -364,8 +381,25 @@ def premium_controls(browser, width, height):
     page.click("#billChange")
     expect(page.locator("#billState")).to_have_text("Free trial")
     assert actions == ["overview", "recover", "cancel", "resume"]
+    page.click("#manualOpen")
+    page.select_option("#manualSale", "a"*64)
+    page.select_option("#manualMethod", "square")
+    expect(page.locator("#manualAmount")).to_have_value("36.00")
+    assert page.locator("#manualAmount").evaluate("e => e.readOnly")
+    layout(page, width)
+    page.locator("#manual").screenshot(path=out / f"manual-{width}.png")
+    page.click("#manualForm button")
+    expect(page.locator("#manualTotal")).to_have_text("£36.00")
+    page.click("#manualRows summary")
+    expect(page.locator("#manualRows button")).to_be_disabled()
+    page.select_option("#manualRows select", "wrong_method")
+    layout(page, width)
+    page.click("#manualRows button")
+    expect(page.locator("#manualTotal")).to_have_text("£0.00")
+    expect(page.locator("#manualRows")).to_contain_text("Voided")
     page.click("#logout")
     expect(page.locator("#premium")).to_be_hidden()
+    expect(page.locator("#manualRows")).to_be_empty()
     expect(page.locator("#billHistory")).to_be_empty()
     page.close()
 

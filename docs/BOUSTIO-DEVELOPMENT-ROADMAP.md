@@ -30,3 +30,9 @@ In the local business setup dashboard, choose **Manage practice subscription**. 
 The internal emulator clock advances one settled invoice at a time. The calendar anchor is the original trial end in UTC. Short months clamp to their last day without changing later anniversaries. Cancellation blocks the next cycle. Unresolved invoices pause advancement. Only verified test settlement closes a recovery request. The owner view groups activity by cycle and displays the latest state for each invoice. Test activity timestamps reflect processing time, separate from the simulated cycle date.
 
 No background scheduler, real payment collection, entitlement extension, Stripe sandbox delivery or live credentials are involved. Provider test clocks, automatic retries and reconciliation against actual Stripe invoices are still required.
+
+## Manual receipts · 13 December 2026
+
+The test business dashboard records a single current receipt per confirmed appointment or fulfilled practice order. The server checks order totals. Appointment amounts are manually attested because preview services lack agreed prices. External methods are unverified. No collection, provider call or refund occurs. Do not add these totals to sales as the underlying transactions can overlap.
+
+Owners can void an entry with a reason and re-enter it. The private revision history preserves the actor, method, amount and timestamp. Employee API access requires active membership and PAYMENTS_READ, with PAYMENTS_RECORD for recording. Corrections are owner-only. The preview fails closed above 500 documents in any input collection. Pagination, split payments, partial refunds and provider settlement matching remain outstanding.
