@@ -103,6 +103,8 @@ test('customer booking and employee calendar enforce independent identities and 
         assert.equal((await doc.get()).exists,false);
         await submit('required:0:6500:1625',201);
         await submit('required:0:6500:1625',200);
+        const recovered=await request('synthetic-booking',customer.token,200,input);
+        assert.equal(recovered.id,doc.id);
         await submit('full:0:6500:1625',409);
         assert.equal((await doc.get()).data().checkout.selectedMinor,1625);
         await doc.delete();
