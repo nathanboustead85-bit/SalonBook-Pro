@@ -237,3 +237,101 @@ test('Persistent simulation refuses missing, replaced, cross-account and corrupt
   assert.throws(()=>app.report(owner,'connect'));
   assert.throws(()=>open());
 });
+
+function notification(id,intent='pi_shop',paid=true){
+  return {id,account:'acct_A',type:paid?'payment_intent.succeeded':'payment_intent.payment_failed',
+    data:{object:{id:intent,metadata:{reference:'sale'},currency:'gbp',amount:2499,
+      status:paid?'succeeded':'requires_payment_method',amount_received:paid?2499:0}}};
+}
+
+test('Early Connect delivery survives restart but only the matching bound intent settles once',t=>{
+  const {open,deliver}=diskFixture(t);
+  const app=open(true);
+  const paid=notification('evt_paid');
+  assert.throws(()=>deliver(app,paid));
+  app.prepare(owner,snapshot);
+  assert.throws(()=>deliver(app,{...paid,account:'acct_B'}));
+  assert.throws(()=>deliver(app,{...paid,data:{object:{...paid.data.object,amount:1}}}));
+  assert.equal(deliver(app,notification('evt_other','pi_other')),'queued');
+  assert.equal(deliver(app,notification('evt_failed','pi_shop',false)),'queued');
+  assert.equal(deliver(app,paid),'queued');
+  const next=open();
+  assert.equal(deliver(next,paid),'duplicate');
+  assert.throws(()=>deliver(next,notification('evt_paid','pi_other')));
+  assert.throws(()=>next.bind({...staff,grants:[]},'sale','pi_shop'));
+  assert.equal(next.report(owner,'connect').awaitingBinding,3);
+  assert.equal(next.report(owner,'connect').paidMinor,0);
+  assert.throws(()=>next.refund(owner,'sale'));
+  next.bind(owner,'sale','pi_shop');
+  app.bind(owner,'sale','pi_shop');
+  assert.equal(deliver(app,paid),'duplicate');
+  const report=open().report(owner,'connect');
+  assert.equal(report.awaitingBinding,0);
+  assert.equal(report.paidMinor,2499);
+  assert.deepEqual(report.history.slice(-3).map(x=>x.status),['intent_mismatch','failed','paid']);
+  assert.equal(report.history.filter(x=>x.status==='paid').length,1);
+  assert.equal(app.report(owner,'billing').paidMinor,0);
+});
+
+test('A delayed failure cannot undo a success or a refund, even when it arrives before binding',()=>{
+  const {app,send}=fixture();
+  app.prepare(owner,snapshot);
+  const paid=notification('evt_shop');
+  assert.throws(()=>send('connect',paid,-301));
+  assert.throws(()=>send('connect',paid,0,'billing'));
+  assert.equal(send('connect',paid),'queued');
+  assert.equal(send('connect',notification('evt_failed','pi_shop',false)),'queued');
+  app.bind(owner,'sale','pi_shop');
+  assert.equal(app.report(owner,'connect').paidMinor,2499);
+  const refund=app.refund(owner,'sale');
+  assert.equal(send('connect',{id:'evt_re',type:'refund.updated',account:'acct_A',data:{object:{
+    id:'re_shop',payment_intent:'pi_shop',metadata:refund.metadata,amount:2499,currency:'gbp',status:'succeeded'}}}),'refunded');
+  const late=notification('evt_late','pi_shop',false);
+  assert.equal(send('connect',late),'superseded');
+  assert.equal(send('connect',late),'duplicate');
+  assert.equal(app.report(owner,'connect').refundedMinor,2499);
+  assert.equal(app.report(owner,'connect').netBeforeFeesMinor,0);
+});
+
+test('Early delivery limit rejects overflow without consuming the event ID',()=>{
+  const {app,send}=fixture();
+  app.prepare(owner,snapshot);
+  for(let n=0;n<32;n++)assert.equal(send('connect',notification('evt_'+n,'pi_other')),'queued');
+  const paid=notification('evt_valid');
+  assert.throws(()=>send('connect',paid));
+  app.bind(owner,'sale','pi_shop');
+  assert.equal(app.report(owner,'connect').paidMinor,0);
+  assert.equal(send('connect',paid),'paid');
+});
+
+test('Shop snapshot reconciliation uses scoped order IDs and never assumes fulfilment means paid',t=>{
+  const {open,deliver}=diskFixture(t);
+  const app=open(true);
+  const order={id:'a'.repeat(64),businessId:'A',status:'pending',total:2499,
+    customer:'private',lines:[{id:'care',price:833,quantity:3}]};
+  const read=(patch={})=>app.reconcileShop(owner,{...order,...patch});
+  assert.equal(read().review,'unmatched');
+  assert.equal(read({status:'fulfilled'}).review,'fulfilled_without_payment');
+  assert.throws(()=>read({businessId:'B'}));
+  assert.throws(()=>app.reconcileShop(staff,order));
+  assert.throws(()=>app.prepareShop(owner,{...order,total:1}));
+  assert.throws(()=>app.prepareShop(owner,{...order,status:'cancelled'}));
+  const request=app.prepareShop(staff,order);
+  assert.deepEqual(open().prepareShop(staff,order),request);
+  assert.equal(request.stripeAccount,'acct_A');
+  const {source}=read();
+  assert.equal(source,require('node:crypto').createHash('sha256').update('A:order:'+order.id).digest('hex'));
+  const event=notification('evt_order');
+  event.data.object.metadata.reference=source;
+  assert.equal(deliver(app,event),'queued');
+  assert.equal(read().review,'awaiting_binding');
+  open().bind(owner,source,'pi_shop');
+  assert.equal(read({status:'fulfilled'}).review,'paid');
+  assert.equal(read({status:'cancelled'}).review,'cancelled_with_funds');
+  assert.equal(read({total:100,lines:[{id:'care',price:100,quantity:1}]}).review,'amount_mismatch');
+  assert.equal(read({id:'b'.repeat(64)}).paidMinor,0);
+  assert.equal(JSON.stringify(read()).includes('private'),false);
+  app.refund(owner,source,'partial',500);
+  assert.equal(read().review,'refund_pending');
+  assert.equal(read().netBeforeFeesMinor,2499);
+});

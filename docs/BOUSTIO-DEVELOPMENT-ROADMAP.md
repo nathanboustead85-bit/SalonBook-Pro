@@ -185,3 +185,9 @@ The in-memory contract permits one outstanding refund per payment. Reuse the ope
 The default simulation remains in memory. The optional persistentSimulation fixture uses Node SQLite with a private local file per synthetic business. Initialise a fresh file explicitly and supply a separate 32-byte integrity key on every open. A transaction saves requests, reservations, audit history, event digests and balances together before returning. Retry with the original operation ID after an interruption. A missing or invalid file requires investigation. Never initialise a replacement as an automatic recovery step.
 
 The fixture authenticates snapshots but does not encrypt them or detect rollback to an older valid copy. Use synthetic data only. This local test does not establish production durability. Provider sandbox deliveries, durable webhook intake for out-of-order events, settlement reconciliation and connection to the shop order ledger remain outstanding.
+
+### Early Connect events and shop order review
+
+For a prepared payment awaiting an intent ID, the simulator accepts up to 32 verified Connect payment outcomes. The SQLite option retains these across restarts. Binding the exact intent applies matching outcomes once. Mismatches and superseded failures remain in the audit history. An unknown reference or full queue rejects delivery for retry. The simulation does not queue unknown payments, refunds or Billing notifications.
+
+Use prepareShop and reconcileShop only with trusted synthetic order snapshots including the parent business ID and document ID. The fixture recalculates line totals and uses the existing business-specific order reference. Review amount mismatches, pending refunds, cancelled orders with funds and fulfilled orders lacking simulated receipts. No order, stock or manual payment record changes. Reading Firestore directly, receiving real Stripe sandbox events and matching settlement fees remain outstanding.

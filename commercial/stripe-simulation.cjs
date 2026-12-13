@@ -84,6 +84,44 @@ function engine({businessId,owner,account,customer,billingSecret,connectSecret,c
     record(lane,id,'pending',actor.uid);
     return request;
   }
+  // Trusted practiceOrders document snapshots only. Use the manual report's scoped source ID.
+  function shopSource(order){
+    check(order?.businessId===businessId&&typeof order.id==='string'&&/^[a-f0-9]{64}$/.test(order.id));
+    check(['pending','fulfilled','cancelled'].includes(order.status));
+    check(Number.isSafeInteger(order.total)&&order.total>0&&Array.isArray(order.lines)&&
+      order.lines.length>0&&order.lines.length<=20);
+    let sum=0;
+    const products=new Set();
+    for(const line of order.lines){
+      check(valid(line.id)&&!products.has(line.id)&&Number.isSafeInteger(line.quantity)&&
+        line.quantity>0&&line.quantity<=99&&Number.isSafeInteger(line.price)&&line.price>0);
+      products.add(line.id);
+      sum+=line.price*line.quantity;
+    }
+    check(sum===order.total);
+    return hash(businessId+':order:'+order.id);
+  }
+  function prepareShop(actor,order){
+    authorise(actor,'PAYMENTS_CREATE');
+    const id=shopSource(order);
+    check(order.status==='pending');
+    return prepare(actor,{businessId,id,kind:'shop',amountMinor:order.total});
+  }
+  function reconcileShop(actor,order){
+    authorise(actor,'PAYMENTS_READ');
+    const source=shopSource(order);
+    const job=jobs.get('connect:'+source);
+    check(!job||job.kind==='shop');
+    const paid=job&&['paid','refunded','partially_refunded'].includes(job.status)?job.amountMinor:0;
+    const refunded=job?.refunded??0;
+    const review=job&&job.amountMinor!==order.total?'amount_mismatch':
+      job?.pendingRefund?'refund_pending':
+      order.status==='cancelled'&&paid>refunded?'cancelled_with_funds':
+      order.status==='fulfilled'&&!paid?'fulfilled_without_payment':
+      job?.inbox?.length?'awaiting_binding':job?.status??'unmatched';
+    return {simulation:true,source,review,orderMinor:order.total,paidMinor:paid,
+      refundedMinor:refunded,netBeforeFeesMinor:paid-refunded};
+  }
   function bind(actor,id,intent){
     authorise(actor,'PAYMENTS_CREATE');
     const job=jobs.get('connect:'+id);
@@ -92,6 +130,18 @@ function engine({businessId,owner,account,customer,billingSecret,connectSecret,c
     check(![...jobs.values()].some(j=>j.intent===intent));
     job.intent=intent;
     record('connect',id,'bound',intent);
+    // Only the authorised binding can select which early notifications apply.
+    for(const item of job.inbox??[]){
+      if(item.intent!==intent){
+        record('connect',id,'intent_mismatch',item.eventId);
+      }else if(job.status==='paid'||job.status===item.status){
+        record('connect',id,'superseded',item.eventId);
+      }else{
+        job.status=item.status;
+        record('connect',id,item.status,item.eventId);
+      }
+    }
+    delete job.inbox;
   }
   function receive(lane,raw,header){
     check(['billing','connect'].includes(lane));
@@ -133,8 +183,24 @@ function engine({businessId,owner,account,customer,billingSecret,connectSecret,c
       if(status==='paid')check(obj.paid===true&&obj.amount_paid===job.amountMinor);
       else check(obj.paid===false);
     }else{
-      check(job.intent&&job.intent===obj.id&&obj.amount===job.amountMinor);
+      check(obj.id.startsWith('pi_')&&obj.amount===job.amountMinor);
       if(status==='paid')check(obj.status==='succeeded'&&obj.amount_received===job.amountMinor);
+      else check(obj.status==='requires_payment_method'&&obj.amount_received===0);
+      if(!job.intent){
+        // Verify at receipt time. Persist only the decision inputs alongside the digest.
+        const inbox=job.inbox??=[];
+        check(inbox.length<32);
+        inbox.push({eventId:e.id,intent:obj.id,status});
+        seen.set(key,digest);
+        record(lane,id,'awaiting_binding',e.id);
+        return 'queued';
+      }
+      check(job.intent===obj.id);
+      if(status==='failed'&&job.status!=='pending'){
+        seen.set(key,digest);
+        record(lane,id,'superseded',e.id);
+        return 'superseded';
+      }
     }
     check(job.status==='pending'||(job.status==='failed'&&status==='paid'));
     job.status=status;
@@ -171,15 +237,16 @@ function engine({businessId,owner,account,customer,billingSecret,connectSecret,c
     check(['billing','connect'].includes(lane));
     authorise(actor,lane==='billing'?'billing':'PAYMENTS_READ');
     const history=audit.filter(entry=>entry.lane===lane);
-    let paidMinor=0,refundedMinor=0,pendingRefundMinor=0;
+    let paidMinor=0,refundedMinor=0,pendingRefundMinor=0,awaitingBinding=0;
     for(const [key,job] of jobs)if(key.startsWith(lane+':')){
       if(['paid','partially_refunded','refunded'].includes(job.status))paidMinor+=job.amountMinor;
       refundedMinor+=job.refunded??0;
       pendingRefundMinor+=job.pendingRefund?.amount??0;
+      awaitingBinding+=job.inbox?.length??0;
     }
-    return {history,paidMinor,refundedMinor,...(lane==='connect'?{pendingRefundMinor,refundableMinor:paidMinor-refundedMinor-pendingRefundMinor}:{}),netBeforeFeesMinor:paidMinor-refundedMinor};
+    return {history,paidMinor,refundedMinor,...(lane==='connect'?{awaitingBinding,pendingRefundMinor,refundableMinor:paidMinor-refundedMinor-pendingRefundMinor}:{}),netBeforeFeesMinor:paidMinor-refundedMinor};
   }
-  return {billing,prepare,bind,receive,refund,report};
+  return {billing,prepare,prepareShop,reconcileShop,bind,receive,refund,report};
 }
 // One private SQLite file per synthetic tenant. Only initialise a new file explicitly.
 // The MAC authenticates the tenant and state before deserialisation. No event bodies,
@@ -231,7 +298,7 @@ function persistentSimulation(options,file,storageKey,{create=false}={}){
     }
   }
   const api={close(){db.close();key.fill(0);}};
-  for(const method of ['billing','prepare','bind','receive','refund','report']){
+  for(const method of ['billing','prepare','prepareShop','reconcileShop','bind','receive','refund','report']){
     api[method]=(...args)=>run(method,args);
   }
   return api;
