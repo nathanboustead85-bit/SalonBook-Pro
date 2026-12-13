@@ -207,3 +207,9 @@ The emulator report and CSV show simulated shop settlements by UK fulfilment dat
 Use prepareAppointment and reconcileAppointment with trusted synthetic appointment terms in GBP pennies. The balance request covers the full service price or the remainder after a confirmed deposit. Retry an unresolved deposit with the same reference before opening a balance request. A failed intent can still succeed. A change to the agreed price or deposit requires separate review.
 
 For this fixture, a single optional tip follows full service payment. Service refunds flag review without automatically reopening a debt. Tip refunds leave service income unchanged. Cancelled appointments show no collectible balance and require review. These are provisional simulation decisions. No booking price is inferred from a manual receipt. Database-backed booking terms, hosted checkout, customer tip selection and provider sandbox verification remain outstanding.
+
+### Owner appointment payment reviews
+
+In the emulator, provision private synthetic price and deposit terms against the exact booking version. The owner-authorised review saves a payment snapshot without changing the appointment. Refresh reviews after payment changes. A changed appointment requires fresh terms and a new review. Do not reuse appointment IDs for different customers.
+
+The dashboard and CSV group confirmed and cancelled bookings by scheduled date. Figures cover reviewed bookings only. Missing or stale reviews are excluded. Pending or failed attempts, cancellations and service refunds require review. Tips and service refunds are separate. Outstanding amounts exclude manual receipts and do not authorise collection. No totals are added to income. Automated review refresh, real booking terms and provider verification remain open.

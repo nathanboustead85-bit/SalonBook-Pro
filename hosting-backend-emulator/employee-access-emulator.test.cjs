@@ -562,8 +562,25 @@ test('customer booking and employee calendar enforce independent identities and 
           deliver('evt_paid','payment_intent.succeeded',{id:'pi_report',status:'succeeded',amount_received:3600});
           deliver('evt_net','fixture.shop_statement',{id:'txn_report',payment_intent:'pi_report',refunded:0,fee:74,net:3526});
           await check();
+          const {reviewAppointment}=require('./shop-reconciliation.cjs');
+          const review=(who=owner)=>reviewAppointment(db,auth,sim,who.token,slug,imported.id);
+          await assert.rejects(review());
+          const terms=ref.collection('practiceBookingTerms').doc(imported.id);
+          const visit={id:imported.id,businessId:slug,synthetic:true,status:'confirmed',totalMinor:6500,depositMinor:1500};
+          await terms.create({appointment:visit.id,businessId:slug,version:imported.updateTime,totalMinor:6500,depositMinor:1500});
+          await assert.rejects(review(staff));
+          await assert.rejects(review(other));
+          const deposit=sim.prepareAppointment(actor,visit,'deposit');
+          sim.bind(actor,deposit.reference,'pi_visit');
+          deliver('evt_visit','payment_intent.succeeded',{id:'pi_visit',status:'succeeded',amount:1500,
+            amount_received:1500,metadata:{reference:deposit.reference}});
+          await review();
         }
         const figures=await payments(owner,200,report);
+        assert.equal(figures.appointmentPayments.deposit,1500);
+        assert.equal(figures.appointmentPayments.outstanding,5000);
+        assert.equal(figures.appointmentPayments.matched,1);
+        assert.equal((await payments(other,200,{...report,slug:second})).appointmentPayments.matched,0);
         assert.equal(figures.settlements.net,3526);
         assert.equal(figures.settlements.fees,74);
         assert.equal((await payments(other,200,{...report,slug:second})).settlements.matched,0);
@@ -1332,4 +1349,19 @@ test('Settlement totals require complete snapshots and UK fulfilment dates',()=>
   assert.equal(read({},[order,{...order,source:'b'}]).fees,null);
   assert.equal(read({},[{...order,status:'cancelled'}]).orders,0);
   assert.equal(read({},[{...order,resolvedAt:order.resolvedAt-3600000}]).orders,0);
+});
+
+test('Appointment reviews exclude changed bookings and separate tips, refunds and outstanding service amounts',()=>{
+  const {appointmentPayments}=require('./financial-report.cjs');
+  const visit={synthetic:true,status:'confirmed',date:'2026-12-02',source:'a',version:{isEqual:v=>v===1}};
+  const r={simulation:true,source:'a',version:1,checkedAt:1,total:6500,deposit:1500,balance:5000,
+    refunds:500,tips:200,outstanding:0,review:true};
+  const read=(patch={},v=visit)=>appointmentPayments([v],new Map([['a',{...r,...patch}]]),'2026-12-02','2026-12-02');
+  assert.equal(read().tips,200);
+  assert.equal(read().refunds,500);
+  assert.equal(read().outstanding,0);
+  assert.equal(read().review,1);
+  for(const patch of [{version:2},{source:'other'},{outstanding:500},{refunds:6600}])
+    assert.equal(read(patch).deposit,null);
+  assert.equal(read({}, {...visit,date:'2026-12-03'}).bookings,0);
 });

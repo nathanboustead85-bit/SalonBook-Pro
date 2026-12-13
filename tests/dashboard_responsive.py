@@ -394,6 +394,8 @@ def premium_controls(browser, width, height):
                                   "priorFrom":f"2026-11-{18+i}","priorTo":f"2026-11-{min(19+i,30)}",
                                   "sales":5600 if i==12 else 0,"prior":4000 if i==6 else 0}
                                  for i in range(0,13,2)]},
+                    "appointmentPayments":dict(bookings=3,matched=2,review=1,deposit=3000,balance=5000,refunds=500,
+                        tips=700,outstanding=5000,oldest=1797163200000) if statements_complete else dict(bookings=3,matched=0,review=0),
                     "settlements":dict(orders=2,matched=2,gross=5600,refunds=500,fees=114,net=4986,oldest=1797163200000)
                         if statements_complete else dict(orders=2,matched=1,gross=None,refunds=None,fees=None,net=None,oldest=None),
                     "appointments": 2550, "shopReceipts": 3600, "receipts": 6150, "sales": 5600,
@@ -722,6 +724,10 @@ def premium_controls(browser, width, height):
     page.select_option("#vatRate", "20")
     page.click("#financeForm button")
     expect(page.locator("#financeStats")).to_contain_text("£61.50")
+    expect(page.locator("#bookingPayments")).to_contain_text("2 of 3 bookings reviewed")
+    expect(page.locator("#bookingPayments")).to_contain_text("£7.00")
+    expect(page.locator("#bookingPayments dd").last).to_have_text("£50.00")
+    page.locator("#bookingPayments").screenshot(path=out / f"booking-payments-{width}.png")
     expect(page.locator("#settlements")).to_contain_text("£49.86")
     expect(page.locator("#settlements")).to_contain_text("£1.14")
     layout(page,width)
@@ -779,6 +785,7 @@ def premium_controls(browser, width, height):
         page.click("#financeDownload")
     csv = export.value.path().read_text()
     assert '"Net settlement",49.86,"GBP"' in csv
+    assert '"Net tips",7,"GBP"' in csv and '"Outstanding",50,"GBP"' in csv
     assert '"Average order value","GBP",28,40,-12,"GBP"' in csv
     assert '"Shop gross margin","%",20.71,15.25,5.46,"percentage points"' in csv
     assert "'=Cut" in csv and '"Sam",1,25.5,25.5,5.5,20,25.2,0.3' in csv
@@ -796,8 +803,10 @@ def premium_controls(browser, width, height):
     expect(page.locator("#financeStats")).to_contain_text("£23.52")
     expect(page.locator("#settlements")).to_contain_text("Totals unavailable")
     expect(page.locator("#settlements dd")).to_have_count(0)
+    expect(page.locator("#bookingPayments dd")).to_have_count(0)
     page.fill("#financialTo", "2026-12-15")
     expect(page.locator("#settlements")).to_have_count(0)
+    expect(page.locator("#bookingPayments")).to_have_count(0)
     expect(page.locator("#comparison")).to_have_count(0)
     expect(page.locator("#customerInsights")).to_have_count(0)
     expect(page.locator("#performance")).to_have_count(0)

@@ -98,14 +98,15 @@ main button:disabled{color:#465f5e;background:#e2eeec}
 #appointmentActivity summary{padding:12px 0;font-weight:700;color:#005550;cursor:pointer}
 #appointmentActivity select{display:block;width:100%;min-height:44px;margin:8px 0}
 #appointmentActivity details:not([open]) .month{display:none}
-#settlements{margin:18px 0;padding:16px;border:1px solid #b4dfd9;border-radius:16px;color:#064f4c;background:#f5fcfa;overflow-wrap:anywhere}
-#settlements h4{font-size:19px;margin:0}
-#settlements p{margin:8px 0}
-#settlements dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,125px),1fr));gap:8px;margin:14px 0}
-#settlements dl div{background:white;padding:10px;border-radius:10px;border:1px solid #cbe7e2}
-#settlements dl div:last-child{background:#006b65;color:white}
-#settlements dt{font-size:14px}
-#settlements dd{font-size:18px;font-weight:700;margin:4px 0 0}
+:is(#settlements,#bookingPayments){margin:18px 0;padding:16px;border:1px solid #b4dfd9;border-radius:16px;color:#064f4c;background:#f5fcfa;overflow-wrap:anywhere}
+:is(#settlements,#bookingPayments) h4{font-size:19px;margin:0}
+:is(#settlements,#bookingPayments) p{margin:8px 0}
+:is(#settlements,#bookingPayments) dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,125px),1fr));gap:8px;margin:14px 0}
+:is(#settlements,#bookingPayments) dl div{background:white;padding:10px;border-radius:10px;border:1px solid #cbe7e2}
+:is(#settlements,#bookingPayments) dl div:last-child{background:#006b65;color:white}
+:is(#settlements,#bookingPayments) dt{font-size:14px}
+#bookingPayments dl div:last-child{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap}
+:is(#settlements,#bookingPayments) dd{font-size:18px;font-weight:700;margin:4px 0 0}
 #financeLines .month{padding:14px 0;border-bottom:1px solid #d5e7e5}
 .month progress{display:block;width:100%;height:14px;accent-color:#007e75}
 .month progress:last-of-type{accent-color:#52627d}
@@ -747,6 +748,30 @@ function renderReport(data){
   metric('Sales matched to receipts',data.matched);metric('Shop gross profit',data.profit);
   const s=data.summary;
   metric('Operating expenses',s.expenses);metric('Estimated net profit',s.net);
+  if(data.appointmentPayments){
+    const t=data.appointmentPayments,box=document.createElement('section');
+    box.id='bookingPayments';
+    function add(parent,tag,value){
+      const el=document.createElement(tag);el.textContent=value;parent.append(el);return el;
+    }
+    add(box,'h4','Appointment payments');
+    add(box,'p',t.bookings?t.matched+' of '+t.bookings+' bookings reviewed · '+t.review+' flagged':'No bookings in this period.');
+    rows.push([],['Practice appointment payments by booking date'],['Bookings',t.bookings,'Reviewed',t.matched,'Flagged',t.review]);
+    if(t.matched<t.bookings)add(box,'strong','Missing or outdated reviews are excluded.');
+    if(t.matched){
+      const grid=add(box,'dl','');
+      for(const [label,key] of [['Deposits paid','deposit'],['Other service payments','balance'],['Service refunds','refunds'],['Net tips','tips'],['Outstanding','outstanding']]){
+        const cell=add(grid,'div','');
+        add(cell,'dt',label);add(cell,'dd',pounds(t[key]));
+        rows.push([label,t[key]/100,'GBP']);
+      }
+      const stamp=new Date(t.oldest).toLocaleString('en-GB',{timeZone:'Europe/London'});
+      add(box,'p','Oldest review · '+stamp+' UK');
+      rows.push(['Oldest appointment review (UK)',stamp]);
+    }
+    add(box,'p','Practice figures by appointment date. Check manual receipts separately before collecting any balance.');
+    $('financeLines').append(box);
+  }
   if(data.settlements){
     const t=data.settlements,box=document.createElement('section');
     box.id='settlements';

@@ -135,6 +135,9 @@ async function manual(db,actor,body){
       const fulfilled=sales.filter(o=>o.status==='fulfilled');
       const checks=fulfilled.length?await tx.getAll(...fulfilled.map(o=>business.collection('practiceSettlements').doc(o.source))):[];
       result.settlements=finance.settlements(sales,new Map(checks.map(d=>[d.id,d.data()])),body.from,body.to);
+      const booked=customerVisits.map((v,i)=>({...v,version:appointments.docs[i].updateTime}));
+      const snapshots=booked.length?await tx.getAll(...booked.map(v=>business.collection('practiceBookingReviews').doc(v.source))):[];
+      result.appointmentPayments=finance.appointmentPayments(booked,new Map(snapshots.map(d=>[d.id,d.data()])),body.from,body.to);
       result.customers=finance.customerInsights(customerVisits,receipts,sales,result,reportDay);
       return {status:200,body:{synthetic:true,verified:false,slug,currency:'GBP',activity,...result}};
     }
