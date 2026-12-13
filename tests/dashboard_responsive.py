@@ -850,6 +850,7 @@ def subscriber_page(browser, width, height):
     assets = {"/shop/" + slug: "subscriber.html", "/shop/subscriber.mjs": "subscriber.mjs",
               "/shop/shop.css": "shop.css", "/shop/thumbnail.mjs": "thumbnail.mjs"}
     with_photo = False
+    attempts = []
 
     def fixture(route):
         url = route.request.url
@@ -875,7 +876,21 @@ def subscriber_page(browser, width, height):
                     "name": "Sample Cuts", "history": [{"id": "a"*64, "status": "fulfilled", "method": "delivery",
                     "createdAt": 1797000000000, "resolvedAt": 1797000600000, "total": 1200,
                     "lines": [{"name": "Hydrating shampoo", "price": 1200, "quantity": 1}]}]})
-            assert payload["slug"] == slug and payload["action"] == "checkout"
+            assert payload["slug"] == slug
+            attempts.append(payload)
+            if len(attempts) == 1:
+                assert payload["action"] == "checkout"
+                return route.fulfill(status=503, json={})
+            if len(attempts) == 2:
+                assert payload == {**attempts[0], "action": "checkOrder"}
+            elif len(attempts) == 3:
+                assert payload["action"] == "checkout" and payload["key"] != attempts[0]["key"]
+                return route.fulfill(status=503, json={})
+            elif len(attempts) == 4:
+                assert payload == {**attempts[2], "action": "checkOrder"}
+                return route.fulfill(json=dict(slug=slug, synthetic=True, acceptingOrders=False, found=False))
+            else:
+                assert payload == attempts[2]
             assert payload["method"] == "delivery" and "address" not in payload
             assert payload["items"] == [{"id": "care", "price": 1200, "quantity": 1}]
             return route.fulfill(json={"slug": slug, "synthetic": True, "acceptingOrders": False,
@@ -954,7 +969,18 @@ def subscriber_page(browser, width, height):
     page.fill("#email", "buyer@example.test")
     page.fill("#password", "practice")
     page.click("#checkout button")
+    expect(page.locator("#result")).to_contain_text("Order unconfirmed")
+    expect(page.locator("#email")).not_to_be_editable()
+    expect(page.locator("#password")).to_have_value("")
+    expect(page.locator("#orderMethod")).to_be_disabled()
+    expect(page.locator("#lines button")).to_be_disabled()
+    expect(page.locator("article").first.locator("button")).to_be_disabled()
+    layout(page,width)
+    page.locator("#basket").screenshot(path=out / f"order-recovery-{width}.png")
+    page.fill("#password", "practice")
+    page.get_by_text("Check order status", exact=True).click()
     expect(page.locator("#result")).to_contain_text("abc12345")
+    assert len(attempts) == 2
     expect(page.locator("#checkout")).to_be_hidden()
     page.click("#tracking summary")
     page.fill("#lookup input[type=email]", "buyer@example.test")

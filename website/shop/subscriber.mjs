@@ -103,7 +103,8 @@ async function load(){
       card.append(element('h2',item.name),element('p',item.description),element('strong',price),
         element('small',item.inStock?'In stock':'Sold out'))
       const add=element('button','Add to basket')
-      add.disabled=!item.inStock
+      add.dataset.stock=String(item.inStock)
+      add.disabled=!item.inStock||busy||checking
       add.onclick=()=>change(item,1)
       card.append(add)
       return card
@@ -127,9 +128,9 @@ const method=byId('orderMethod')
 const methodLabel=value=>value==='delivery'?'Simulated delivery':'Collection'
 const cart=new Map()
 const pounds=p=>'£'+(p/100).toFixed(2)
-let key=crypto.randomUUID(),busy=false
+let key=crypto.randomUUID(),busy=false,checking=false,checkoutGeneration=0
 function change(item,delta){
-  if(busy)return
+  if(busy||checking)return
   const quantity=(cart.get(item.id)?.quantity||0)+delta
   if(quantity>99||(!cart.has(item.id)&&cart.size>=20))return
   if(quantity)cart.set(item.id,{item,quantity})
@@ -147,12 +148,17 @@ function render(){
     const minus=element('button','− Remove one')
     minus.setAttribute('aria-label','Remove one '+item.name)
     minus.onclick=()=>change(item,-1)
-    minus.disabled=busy
+    minus.disabled=busy||checking
     lines.append(element('p',quantity+' × '+item.name+' · '+pounds(item.price*quantity)),minus)
   }
   byId('total').textContent=cart.size?'Total '+pounds(total):'Your basket is empty.'
   form.hidden=!cart.size
-  method.disabled=busy
+  for(const button of list.querySelectorAll('button[data-stock]')){
+    button.disabled=busy||checking||button.dataset.stock!=='true'
+  }
+  method.disabled=busy||checking
+  byId('email').readOnly=busy||checking
+  form.querySelector('button').textContent=checking?'Check order status':'Place practice order'
   form.querySelector('button').disabled=busy
 }
 async function post(url,body,headers={}){
@@ -162,6 +168,8 @@ async function post(url,body,headers={}){
 form.onsubmit=async event=>{
   event.preventDefault()
   if(busy||!cart.size||location.origin!=='http://127.0.0.1:5000')return
+  const attempt=++checkoutGeneration
+  const lookupOnly=checking
   busy=true
   render()
   result.textContent='Checking practice order…'
@@ -170,24 +178,39 @@ form.onsubmit=async event=>{
   try{
     const auth=await post('http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=demo-key',
       {email:byId('email').value,password,returnSecureToken:true})
+    if(attempt!==checkoutGeneration)return
     if(!auth.ok){result.textContent='Check your test sign-in details.';return}
     const {idToken}=await auth.json()
+    if(attempt!==checkoutGeneration)return
     if(!idToken)throw Error()
     const items=Array.from(cart.values(),({item,quantity})=>({id:item.id,price:item.price,quantity}))
-    const response=await post('/api/business-shop',{action:'checkout',slug,key,items,method:method.value},
+    checking=true
+    const response=await post('/api/business-shop',{action:lookupOnly?'checkOrder':'checkout',slug,key,items,method:method.value},
       {Authorization:'Bearer '+idToken,'X-Boustio-Synthetic':'emulator-test'})
-    if(response.status===409){result.textContent='Order details changed. Check order history before trying again.';return}
+    if(attempt!==checkoutGeneration)return
+    if(response.status===409){checking=lookupOnly;result.textContent='Order details changed. Check order history before trying again.';return}
     if(!response.ok)throw Error()
     const data=await response.json()
     if(data.slug!==slug||data.synthetic!==true||data.acceptingOrders!==false)throw Error()
-    if(data.method!==method.value)throw Error()
+    if(attempt!==checkoutGeneration)return
+    if(lookupOnly&&data.found===false){
+      checking=false
+      result.textContent='No matching order found. Review your basket before retrying. No order was placed by this check.'
+      return
+    }
+    if(data.method!==method.value||typeof data.id!=='string'||!data.id||
+       data.total!==items.reduce((total,line)=>total+line.price*line.quantity,0))throw Error()
+    checking=false
     result.textContent='Practice order '+data.id.slice(0,8)+' · '+methodLabel(method.value)+' · '+data.status+' · '+pounds(data.total)
     cart.clear()
     key=crypto.randomUUID()
     form.reset()
     await load()
-  }catch{result.textContent='Order unconfirmed. Retry with the same account and basket.'}
-  finally{busy=false;render()}
+  }catch{
+    if(attempt===checkoutGeneration)result.textContent=checking?
+      'Order unconfirmed. Re-enter your test password to check this order without placing it again.':
+      'Sign-in unavailable. No order sent.'
+  }finally{if(attempt===checkoutGeneration){busy=false;render()}}
 }
 const tracking=byId('tracking'),lookup=byId('lookup'),receipts=byId('receipts')
 let generation=0,timeout
@@ -285,5 +308,5 @@ lookup.onsubmit=async event=>{
   }catch{if(current===generation)receipts.textContent='Unable to load orders. Check your test sign-in.'}
   finally{if(current===generation)lookup.querySelector('button').disabled=false}
 }
-window.addEventListener('pagehide',()=>{clearHistory();tracking.open=false;form.reset();basket.hidden=true;cart.clear();result.textContent=''})
+window.addEventListener('pagehide',()=>{checkoutGeneration++;busy=false;checking=false;key=crypto.randomUUID();clearHistory();tracking.open=false;form.reset();cart.clear();render();basket.hidden=true;result.textContent=''})
 window.addEventListener('pageshow',load)

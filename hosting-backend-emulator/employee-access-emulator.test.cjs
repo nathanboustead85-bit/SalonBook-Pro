@@ -388,6 +388,13 @@ test('customer booking and employee calendar enforce independent identities and 
       await shop(buyer,409,{...basket,items:[{...item,price:1}]});
       await shop(buyer,409,{...basket,items:[item,{...item,id:'hidden'}]});
       await shop(buyer,404,{...basket,slug:second});
+      const checkOrder={...basket,action:'checkOrder'};
+      assert.equal((await shop(buyer,200,checkOrder)).found,false);
+      assert.equal((await shop(owner,200)).pending.length,0);
+      await shop(staff,403,checkOrder);
+      await shop(owner,403,checkOrder);
+      await shop(buyer,400,{...checkOrder,customer:rival.uid});
+      await shop(buyer,404,{...checkOrder,slug:second});
       const race=await Promise.all([buyer,rival].map(account=>fetch('http://127.0.0.1:5000/api/business-shop',{
         method:'POST',headers:{Authorization:'Bearer '+account.token,'X-Boustio-Synthetic':'emulator-test',
           'Content-Type':'application/json'},body:JSON.stringify({slug,...basket})
@@ -396,6 +403,9 @@ test('customer booking and employee calendar enforce independent identities and 
       const winner=race[0].ok?buyer:rival;
       const receipt=await race.find(r=>r.ok).json();
       assert.equal(receipt.total,3600);
+      assert.deepEqual(await shop(winner,200,checkOrder),receipt);
+      assert.equal((await shop(winner===buyer?rival:buyer,200,checkOrder)).found,false);
+      await shop(winner,409,{...checkOrder,items:[{...item,quantity:1}]});
       assert.deepEqual(await shop(winner,200,basket),receipt);
       await shop(winner,409,{...basket,items:[{...item,quantity:1}]});
       const after=await shop(owner,200);

@@ -65,7 +65,7 @@ async function access(db,body,actor){
   const {slug,action}=body;
   if(!actor && action!=='public')return denied;
   const rewards=['myRewards','joinRewards','leaveRewards'].includes(action);
-  const checkout=rewards||action==='checkout'||action==='history';
+  const checkout=action==='checkOrder'||rewards||action==='checkout'||action==='history';
   if(checkout && (!actor || actor.previewBusiness || actor.firebase?.sign_in_provider!=='password' ||
       slugFor(actor.uid)===slug))return denied;
   if(actor && !checkout && (actor.firebase?.sign_in_provider!=='password' ||
@@ -151,6 +151,7 @@ async function access(db,body,actor){
       const signature=JSON.stringify(selected?[method,contents]:contents);
       const receipt=order=>({status:200,body:{...summary,id,...(order.method?{method:order.method}:{}),total:order.total,status:order.status}});
       if(prior)return prior.customer===actor.uid&&prior.signature===signature?receipt(prior):conflict;
+      if(action==='checkOrder')return {status:200,body:{...summary,found:false}};
       if(method==='delivery'&&!delivery)return conflict;
       let total=0;
       const lines=[];
