@@ -950,6 +950,9 @@ def subscriber_page(browser, width, height):
                     assert payload["revision"] == rev - 1
                 return route.fulfill(json=dict(slug=slug, synthetic=True, acceptingOrders=False,
                     revision=rev, active=rev == 1, earned=12, vip=True, vipAt=10, balance=7, reward=5))
+            if payload["action"] == "requestReturn":
+                assert payload==dict(action="requestReturn",slug=slug,id="a"*64,kind="refund")
+                return route.fulfill(json=dict(returnCase=dict(kind="refund",status="requested",requestedAt=1797010000000)))
             if payload["action"] == "history":
                 assert payload == {"action": "history", "slug": slug}
                 assert route.request.headers["authorization"] == "Bearer practice"
@@ -1089,6 +1092,12 @@ def subscriber_page(browser, width, height):
     assert "Other purchase" not in printed and "Download receipt" not in printed
     expect(page.locator("#shopPrint")).to_have_count(0)
     page.emulate_media(media="screen")
+    assert "Request refund" not in printed
+    expect(page.get_by_text("Request refund",exact=True)).to_have_count(1)
+    page.get_by_text("Request refund",exact=True).click()
+    expect(page.locator("#receipts")).to_contain_text("Refund request")
+    expect(page.locator("#receipts")).to_contain_text("No refund issued here")
+    layout(page,width)
     page.screenshot(path=out / f"receipt-{width}.png", full_page=True)
     page.get_by_text("Join practice rewards", exact=True).click()
     expect(page.locator("#myRewards")).to_contain_text("7 points available · VIP")

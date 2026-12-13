@@ -260,7 +260,7 @@ function clearHistory(){
 }
 tracking.ontoggle=()=>{if(!tracking.open)clearHistory()}
 lookup.oninput=()=>{generation++;clearRewards();receipts.replaceChildren();lookup.querySelector('button').disabled=false}
-function receiptCard(order,name){
+function receiptCard(order,name,idToken,current){
   const card=document.createElement('section')
   const date=n=>new Date(n).toLocaleString('en-GB',{timeZone:'Europe/London'})+' UK'
   const lines=[name+' · Practice receipt',order.id,'Ordered '+date(order.createdAt),
@@ -291,12 +291,43 @@ function receiptCard(order,name){
   const print=element('button','Print receipt')
   print.onclick=()=>{
     const copy=card.cloneNode(true)
-    copy.querySelectorAll('button').forEach(button=>button.remove())
+    copy.querySelectorAll('button,.returnCase').forEach(button=>button.remove())
     copy.id='shopPrint'
     document.body.append(copy)
     try{window.print()}finally{copy.remove()}
   }
   card.append(save,print)
+  if(order.status==='fulfilled'){
+    const panel=element('div','')
+    panel.className='returnCase'
+    panel.setAttribute('aria-live','polite')
+    card.append(panel)
+    const show=item=>{
+      panel.replaceChildren(element('strong',item.kind==='return'?'Return request':'Refund request'),
+        element('p','Requested · '+date(item.requestedAt)))
+      if(item.reviewedAt)panel.append(element('p',item.status+' · '+date(item.reviewedAt)))
+      panel.append(element('p','Practice review only. No refund issued here.'))
+    }
+    if(order.returnCase)show(order.returnCase)
+    else{
+      panel.append(element('p','Whole order · Practice review only'))
+      for(const kind of ['return','refund']){
+        const button=element('button','Request '+kind)
+        button.onclick=async()=>{
+          if(current!==generation||!tracking.open)return
+          panel.textContent='Sending request…'
+          try{
+            const response=await post('/api/business-shop',{action:'requestReturn',slug,id:order.id,kind},
+              {Authorization:'Bearer '+idToken,'X-Boustio-Synthetic':'emulator-test'})
+            if(!response.ok)throw Error()
+            const data=await response.json()
+            if(current===generation&&tracking.open)show(data.returnCase)
+          }catch{panel.textContent='Check your order history again to confirm the request.'}
+        }
+        panel.append(button)
+      }
+    }
+  }
   return card
 }
 lookup.onsubmit=async event=>{
@@ -320,7 +351,7 @@ lookup.onsubmit=async event=>{
     const data=await response.json()
     if(current!==generation||!tracking.open)return
     if(data.slug!==slug||data.synthetic!==true||data.acceptingOrders!==false)throw Error()
-    receipts.replaceChildren(...data.history.map(order=>receiptCard(order,data.name)))
+    receipts.replaceChildren(...data.history.map(order=>receiptCard(order,data.name,idToken,current)))
     if(!data.history.length)receipts.textContent='No orders at this shop yet.'
     timeout=setTimeout(clearHistory,120000)
     void showRewards(current,idToken)

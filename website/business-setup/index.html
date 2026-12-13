@@ -277,6 +277,8 @@ main button:disabled{color:#465f5e;background:#e2eeec}
 <p>Practice figures only. No payments collected.</p><p id="shopReport"></p>
 <h4>Pending practice orders</h4><button id="reloadOrders">Refresh orders and products</button>
 <ul id="orders"></ul>
+<section id="shopReturns" hidden><h4>Returns and refund requests</h4>
+<p>Practice decisions only. Approval leaves payments and stock unchanged.</p><ul id="returnList"></ul></section>
 <section id="inventory" hidden>
 <h4>Inventory</h4>
 <h4>Current stock at cost</h4>
@@ -331,7 +333,7 @@ function resetShop(){
   resetInventory();
   shopGeneration++;$('welcomeForm').reset();$('shopCategories').replaceChildren();activeShop=null;editing=null;
   $('shopTools').hidden=true;$('shopLink').hidden=true;$('shopLink').removeAttribute('href');
-  $('shopReport').textContent='';$('orders').replaceChildren();$('shopProducts').replaceChildren();$('productForm').reset();$('shopStatus').textContent='';
+  $('returnList').replaceChildren();$('shopReturns').hidden=true;$('shopReport').textContent='';$('orders').replaceChildren();$('shopProducts').replaceChildren();$('productForm').reset();$('shopStatus').textContent='';
 }
 function resetInventory(){
   $('inventory').hidden=true;$('adjustPanel').open=$('movementPanel').open=false;
@@ -395,6 +397,7 @@ async function loadShop(slug,params={action:'read'}){
     if(!response.ok)throw Error();
     const shop=await response.json();
     if(current!==shopGeneration||Date.now()>=expiry)return;
+    if(params.action==='reviewReturn')return loadShop(slug);
     if(shop.slug!==slug||shop.synthetic!==true||shop.acceptingOrders!==false||!shop.owner)throw Error();
     const r=shop.report;
     $('shopReport').textContent='£'+(r.sales/100).toFixed(2)+' fulfilled sales · '+r.units+' units · '+
@@ -405,6 +408,21 @@ async function loadShop(slug,params={action:'read'}){
     $('shopCategories').replaceChildren(...Array.from(categories,c=>new Option(c,c)));
     $('reloadOrders').onclick=()=>loadShop(slug);
     $('orders').replaceChildren();
+    $('returnList').replaceChildren();
+    $('shopReturns').hidden=!shop.returns?.length;
+    for(const item of shop.returns||[]){
+      const row=document.createElement('li');
+      const date=n=>new Date(n).toLocaleString('en-GB',{timeZone:'Europe/London'})+' UK';
+      row.textContent=item.id.slice(0,8)+' · '+item.kind+' requested '+date(item.requestedAt)+' · '+
+        item.lines.map(line=>line.quantity+' × '+line.name).join(', ')+' · Order total £'+(item.total/100).toFixed(2);
+      if(item.status==='requested')for(const decision of ['approved','declined']){
+        const button=document.createElement('button');
+        button.textContent=decision==='approved'?'Approve request':'Decline request';
+        button.onclick=()=>loadShop(slug,{action:'reviewReturn',id:item.id,decision});
+        row.append(button);
+      }else row.append(' · '+item.status+' '+date(item.reviewedAt));
+      $('returnList').append(row);
+    }
     for(const order of shop.pending){
       const row=document.createElement('li');
       row.textContent=order.id.slice(0,8)+' · '+(order.method==='delivery'?'Delivery':order.method==='collection'?'Collection':'Practice order')+' · '+order.lines.map(line=>line.quantity+' × '+line.name).join(', ')+' · £'+(order.total/100).toFixed(2);

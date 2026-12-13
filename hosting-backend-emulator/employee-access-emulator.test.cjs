@@ -501,6 +501,37 @@ test('customer booking and employee calendar enforce independent identities and 
       assert.equal((await shop(winner,200,history)).history.find(o=>o.id===receipt.id).status,'cancelled');
       const fulfilled=(await shop(buyer,200,history)).history.find(o=>o.id===next.id);
       assert.equal(fulfilled.status,'fulfilled');
+      {
+        const requestCase={action:'requestReturn',id:next.id,kind:'refund'};
+        const review={action:'reviewReturn',id:next.id,decision:'approved'};
+        await shop(rival,403,requestCase);
+        await shop(buyer,403,{...requestCase,slug:second});
+        await shop(winner,409,{...requestCase,id:receipt.id});
+        await shop(buyer,400,{...requestCase,amount:100});
+        await shop(owner,409,review);
+        const [first,retry]=await Promise.all([shop(buyer,200,requestCase),shop(buyer,200,requestCase)]);
+        assert.deepEqual(first,retry);
+        assert.equal(first.returnCase.status,'requested');
+        await shop(buyer,409,{...requestCase,kind:'return'});
+        await shop(staff,403,review);
+        await shop(buyer,403,review);
+        assert.equal((await shop(owner,200)).returns[0].status,'requested');
+        assert.equal((await shop(other,200,{slug:second})).returns,undefined);
+        const decision=await shop(owner,200,review);
+        assert.deepEqual(await shop(owner,200,review),decision);
+        await shop(owner,409,{...review,decision:'declined'});
+        const result=(await shop(buyer,200,history)).history.find(o=>o.id===next.id);
+        assert.deepEqual(result.returnCase,decision.returnCase);
+        assert.equal(result.returnCase.status,'approved');
+        assert.equal(result.returnCase.actor,undefined);
+        const events=await db.collection('previewBusinesses').doc(slug).collection('practiceOrders').doc(next.id).collection('returnEvents').get();
+        assert.equal(events.size,2);
+        assert.equal(events.docs.find(d=>d.id==='request').data().actor,buyer.uid);
+        assert.equal(events.docs.find(d=>d.id==='decision').data().actor,owner.uid);
+        const unchanged=await shop(owner,200);
+        assert.deepEqual(unchanged.report,done.report);
+        assert.equal(unchanged.products[0].stock,1);
+      }
       assert.ok(fulfilled.resolvedAt>=fulfilled.createdAt);
       assert.deepEqual(fulfilled.lines,[{id:'care',name:'Care',quantity:3,price:1200}]);
       {

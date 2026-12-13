@@ -251,3 +251,7 @@ The owner report groups fulfilled orders by UK fulfilment date within the select
 ### Customer shop receipts
 
 Signed-in customers can print one practice order or download itemised text. Current matched statements show simulated payments, cumulative refunds and the amount paid after refunds. Individual refund dates appear only when confirmed events reconcile to the refund total. Older statements may lack that history. Merchant fees and internal payment identifiers remain private. These simulations provide no proof of real payment or tax invoice.
+
+### Shop returns and refund reviews
+
+In the isolated shop a customer can request a whole-order return or refund review once per fulfilled order. Only the shop owner can approve or decline. Each transition records the authenticated actor and server time in a separate create-only event. Equivalent retries return the current case. Decisions do not initiate refunds, change sales or restock items. Item-level requests and provider sandbox refund execution remain outstanding.

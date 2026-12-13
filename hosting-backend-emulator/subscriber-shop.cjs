@@ -65,7 +65,7 @@ async function access(db,body,actor){
   const {slug,action}=body;
   if(!actor && action!=='public')return denied;
   const rewards=['myRewards','joinRewards','leaveRewards'].includes(action);
-  const checkout=action==='checkOrder'||rewards||action==='checkout'||action==='history';
+  const checkout=action==='requestReturn'||action==='checkOrder'||rewards||action==='checkout'||action==='history';
   if(checkout && (!actor || actor.previewBusiness || actor.firebase?.sign_in_provider!=='password' ||
       slugFor(actor.uid)===slug))return denied;
   if(actor && !checkout && (actor.firebase?.sign_in_provider!=='password' ||
@@ -121,6 +121,27 @@ async function access(db,body,actor){
           edit&&(!Number.isSafeInteger(body.revision)||body.revision<0))return invalid;
       return require('./practice-loyalty.cjs').customer(tx,business,actor.uid,body,summary);
     }
+    if(action==='requestReturn'||action==='reviewReturn'){
+      const request=action==='requestReturn';
+      if(!request&&(actor.previewBusiness||actor.uid!==state.owner))return denied;
+      if(!exact(body,['action','slug','id',request?'kind':'decision'])||
+         typeof body.id!=='string'||!/^[a-f0-9]{64}$/.test(body.id)||
+         (request?!['return','refund'].includes(body.kind):!['approved','declined'].includes(body.decision)))return invalid;
+      const ref=orders.doc(body.id),order=(await tx.get(ref)).data();
+      if(!order||(request&&order.customer!==actor.uid))return denied;
+      if(order.status!=='fulfilled')return conflict;
+      const prior=order.returnCase;
+      const respond=returnCase=>({status:200,body:{...summary,returnCase}});
+      if(request&&prior)return prior.kind===body.kind?respond(prior):conflict;
+      if(!request&&prior?.status!=='requested')return prior?.status===body.decision?respond(prior):conflict;
+      const at=Date.now();
+      const next=request?{kind:body.kind,status:'requested',requestedAt:at}:
+        {...prior,status:body.decision,reviewedAt:at};
+      tx.create(ref.collection('returnEvents').doc(request?'request':'decision'),
+        {actor:actor.uid,at,kind:next.kind,status:next.status});
+      tx.update(ref,{returnCase:next});
+      return respond(next);
+    }
     if(action==='history'){
       if(!exact(body,['action','slug']))return invalid;
       const rows=await tx.get(orders.where('customer','==',actor.uid));
@@ -144,7 +165,7 @@ async function access(db,body,actor){
               history:complete?events.map(({at,amountMinor})=>({at,amountMinor})):null};
           }
         }
-        return {id:doc.id,...(payment?{payment}:{}),...(method?{method}:{}),lines,total,status,createdAt,resolvedAt:resolvedAt??null};
+        return {id:doc.id,...(doc.data().returnCase?{returnCase:doc.data().returnCase}:{}),...(payment?{payment}:{}),...(method?{method}:{}),lines,total,status,createdAt,resolvedAt:resolvedAt??null};
       }).sort((a,b)=>b.createdAt-a.createdAt||a.id.localeCompare(b.id));
       return {status:200,body:{...summary,history}};
     }
@@ -208,7 +229,7 @@ async function access(db,body,actor){
       }else if(order.status==='cancelled')report.cancelled++;
       else if(order.status==='pending')report.pending++;
     }
-    const pending=[],reserved=new Map();
+    const returns=[],pending=[],reserved=new Map();
     if(owner){
       const recent=await tx.get(ledger.orderBy('revision','desc').limit(50));
       for(const doc of recent.docs){
@@ -221,6 +242,7 @@ async function access(db,body,actor){
       for(const doc of snapshot.docs){
         const order=doc.data();
         count(order);
+        if(owner&&order.returnCase)returns.push({id:doc.id,lines:order.lines,total:order.total,...order.returnCase});
         if(order.status==='pending')for(const line of order.lines)
           reserved.set(line.id,(reserved.get(line.id)||0)+line.quantity);
         if(order.status==='pending'&&pending.length<50)
@@ -319,7 +341,7 @@ async function access(db,body,actor){
       state.revision++;
       tx.update(shop,{thresholds:state.thresholds??{},delivery:state.delivery===true,photos,welcome:state.welcome??'',listed:state.listed,costs:state.costs??{},products:state.products,revision:state.revision});
     }
-    return {status:200,body:{...summary,...(owner?{pending,report,valuation:valuation(state,reserved),thresholds:state.thresholds??{},...(movements.length?{movements}:{}),...(state.delivery===true?{delivery:true}:{}),...(report.pending?{reserved:Object.fromEntries(reserved)}:{}),...(Object.keys(photos).length?{photos}:{}),...(state.welcome?{welcome:state.welcome}:{}),costs:state.costs??{}}:{}),owner,edit,revision:state.revision,listed:state.listed,products:state.products}};
+    return {status:200,body:{...summary,...(owner?{...(returns.length?{returns}:{}),pending,report,valuation:valuation(state,reserved),thresholds:state.thresholds??{},...(movements.length?{movements}:{}),...(state.delivery===true?{delivery:true}:{}),...(report.pending?{reserved:Object.fromEntries(reserved)}:{}),...(Object.keys(photos).length?{photos}:{}),...(state.welcome?{welcome:state.welcome}:{}),costs:state.costs??{}}:{}),owner,edit,revision:state.revision,listed:state.listed,products:state.products}};
   });
 }
 module.exports={provision,access};
