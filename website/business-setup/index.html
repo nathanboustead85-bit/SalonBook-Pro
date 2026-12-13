@@ -67,6 +67,10 @@ main button:disabled{color:#465f5e;background:#e2eeec}
 #expenses{background:#eff9f7;border-radius:14px;padding:14px;margin:12px 0}
 #expenses summary{font-weight:700;color:#005550;cursor:pointer}
 #expenses input{min-width:0}
+#performance{margin-top:16px;border:1px solid #cbe4e1;border-radius:14px;padding:14px}
+#performance .source{border-bottom:1px solid #d5e7e5;padding:10px 0;display:grid;gap:4px}
+#performance small{display:block;font-size:14px;color:#395b60}
+#performance strong{color:#005e58}
 #comparison{margin:16px 0;padding:16px;background:#f4faf9;border:1px solid #cbe4e1;border-radius:14px}
 #comparison .change{display:grid;grid-template-columns:1fr auto;gap:3px 12px;border-bottom:1px solid #d5e7e5;padding:10px 0}
 #comparison small{grid-column:1/-1;font-size:14px;color:#395b60}
@@ -619,6 +623,38 @@ function renderReport(data){
   metric('Sales matched to receipts',data.matched);metric('Shop gross profit',data.profit);
   const s=data.summary;
   metric('Operating expenses',s.expenses);metric('Estimated net profit',s.net);
+  if(data.performance){
+    const p=data.performance,box=document.createElement('section');
+    box.id='performance';
+    $('financeLines').append(box);
+    const show=(parent,tag,text)=>{
+      const node=document.createElement(tag);
+      node.textContent=text;parent.append(node);return node;
+    };
+    const pct=n=>n==null?'Unavailable':n+'%';
+    const gbp=n=>n==null?'':n/100;
+    show(box,'h4','Business performance');
+    show(box,'strong','Average transaction · '+pounds(p.average));
+    show(box,'small','Each recorded appointment payment and each fulfilled order counts once. A payment may be a deposit.');
+    rows.push([],['Business performance'],['Source','Count','Income GBP','Average GBP','Income share %']);
+    for(const [name,count,amount,avg,share] of [
+      ['Appointment receipts',p.appointmentCount,data.appointments,p.appointmentAverage,p.appointmentShare],
+      ['Fulfilled orders',p.orderCount,data.sales,p.orderAverage,p.shopShare],
+      ['Combined',p.appointmentCount+p.orderCount,s.income,p.average,s.income>0?100:null]
+    ]){
+      const row=show(box,'div',name+' · '+count);
+      row.className='source';
+      show(row,'strong',pounds(amount)+' · '+pct(share));
+      show(row,'small','Average · '+pounds(avg));
+      rows.push([name,count,gbp(amount),gbp(avg),share??'']);
+    }
+    rows.push([],['Profitability','Margin %']);
+    for(const [name,value] of [['Shop gross margin',p.shopMargin],['Estimated net margin',p.netMargin]]){
+      show(box,'p',name+' · '+pct(value));
+      rows.push([name,value??'']);
+    }
+    show(box,'small','Shop margin uses fulfilled sales. Estimated net margin uses combined income. Missing costs or VAT details can limit estimates.');
+  }
   if(data.comparison){
     const c=data.comparison,section=document.createElement('section');
     section.id='comparison';
@@ -630,7 +666,7 @@ function renderReport(data){
     };
     const day=d=>new Date(d+'T12:00Z').toLocaleDateString('en-GB',{timeZone:'UTC',day:'numeric',month:'short',year:'numeric'});
     const range=(a,b)=>a===b?day(a):day(a)+' – '+day(b);
-    const labels={income:'Business income',appointments:'Appointment receipts',sales:'Fulfilled shop sales',profit:'Shop gross profit',expenses:'Operating expenses',net:'Estimated net profit'};
+    const labels={income:'Business income',appointments:'Appointment receipts',sales:'Fulfilled shop sales',profit:'Shop gross profit',expenses:'Operating expenses',net:'Estimated net profit',average:'Average transaction'};
     add(section,'h4','Period comparison');
     add(section,'p','Compared with '+range(c.from,c.to));
     add(section,'small','Income combines appointment receipts and fulfilled shop sales. Percentage changes require a positive previous value.');

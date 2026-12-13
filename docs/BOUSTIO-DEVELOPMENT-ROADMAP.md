@@ -124,3 +124,11 @@ The date-filtered finance report uses fulfilled sales and costs captured at chec
 Select both UK dates to compare with the immediately preceding equal number of calendar days. Current and previous figures use the same VAT assumption. Income combines appointment receipts and fulfilled shop sales. Shop receipts never count twice. Changes are current less previous. Unknown values remain unavailable and percentage changes require a positive prior value.
 
 The shop chart pairs up to eight intervals using one scale, including dates without sales. The final interval may be shorter. CSV exports include both windows and their paired sales amounts. Open-ended reports continue without comparison. These estimates use isolated practice data.
+
+## Business performance
+
+The isolated owner report counts active appointment receipts and fulfilled shop orders. Shop receipts are excluded from combined income to prevent double counting. Average transaction value uses total income divided by the combined count, rounded once to the nearest penny. It can include deposits. Revenue shares use combined income. Shop gross margin uses fulfilled sales and checkout costs. Estimated net margin uses the existing VAT and expenses calculation. Unknown margins and empty averages remain unavailable. CSV fields are blank for unavailable figures.
+
+## Outstanding website security verification
+
+An owner-supplied screenshot reports incomplete protection for the Boustio Website reCAPTCHA key. The sender and key status remain unverified. Before launch, verify the alert independently in the official console, check approved domains, review Firebase App Check separately and test server-side enforcement for sign-up and booking abuse in isolation. Track Firebase Support's staging permission response separately. This entry changes no key, permission, deployment or launch gate.

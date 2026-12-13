@@ -1027,3 +1027,25 @@ test('comparison uses adjacent UK days, includes quiet days and excludes duplica
   delete orders[0].costs;
   assert.equal(run('2026-03-30','2026-03-31').comparison.changes.find(m=>m.key==='profit').difference,null);
 });
+
+test('performance counts fulfilled orders once and separates appointment receipts, unknown margins and losses',()=>{
+  const {report}=require('./financial-report.cjs');
+  const at=Date.parse('2026-12-02T10:00Z');
+  const order={status:'fulfilled',resolvedAt:at,total:1000,source:'o',
+    lines:[{id:'a',quantity:2,price:300},{id:'b',quantity:1,price:400}],costs:{p_a:400,p_b:500}};
+  const entries=[{source:'o',active:true,kind:'shop',amount:1000,at},
+    {source:'visit',active:true,kind:'appointment',amount:501,at},
+    {source:'void',active:false,kind:'appointment',amount:999,at}];
+  const run=(sale,vat='none')=>report([sale,{...order,status:'cancelled'},{...order,status:'pending'}],
+    entries,'2026-12-02','2026-12-02',[],vat);
+  const result=run(order);
+  assert.deepEqual(result.performance,{appointmentCount:1,orderCount:1,appointmentAverage:501,
+    orderAverage:1000,average:751,appointmentShare:33.38,shopShare:66.62,shopMargin:-30,netMargin:13.39});
+  assert.equal(result.comparison.changes.find(m=>m.key==='average').prior,null);
+  assert.equal(run(order,'unknown').performance.netMargin,null);
+  const missing=run({...order,costs:{p_a:0}}).performance;
+  assert.equal(missing.shopMargin,null);
+  assert.equal(missing.netMargin,null);
+  const empty=report([],[],'','').performance;
+  for(const key of ['average','appointmentAverage','orderAverage','shopMargin','shopShare','netMargin'])assert.equal(empty[key],null);
+});

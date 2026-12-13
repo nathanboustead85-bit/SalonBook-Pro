@@ -357,9 +357,11 @@ def premium_controls(browser, width, height):
                                net=1352 if overheads else 2352)
                 assert body["from"] == "2026-12-01" and body["to"] == "2026-12-13"
                 return route.fulfill(json={**body, "synthetic": True, "verified": False, "currency": "GBP",
+                    "performance": dict(appointmentCount=1, orderCount=2, appointmentAverage=2550, orderAverage=2800, average=2717, appointmentShare=31.29, shopShare=68.71, shopMargin=20.71, netMargin=16.59 if overheads else 28.86),
                     "summary": monthly, "monthly": [monthly], "overheads": overheads,
                     "comparison": {"from":"2026-11-18","to":"2026-11-30",
-                        "changes":[dict(key="income",value=8150,prior=6520,difference=1630,percent=25),
+                        "changes":[dict(key="average",value=2717,prior=3260,difference=-543,percent=-16.7),
+                                   dict(key="income",value=8150,prior=6520,difference=1630,percent=25),
                                    dict(key="appointments",value=2550,prior=2520,difference=30,percent=1.2),
                                    dict(key="sales",value=5600,prior=4000,difference=1600,percent=40),
                                    dict(key="profit",value=1160,prior=None,difference=None,percent=None),
@@ -652,6 +654,11 @@ def premium_controls(browser, width, height):
     page.click("#financeForm button")
     expect(page.locator("#financeStats")).to_contain_text("£61.50")
     expect(page.locator("#financeLines")).to_contain_text("£11.60")
+    expect(page.locator("#performance")).to_contain_text("Average transaction · £27.17")
+    expect(page.locator("#performance")).to_contain_text("£56.00 · 68.71%")
+    expect(page.locator("#performance")).to_contain_text("Shop gross margin · 20.71%")
+    expect(page.locator("#comparison")).to_contain_text("-16.7%")
+    page.locator("#performance").screenshot(path=out / f"performance-{width}.png")
     expect(page.locator("#comparison")).to_contain_text("18 Nov 2026")
     expect(page.locator("#comparison")).to_contain_text("+£16.00 (+40%)")
     expect(page.locator("#comparison")).to_contain_text("Change unavailable")
@@ -674,6 +681,7 @@ def premium_controls(browser, width, height):
     with page.expect_download() as export:
         page.click("#financeDownload")
     csv = export.value.path().read_text()
+    assert "Income share %" in csv and '"Fulfilled orders",2,56,28,68.71' in csv
     assert "Previous period" in csv and ",56,40,16,40" in csv and "2026-11-30" in csv
     assert "Gross margin %" in csv and ",2,20,8.4,11.6,58" in csv
     assert "'=Oil" in csv and "£61.50" in csv and "c224ea1b" in csv
@@ -684,6 +692,7 @@ def premium_controls(browser, width, height):
     expect(page.locator("#financeStats")).to_contain_text("£23.52")
     page.fill("#financialTo", "2026-12-15")
     expect(page.locator("#comparison")).to_have_count(0)
+    expect(page.locator("#performance")).to_have_count(0)
     expect(page.locator("#financeDownload")).to_be_hidden()
     page.click("#logout")
     expect(page.locator("#premium")).to_be_hidden()

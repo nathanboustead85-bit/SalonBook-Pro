@@ -27,12 +27,13 @@ function period(orders,entries,from,to,expenses=[],vat='unknown'){
   const inside=day=>(!from||from<=day)&&(!to||day<=to);
   const receipts=new Map(entries.filter(row=>row.active).map(row=>[row.source,row]));
   const methods={},days={},products=new Map(),unmatched=[];
+  let appointmentCount=0,orderCount=0;
   let appointments=0,shopReceipts=0,sales=0,matched=0;
   const daily=day=>days[day]??={sales:0,receipts:0};
   for(const row of receipts.values()){
     const day=uk.format(row.at);
     if(!inside(day))continue;
-    if(row.kind==='appointment'){appointments+=row.amount;income(day,row.amount);}
+    if(row.kind==='appointment'){appointmentCount++;appointments+=row.amount;income(day,row.amount);}
     else shopReceipts+=row.amount;
     methods[row.method]=(methods[row.method]??0)+row.amount;
     daily(day).receipts+=row.amount;
@@ -42,6 +43,7 @@ function period(orders,entries,from,to,expenses=[],vat='unknown'){
     const day=uk.format(order.resolvedAt);
     if(!inside(day))continue;
     daily(day).sales+=order.total;
+    orderCount++;
     sales+=order.total;
     income(day,order.total);
     const receipt=receipts.get(order.source);
@@ -79,8 +81,20 @@ function period(orders,entries,from,to,expenses=[],vat='unknown'){
     totals[k]=monthly.some(m=>m[k]===null)?null:monthly.reduce((n,m)=>n+m[k],0);
   }
   if(vat==='unknown')totals.input=totals.output=null;
-  return {vat,monthly,overheads,summary:finish(totals),from,to,appointments,shopReceipts,receipts:appointments+shopReceipts,methods,sales,matched,unmatched,
-    profit:items.some(p=>p.missing)?null:items.reduce((n,p)=>n+p.profit,0),items,
+  const summary=finish(totals);
+  const profit=items.some(p=>p.missing)?null:items.reduce((n,p)=>n+p.profit,0);
+  const average=(amount,count)=>count?Math.round(amount/count):null;
+  const percent=(amount,base)=>amount==null||base<=0?null:Number((100*amount/base).toFixed(2));
+  const performance={
+    appointmentCount,orderCount,
+    appointmentAverage:average(appointments,appointmentCount),
+    orderAverage:average(sales,orderCount),
+    average:average(summary.income,appointmentCount+orderCount),
+    appointmentShare:percent(appointments,summary.income),shopShare:percent(sales,summary.income),
+    shopMargin:percent(profit,sales),netMargin:percent(summary.net,summary.income)
+  };
+  return {vat,monthly,overheads,summary,performance,from,to,appointments,shopReceipts,receipts:appointments+shopReceipts,methods,sales,matched,unmatched,
+    profit,items,
     days:Object.keys(days).sort().map(day=>({day,...days[day]}))};
 }
 // UK transaction dates have already been assigned by period(). Use UTC only
@@ -94,7 +108,7 @@ function report(orders,entries,from,to,expenses=[],vat='unknown'){
   const iso=offset=>new Date(start+offset*day).toISOString().slice(0,10);
   const previous=calculate(iso(-length),iso(-1));
   const metrics=r=>({income:r.summary.income,appointments:r.appointments,sales:r.sales,
-    profit:r.profit,expenses:r.summary.expenses,net:r.summary.net});
+    profit:r.profit,expenses:r.summary.expenses,net:r.summary.net,average:r.performance.average});
   const before=metrics(previous);
   const changes=Object.entries(metrics(current)).map(([key,value])=>{
     const prior=before[key];
