@@ -403,6 +403,39 @@ test('customer booking and employee calendar enforce independent identities and 
       const winner=race[0].ok?buyer:rival;
       const receipt=await race.find(r=>r.ok).json();
       assert.equal(receipt.total,3600);
+      {
+        const {reviewOrder}=require('./shop-reconciliation.cjs');
+        const {randomBytes,createHmac}=require('node:crypto');
+        const connectSecret=randomBytes(32);
+        const sim=require('../commercial/stripe-simulation.cjs').simulation({businessId:slug,owner:owner.uid,
+          account:'acct_shop',customer:'cus_shop',billingSecret:randomBytes(32),connectSecret});
+        const read=(user=owner,businessId=slug)=>reviewOrder(db,auth,sim,user.token,businessId,receipt.id);
+        await assert.rejects(read(staff));
+        await assert.rejects(read(winner));
+        await assert.rejects(read(other));
+        await assert.rejects(read(owner,second));
+        const initial=await read();
+        assert.equal(initial.review,'unmatched');
+        assert.equal(initial.orderMinor,3600);
+        const actor={uid:owner.uid,businessId:slug,active:true};
+        sim.prepare(actor,{businessId:slug,id:initial.source,kind:'shop',amountMinor:initial.orderMinor});
+        sim.bind(actor,initial.source,'pi_order');
+        function signed(id,type,patch){
+          const t=Math.floor(Date.now()/1000);
+          const raw=Buffer.from(JSON.stringify({id,type,livemode:false,account:'acct_shop',data:{object:{
+            metadata:{reference:initial.source},currency:'gbp',amount:3600,...patch}}}));
+          const sig=createHmac('sha256',connectSecret).update(t+'.').update(raw).digest('hex');
+          return sim.receive('connect',raw,'t='+t+',v1='+sig);
+        }
+        signed('evt_order','payment_intent.succeeded',{id:'pi_order',status:'succeeded',amount_received:3600});
+        assert.equal((await read()).netSettlementMinor,null);
+        signed('evt_statement','fixture.shop_statement',{id:'txn_order',payment_intent:'pi_order',refunded:0,fee:74,net:3526});
+        const matched=await read();
+        assert.equal(matched.feeMinor,74);
+        assert.equal(matched.netSettlementMinor,3526);
+        assert.equal(JSON.stringify(matched).includes(winner.uid),false);
+        assert.equal((await ref.collection('practiceOrders').doc(receipt.id).get()).data().status,'pending');
+      }
       assert.deepEqual(await shop(winner,200,checkOrder),receipt);
       assert.equal((await shop(winner===buyer?rival:buyer,200,checkOrder)).found,false);
       await shop(winner,409,{...checkOrder,items:[{...item,quantity:1}]});

@@ -107,6 +107,11 @@ function engine({businessId,owner,account,customer,billingSecret,connectSecret,c
     check(order.status==='pending');
     return prepare(actor,{businessId,id,kind:'shop',amountMinor:order.total});
   }
+  function settlement(job){
+    const value=job?.settlement;
+    if(!value||value.refunded!==(job.refunded??0)||job.pendingRefund)return null;
+    return value;
+  }
   function reconcileShop(actor,order){
     authorise(actor,'PAYMENTS_READ');
     const source=shopSource(order);
@@ -119,7 +124,9 @@ function engine({businessId,owner,account,customer,billingSecret,connectSecret,c
       order.status==='cancelled'&&paid>refunded?'cancelled_with_funds':
       order.status==='fulfilled'&&!paid?'fulfilled_without_payment':
       job?.inbox?.length?'awaiting_binding':job?.status??'unmatched';
+    const posted=review==='amount_mismatch'?null:settlement(job);
     return {simulation:true,source,review,orderMinor:order.total,paidMinor:paid,
+      feeMinor:posted?.fee??null,netSettlementMinor:posted?.net??null,
       refundedMinor:refunded,netBeforeFeesMinor:paid-refunded};
   }
   function bind(actor,id,intent){
@@ -156,6 +163,21 @@ function engine({businessId,owner,account,customer,billingSecret,connectSecret,c
     check(valid(id)&&obj.currency==='gbp');
     const job=jobs.get(lane+':'+id);
     check(job);
+    // Internal cumulative test statement only. This is not a Stripe webhook type.
+    if(!billing&&e.type==='fixture.shop_statement'){
+      check(job.kind==='shop'&&['paid','partially_refunded','refunded'].includes(job.status));
+      check(!job.pendingRefund&&job.intent===obj.payment_intent&&obj.id.startsWith('txn_'));
+      check(obj.amount===job.amountMinor&&obj.refunded===(job.refunded??0));
+      check(Number.isSafeInteger(obj.fee)&&obj.fee>=0&&obj.fee<=obj.amount);
+      check(obj.net===obj.amount-obj.refunded-obj.fee&&!settlement(job));
+      const ids=state.statementIds??=new Set();
+      check(!ids.has(obj.id));
+      ids.add(obj.id);
+      job.settlement={refunded:obj.refunded,fee:obj.fee,net:obj.net};
+      seen.set(key,digest);
+      record(lane,id,'statement_matched',e.id,{statement:obj.id,feeMinor:obj.fee,netSettlementMinor:obj.net});
+      return 'matched';
+    }
     if(refund&&!billing){
       const pending=job.pendingRefund;
       check(pending&&obj.payment_intent===job.intent&&obj.amount===pending.amount);
@@ -237,14 +259,25 @@ function engine({businessId,owner,account,customer,billingSecret,connectSecret,c
     check(['billing','connect'].includes(lane));
     authorise(actor,lane==='billing'?'billing':'PAYMENTS_READ');
     const history=audit.filter(entry=>entry.lane===lane);
+    const shop={paidOrders:0,missingStatements:0,feeMinor:0,netSettlementMinor:0};
     let paidMinor=0,refundedMinor=0,pendingRefundMinor=0,awaitingBinding=0;
     for(const [key,job] of jobs)if(key.startsWith(lane+':')){
       if(['paid','partially_refunded','refunded'].includes(job.status))paidMinor+=job.amountMinor;
+      if(job.kind==='shop'&&['paid','partially_refunded','refunded'].includes(job.status)){
+        shop.paidOrders++;
+        const posted=settlement(job);
+        if(posted){
+          shop.feeMinor+=posted.fee;
+          shop.netSettlementMinor+=posted.net;
+          check(Number.isSafeInteger(shop.feeMinor)&&Number.isSafeInteger(shop.netSettlementMinor));
+        }else shop.missingStatements++;
+      }
       refundedMinor+=job.refunded??0;
       pendingRefundMinor+=job.pendingRefund?.amount??0;
       awaitingBinding+=job.inbox?.length??0;
     }
-    return {history,paidMinor,refundedMinor,...(lane==='connect'?{awaitingBinding,pendingRefundMinor,refundableMinor:paidMinor-refundedMinor-pendingRefundMinor}:{}),netBeforeFeesMinor:paidMinor-refundedMinor};
+    if(shop.missingStatements)shop.feeMinor=shop.netSettlementMinor=null;
+    return {history,paidMinor,refundedMinor,...(lane==='connect'?{shop,awaitingBinding,pendingRefundMinor,refundableMinor:paidMinor-refundedMinor-pendingRefundMinor}:{}),netBeforeFeesMinor:paidMinor-refundedMinor};
   }
   return {billing,prepare,prepareShop,reconcileShop,bind,receive,refund,report};
 }

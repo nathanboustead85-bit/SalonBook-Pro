@@ -335,3 +335,33 @@ test('Shop snapshot reconciliation uses scoped order IDs and never assumes fulfi
   assert.equal(read().review,'refund_pending');
   assert.equal(read().netBeforeFeesMinor,2499);
 });
+
+test('Only current signed shop statements contribute fees and net settlement after refunds',t=>{
+  const {open,deliver}=diskFixture(t);
+  const app=open(true);
+  app.prepare(owner,snapshot);
+  app.bind(owner,'sale','pi_shop');
+  const statement={id:'txn_sale',currency:'gbp',payment_intent:'pi_shop',metadata:{reference:'sale'},
+    amount:2499,refunded:0,fee:57,net:2442};
+  const post=(id,patch={})=>deliver(app,{id,type:'fixture.shop_statement',data:{object:{...statement,...patch}}});
+  const report=()=>open().report(owner,'connect').shop;
+  assert.throws(()=>post('evt_statement'));
+  deliver(app,notification('evt_paid'));
+  assert.equal(report().netSettlementMinor,null);
+  for(const patch of [{net:2499},{fee:-1,net:2500},{fee:1.5,net:2497.5},{payment_intent:'pi_wrong'},{currency:'usd'}])
+    assert.throws(()=>post('evt_statement',patch));
+  assert.equal(post('evt_statement'),'matched');
+  assert.equal(post('evt_statement'),'duplicate');
+  assert.throws(()=>post('evt_other',{id:'txn_other'}));
+  assert.deepEqual(report(),{paidOrders:1,missingStatements:0,feeMinor:57,netSettlementMinor:2442});
+  const refund=app.refund(owner,'sale','part',500);
+  assert.equal(report().feeMinor,null);
+  deliver(app,{id:'evt_re',type:'refund.updated',data:{object:{id:'re_part',currency:'gbp',
+    payment_intent:'pi_shop',metadata:refund.metadata,amount:500,status:'succeeded'}}});
+  assert.equal(report().missingStatements,1);
+  assert.throws(()=>post('evt_stale',{id:'txn_old'}));
+  assert.throws(()=>post('evt_new',{refunded:500,net:1942}));
+  assert.equal(post('evt_new',{id:'txn_new',refunded:500,net:1942}),'matched');
+  assert.equal(report().netSettlementMinor,1942);
+  assert.equal(app.report(owner,'billing').shop,undefined);
+});

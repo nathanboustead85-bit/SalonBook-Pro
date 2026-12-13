@@ -191,3 +191,9 @@ The fixture authenticates snapshots but does not encrypt them or detect rollback
 For a prepared payment awaiting an intent ID, the simulator accepts up to 32 verified Connect payment outcomes. The SQLite option retains these across restarts. Binding the exact intent applies matching outcomes once. Mismatches and superseded failures remain in the audit history. An unknown reference or full queue rejects delivery for retry. The simulation does not queue unknown payments, refunds or Billing notifications.
 
 Use prepareShop and reconcileShop only with trusted synthetic order snapshots including the parent business ID and document ID. The fixture recalculates line totals and uses the existing business-specific order reference. Review amount mismatches, pending refunds, cancelled orders with funds and fulfilled orders lacking simulated receipts. No order, stock or manual payment record changes. Reading Firestore directly, receiving real Stripe sandbox events and matching settlement fees remain outstanding.
+
+### Practice order settlement review
+
+The emulator-only reviewOrder adapter verifies the signed-in owner, business and subscription before reading a practice order directly from Firestore. It passes the document ID, business, status, total and lines to the isolated simulation. It does not update orders or record receipts.
+
+A signed synthetic cumulative statement supplies the fee in GBP pennies. Net settlement equals gross payment less confirmed refunds and the fee. Missing statements, a pending refund or changed refund totals suppress the affected settlement and aggregate totals. The fixture event is internal. It does not establish Stripe fees, bank payouts or production webhook support. No browser endpoint is exposed.
