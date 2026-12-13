@@ -71,10 +71,11 @@ async function access(db,body,actor){
     const photos=state.photos??{};
     if(typeof photos!=='object'||Array.isArray(photos)||Object.keys(photos).length>8||
       Object.entries(photos).some(([key,value])=>!pixels(value)||!state.products.some(p=>'p_'+p.id===key)))return unavailable;
+    const delivery=state.delivery===true;
     const summary={synthetic:true,acceptingOrders:false,slug,name:profile.business.name};
     if(!actor){
       if(!state.listed||profile.business.published!==true)return absent;
-      return {status:200,body:{...summary,...(state.welcome?{welcome:state.welcome}:{}),products:state.products.filter(p=>p.visible).map(p=>({
+      return {status:200,body:{...summary,...(delivery?{delivery:true}:{}),...(state.welcome?{welcome:state.welcome}:{}),products:state.products.filter(p=>p.visible).map(p=>({
         id:p.id,name:p.name,...(photos['p_'+p.id]?{photo:photos['p_'+p.id]}:{}),...(p.picture?{picture:p.picture}:{}),...(p.featured?{featured:true}:{}),
         ...(p.category?{category:p.category}:{}),description:p.description,price:p.price,inStock:p.stock>0
       }))}};
@@ -85,15 +86,17 @@ async function access(db,body,actor){
       if(!exact(body,['action','slug']))return invalid;
       const rows=await tx.get(orders.where('customer','==',actor.uid));
       const history=rows.docs.map(doc=>{
-        const {lines,total,status,createdAt,resolvedAt}=doc.data();
-        return {id:doc.id,lines,total,status,createdAt,resolvedAt:resolvedAt??null};
+        const {lines,total,status,createdAt,resolvedAt,method}=doc.data();
+        return {id:doc.id,...(method?{method}:{}),lines,total,status,createdAt,resolvedAt:resolvedAt??null};
       }).sort((a,b)=>b.createdAt-a.createdAt||a.id.localeCompare(b.id));
       return {status:200,body:{...summary,history}};
     }
     if(checkout){
       if(!state.listed||profile.business.published!==true)return absent;
-      const {key,items}=body;
-      if(!exact(body,['action','slug','key','items'])||typeof key!=='string'||
+      const {key,items,method}=body;
+      const selected=Object.hasOwn(body,'method');
+      if(selected&&!['collection','delivery'].includes(method))return invalid;
+      if(!exact(body,['action','slug','key','items',...(selected?['method']:[])])||typeof key!=='string'||
          !/^[a-f0-9-]{36}$/.test(key)||!Array.isArray(items)||!items.length||items.length>20)return invalid;
       const seen=new Set();
       for(const line of items){
@@ -105,9 +108,11 @@ async function access(db,body,actor){
       const id=createHash('sha256').update(JSON.stringify([actor.uid,key])).digest('hex');
       const ref=orders.doc(id);
       const prior=(await tx.get(ref)).data();
-      const signature=JSON.stringify(items.map(i=>[i.id,i.quantity,i.price]));
-      const receipt=order=>({status:200,body:{...summary,id,total:order.total,status:order.status}});
+      const contents=items.map(i=>[i.id,i.quantity,i.price]);
+      const signature=JSON.stringify(selected?[method,contents]:contents);
+      const receipt=order=>({status:200,body:{...summary,id,...(order.method?{method:order.method}:{}),total:order.total,status:order.status}});
       if(prior)return prior.customer===actor.uid&&prior.signature===signature?receipt(prior):conflict;
+      if(method==='delivery'&&!delivery)return conflict;
       let total=0;
       const lines=[];
       for(const {id,quantity,price} of items){
@@ -119,7 +124,7 @@ async function access(db,body,actor){
       }
       // Private checkout snapshot. Receipt and catalogue projections exclude costs.
       const costs=Object.fromEntries(lines.map(line=>['p_'+line.id,state.costs?.['p_'+line.id]??null]));
-      const order={customer:actor.uid,signature,lines,costs,total,status:'pending',createdAt:Date.now()};
+      const order={customer:actor.uid,...(selected?{method}:{}),signature,lines,costs,total,status:'pending',createdAt:Date.now()};
       tx.create(ref,order);
       tx.update(shop,{revision:state.revision+1,products:state.products});
       return receipt(order);
@@ -144,14 +149,16 @@ async function access(db,body,actor){
       }else if(order.status==='cancelled')report.cancelled++;
       else if(order.status==='pending')report.pending++;
     }
-    const pending=[];
+    const pending=[],reserved=new Map();
     if(owner){
       const snapshot=await tx.get(orders);
       for(const doc of snapshot.docs){
         const order=doc.data();
         count(order);
+        if(order.status==='pending')for(const line of order.lines)
+          reserved.set(line.id,(reserved.get(line.id)||0)+line.quantity);
         if(order.status==='pending'&&pending.length<50)
-          pending.push({id:doc.id,total:order.total,lines:order.lines});
+          pending.push({id:doc.id,...(order.method?{method:order.method}:{}),total:order.total,lines:order.lines});
       }
     }
     if(action==='read'){
@@ -171,9 +178,13 @@ async function access(db,body,actor){
           }
         }
         tx.update(orders.doc(body.id),{status:body.status,resolvedAt:Date.now()});
+        for(const line of pending[index].lines)reserved.set(line.id,reserved.get(line.id)-line.quantity);
         report.pending--;
         count({...pending[index],status:body.status});
         pending.splice(index,1);
+      }else if(action==='delivery'){
+        if(!owner)return denied;
+        if(!exact(body,['slug','action','revision','delivery'])||typeof body.delivery!=='boolean')return invalid;
       }else if(action==='welcome'){
         if(!owner)return denied;
         if(!exact(body,['slug','action','revision','welcome'])||!label(body.welcome,160))return invalid;
@@ -196,7 +207,8 @@ async function access(db,body,actor){
         if(!exact(body,keys)||!product(body.product))return invalid;
       }else return invalid;
       if(body.revision!==state.revision)return {status:409};
-      if(action==='welcome')state.welcome=body.welcome;
+      if(action==='delivery')state.delivery=body.delivery;
+      else if(action==='welcome')state.welcome=body.welcome;
       else if(action==='visibility')state.listed=body.listed;
       else if(action==='product'){
         const i=state.products.findIndex(p=>p.id===body.product.id);
@@ -214,9 +226,9 @@ async function access(db,body,actor){
         }
       }
       state.revision++;
-      tx.update(shop,{photos,welcome:state.welcome??'',listed:state.listed,costs:state.costs??{},products:state.products,revision:state.revision});
+      tx.update(shop,{delivery:state.delivery===true,photos,welcome:state.welcome??'',listed:state.listed,costs:state.costs??{},products:state.products,revision:state.revision});
     }
-    return {status:200,body:{...summary,...(owner?{pending,report,...(Object.keys(photos).length?{photos}:{}),...(state.welcome?{welcome:state.welcome}:{}),costs:state.costs??{}}:{}),owner,edit,revision:state.revision,listed:state.listed,products:state.products}};
+    return {status:200,body:{...summary,...(owner?{pending,report,...(state.delivery===true?{delivery:true}:{}),...(report.pending?{reserved:Object.fromEntries(reserved)}:{}),...(Object.keys(photos).length?{photos}:{}),...(state.welcome?{welcome:state.welcome}:{}),costs:state.costs??{}}:{}),owner,edit,revision:state.revision,listed:state.listed,products:state.products}};
   });
 }
 module.exports={provision,access};

@@ -27,7 +27,10 @@
 <div id="lines"></div>
 <p id="total"></p>
 <form id="checkout" hidden autocomplete="off">
-<p>Use a test account only. No payment or delivery.</p>
+<p>Test account only. No payment or dispatch.</p>
+<label>Practice order method<select id="orderMethod">
+<option value="collection">Collection</option>
+</select></label>
 <label>Test email <input id="email" type="email" required size="16"></label>
 <label>Test password <input id="password" type="password" required size="16" autocomplete="off"></label>
 <button>Place practice order</button>

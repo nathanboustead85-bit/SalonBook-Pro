@@ -98,3 +98,9 @@ Practice product editors can choose a pump bottle, dropper, tube or tin with the
 Owners may add, replace or remove up to eight synthetic product photos per practice shop. The browser checks JPEG or PNG headers, file size (4 MiB), dimensions (8,192 per side) and area (16 million pixels). It fits the decoded image into a white 128 × 128 square and sends only RGB pixels. The emulator accepts fixed-length base64 pixels under the existing shop revision and ownership checks. The file, metadata and filename stay local. A photo overrides the illustration until removed.
 
 Only listed products in an available practice storefront expose their thumbnails. Hiding a product retains its saved thumbnail for the owner. Clearing a photo takes effect on product save. This bounded emulator feature does not provision storage or enable production uploads. Production media storage, access review and retention remain outstanding.
+
+## Practice collection, delivery and reservations
+
+Collection is the default in the subscriber storefront. Owners can enable simulated delivery for their own shop. No address, charge, dispatch or payment is involved. The order method is recorded at checkout and appears on the owner's pending list and the customer's practice receipt. Older orders retain their original history.
+
+A retry of the same order keeps its original method even if the owner later disables delivery. Changing the method under an existing order key is rejected. Available units exclude pending reservations. The owner sees reserved units across all pending orders. Fulfilment consumes the reservation and cancellation returns the units. Production shipping, rates and address handling remain outstanding.

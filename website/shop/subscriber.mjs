@@ -114,6 +114,8 @@ async function load(){
     book.href='/book/'+slug
     book.hidden=false
     status.textContent='Isolated catalogue preview · Live orders and payments disabled'
+    method.replaceChildren(new Option('Collection','collection'))
+    if(data.delivery===true)method.add(new Option('Simulated delivery','delivery'))
     basket.hidden=false
     render()
     browse(data.products,cards)
@@ -121,6 +123,8 @@ async function load(){
 }
 const byId=id=>document.getElementById(id)
 const basket=byId('basket'),form=byId('checkout'),result=byId('result')
+const method=byId('orderMethod')
+const methodLabel=value=>value==='delivery'?'Simulated delivery':'Collection'
 const cart=new Map()
 const pounds=p=>'£'+(p/100).toFixed(2)
 let key=crypto.randomUUID(),busy=false
@@ -148,6 +152,7 @@ function render(){
   }
   byId('total').textContent=cart.size?'Total '+pounds(total):'Your basket is empty.'
   form.hidden=!cart.size
+  method.disabled=busy
   form.querySelector('button').disabled=busy
 }
 async function post(url,body,headers={}){
@@ -169,13 +174,14 @@ form.onsubmit=async event=>{
     const {idToken}=await auth.json()
     if(!idToken)throw Error()
     const items=Array.from(cart.values(),({item,quantity})=>({id:item.id,price:item.price,quantity}))
-    const response=await post('/api/business-shop',{action:'checkout',slug,key,items},
+    const response=await post('/api/business-shop',{action:'checkout',slug,key,items,method:method.value},
       {Authorization:'Bearer '+idToken,'X-Boustio-Synthetic':'emulator-test'})
-    if(response.status===409){result.textContent='Price or stock changed. Reload to review products.';return}
+    if(response.status===409){result.textContent='Order details changed. Check order history before trying again.';return}
     if(!response.ok)throw Error()
     const data=await response.json()
     if(data.slug!==slug||data.synthetic!==true||data.acceptingOrders!==false)throw Error()
-    result.textContent='Practice order '+data.id.slice(0,8)+' · '+data.status+' · '+pounds(data.total)
+    if(data.method!==method.value)throw Error()
+    result.textContent='Practice order '+data.id.slice(0,8)+' · '+methodLabel(method.value)+' · '+data.status+' · '+pounds(data.total)
     cart.clear()
     key=crypto.randomUUID()
     form.reset()
@@ -198,6 +204,7 @@ function receiptCard(order,name){
   const card=document.createElement('section')
   const date=n=>new Date(n).toLocaleString('en-GB',{timeZone:'Europe/London'})+' UK'
   const lines=[name+' · Practice receipt',order.id,'Ordered '+date(order.createdAt),
+    ...(order.method?[methodLabel(order.method)]:[]),
     order.status+(order.resolvedAt?' · '+date(order.resolvedAt):''),
     ...order.lines.map(line=>line.quantity+' × '+line.name+' at '+pounds(line.price)+' = '+pounds(line.quantity*line.price)),
     'Order total '+pounds(order.total),'No payment collected']

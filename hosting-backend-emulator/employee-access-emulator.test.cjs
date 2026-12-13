@@ -354,6 +354,7 @@ test('customer booking and employee calendar enforce independent identities and 
       await shop(owner,200,{...add,revision:1,product:{...product,id:'hidden',visible:false}});
       const publish={action:'visibility',revision:2,listed:true};
       await shop(staff,403,publish);
+      await shop(staff,403,{action:'delivery',delivery:true,revision:2});
       await shop(staff,403,{action:'welcome',revision:2,welcome:'Staff edit'});
       await member.update({active:false});
       await shop(staff,403);
@@ -583,6 +584,35 @@ test('customer booking and employee calendar enforce independent identities and 
         assert.equal((await shop(owner,200)).photos.p_oil,samplePhoto);
         await shop(owner,200,{...tagged,revision:21,photo:null});
         assert.equal((await shop(owner,200)).photos.p_oil,undefined);
+        await shop(owner,200,{...publish,revision:22});
+        const shipping={action:'delivery',revision:23,delivery:true};
+        const dispatch={...basket,method:'delivery',key:require('node:crypto').randomUUID(),
+          items:[{id:'oil',quantity:2,price:1000}]};
+        await shop(buyer,409,dispatch);
+        await shop(buyer,400,{...dispatch,method:'unknown'});
+        await shop(other,403,shipping);
+        await shop(owner,400,{...shipping,delivery:'yes'});
+        await shop(owner,200,shipping);
+        assert.equal((await request(preview,owner.token,200)).delivery,true);
+        assert.equal((await shop(other,200,{slug:second})).delivery,undefined);
+        await shop(buyer,400,{...dispatch,address:'Test'});
+        const placed=await shop(buyer,200,dispatch);
+        assert.equal(placed.method,'delivery');
+        assert.equal(placed.total,2000);
+        await shop(buyer,409,{...dispatch,method:'collection'});
+        const queue=await shop(owner,200,{...shipping,revision:25,delivery:false});
+        assert.equal(queue.pending.find(o=>o.id===placed.id).method,'delivery');
+        assert.equal(queue.reserved.oil,2);
+        assert.equal(queue.products.find(p=>p.id==='oil').stock,1);
+        assert.equal((await shop(buyer,200,dispatch)).id,placed.id);
+        assert.equal((await shop(buyer,200,history)).history.find(o=>o.id===placed.id).method,'delivery');
+        const restoredStock=await shop(owner,200,{...cancel,revision:26,id:placed.id});
+        assert.equal(restoredStock.products.find(p=>p.id==='oil').stock,3);
+        assert.equal(restoredStock.reserved,undefined);
+        const pickup=await shop(buyer,200,{...dispatch,key:require('node:crypto').randomUUID(),method:'collection'});
+        assert.equal(pickup.method,'collection');
+        await shop(owner,200,{...cancel,revision:28,id:pickup.id});
+        await shop(owner,200,{...publish,revision:29,listed:false});
       }
       {
         const send=(data,status=200,actor=owner)=>request('smart-import',actor.token,status,{slug,...data});

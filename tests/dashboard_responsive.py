@@ -709,15 +709,16 @@ def subscriber_page(browser, width, height):
                 assert payload == {"action": "history", "slug": slug}
                 assert route.request.headers["authorization"] == "Bearer practice"
                 return route.fulfill(json={"slug": slug, "synthetic": True, "acceptingOrders": False,
-                    "name": "Sample Cuts", "history": [{"id": "a"*64, "status": "fulfilled",
+                    "name": "Sample Cuts", "history": [{"id": "a"*64, "status": "fulfilled", "method": "delivery",
                     "createdAt": 1797000000000, "resolvedAt": 1797000600000, "total": 1200,
                     "lines": [{"name": "Hydrating shampoo", "price": 1200, "quantity": 1}]}]})
             assert payload["slug"] == slug and payload["action"] == "checkout"
+            assert payload["method"] == "delivery" and "address" not in payload
             assert payload["items"] == [{"id": "care", "price": 1200, "quantity": 1}]
             return route.fulfill(json={"slug": slug, "synthetic": True, "acceptingOrders": False,
-                "id": "abc12345", "status": "pending", "total": 1200})
+                "id": "abc12345", "method": "delivery", "status": "pending", "total": 1200})
         if url == base + "/api/shop-preview?slug=" + slug:
-            return route.fulfill(json={"slug": slug, "name": "Sample Cuts", "synthetic": True, "welcome": "Our salon favourites",
+            return route.fulfill(json={"slug": slug, "name": "Sample Cuts", "synthetic": True, "welcome": "Our salon favourites", "delivery": True,
                 "acceptingOrders": False, "products": [
                     {"id": "repair", "picture": "tube", "name": "Conditioner", "description": "Repair & shine", "category": "Treatments",
                      "price": 950, "inStock": False},
@@ -782,6 +783,10 @@ def subscriber_page(browser, width, height):
     page.locator("#lines button").click()
     expect(page.locator("#total")).to_have_text("Total £12.00")
     layout(page, width)
+    expect(page.locator("#orderMethod")).to_have_value("collection")
+    page.select_option("#orderMethod", "delivery")
+    expect(page.locator("#total")).to_have_text("Total £12.00")
+    layout(page, width)
     page.screenshot(path=out / f"subscriber-{width}.png", full_page=True)
     page.fill("#email", "buyer@example.test")
     page.fill("#password", "practice")
@@ -798,6 +803,7 @@ def subscriber_page(browser, width, height):
     with page.expect_download() as download:
         page.click("#receipts button")
     receipt = download.value.path().read_text()
+    assert "Simulated delivery" in receipt
     assert "Order total £12.00" in receipt and "No payment collected" in receipt
     assert "buyer@example.test" not in receipt
     page.screenshot(path=out / f"receipt-{width}.png", full_page=True)
