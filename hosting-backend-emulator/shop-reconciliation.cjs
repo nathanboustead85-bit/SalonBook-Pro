@@ -56,4 +56,32 @@ async function reviewAppointment(db,auth,simulation,token,slug,id){
     return result;
   });
 }
-module.exports={reviewOrder,reviewAppointment};
+async function depositPolicy(tx,business){
+  const doc=await tx.get(business.collection('practiceSettings').doc('deposit'));
+  const {percent,version}=doc.exists?doc.data():{percent:25,version:0};
+  if(!Number.isInteger(percent)||percent<0||percent>100||!Number.isSafeInteger(version)||version<0)
+    throw Error('Invalid deposit policy');
+  return {percent,version};
+}
+// totalMinor comes from the server's synthetic price fixture, never the browser.
+async function provisionTerms(db,auth,token,slug,id,totalMinor){
+  if(typeof id!=='string'||!/^synthetic-[a-zA-Z0-9-]{1,80}$/.test(id)||
+     !Number.isSafeInteger(totalMinor)||totalMinor<1||totalMinor>99999999)throw Error('Invalid booking terms');
+  return withOwner(db,auth,token,slug,'appointments',id,async(tx,business,doc)=>{
+    if(doc.data().synthetic!==true||doc.data().status!=='confirmed')throw Error('Unavailable');
+    const ref=business.collection('practiceBookingTerms').doc(id);
+    const previous=await tx.get(ref);
+    if(previous.exists){
+      const old=previous.data();
+      if(old.businessId!==slug||old.appointment!==id||old.totalMinor!==totalMinor||
+         !doc.updateTime.isEqual(old.version))throw Error('Terms require review');
+      return old;
+    }
+    const policy=await depositPolicy(tx,business);
+    const depositMinor=Math.floor((totalMinor*policy.percent+50)/100);
+    const terms={businessId:slug,appointment:id,version:doc.updateTime,policy,totalMinor,depositMinor};
+    tx.create(ref,terms);
+    return terms;
+  });
+}
+module.exports={reviewOrder,reviewAppointment,depositPolicy,provisionTerms};

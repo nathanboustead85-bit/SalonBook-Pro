@@ -43,6 +43,11 @@ main button:disabled{color:#465f5e;background:#e2eeec}
 #billHistory details{width:100%;border-radius:10px;background:#f1f8f7;padding:0 12px}
 #billHistory summary{cursor:pointer;color:#005550;padding:11px 0;font-weight:600}
 #billHistory details p{margin:0 0 10px;font-size:14px}
+#depositSettings{color:#064f4c;border:1px solid #b4dfd9;border-radius:16px;padding:16px;overflow-wrap:anywhere}
+#depositSettings h3{margin:0}
+#depositSettings input{box-sizing:border-box;display:block;width:100%;max-width:14rem;border:1px solid #84b9b4;border-radius:10px;padding:10px;font:inherit}
+#depositExample{padding:14px;background:#e1f6f2;font-weight:650;border-radius:12px}
+#depositSettings button{max-width:100%}
 #rewards{border:1px solid #cbe4e1;border-radius:18px;padding:18px;margin:18px 0;overflow-wrap:anywhere}
 #rewards h3{color:#005550;margin:0}
 #rewards p{margin:8px 0}
@@ -213,6 +218,18 @@ main button:disabled{color:#465f5e;background:#e2eeec}
 <section id="financeLines"></section>
 <button id="financeDownload">Download CSV</button>
 </div></section>
+<section id="depositSettings">
+<h3>Appointment deposits</h3>
+<p>Practice settings · Applies when new booking terms are agreed. Existing terms stay unchanged.</p>
+<button id="loadDeposit" type="button">View deposit settings</button>
+<form id="depositForm" hidden>
+<label>Deposit percentage<input type="number" id="depositPercent" min="0" max="100" step="1" required></label>
+<p>Default 25% · 0% for no deposit · 100% for full payment</p>
+<p id="depositExample" aria-live="polite"></p>
+<button type="submit">Save deposit rate</button>
+</form>
+<p role="status" id="depositStatus"></p>
+</section>
 <section id="rewards">
 <h3>Loyalty &amp; rewards</h3>
 <p>Owner practice preview. Each marked attendance earns one point.</p>
@@ -470,6 +487,7 @@ $('productForm').onsubmit=e=>{
 };
 let billingSlug='',billingGeneration=0,billing=null;
 function resetBilling(){
+  resetDeposit();
   resetRewards();
   clearImport();hideContacts();closeHistory();$('smartType').value='diary';$('catalogInfo').hidden=true;
   resetManual();
@@ -644,6 +662,48 @@ async function manualRequest(fields={action:'read'}){
   finally{if(seq===manualSeq){$('manualOpen').disabled=false;$('manualOpen').textContent='Refresh payment records';}}
 }
 $('manualOpen').onclick=()=>manualRequest();
+let depositSeq=0,depositVersion=null;
+function resetDeposit(){
+  depositSeq++;depositVersion=null;
+  $('depositForm').hidden=true;$('loadDeposit').disabled=false;
+  $('depositStatus').textContent='';$('depositExample').textContent='';$('depositPercent').value='';
+}
+function exampleDeposit(){
+  const field=$('depositPercent');
+  const amount=65*field.valueAsNumber;
+  $('depositExample').textContent=field.validity.valid?
+    '£65 appointment · £'+(amount/100).toFixed(2)+' deposit · £'+((6500-amount)/100).toFixed(2)+' remaining':
+    'Enter a whole percentage from 0 to 100.';
+}
+async function depositSettings(save){
+  if(!local||!token||!completed||!billingSlug||$('loadDeposit').disabled)return;
+  if(Date.now()>=expiry){clear();return;}
+  const slug=billingSlug,status=$('depositStatus');
+  const payload=save?{slug,action:'setDeposit',percent:$('depositPercent').valueAsNumber,version:depositVersion}:{slug,action:'depositPolicy'};
+  resetDeposit();
+  const seq=depositSeq;
+  $('loadDeposit').disabled=true;status.textContent='Checking deposit settings…';
+  try{
+    const response=await fetch('/api/manual-payments',{method:'POST',cache:'no-store',redirect:'error',
+      headers:{Authorization:'Bearer '+token,'X-Boustio-Synthetic':'emulator-test','Content-Type':'application/json'},
+      body:JSON.stringify(payload),signal:AbortSignal.timeout(10000)});
+    if(seq!==depositSeq)return;
+    if(response.status===401){clear();return;}
+    if(response.status===409){status.textContent='Settings changed. Reload before editing.';return;}
+    if(!response.ok)throw Error();
+    const data=await response.json();
+    if(seq!==depositSeq)return;
+    if(Date.now()>=expiry){clear();return;}
+    if(data.slug!==slug||data.synthetic!==true||!Number.isSafeInteger(data.version)||!Number.isInteger(data.percent))throw Error();
+    depositVersion=data.version;
+    $('depositPercent').value=data.percent;exampleDeposit();$('depositForm').hidden=false;
+    status.textContent=save?'Saved · '+data.percent+'%':'';
+  }catch{if(seq===depositSeq)status.textContent='Unable to confirm the rate. Reload settings.';}
+  finally{if(seq===depositSeq)$('loadDeposit').disabled=false;}
+}
+$('loadDeposit').onclick=()=>depositSettings(false);
+$('depositPercent').oninput=exampleDeposit;
+$('depositForm').onsubmit=e=>{e.preventDefault();depositSettings(true);};
 let rewardSeq=0;
 function resetRewards(){
   rewardSeq++;

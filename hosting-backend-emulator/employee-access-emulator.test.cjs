@@ -565,6 +565,28 @@ test('customer booking and employee calendar enforce independent identities and 
           const {reviewAppointment}=require('./shop-reconciliation.cjs');
           const review=(who=owner)=>reviewAppointment(db,auth,sim,who.token,slug,imported.id);
           await assert.rejects(review());
+          const {provisionTerms}=require('./shop-reconciliation.cjs');
+          const testBooking=ref.collection('appointments').doc('synthetic-deposit-check');
+          await testBooking.create({synthetic:true,status:'confirmed'});
+          const quote=(total=6500)=>provisionTerms(db,auth,owner.token,slug,testBooking.id,total);
+          const policy={action:'depositPolicy'},edit={action:'setDeposit',percent:40,version:0};
+          assert.equal((await payments(owner,200,policy)).percent,25);
+          assert.equal((await quote()).depositMinor,1625);
+          await payments(staff,403,edit);
+          await payments(other,403,edit);
+          for(const percent of [-1,101,1.5,'25',null])await payments(owner,400,{...edit,percent});
+          assert.equal((await payments(owner,200,edit)).percent,40);
+          await payments(owner,409,edit);
+          assert.equal((await payments(other,200,{...policy,slug:second})).percent,25);
+          assert.equal((await quote()).depositMinor,1625);
+          await assert.rejects(quote(6600));
+          for(const [version,percent,expected] of [[1,40,2600],[2,0,0],[3,100,6500],[4,25,1625]]){
+            await ref.collection('practiceBookingTerms').doc(testBooking.id).delete();
+            await payments(owner,200,{...edit,version,percent});
+            assert.equal((await quote()).depositMinor,expected);
+          }
+          await ref.collection('practiceBookingTerms').doc(testBooking.id).delete();
+          await testBooking.delete();
           const terms=ref.collection('practiceBookingTerms').doc(imported.id);
           const visit={id:imported.id,businessId:slug,synthetic:true,status:'confirmed',totalMinor:6500,depositMinor:1500};
           await terms.create({appointment:visit.id,businessId:slug,version:imported.updateTime,totalMinor:6500,depositMinor:1500});

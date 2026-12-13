@@ -17,7 +17,13 @@ async function manual(db,actor,body){
   const owner=!actor.previewBusiness&&slug==='test-'+hash(actor.uid).slice(0,32);
   if(!owner&&actor.previewBusiness!==slug)return denied;
   const fields=['action','slug'];
-  if(['expense','voidExpense'].includes(action)){
+  if(action==='depositPolicy'||action==='setDeposit'){
+    if(!owner)return denied;
+    if(action==='setDeposit'){
+      if(!exact(body,[...fields,'percent','version'])||!Number.isSafeInteger(version)||version<0||
+         !Number.isInteger(body.percent)||body.percent<0||body.percent>100)return invalid;
+    }else if(!exact(body,fields))return invalid;
+  }else if(['expense','voidExpense'].includes(action)){
     if(!owner)return denied;
     if(typeof body.key!=='string'||!/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(body.key))return invalid;
     if(action==='expense'){
@@ -73,6 +79,17 @@ async function manual(db,actor,body){
     if(!p?.syntheticOwner||'test-'+hash(p.syntheticOwner).slice(0,32)!==slug||p.business?.slug!==slug||
        p.business.acceptingBookings!==false||plan?.businessId!==slug||
        !entitlement(plan,slug,Date.now()).commercialAccess)return denied;
+    if(action==='depositPolicy'||action==='setDeposit'){
+      const ref=business.collection('practiceSettings').doc('deposit');
+      let policy=await require('./shop-reconciliation.cjs').depositPolicy(tx,business);
+      if(action==='setDeposit'){
+        if(policy.version!==version)return conflict;
+        policy={percent:body.percent,version:version+1};
+        tx.set(ref,policy);
+        tx.create(ref.collection('audit').doc(String(policy.version)),{...policy,actor:actor.uid,at:Date.now()});
+      }
+      return {status:200,body:{slug,synthetic:true,...policy}};
+    }
     const expenses=business.collection('practiceExpenses');
     if(action==='expense'||action==='voidExpense'){
       const ref=expenses.doc(body.key);

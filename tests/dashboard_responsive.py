@@ -343,6 +343,10 @@ def premium_controls(browser, width, height):
             body = route.request.post_data_json
             assert body["slug"] == slug
             action = body["action"]
+            if action in ("depositPolicy","setDeposit"):
+                if action == "setDeposit":
+                    assert body["version"] == 0 and body["percent"] == 40
+                return route.fulfill(json=dict(slug=slug,synthetic=True,percent=body.get("percent",25),version=int(action=="setDeposit")))
             if action in ("loyalty","redeem","setRewards"):
                 if action == "setRewards":
                     assert body["revision"] == 0 and body["reward"] == 6 and body["vipAt"] == 12
@@ -672,6 +676,17 @@ def premium_controls(browser, width, height):
     page.click("#billChange")
     expect(page.locator("#billState")).to_have_text("Free trial")
     assert actions == ["overview", "recover", "cancel", "resume"]
+    page.click("#loadDeposit")
+    expect(page.locator("#depositPercent")).to_have_value("25")
+    expect(page.locator("#depositExample")).to_contain_text("£16.25 deposit · £48.75 remaining")
+    layout(page,width)
+    page.locator("#depositSettings").screenshot(path=out / f"deposits-{width}.png")
+    page.fill("#depositPercent","101")
+    expect(page.locator("#depositExample")).to_contain_text("whole percentage")
+    page.fill("#depositPercent","40")
+    page.click("#depositForm button")
+    expect(page.locator("#depositStatus")).to_contain_text("Saved · 40%")
+    expect(page.locator("#depositExample")).to_contain_text("£26.00 deposit · £39.00 remaining")
     page.click("#rewardOpen")
     expect(page.locator("#rewardStatus")).to_contain_text("2 members · 1 VIP")
     expect(page.locator("#rewardBody")).to_contain_text("2 more points")

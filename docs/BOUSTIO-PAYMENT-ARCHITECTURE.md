@@ -30,3 +30,7 @@ The server authenticates the principal, verifies ownership or current employee p
 Persist intent and idempotency keys before dispatch. On interruption reconcile with the provider before any retry. Verify the original webhook bytes, endpoint signature, timestamp, mode, event identity, account, object, currency, amount and valid transition. Atomically deduplicate events with ledger changes. Reject replays, stale status changes and cross-business references. Keep an auditable history with minimised data. Fail closed on uncertainty.
 
 Only isolated environments and provider sandboxes are permitted. No live payments, production deployment, cloud permission changes or launch gate changes. Preserve existing tests, protections, DEV appointments and customer records.
+
+## Appointment deposits · approved 13 December 2026
+
+Default to 25% of the agreed appointment price. Each business controls its own percentage. Preserve the terms already agreed for existing bookings. A £65 appointment at the default rate requires £16.25 upfront and leaves £48.75. Tips are separate.

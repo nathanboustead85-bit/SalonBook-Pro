@@ -213,3 +213,7 @@ For this fixture, a single optional tip follows full service payment. Service re
 In the emulator, provision private synthetic price and deposit terms against the exact booking version. The owner-authorised review saves a payment snapshot without changing the appointment. Refresh reviews after payment changes. A changed appointment requires fresh terms and a new review. Do not reuse appointment IDs for different customers.
 
 The dashboard and CSV group confirmed and cancelled bookings by scheduled date. Figures cover reviewed bookings only. Missing or stale reviews are excluded. Pending or failed attempts, cancellations and service refunds require review. Tips and service refunds are separate. Outstanding amounts exclude manual receipts and do not authorise collection. No totals are added to income. Automated review refresh, real booking terms and provider verification remain open.
+
+### Business deposit policy
+
+The owner practice website supports whole percentages from 0 (no deposit) through 100 (full payment), defaulting to 25. The isolated server records the rate when it creates test terms, rounds half pennies up and preserves existing terms. Stale edits require a reload. Fixed amounts, service and customer overrides, and real checkout remain outstanding.
