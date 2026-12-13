@@ -1,6 +1,8 @@
 // Values only. Never fetch workbook relationships or execute spreadsheet expressions.
 function check(ok){if(!ok)throw Error('Invalid or unsupported file')}
-function csv(text){
+function csv(text,separator){
+  // Infer CSV dialect only from the header. Quoted separators are data.
+  const separators=[',',';','\t']
   const result=[]
   let row=[],field='',quoted=false,closed=false
   for(let i=0;i<=text.length;i++){
@@ -10,16 +12,21 @@ function csv(text){
         if(text[i+1]==='"'){field+='"';i++}
         else{quoted=false;closed=true}
       }else field+=c
-    }else if(c===','||c==='\n'||c==='\r'){
+    }else if((separator?c===separator:separators.includes(c))||c==='\n'||c==='\r'){
       row.push(field.trim());field='';closed=false
       check(row.length<=32)
-      if(c!==','){
+      if(c!=='\n'&&c!=='\r')separator??=c
+      else{
+        check(separator||!row.some(Boolean))
         if(c==='\r'&&text[i+1]==='\n')i++
         if(row.some(Boolean))result.push(row)
         row=[]
       }
     }else if(c==='"'&&!field&&!closed)quoted=true
-    else{check(!closed);field+=c}
+    else{
+      check(!closed&&!(result.length===0&&separators.includes(c)))
+      field+=c
+    }
   }
   check(!quoted)
   return result
@@ -92,8 +99,9 @@ export async function parse(file){
   check(file&&file.size>0&&file.size<=1048576)
   const bytes=new Uint8Array(await file.arrayBuffer())
   const excel=/\.xlsx$/i.test(file.name)
-  check(excel||/\.csv$/i.test(file.name))
-  const table=excel?await workbook(bytes):csv(decode(bytes))
+  const tab=/\.tsv$/i.test(file.name)
+  check(excel||tab||/\.csv$/i.test(file.name))
+  const table=excel?await workbook(bytes):csv(decode(bytes),tab?'\t':null)
   check(table.length>=2&&table.length<=401&&table[0].every(Boolean)&&
     table.every(row=>row.length<=table[0].length&&row.every(value=>value.length<=300&&(!/^[=+@-]/.test(value)||/^\+44 *7700 *900\d{3}$/.test(value)))))
   return table

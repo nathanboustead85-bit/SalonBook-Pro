@@ -471,7 +471,17 @@ def premium_controls(browser, width, height):
     assert "Name,Email,Date,Start,Service,Staff" in customers.value.path().read_text()
     assert "Phone,Preferred name,Notes" in customers.value.path().read_text()
     extra = b'First name,Surname,Email,Phone,Nickname,Notes\nSam,Test,sam@example.test,+44 7700 900042,Sam,"Practice, note"'
+    upload_file("unsafe.tsv", b"Name\tEmail\tUnused\nSam\tsam@example.test\t=BAD")
+    expect(page.locator("#smartStatus")).to_contain_text("Unsupported")
     upload_file("extended.csv", extra)
+    expect(page.locator("#smartPreview")).to_be_visible()
+    upload_file("mixed.csv", b"Name;Email,Phone\nSam;sam@example.test,07700900042")
+    expect(page.locator("#smartStatus")).to_contain_text("Unsupported")
+    directory = b'First Name;Last Name;Email Address;Phone Number;Nickname;Notes;Reference ID\r\nSam;Test;sam@example.test;07700900042;Sam;"Practice, note";ignored'
+    upload_file("directory.csv", directory)
+    expect(page.locator("#mapFields [data-field=phone]")).to_have_value("3")
+    page.click("#smartClear")
+    upload_file("directory.tsv", directory.replace(b";", b"\t"))
     page.click("#smartPreview")
     expect(page.locator("#smartRows")).to_contain_text("07700900042")
     page.click("#smartClear")

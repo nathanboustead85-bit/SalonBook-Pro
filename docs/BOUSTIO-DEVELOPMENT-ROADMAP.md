@@ -70,3 +70,7 @@ The owner workflow now accepts up to 400 mapped rows including at most 150 appoi
 After a lost response, reselect the file with the same mapping. A business-scoped digest identifies the preview or completed approval. Recovery preserves the original ten-minute preview deadline and cannot restore an undone import. The browser does not persist the file for recovery.
 
 Remaining work includes provider-specific formats, larger staged migrations, recovery record cleanup and review before any real data use. All seven launch gates remain OPEN.
+
+## Customer directory exports
+
+Practice imports support UTF-8 comma and semicolon CSV, tab-separated TSV and values-only XLSX. Quote header labels containing delimiters. Review inferred column choices before preview. Duplicate matches require manual selection. A synthetic Square-style directory fixture exercises first and last name, email address, phone number, nickname and notes. Unmapped reference IDs stay out of the request. Verification against current provider exports and larger staged migrations remain outstanding. This file reader does not connect to any provider.
