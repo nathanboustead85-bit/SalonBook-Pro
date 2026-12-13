@@ -499,6 +499,23 @@ test('customer booking and employee calendar enforce independent identities and 
         await payments(owner,400,{...report,from:'2026-12-13',to:'2026-12-12'});
         const figures=await payments(owner,200,report);
         assert.equal(figures.receipts,6150);
+        const pastVisit=ref.collection('appointments').doc('attendance-test');
+        await pastVisit.set({date:'2020-01-02',start:'10:00',end:'10:30',synthetic:true,status:'confirmed',staffId:'initial-staff',serviceId:'initial-service'});
+        const period={...report,from:'2020-01-02',to:'2020-01-02'};
+        const attendance=(await payments(owner,200,period)).activity;
+        const mark={action:'attendance',key:attendance.register[0].key,version:0,outcome:'missed'};
+        await payments(other,403,mark);
+        await payments(staff,403,mark);
+        await payments(other,409,{...mark,slug:second});
+        await payments(owner,400,{...mark,outcome:'invalid'});
+        await payments(owner,200,mark);
+        await payments(owner,409,mark);
+        assert.equal((await payments(owner,200,period)).activity.register[0].outcome,'missed');
+        await payments(owner,200,{...mark,version:1,outcome:'attended'});
+        await pastVisit.update({status:'cancelled'});
+        await payments(owner,409,{...mark,version:2});
+        assert.equal((await payments(owner,200,period)).activity.register.length,0);
+        await pastVisit.delete();
         assert.equal(figures.services[0].contribution,2000);
         assert.equal(figures.professionals[0].amount,2550);
         assert.deepEqual((await payments(other,200,{...report,slug:second})).services,[]);
@@ -1099,4 +1116,23 @@ test('appointment attribution keeps unknown costs and prior-only professionals d
   assert.equal(r.summary.net,1200);
   entries[1].attribution.cost=null;
   assert.equal(report([],entries,'','').services[0].contribution,null);
+});
+
+test('utilisation merges bookings, excludes breaks and distinguishes unmarked visits',()=>{
+  const {activity}=require('./appointment-activity.cjs');
+  const date='2026-12-14';
+  const profile={services:[],staff:[{id:'a',active:true,name:'Sam',
+    weeklySchedule:{monday:{open:'09:00',close:'12:00'}},
+    weeklyBreaks:[{day:'monday',start:'10:00',end:'10:30'}],
+    timeOff:[{date,start:'10:15',end:'11:00'}]}]};
+  const visit={staffId:'a',date,synthetic:true,status:'confirmed',start:'09:30',end:'10:30',key:'1',outcome:'attended'};
+  const list=[visit,{...visit,key:'2',outcome:'missed'},{...visit,key:'3',outcome:'unknown',start:'11:00',end:'11:30'},
+    {...visit,status:'cancelled',start:'09:00'}, {...visit,synthetic:false}];
+  const run=(records,to=date)=>activity(profile,records,date,to).rows[0];
+  const r=run(list);
+  assert.deepEqual([r.booked,r.available,r.utilisation],[60,120,50]);
+  assert.deepEqual([r.total,r.cancelled,r.cancellationRate,r.unknown,r.noShowRate],[4,1,25,1,50]);
+  assert.equal(run([]).noShowRate,null);
+  assert.equal(run(list,'').utilisation,undefined);
+  assert.equal(run(list,'2028-01-01').utilisation,undefined);
 });

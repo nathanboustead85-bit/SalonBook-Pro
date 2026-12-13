@@ -357,6 +357,9 @@ def premium_controls(browser, width, height):
                                net=1352 if overheads else 2352)
                 assert body["from"] == "2026-12-01" and body["to"] == "2026-12-13"
                 return route.fulfill(json={**body, "synthetic": True, "verified": False, "currency": "GBP",
+                    "activity":dict(rows=[dict(name="Sam",total=4,cancelled=1,cancellationRate=25,
+                        attended=1,missed=1,unknown=1,noShowRate=50,booked=120,available=480,utilisation=25)],
+                        register=[dict(date="2026-12-09",start="10:00",staff="Sam",service="Cut",key="c"*64,version=0,outcome="unknown")]),
                     "services":[dict(name="=Cut",count=1,amount=2550,average=2550,cost=550,contribution=2000,prior=2520)],
                     "professionals":[dict(name="Sam",count=1,amount=2550,average=2550,cost=550,contribution=2000,prior=2520)],
                     "performance": dict(appointmentCount=1, orderCount=2, appointmentAverage=2550, orderAverage=2800, average=2717, appointmentShare=31.29, shopShare=68.71, shopMargin=20.71, netMargin=16.59 if overheads else 28.86),
@@ -663,6 +666,16 @@ def premium_controls(browser, width, height):
     page.click("#financeForm button")
     expect(page.locator("#financeStats")).to_contain_text("£61.50")
     expect(page.locator("#financeLines")).to_contain_text("£11.60")
+    expect(page.locator("#appointmentActivity")).to_contain_text("120 of 480 min")
+    expect(page.locator("#appointmentActivity")).to_contain_text("No-shows · 1 (50%)")
+    page.click("#appointmentActivity summary")
+    page.select_option("#appointmentActivity select","attended")
+    expect(page.locator("#appointmentActivity button")).to_be_enabled()
+    layout(page,width)
+    page.locator("#appointmentActivity").screenshot(path=out / f"activity-{width}.png")
+    page.select_option("#appointmentActivity select","unknown")
+    expect(page.locator("#appointmentActivity button")).to_be_disabled()
+    page.click("#appointmentActivity summary")
     expect(page.locator(".appointmentBreakdown")).to_have_count(2)
     expect(page.locator(".appointmentBreakdown").first).to_contain_text("Contribution £20.00")
     expect(page.locator(".appointmentBreakdown").last).to_contain_text("Sam · £25.50")
@@ -703,6 +716,7 @@ def premium_controls(browser, width, height):
     assert '"Average order value","GBP",28,40,-12,"GBP"' in csv
     assert '"Shop gross margin","%",20.71,15.25,5.46,"percentage points"' in csv
     assert "'=Cut" in csv and '"Sam",1,25.5,25.5,5.5,20,25.2,0.3' in csv
+    assert '"Sam",4,1,25,1,1,1,50,120,480,25' in csv
     assert "Income share %" in csv and '"Fulfilled orders",2,56,28,68.71' in csv
     assert "Previous period" in csv and ",56,40,16,40" in csv and "2026-11-30" in csv
     assert "Gross margin %" in csv and ",2,20,8.4,11.6,58" in csv

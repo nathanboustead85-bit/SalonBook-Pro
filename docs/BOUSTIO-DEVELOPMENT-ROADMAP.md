@@ -142,3 +142,9 @@ For a complete date range, the owner report compares counts and average values s
 The owner report groups the same receipts in two ways. Never add the two breakdowns. At recording time the server looks up service and professional IDs and names from the business's own booking and catalogue. Earlier receipts without attribution remain unassigned. Previous-period comparisons match IDs and include groups with no current receipts.
 
 Owners can enter a direct cost in pounds when recording a practice appointment payment. The owner-only analysis shows receipts less recorded costs. Missing costs make the group's contribution unavailable. Deposits, overheads, payroll and tax limit what this estimate represents. It does not change net profit or create expenses. Continue recording actual expenses separately. Voids remove receipts from both views.
+
+## Appointment activity by professional
+
+Owner-only practice reports use appointment dates independently of receipt dates. For inclusive ranges up to 366 days, booked utilisation estimates the share of current scheduled minutes covered by non-cancelled appointments. Breaks and leave are excluded. Overlaps count once. Schedules are not historical timesheets. Missing capacity produces no rate.
+
+Cancellations use all appointments as the denominator. Owners may mark confirmed visits from earlier UK calendar days attended, missed or unmarked. Only marked outcomes enter the no-show rate. Corrections are versioned and audited separately from booking and financial data. Rescheduling invalidates earlier marks for that visit. CSV exports contain aggregates only for this section.

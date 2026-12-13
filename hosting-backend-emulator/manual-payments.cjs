@@ -26,6 +26,10 @@ async function manual(db,actor,body){
          !['Rent','Utilities','Payroll','Marketing','Software','Fees','Other'].includes(body.category)||
          !(body.input===null||Number.isSafeInteger(body.input)&&body.input>=0&&body.input<=amount))return invalid;
     }else if(!exact(body,[...fields,'key','reason'])||!['duplicate','incorrect'].includes(reason))return invalid;
+  }else if(action==='attendance'){
+    if(!owner)return denied;
+    if(!exact(body,[...fields,'key','version','outcome'])||typeof body.key!=='string'||!/^[a-f0-9]{64}$/.test(body.key)||
+       !Number.isSafeInteger(version)||version<0||!['attended','missed','unknown'].includes(body.outcome))return invalid;
   }else if(action==='report'){
     if(!owner)return denied;
     if(Object.hasOwn(body,'vat')){
@@ -86,6 +90,40 @@ async function manual(db,actor,body){
     const [appointments,orders,entries]=await Promise.all(['appointments','practiceOrders','manualReceipts']
       .map(name=>tx.get(business.collection(name).limit(501))));
     if([appointments,orders,entries].some(s=>s.size>500))return {status:503};
+    let activity;
+    if(action==='attendance'||action==='report'){
+      const {activity:build,minute}=require('./appointment-activity.cjs');
+      const today=new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/London',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+      const register=business.collection('practiceAttendance');
+      const visits=appointments.docs.map(doc=>{
+        const a=doc.data();
+        if(a.synthetic===true&&a.status==='confirmed'&&require('./financial-report.cjs').date(a.date)&&
+          a.date<today&&minute(a.start)<minute(a.end)){
+          const key=hash(JSON.stringify([slug,doc.id,doc.createTime.toMillis(),a.revision,a.staffId,a.serviceId,a.date,a.start,a.end]));
+          return {...a,key};
+        }
+        return {...a,key:null};
+      });
+      const past=visits.filter(a=>a.key);
+      if(action==='attendance'){
+        if(!past.some(a=>a.key===body.key))return conflict;
+        const ref=register.doc(body.key),old=(await tx.get(ref)).data();
+        if((old?.version??0)!==version)return conflict;
+        const value={outcome:body.outcome,version:version+1,actor:actor.uid,at:Date.now()};
+        tx.create(ref.collection('audit').doc(String(value.version)),value);
+        tx.set(ref,value);
+        return {status:200,body:{slug,synthetic:true,version:value.version}};
+      }
+      if(past.length){
+        const saved=await tx.getAll(...past.map(a=>register.doc(a.key)));
+        const byKey=new Map(saved.map(d=>[d.id,d.data()]));
+        for(const a of past){
+          const value=byKey.get(a.key);
+          a.outcome=value?.outcome??'unknown';a.version=value?.version??0;
+        }
+      }
+      activity=build(p,visits,body.from,body.to);
+    }
     if(action==='report'){
       const snapshot=await tx.get(expenses.limit(501));
       if(snapshot.size>500)return {status:503};
@@ -95,7 +133,7 @@ async function manual(db,actor,body){
       });
       const sales=orders.docs.map(doc=>({...doc.data(),reference:doc.id.slice(0,8),source:hash(slug+':order:'+doc.id)}));
       const result=require('./financial-report.cjs').report(sales,entries.docs.map(doc=>doc.data()),body.from,body.to,costs,body.vat);
-      return {status:200,body:{synthetic:true,verified:false,slug,currency:'GBP',...result}};
+      return {status:200,body:{synthetic:true,verified:false,slug,currency:'GBP',activity,...result}};
     }
     const available=new Map();
     const visits=new Map();

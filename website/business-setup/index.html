@@ -79,6 +79,9 @@ main button:disabled{color:#465f5e;background:#e2eeec}
 #comparison meter::-webkit-meter-optimum-value{background:#00776f}
 #comparison meter.prior::-webkit-meter-optimum-value{background:#6b8393}
 @media(max-width:490px){#comparison .change{grid-template-columns:1fr}#comparison{padding:12px}}
+#appointmentActivity summary{padding:12px 0;font-weight:700;color:#005550;cursor:pointer}
+#appointmentActivity select{display:block;width:100%;min-height:44px;margin:8px 0}
+#appointmentActivity details:not([open]) .month{display:none}
 #financeLines .month{padding:14px 0;border-bottom:1px solid #d5e7e5}
 .month progress{display:block;width:100%;height:14px;accent-color:#007e75}
 .month progress:last-of-type{accent-color:#52627d}
@@ -773,6 +776,59 @@ function renderReport(data){
   line(['Unmatched sales','',pounds(data.sales-data.matched)]);
   for(const item of data.unmatched)line([item.day,item.ref,pounds(item.amount)]);
   const margin=item=>!item.missing&&item.profit!=null&&item.sales>0?Number((100*item.profit/item.sales).toFixed(2)):null;
+  if(data.activity){
+    const box=document.createElement('section');
+    box.id='appointmentActivity';$('financeLines').append(box);
+    const add=(parent,tag,text)=>{
+      const el=document.createElement(tag);el.textContent=text;parent.append(el);return el;
+    };
+    const pct=n=>n==null?'Unavailable':n+'%';
+    add(box,'h4','Appointment activity');
+    add(box,'p','By appointment date. Booked time uses current scheduled hours less breaks and leave. Choose both dates within 366 days for utilisation.');
+    add(box,'p','Cancellation rates include all appointments. No-show rates use only recorded outcomes from earlier UK dates.');
+    rows.push([],['Appointment activity'],['Professional','Appointments','Cancelled','Cancelled %','Attended','No-shows','Unmarked','No-show %','Booked minutes','Scheduled minutes','Utilisation %']);
+    for(const r of data.activity.rows){
+      const group=add(box,'div','');group.className='month';
+      add(group,'strong',r.name+' · '+r.total+' appointments');
+      add(group,'p','Booked utilisation · '+pct(r.utilisation)+(r.available==null?'':' · '+r.booked+' of '+r.available+' min'));
+      add(group,'p','Cancelled · '+r.cancelled+' ('+pct(r.cancellationRate)+')');
+      add(group,'p','Attended · '+r.attended+' · No-shows · '+r.missed+' ('+pct(r.noShowRate)+') · Unmarked · '+r.unknown);
+      rows.push([r.name,r.total,r.cancelled,r.cancellationRate??'',r.attended,r.missed,r.unknown,r.noShowRate??'',r.booked??'',r.available??'',r.utilisation??'']);
+    }
+    const seq=reportGeneration,slug=billingSlug;
+    if(data.activity.register.length){
+      const panel=add(box,'details','');
+      add(panel,'summary','Review attendance · '+data.activity.register.length);
+      for(const visit of data.activity.register){
+        const row=add(panel,'div','');row.className='month';
+        const label=add(row,'label',new Date(visit.date).toLocaleDateString('en-GB',{dateStyle:'medium',timeZone:'UTC'})+' · '+visit.start+' · '+visit.staff+' · '+visit.service);
+        const choice=add(label,'select','');
+        for(const [key,name] of [['unknown','Unmarked'],['attended','Attended'],['missed','No-show']])choice.add(new Option(name,key));
+        choice.value=visit.outcome;
+        const save=add(row,'button','Save attendance');save.type='button';save.disabled=true;
+        choice.onchange=()=>{save.disabled=choice.value===visit.outcome;};
+        save.onclick=async()=>{
+          if(seq!==reportGeneration||!local||!token||!completed||slug!==billingSlug)return;
+          if(Date.now()>=expiry){clear();return;}
+          save.disabled=choice.disabled=true;
+          try{
+            const response=await fetch('/api/manual-payments',{method:'POST',cache:'no-store',redirect:'error',
+              headers:{Authorization:'Bearer '+token,'X-Boustio-Synthetic':'emulator-test','Content-Type':'application/json'},
+              body:JSON.stringify({action:'attendance',slug,key:visit.key,version:visit.version,outcome:choice.value}),signal:AbortSignal.timeout(10000)});
+            if(seq!==reportGeneration)return;
+            if(response.status===401){clear();return;}
+            if(!response.ok)throw Error();
+            const result=await response.json();
+            if(seq!==reportGeneration)return;
+            if(!result.synthetic||result.slug!==slug||result.version!==visit.version+1)throw Error();
+            $('financeForm').requestSubmit();
+          }catch{
+            if(seq===reportGeneration){clearReport();$('financeStatus').textContent='Attendance unconfirmed. Run the report again to check the saved outcome.';}
+          }
+        };
+      }
+    }
+  }
   if(data.services?.length||data.professionals?.length){
     const note=document.createElement('p');
     note.textContent='Two views of the same appointment receipts, including deposits. Contribution is receipts less recorded direct costs. It excludes overheads and does not change the net estimate.';
