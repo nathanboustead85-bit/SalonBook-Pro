@@ -8,7 +8,7 @@ function validRange(from,to){
   return (from===''||date(from))&&(to===''||date(to))&&(!from||!to||from<=to);
 }
 // Sales follow fulfilment, cash records follow entry. Never add shop receipts to order sales.
-function report(orders,entries,from,to,expenses=[],vat='unknown'){
+function period(orders,entries,from,to,expenses=[],vat='unknown'){
   if(!['unknown','none','0','5','20'].includes(vat))throw Error('Invalid VAT assumption');
   const months=new Map();
   function month(day){
@@ -82,5 +82,34 @@ function report(orders,entries,from,to,expenses=[],vat='unknown'){
   return {vat,monthly,overheads,summary:finish(totals),from,to,appointments,shopReceipts,receipts:appointments+shopReceipts,methods,sales,matched,unmatched,
     profit:items.some(p=>p.missing)?null:items.reduce((n,p)=>n+p.profit,0),items,
     days:Object.keys(days).sort().map(day=>({day,...days[day]}))};
+}
+// UK transaction dates have already been assigned by period(). Use UTC only
+// to count calendar days so clock changes never shorten or extend a window.
+function report(orders,entries,from,to,expenses=[],vat='unknown'){
+  const calculate=(start,end)=>period(orders,entries,start,end,expenses,vat);
+  const current=calculate(from,to);
+  if(!from||!to)return current;
+  const day=86400000,start=Date.parse(from),length=(Date.parse(to)-start)/day+1;
+  if(start-length*day<Date.parse('0001-01-01'))return current;
+  const iso=offset=>new Date(start+offset*day).toISOString().slice(0,10);
+  const previous=calculate(iso(-length),iso(-1));
+  const metrics=r=>({income:r.summary.income,appointments:r.appointments,sales:r.sales,
+    profit:r.profit,expenses:r.summary.expenses,net:r.summary.net});
+  const before=metrics(previous);
+  const changes=Object.entries(metrics(current)).map(([key,value])=>{
+    const prior=before[key];
+    const difference=value==null||prior==null?null:value-prior;
+    const percent=prior>0&&difference!==null?Number((100*difference/prior).toFixed(1)):null;
+    return {key,value,prior,difference,percent};
+  });
+  const step=Math.ceil(length/8),trend=[];
+  for(let offset=0;offset<length;offset+=step){
+    const end=Math.min(length,offset+step)-1;
+    trend.push({from:iso(offset),to:iso(end),priorFrom:iso(offset-length),priorTo:iso(end-length),sales:0,prior:0});
+  }
+  for(const [r,key,base] of [[current,'sales',start],[previous,'prior',start-length*day]]){
+    for(const row of r.days)trend[Math.floor((Date.parse(row.day)-base)/day/step)][key]+=row.sales;
+  }
+  return {...current,comparison:{from:previous.from,to:previous.to,changes,trend}};
 }
 module.exports={validRange,report,date};

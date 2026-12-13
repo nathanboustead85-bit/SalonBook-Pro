@@ -999,3 +999,31 @@ test('monthly expenses, VAT assumptions and net estimates keep missing data dist
   assert.deepEqual(result.monthly.map(m=>[m.month,m.net]),[['2026-12',10000],['2027-01',-1000]]);
   assert.equal(report(orders,entries,'2026-12-01','2026-12-31',costs,'20').summary.expenses,2400);
 });
+
+test('comparison uses adjacent UK days, includes quiet days and excludes duplicate shop receipts',()=>{
+  const {report}=require('./financial-report.cjs');
+  const order=(source,at,total)=>({source,status:'fulfilled',resolvedAt:Date.parse(at),total,
+    lines:[{id:'x',quantity:1,price:total}],costs:{p_x:50}});
+  const orders=[order('old','2026-03-28T12:00Z',100),order('new','2026-03-29T23:30Z',150)];
+  const entries=[{source:'new',kind:'shop',amount:150,at:orders[1].resolvedAt,active:true},
+    {source:'visit',kind:'appointment',amount:50,at:orders[1].resolvedAt,active:true}];
+  const run=(from,to)=>report(orders,entries,from,to);
+  const c=run('2026-03-30','2026-03-31').comparison;
+  assert.equal(c.from,'2026-03-28');
+  assert.equal(c.to,'2026-03-29');
+  const metric=key=>c.changes.find(m=>m.key===key);
+  assert.equal(metric('income').value,200);
+  assert.equal(metric('sales').percent,50);
+  assert.equal(metric('appointments').percent,null);
+  assert.equal(metric('appointments').difference,50);
+  assert.equal(metric('net').difference,null);
+  assert.deepEqual(c.trend.map(t=>[t.sales,t.prior]),[[150,100],[0,0]]);
+  assert.equal(run('','').comparison,undefined);
+  assert.equal(run('2024-03-01','2024-03-01').comparison.from,'2024-02-29');
+  const long=run('2026-01-01','2026-12-31').comparison;
+  assert.ok(long.trend.length<=8);
+  assert.equal(long.trend.at(-1).to,'2026-12-31');
+  assert.equal(long.trend.reduce((n,t)=>n+t.sales,0),250);
+  delete orders[0].costs;
+  assert.equal(run('2026-03-30','2026-03-31').comparison.changes.find(m=>m.key==='profit').difference,null);
+});

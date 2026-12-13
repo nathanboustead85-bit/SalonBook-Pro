@@ -118,3 +118,9 @@ Owners can override the initial three-unit alert per product. The alert uses ava
 The practice inventory panel includes hidden products and separates available and reserved units at current unit cost. A missing cost makes the displayed amount a known-cost subtotal. An explicit zero is a known cost. This is an operational estimate.
 
 The date-filtered finance report uses fulfilled sales and costs captured at checkout. Product gross margin is gross profit divided by sales, rounded to two percentage decimal places. Missing costs or zero sales leave the margin unavailable and the CSV field blank. Fees and overheads are excluded.
+
+## Financial period comparison
+
+Select both UK dates to compare with the immediately preceding equal number of calendar days. Current and previous figures use the same VAT assumption. Income combines appointment receipts and fulfilled shop sales. Shop receipts never count twice. Changes are current less previous. Unknown values remain unavailable and percentage changes require a positive prior value.
+
+The shop chart pairs up to eight intervals using one scale, including dates without sales. The final interval may be shorter. CSV exports include both windows and their paired sales amounts. Open-ended reports continue without comparison. These estimates use isolated practice data.

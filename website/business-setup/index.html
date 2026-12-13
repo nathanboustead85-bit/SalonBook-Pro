@@ -67,6 +67,14 @@ main button:disabled{color:#465f5e;background:#e2eeec}
 #expenses{background:#eff9f7;border-radius:14px;padding:14px;margin:12px 0}
 #expenses summary{font-weight:700;color:#005550;cursor:pointer}
 #expenses input{min-width:0}
+#comparison{margin:16px 0;padding:16px;background:#f4faf9;border:1px solid #cbe4e1;border-radius:14px}
+#comparison .change{display:grid;grid-template-columns:1fr auto;gap:3px 12px;border-bottom:1px solid #d5e7e5;padding:10px 0}
+#comparison small{grid-column:1/-1;font-size:14px;color:#395b60}
+#comparison .trend{margin-top:14px}
+#comparison meter{width:100%;height:16px;display:block}
+#comparison meter::-webkit-meter-optimum-value{background:#00776f}
+#comparison meter.prior::-webkit-meter-optimum-value{background:#6b8393}
+@media(max-width:490px){#comparison .change{grid-template-columns:1fr}#comparison{padding:12px}}
 #financeLines .month{padding:14px 0;border-bottom:1px solid #d5e7e5}
 .month progress{display:block;width:100%;height:14px;accent-color:#007e75}
 .month progress:last-of-type{accent-color:#52627d}
@@ -158,7 +166,7 @@ main button:disabled{color:#465f5e;background:#e2eeec}
 <small>Leave blank if unknown. Enter 0 if none is recoverable. Exclude product costs already counted at checkout.</small>
 <button id="expenseSave" aria-label="Save expense">Save expense</button></form></details>
 <p role="status" id="expenseStatus"></p>
-<form id="financeForm"><label>From<input id="financialFrom" type="date"></label>
+<p>Choose both dates to compare with the preceding period of equal length.</p><form id="financeForm"><label>From<input id="financialFrom" type="date"></label>
 <label>Through<input id="financialTo" type="date"></label><label>Sales VAT assumption<select id="vatRate"><option value="unknown">Unknown</option><option value="none">Not VAT registered</option><option value="20">20% inclusive</option><option value="5">5% inclusive</option><option value="0">0% inclusive</option></select></label><button>Run report</button></form>
 <p id="financeStatus" role="status"></p>
 <div id="financeBody" hidden>
@@ -611,6 +619,48 @@ function renderReport(data){
   metric('Sales matched to receipts',data.matched);metric('Shop gross profit',data.profit);
   const s=data.summary;
   metric('Operating expenses',s.expenses);metric('Estimated net profit',s.net);
+  if(data.comparison){
+    const c=data.comparison,section=document.createElement('section');
+    section.id='comparison';
+    $('financeLines').append(section);
+    const add=(parent,tag,text,cls)=>{
+      const el=document.createElement(tag);
+      if(cls)el.className=cls;
+      el.textContent=text;parent.append(el);return el;
+    };
+    const day=d=>new Date(d+'T12:00Z').toLocaleDateString('en-GB',{timeZone:'UTC',day:'numeric',month:'short',year:'numeric'});
+    const range=(a,b)=>a===b?day(a):day(a)+' – '+day(b);
+    const labels={income:'Business income',appointments:'Appointment receipts',sales:'Fulfilled shop sales',profit:'Shop gross profit',expenses:'Operating expenses',net:'Estimated net profit'};
+    add(section,'h4','Period comparison');
+    add(section,'p','Compared with '+range(c.from,c.to));
+    add(section,'small','Income combines appointment receipts and fulfilled shop sales. Percentage changes require a positive previous value.');
+    rows.push([],['Previous period',c.from,c.to],['Metric','Current GBP','Previous GBP','Change GBP','Change %']);
+    const gbp=n=>n==null?'':n/100;
+    const signed=n=>n>0?'+':'';
+    for(const m of c.changes){
+      const row=add(section,'div','','change');
+      add(row,'b',labels[m.key]);
+      add(row,'strong',pounds(m.value));
+      const change=m.difference==null?'Change unavailable':signed(m.difference)+pounds(m.difference)+
+        (m.percent==null?'':' ('+signed(m.percent)+m.percent+'%)');
+      add(row,'small','Previous '+pounds(m.prior)+' · '+change);
+      rows.push([labels[m.key],gbp(m.value),gbp(m.prior),gbp(m.difference),m.percent??'']);
+    }
+    add(section,'h4','Fulfilled shop sales');
+    add(section,'small','Selected dates above, previous dates below. Both bars use the same scale.');
+    rows.push([],['From','Through','Shop sales GBP','Previous from','Previous through','Previous shop sales GBP']);
+    const max=Math.max(1,...c.trend.flatMap(t=>[t.sales,t.prior]));
+    for(const t of c.trend){
+      const group=add(section,'div','','trend');
+      for(const [start,end,value,cls] of [[t.from,t.to,t.sales,'current'],[t.priorFrom,t.priorTo,t.prior,'prior']]){
+        const label=range(start,end)+' · '+pounds(value);
+        add(group,'small',label);
+        const bar=add(group,'meter','',cls);
+        bar.max=max;bar.value=value;bar.setAttribute('aria-label',label);
+      }
+      rows.push([t.from,t.to,gbp(t.sales),t.priorFrom,t.priorTo,gbp(t.prior)]);
+    }
+  }
   heading('Practice VAT estimate',['Sales assumption','Output VAT','Recoverable VAT','Balance']);
   const assumption=$('vatRate').selectedOptions[0].text;
   line([assumption,'Output '+pounds(s.output),'Recoverable '+pounds(s.input),'Balance '+pounds(s.balance)]);
