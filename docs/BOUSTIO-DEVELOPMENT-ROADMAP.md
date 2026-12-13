@@ -243,3 +243,7 @@ Practice dashboards and CSV exports group payments by appointment date. Net rece
 ### Booking reconciliation details
 
 The practice report lists exceptions by appointment date and time with a shortened receipt reference. Only verified flagged or cancelled reviews display amounts. Excluded entries show the reason and a suggested check. The view is read-only and keeps individual references out of aggregate CSV exports.
+
+### Boustio Shop settlement details
+
+The owner report groups fulfilled orders by UK fulfilment date within the selected business. Matched orders show gross payment, refunds, processing fees and net settlement. Unresolved orders show a short reference and guidance without statement amounts. Period totals remain unavailable until every order matches. This read-only simulation does not verify bank payouts or initiate payment or refund requests.

@@ -649,6 +649,8 @@ test('customer booking and employee calendar enforce independent identities and 
         assert.equal(figures.appointmentPayments.matched,1);
         assert.equal((await payments(other,200,{...report,slug:second})).appointmentPayments.matched,0);
         assert.equal(figures.settlements.net,3526);
+        assert.equal(figures.settlements.details[0].net,3526);
+        assert.deepEqual((await payments(other,200,{...report,slug:second})).settlements.details,[]);
         assert.equal(figures.settlements.fees,74);
         assert.equal((await payments(other,200,{...report,slug:second})).settlements.matched,0);
         assert.equal(figures.receipts,6150);
@@ -1449,11 +1451,22 @@ test('practice loyalty awards once per linked attended appointment and keeps VIP
 
 test('Settlement totals require complete snapshots and UK fulfilment dates',()=>{
   const {settlements}=require('./financial-report.cjs');
-  const order={source:'a',status:'fulfilled',orderCreated:10,resolvedAt:Date.parse('2026-06-01T23:15Z'),total:1500};
+  const order={source:'a',reference:'ab120000',status:'fulfilled',orderCreated:10,resolvedAt:Date.parse('2026-06-01T23:15Z'),total:1500};
   const snapshot={...order,review:'refunded',simulation:true,paidMinor:1500,orderMinor:1500,feeMinor:50,
     refundedMinor:1500,netSettlementMinor:-50,checkedAt:order.resolvedAt+1};
   const read=(patch={},orders=[order])=>settlements(orders,new Map([['a',{...snapshot,...patch}]]),'2026-06-02','2026-06-02');
   assert.equal(read().net,-50);
+  const mixed=read({privateId:'secret'},[order,{...order,source:'b',reference:'bc123456'}]);
+  assert.equal(mixed.net,null);
+  assert.deepEqual(mixed.details,[
+    {day:'2026-06-02',ref:'bc123456',status:'missing'},
+    {day:'2026-06-02',ref:'ab120000',status:'refunded',gross:1500,refunds:1500,fees:50,net:-50}
+  ]);
+  for(const [patch,status] of [[{orderCreated:11},'stale'],[{source:'other'},'invalid'],
+    [{netSettlementMinor:100},'invalid'],[{review:'refund_pending'},'refund_pending'],
+    [{review:'amount_mismatch'},'amount_mismatch'],[{review:'fulfilled_without_payment'},'fulfilled_without_payment']])
+    assert.deepEqual(read(patch).details,[{day:'2026-06-02',ref:'ab120000',status}]);
+  assert.deepEqual(read({},[{...order,status:'cancelled'}]).details,[]);
   assert.equal(read({review:'paid',refundedMinor:0,netSettlementMinor:1450}).net,1450);
   assert.equal(read({review:'partially_refunded',refundedMinor:500,netSettlementMinor:950}).net,950);
   for(const review of ['paid','partially_refunded'])assert.equal(read({review}).net,null);

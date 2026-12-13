@@ -113,9 +113,9 @@ main button:disabled{color:#465f5e;background:#e2eeec}
 :is(#settlements,#bookingPayments) dl div{background:white;padding:10px;border-radius:10px;border:1px solid #cbe7e2}
 :is(#settlements,#bookingPayments) dl div:last-child{background:#006b65;color:white}
 :is(#settlements,#bookingPayments) dt{font-size:14px}
-#bookingPayments summary{cursor:pointer;font-weight:700;padding:12px 0}
-#bookingPayments details{border-top:1px solid #b4dfd9;margin-top:12px}
-#bookingPayments article{background:white;border:1px solid #cbe7e2;border-radius:12px;padding:12px;margin-bottom:8px}
+:is(#bookingPayments,#settlements) summary{cursor:pointer;font-weight:700;padding:12px 0}
+:is(#bookingPayments,#settlements) details{border-top:1px solid #b4dfd9;margin-top:12px}
+:is(#bookingPayments,#settlements) article{background:white;border:1px solid #cbe7e2;border-radius:12px;padding:12px;margin-bottom:8px}
 #bookingPayments dl div:last-child{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap}
 :is(#settlements,#bookingPayments) dd{font-size:18px;font-weight:700;margin:4px 0 0}
 #financeLines .month{padding:14px 0;border-bottom:1px solid #d5e7e5}
@@ -941,6 +941,33 @@ function renderReport(data){
     }else if(t.orders){
       add(box,'strong','Totals unavailable until every order has a matching statement.');
       rows.push(['Totals unavailable']);
+    }
+    if(t.details?.length){
+      const labels={
+        missing:'Missing statement · Check the payment history.',
+        stale:'Order changed · Compare the latest order with its statement.',
+        invalid:'Inconsistent statement · Check the payment, refund and fees.',
+        refund_pending:'Refund pending · Wait for confirmation before retrying.',
+        amount_mismatch:'Amount mismatch · Compare the order and payment.',
+        fulfilled_without_payment:'Payment unconfirmed · Check manual receipts before collecting payment.',
+        awaiting_binding:'Payment reference pending · Wait for confirmation.',
+        paid:'Paid',partially_refunded:'Partially refunded',refunded:'Fully refunded'
+      };
+      for(const matched of [false,true]){
+        const items=t.details.filter(x=>Number.isSafeInteger(x.net)===matched);
+        if(!items.length)continue;
+        const panel=add(box,'details','');
+        add(panel,'summary',(matched?'Matched orders':'Orders to check')+' ('+items.length+')');
+        for(const item of items){
+          const card=add(panel,'article','');
+          add(card,'strong','Order '+item.ref+' · '+item.day.split('-').reverse().join('/'));
+          add(card,'p',labels[item.status]||labels.invalid);
+          if(matched){
+            add(card,'p','Gross '+pounds(item.gross)+' · Refunds '+pounds(item.refunds)+' · Fees '+pounds(item.fees));
+            add(card,'strong','Net settlement '+pounds(item.net));
+          }
+        }
+      }
     }
     add(box,'p','Practice snapshots only. No bank payout verified. These sales are already included in income.');
     $('financeLines').append(box);

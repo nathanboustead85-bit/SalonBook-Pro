@@ -203,19 +203,29 @@ function customerInsights(visits,entries,orders,report,today){
 module.exports={validRange,report,date,customerInsights};
 
 function settlements(orders,snapshots,from,to){
-  const result={orders:0,matched:0,gross:0,refunds:0,fees:0,net:0,oldest:null};
+  const result={details:[],orders:0,matched:0,gross:0,refunds:0,fees:0,net:0,oldest:null};
   for(const order of orders){
     if(order.status!=='fulfilled')continue;
     const day=uk.format(order.resolvedAt);
     if((from&&day<from)||(to&&day>to))continue;
     result.orders++;
     const s=snapshots.get(order.source);
-    if(s?.simulation!==true||s.source!==order.source||s.orderCreated!==order.orderCreated||
-       s.resolvedAt!==order.resolvedAt||s.orderMinor!==order.total||s.paidMinor!==order.total||
+    const item={day,ref:order.reference,status:'invalid'};
+    result.details.push(item);
+    if(!s){item.status='missing';continue;}
+    if(s.simulation!==true||s.source!==order.source)continue;
+    if(s.orderCreated!==order.orderCreated||s.resolvedAt!==order.resolvedAt||s.orderMinor!==order.total){
+      item.status='stale';continue;
+    }
+    if(['refund_pending','amount_mismatch','fulfilled_without_payment','awaiting_binding'].includes(s.review)){
+      item.status=s.review;continue;
+    }
+    if(s.paidMinor!==order.total||
        s.paidMinor<=0||s.review!==(s.refundedMinor===0?'paid':s.refundedMinor===s.paidMinor?'refunded':'partially_refunded')||
        ![s.checkedAt,s.paidMinor,s.feeMinor,s.refundedMinor,s.netSettlementMinor].every(Number.isSafeInteger)||
        s.checkedAt<=0||s.feeMinor<0||s.feeMinor>s.paidMinor||s.refundedMinor<0||s.refundedMinor>s.paidMinor||
        s.netSettlementMinor!==s.paidMinor-s.refundedMinor-s.feeMinor)continue;
+    Object.assign(item,{status:s.review,gross:s.paidMinor,refunds:s.refundedMinor,fees:s.feeMinor,net:s.netSettlementMinor});
     result.matched++;
     result.oldest=Math.min(result.oldest??s.checkedAt,s.checkedAt);
     result.gross+=s.paidMinor;
@@ -223,6 +233,7 @@ function settlements(orders,snapshots,from,to){
     result.fees+=s.feeMinor;
     result.net+=s.netSettlementMinor;
   }
+  result.details.sort((a,b)=>Number('net' in a)-Number('net' in b)||b.day.localeCompare(a.day)||String(a.ref).localeCompare(String(b.ref)));
   if(!result.orders||result.matched!==result.orders){
     result.gross=result.refunds=result.fees=result.net=null;
   }
