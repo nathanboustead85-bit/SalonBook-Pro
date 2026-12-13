@@ -307,6 +307,7 @@ def premium_controls(browser, width, height):
                           dict(cycle=1, periodStart=1796321600000, at=1796321600000, amountMinor=2499, status="pending", reference="ab12ab12ab12")])
     state["invoices"] = state["history"][:2]
     imports = []
+    batches = []
 
     def fixture(route):
         url = route.request.url
@@ -369,6 +370,20 @@ def premium_controls(browser, width, height):
         if url == base + "/api/smart-import":
             body = route.request.post_data_json
             assert body["slug"] == slug
+            if body["action"] == "history":
+                return route.fulfill(json=dict(slug=slug, synthetic=True, history=batches))
+            if body["action"] == "undo":
+                assert body["token"] == "test-catalogue"
+                batches[0].update(canUndo=False, undone=True)
+                return route.fulfill(json=dict(slug=slug, synthetic=True, undone=True))
+            if body["action"] in ("catalogPreview", "catalogApprove"):
+                assert body["rows"] == [dict(service="Practice styling",duration="45",price="32.50",staff="Test Stylist")]
+                approved = body["action"] == "catalogApprove"
+                if approved:
+                    assert body["token"] == "test-catalogue"
+                    batches.append(dict(token="test-catalogue",approvedAt=1799000000000,services=1,staff=1,canUndo=True))
+                return route.fulfill(json=dict(slug=slug, synthetic=True, approved=approved, services=1, staff=1,
+                                               issues=[],token="test-catalogue"))
             if body["action"] == "contacts":
                 return route.fulfill(json=dict(slug=slug, synthetic=True,
                     contacts=[dict(name="Test Client",email="client@example.test")]))
@@ -441,6 +456,24 @@ def premium_controls(browser, width, height):
     expect(page.locator("#contactList")).to_contain_text("client@example.test")
     page.click("#smartContacts summary")
     expect(page.locator("#contactList")).to_be_empty()
+    with page.expect_download() as customers:
+        page.click("#templateFile")
+    assert "Name,Email,Date,Start,Service,Staff" in customers.value.path().read_text()
+    page.select_option("#smartType", "catalogue")
+    with page.expect_download() as template:
+        page.click("#templateFile")
+    upload_file("catalogue.csv", template.value.path().read_bytes())
+    page.click("#smartPreview")
+    expect(page.locator("#smartRows")).to_contain_text("£32.50")
+    page.click("#smartApprove")
+    expect(page.locator("#smartStatus")).to_contain_text("Imported")
+    page.click("#smartHistory summary")
+    expect(page.locator("#historyList button")).to_be_disabled()
+    layout(page, width)
+    page.locator("#smart").screenshot(path=out / f"history-{width}.png")
+    page.check("#historyList input")
+    page.click("#historyList button")
+    expect(page.locator("#historyList")).to_contain_text("Undone")
     page.click("#billOpen")
     expect(page.locator("#billHistory")).to_contain_text("£24.99 · failed")
     layout(page, width)

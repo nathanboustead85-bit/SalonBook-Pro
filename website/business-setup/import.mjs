@@ -114,3 +114,10 @@ export function mapped(table,columns){
     return r
   })
 }
+
+export function catalogue(table,columns){
+  const keys=['service','duration','price','staff']
+  const indexes=keys.map(k=>columns[k])
+  check(indexes.every(i=>Number.isInteger(i)&&i>=0&&i<table[0].length)&&new Set(indexes).size===4)
+  return table.slice(1).map(row=>Object.fromEntries(keys.map(k=>[k,row[columns[k]]??''])))
+}

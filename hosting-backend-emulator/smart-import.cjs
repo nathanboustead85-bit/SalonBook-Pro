@@ -58,6 +58,9 @@ async function processImport(db,uid,body){
   const {slug,action,rows,token}=body;
   if(slug!=='test-'+hash(uid).slice(0,32))return denied;
   const business=db.collection('previewBusinesses').doc(slug);
+  if(['history','undo','catalogPreview','catalogApprove'].includes(action)){
+    return require('./import-management.cjs').manage(db,business,uid,body);
+  }
   if(action==='contacts'){
     if(Object.keys(body).length!==2)return invalid;
     return db.runTransaction(async tx=>{
@@ -88,6 +91,7 @@ async function processImport(db,uid,body){
        plan.data()?.businessId!==slug||!entitlement(plan.data(),slug,now).commercialAccess)return denied;
     if(commit){
       if(!prior||prior.digest!==digest||prior.uid!==uid)return conflict;
+      if(prior.undoneAt)return conflict;
       if(prior.approvedAt)return {status:200,body:prior.result};
       if(prior.expiresAt<=now)return conflict;
     }
@@ -108,7 +112,12 @@ async function processImport(db,uid,body){
     for(const [id,p] of result.contacts)tx.create(contacts.doc(id),{...p,synthetic:true,batch:token});
     for(const [id,a] of result.visits)tx.create(appointments.doc(id),{...a,batch:token});
     const response={...summary,approved:true};
-    tx.update(session,{approvedAt:now,result:response});
+    const {snapshot}=require('./import-management.cjs');
+    const manifest={
+      contacts:[...result.contacts].map(([id,p])=>snapshot({id,...p,synthetic:true,batch:token})),
+      visits:[...result.visits].map(([id,a])=>snapshot({id,...a,batch:token}))
+    };
+    tx.update(session,{approvedAt:now,result:response,manifest,kind:'diary'});
     return {status:200,body:response};
   });
   return commit?withLease(db,slug,run):run();

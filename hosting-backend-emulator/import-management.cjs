@@ -1,0 +1,134 @@
+'use strict';
+const {createHash,randomUUID}=require('node:crypto');
+const {withLease}=require('./booking-lease.cjs');
+const {entitlement}=require('../commercial/subscription-entitlements.cjs');
+const hash=value=>createHash('sha256').update(value).digest('hex');
+const canonical=value=>Array.isArray(value)?value.map(canonical):
+  value&&typeof value==='object'?Object.fromEntries(Object.keys(value).sort().map(k=>[k,canonical(value[k])])):value;
+const digest=value=>hash(JSON.stringify(canonical(value)));
+const snapshot=item=>({id:item.id,signature:digest(item)});
+const invalid={status:400},denied={status:403},conflict={status:409};
+const ok=body=>({status:200,body:{synthetic:true,...body}});
+const fold=name=>name.normalize('NFKC').trim().replace(/\s+/g,' ').toLowerCase();
+const valid=name=>/^[\p{L}\p{N}][\p{L}\p{N}\p{M} &'().’-]{0,79}$/u.test(name);
+function catalogue(profile,rows,token){
+  const services=[],staff=[],issues=[];
+  for(const [index,row] of rows.entries()){
+    const issue=message=>issues.push({row:index+2,issue:message});
+    const {service,staff:name,duration,price}=row;
+    if(!valid(service)||!valid(name)||!/^\d{1,3}$/.test(duration)||+duration<15||+duration>480||
+      !/^\d{1,6}(\.\d{1,2})?$/.test(price)){issue('Check names, minutes and GBP price');continue;}
+    if(profile.staff.some(m=>fold(m.name)===fold(name))){issue('Staff name already exists');continue;}
+    const matches=[...profile.services,...services].filter(s=>fold(s.name)===fold(service));
+    let s=matches[0];
+    if(matches.length>1||s&&(!s.active||s.durationMinutes!==+duration||s.price!==+price)){
+      issue('Service details conflict');continue;
+    }
+    if(!s){
+      s={name:service,durationMinutes:+duration,price:+price,active:true};
+      s.id='service-'+hash(token+':'+fold(service)).slice(0,32);
+      services.push(s);
+    }
+    let employee=staff.find(m=>fold(m.name)===fold(name));
+    if(!employee){
+      employee={id:'staff-'+hash(token+':'+fold(name)).slice(0,32),name,active:true,serviceIds:[]};
+      staff.push(employee);
+    }
+    if(employee.serviceIds.includes(s.id)){issue('Duplicate staff and service pair');continue;}
+    employee.serviceIds.push(s.id);
+  }
+  return {services,staff,issues};
+}
+async function undo(tx,business,profile,session,prior,uid){
+  const slug=business.id;
+  if(!prior?.approvedAt||prior.uid!==uid||!prior.manifest)return conflict;
+  if(prior.undoneAt)return ok({slug,undone:true});
+  const manifest=prior.manifest;
+  const bookings=await tx.get(business.collection('appointments').limit(501));
+  if(bookings.size>500)return conflict;
+  if(prior.kind==='catalogue'){
+    const services=new Set(manifest.services.map(s=>s.id)),staff=new Set(manifest.staff.map(m=>m.id));
+    for(const key of ['staff','services']){
+      for(const saved of manifest[key]){
+        const current=profile[key].find(item=>item.id===saved.id);
+        if(!current||digest(current)!==saved.signature)return conflict;
+      }
+    }
+    if(bookings.docs.some(doc=>services.has(doc.data().serviceId)||staff.has(doc.data().staffId)))return conflict;
+    const kept=profile.staff.filter(m=>!staff.has(m.id));
+    if(kept.some(m=>m.serviceIds.some(id=>services.has(id))))return conflict;
+    tx.update(business,{staff:kept,services:profile.services.filter(s=>!services.has(s.id))});
+  }else{
+    const contacts=manifest.contacts.map(p=>business.collection('importContacts').doc(p.id));
+    const people=contacts.length?await tx.getAll(...contacts):[];
+    const owned=new Set(manifest.contacts.map(p=>'import-'+p.id));
+    const visits=new Set(manifest.visits.map(v=>v.id));
+    const changed=(doc,saved)=>!doc?.exists||!doc.createTime.isEqual(doc.updateTime)||
+      doc.data().batch!==session.id||digest({...doc.data(),id:doc.id})!==saved.signature;
+    if(people.some((doc,i)=>changed(doc,manifest.contacts[i])))return conflict;
+    const docs=new Map(bookings.docs.map(d=>[d.id,d]));
+    if(manifest.visits.some(v=>changed(docs.get(v.id),v)))return conflict;
+    if(bookings.docs.some(d=>owned.has(d.data().owner)&&!visits.has(d.id)))return conflict;
+    const payments=[...visits].map(id=>business.collection('manualReceipts').doc(hash(slug+':appointment:'+id)));
+    if(payments.length&&(await tx.getAll(...payments)).some(d=>d.exists))return conflict;
+    const locks=new Set([...visits].map(id=>{const a=docs.get(id).data();return a.staffId+'_'+a.date;}));
+    const refs=[...locks].sort().map(id=>business.collection('bookingLocks').doc(id));
+    const guards=refs.length?await tx.getAll(...refs):[];
+    for(const g of guards)tx.set(g.ref,{revision:(g.data()?.revision||0)+1});
+    for(const id of visits)tx.delete(docs.get(id).ref);
+    for(const doc of people)tx.delete(doc.ref);
+  }
+  tx.update(session,{undoneAt:Date.now(),undoneBy:uid});
+  return ok({slug,undone:true});
+}
+async function manage(db,business,uid,body){
+  const {slug,action,token,rows}=body;
+  if(process.env.FIRESTORE_EMULATOR_HOST!=='127.0.0.1:8080'||process.env.GCLOUD_PROJECT!=='demo-boustio-backend'||
+     process.env.FUNCTIONS_EMULATOR!=='true'||slug!==business.id||slug!=='test-'+hash(uid).slice(0,32))return denied;
+  const sessions=business.collection('practiceImports');
+  const approve=action==='catalogApprove',mutate=approve||action==='undo';
+  if(mutate&&(typeof token!=='string'||!/^[-a-f0-9]{36}$/.test(token)))return invalid;
+  if(Object.keys(body).length!==({history:2,undo:3,catalogPreview:3,catalogApprove:4})[action])return invalid;
+  if(action==='catalogPreview'||approve){
+    if(!Array.isArray(rows)||!rows.length||rows.length>100||rows.some(row=>!row||Object.keys(row).length!==4||
+      !['service','staff','duration','price'].every(k=>typeof row[k]==='string'&&row[k]===row[k].trim()&&row[k].length<=80)))return invalid;
+  }
+  const session=sessions.doc(mutate?token:randomUUID());
+  const run=()=>db.runTransaction(async tx=>{
+    const [businessDoc,plan,review]=await tx.getAll(business,business.collection('privatePreview').doc('subscription'),session);
+    const p=businessDoc.data(),prior=review.data(),now=Date.now();
+    if(p?.syntheticOwner!==uid||p.business?.slug!==slug||p.business.acceptingBookings!==false||
+       plan.data()?.businessId!==slug||!entitlement(plan.data(),slug,now).commercialAccess)return denied;
+    if(action==='history'){
+      const history=(await tx.get(sessions.orderBy('approvedAt','desc').limit(50))).docs.map(doc=>{
+        const row=doc.data(),r=row.result;
+        return {token:doc.id,approvedAt:row.approvedAt,undone:!!row.undoneAt,canUndo:!!row.manifest&&!row.undoneAt,
+          customers:r.customers??0,appointments:r.appointments??0,staff:r.staff??0,services:r.services??0};
+      });
+      return ok({slug,history});
+    }
+    if(action==='undo')return undo(tx,business,p,session,prior,uid);
+    const signature=digest([slug,uid,rows]);
+    if(approve){
+      if(!prior||prior.uid!==uid||prior.digest!==signature||prior.undoneAt)return conflict;
+      if(prior.approvedAt)return ok(prior.result);
+      if(prior.expiresAt<=now)return conflict;
+    }
+    const {services,staff,issues}=catalogue(p,rows,session.id);
+    if(p.staff.length+staff.length>100||p.services.length+services.length>100)return conflict;
+    const summary={slug,services:services.length,staff:staff.length,issues};
+    if(issues.length)return approve?conflict:ok(summary);
+    const manifest={services:services.map(snapshot),staff:staff.map(snapshot)};
+    if(!approve){
+      tx.create(session,{uid,digest:signature,fingerprint:digest(manifest),expiresAt:now+600000});
+      return ok({...summary,token:session.id});
+    }
+    if(digest(manifest)!==prior.fingerprint)return conflict;
+    tx.update(business,{services:p.services.concat(services),staff:p.staff.concat(staff)});
+    const result={...summary,approved:true};
+    tx.update(session,{kind:'catalogue',approvedAt:now,result,manifest});
+    return ok(result);
+  });
+  return mutate?withLease(db,slug,run):run();
+}
+module.exports={manage,snapshot};

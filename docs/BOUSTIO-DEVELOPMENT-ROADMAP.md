@@ -55,4 +55,10 @@ In the local owner dashboard choose a UTF-8 CSV or single-sheet values-only XLSX
 
 Review the preview and approve within ten minutes. The emulator keeps a digest, rechecks conflicts and permissions, and commits the whole batch in one transaction. Retrying an approved batch with its token returns the original result. Imported practice contacts remain separate from authentication accounts. Owner calendar entries block overlapping slots. No messages or live bookings are created.
 
-Outstanding work includes verified provider export formats, additional customer fields, staff and service creation, preview metadata cleanup, larger batches, undo and production privacy review. The existing Android import path is independent.
+Outstanding work includes verified provider export formats, additional customer fields, preview metadata cleanup, larger batches and production privacy review. The existing Android import path is independent.
+
+## Migration history and scheduling profiles · 13 December 2026
+
+Download the customer or catalogue CSV from the import type selector. The catalogue also accepts values-only XLSX. Map service, minutes (15–480), price in GBP (up to two decimals) and staff. Use one row per pairing. Each new professional inherits business hours. The booking preview uses those profiles without granting accounts, membership or permissions. Existing service names require identical pricing and duration. Existing professionals are protected from edits. Preview limits are 100 records, 100 services and 100 staff per practice business catalogue.
+
+The owner can review the latest 50 approved batches and explicitly confirm undo. Older batches without a record snapshot remain read-only. Undo runs in one transaction and keeps the batch history. It refuses changes to imported records, linked receipts including voids, later dependent bookings and staff references. Undo dependent batches first. These checks cover isolated practice data only.

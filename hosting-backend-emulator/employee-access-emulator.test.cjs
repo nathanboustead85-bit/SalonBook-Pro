@@ -135,6 +135,58 @@ test('customer booking and employee calendar enforce independent identities and 
         assert.equal((await send({...preview,slug:second},200,other)).customers,2);
         assert.equal((await request('business-setup?calendar=1',owner.token,200)).appointments.some(a=>a.start==='10:00'),true);
       }
+      {
+        const send=(body,status=200,account=owner)=>request('smart-import',account.token,status,{slug,...body});
+        const row={service:'Practice styling',staff:'Test Stylist',duration:'45',price:'32.50'};
+        const preview={action:'catalogPreview',rows:[row]};
+        const history={action:'history'};
+        await send(history,403,other);
+        await send(preview,403,other);
+        const original=(await ref.get()).data();
+        for(const rows of [[row,row],[{...row,price:'10.123'}],[{...row,duration:'0'}],
+            [{...row,service:'Haircut'}],[{...row,staff:'Test professional'}]]){
+          const check=await send({...preview,rows});
+          assert.ok(check.issues.length);
+          assert.equal(check.token,undefined);
+        }
+        const proposed=await send(preview);
+        assert.equal(proposed.services,1);
+        assert.equal(proposed.staff,1);
+        assert.deepEqual((await ref.get()).data(),original);
+        const approve={...preview,action:'catalogApprove',token:proposed.token};
+        await send({...approve,rows:[{...row,price:'99'}]},409);
+        assert.deepEqual(await send(approve),await send(approve));
+        const catalogue=(await ref.get()).data();
+        assert.equal(catalogue.services.at(-1).price,32.5);
+        assert.deepEqual(catalogue.staff.at(-1).serviceIds,[catalogue.services.at(-1).id]);
+        const undo={action:'undo',token:proposed.token};
+        await send(undo,403,other);
+        await send({...undo,slug:second},409,other);
+        const visit={name:'Import Test',email:'link@example.test',date,start:'12:00',service:row.service,staff:row.staff};
+        async function add(rows){
+          const {token}=await send({action:'preview',rows});
+          assert.ok(token);
+          await send({action:'approve',rows,token});
+          return {action:'undo',token};
+        }
+        const diary=await add([visit]);
+        await send(undo,409);
+        const extra=await add([{...visit,start:'14:00'}]);
+        await send(diary,409);
+        await send(extra);
+        await send(diary);
+        await send(diary);
+        await send(undo);
+        await send(approve,409);
+        assert.deepEqual((await ref.get()).data(),original);
+        assert.ok((await send(history)).history.some(r=>r.token===undo.token&&r.undone&&!r.canUndo));
+        assert.deepEqual((await send({...history,slug:second},200,other)).history,[]);
+        const edit=await add([{...visit,email:'edited@example.test',date:'',start:'',staff:'',service:''}]);
+        const edited=(await ref.collection('importContacts').where('batch','==',edit.token).get()).docs[0];
+        await edited.ref.update({name:'Updated Test'});
+        await send(edit,409);
+        assert.equal((await edited.ref.get()).data().name,'Updated Test');
+      }
       const trial=(await plan.get()).data();
       assert.equal(trial.status,'trial');
       {
@@ -416,6 +468,11 @@ test('customer booking and employee calendar enforce independent identities and 
         const totals=await payments(owner,200,cash);
         assert.deepEqual(totals.byKind,{appointment:2550,shop:3600});
         assert.equal(totals.total,6150);
+        const imported=(await ref.collection('appointments').where('status','==','confirmed').get()).docs.find(d=>d.data().batch);
+        const paidSource=require('node:crypto').createHash('sha256').update(slug+':appointment:'+imported.id).digest('hex');
+        if(paidSource!==booking.source)await payments(owner,200,{...cash,source:paidSource});
+        await request('smart-import',owner.token,409,{slug,action:'undo',token:imported.data().batch});
+        if(paidSource!==booking.source)await payments(owner,200,{action:'void',source:paidSource,version:1,reason:'duplicate'});
         const report={action:'report',from:'',to:''};
         await payments(other,403,report);
         await payments(staff,403,report);
