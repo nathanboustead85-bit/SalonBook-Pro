@@ -204,13 +204,14 @@ module.exports={validRange,report,date,customerInsights};
 
 // Return activity follows the same fulfilment period as the settlement report.
 // Never add these amounts to sales or subtract them from settlement net again.
-function returnActivity(cases){
+function returnActivity(cases,byOrder){
   const report={requested:0,reconciled:0,restocked:0,unresolved:0,details:[]};
   const timestamp=n=>Number.isSafeInteger(n)&&n>0&&n<=8640000000000000;
   for(const {order,item,statement} of cases){
     const c=order.returnCase;
     const row={ref:item.ref,day:item.day,status:'inconsistent'};
     report.details.push(row);
+    byOrder.set(order,row);
     const quantities=c.quantities??order.lines.map(l=>l.quantity);
     if(!['return','refund'].includes(c.kind)||!['requested','approved','declined'].includes(c.status)||
        !timestamp(c.requestedAt)||!Array.isArray(quantities)||quantities.length!==order.lines.length||
@@ -248,8 +249,49 @@ function returnActivity(cases){
   return report;
 }
 
+// Use the purchase-time cost. A refund alone never restores inventory.
+function productMargins(inPeriod,byOrder){
+  const products=new Map();
+  for(const {order,item} of inPeriod){
+    const lines=order.lines;
+    if(!Array.isArray(lines)||!lines.length)continue;
+    const activity=byOrder.get(order);
+    const valid=lines.every(l=>Number.isSafeInteger(l.quantity)&&l.quantity>0&&Number.isSafeInteger(l.price)&&l.price>=0)&&
+      lines.reduce((sum,l)=>sum+l.quantity*l.price,0)===order.total;
+    const allocated=activity?.status==='reconciled'&&activity.amount===item.refunds;
+    const known=valid&&Number.isSafeInteger(item.net)&&activity?.status!=='inconsistent'&&
+      (!item.refunds||allocated||lines.length===1||item.refunds===order.total);
+    for(const [index,line] of lines.entries()){
+      const p=products.get(line.id)??{name:line.name,refunds:0,revenue:0,recovered:0,cost:0};
+      const sold=line.price*line.quantity;
+      const selected=order.returnCase?.quantities?.[index]??line.quantity;
+      const restored=activity?.restockedAt?selected:0;
+      if(!known)p.revenue=p.refunds=null;
+      else if(p.revenue!==null){
+        const refund=allocated?selected*line.price:lines.length===1?item.refunds:item.refunds?sold:0;
+        p.refunds+=refund;
+        p.revenue+=sold-refund;
+      }
+      const unit=order.costs?.['p_'+line.id];
+      if(!valid||!Number.isSafeInteger(unit)||unit<0){
+        p.cost=null;
+        if(restored||!valid)p.recovered=null;
+      }else{
+        if(p.cost!==null)p.cost+=unit*(line.quantity-restored);
+        if(p.recovered!==null)p.recovered+=unit*restored;
+      }
+      products.set(line.id,p);
+    }
+  }
+  return [...products.values()].map(p=>{
+    const profit=p.revenue===null||p.cost===null?null:p.revenue-p.cost;
+    const margin=profit===null||!p.revenue?null:Number((100*profit/p.revenue).toFixed(2));
+    return {...p,profit,margin};
+  });
+}
+
 function settlements(orders,snapshots,from,to){
-  const cases=[];
+  const cases=[],inPeriod=[],byOrder=new Map();
   const result={details:[],orders:0,matched:0,gross:0,refunds:0,fees:0,net:0,oldest:null};
   for(const order of orders){
     if(order.status!=='fulfilled')continue;
@@ -259,6 +301,7 @@ function settlements(orders,snapshots,from,to){
     const s=snapshots.get(order.source);
     const item={day,ref:order.reference,status:'invalid'};
     result.details.push(item);
+    inPeriod.push({order,item});
     if(order.returnCase)cases.push({order,item,statement:s});
     if(!s){item.status='missing';continue;}
     if(s.simulation!==true||s.source!==order.source)continue;
@@ -281,7 +324,8 @@ function settlements(orders,snapshots,from,to){
     result.fees+=s.feeMinor;
     result.net+=s.netSettlementMinor;
   }
-  result.returns=returnActivity(cases);
+  result.returns=returnActivity(cases,byOrder);
+  result.products=productMargins(inPeriod,byOrder);
   result.details.sort((a,b)=>Number('net' in a)-Number('net' in b)||b.day.localeCompare(a.day)||String(a.ref).localeCompare(String(b.ref)));
   if(!result.orders||result.matched!==result.orders){
     result.gross=result.refunds=result.fees=result.net=null;

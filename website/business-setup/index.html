@@ -1002,6 +1002,22 @@ function renderReport(data){
         }
       }
     }
+    if(t.products?.length){
+      const panel=add(box,'details','');
+      panel.id='shopMargins';
+      add(panel,'summary','Product profitability after refunds');
+      add(panel,'p','By fulfilment date, before fees, VAT and overheads. Restocked goods reduce cost at the original unit cost.');
+      add(panel,'p','Missing statements or unclear refund allocations can leave revenue unavailable. Profit needs recorded costs. Margin needs positive revenue.');
+      rows.push([],['Product profitability after refunds','Refunds GBP','Adjusted revenue GBP','Recovered cost GBP','Remaining cost GBP','Gross profit GBP','Margin %']);
+      for(const p of t.products){
+        const card=add(panel,'article','');
+        add(card,'strong',p.name);
+        add(card,'p','Refunds '+pounds(p.refunds)+' · Adjusted revenue '+pounds(p.revenue));
+        add(card,'p','Recovered cost '+pounds(p.recovered)+' · Remaining cost '+pounds(p.cost));
+        add(card,'strong','Gross profit '+pounds(p.profit)+' · Margin '+(p.margin==null?'unavailable':p.margin+'%'));
+        rows.push([p.name,...[p.refunds,p.revenue,p.recovered,p.cost,p.profit].map(v=>v==null?'':v/100),p.margin??'']);
+      }
+    }
     const activity=t.returns;
     if(activity?.details.length){
       const panel=add(box,'details','');

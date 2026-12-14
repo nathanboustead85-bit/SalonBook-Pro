@@ -263,3 +263,7 @@ One case per fulfilled order may cover a subset of quantities and a reason. Orig
 ### Shop return activity in financial reports
 
 Owner reports use the UK fulfilment date to select orders and show current case outcomes. Requested value includes declined requests. Reconciled values require a matched statement with a unique matching confirmed event and a complete refund total. They are already included in settlement figures. Restored quantities and dates come from the recorded return case. CSV exports include aggregate figures only for this section.
+
+### Shop profitability after refunds
+
+The owner dashboard and CSV show product revenue after matched refunds and gross profit before fees, VAT and overheads. Returned inventory reduces cost only after restocking, using original unit costs. Unallocated partial refunds on multi-product orders suppress affected revenue and margins. Missing costs leave profit unavailable, and zero revenue has no percentage margin. These estimates do not alter sales, settlements or tax calculations.

@@ -1607,6 +1607,31 @@ test('Shop return history reconciles only matching confirmed refunds and separat
   }
 });
 
+test('Product margins use historical costs and separate refund allocation from restocking',()=>{
+  const {settlements}=require('./financial-report.cjs');
+  const day=Date.parse('2026-06-01T12:00Z');
+  const order={source:'a',reference:'short',status:'fulfilled',orderCreated:1,resolvedAt:day,total:3000,
+    lines:[{id:'a',name:'Oil',quantity:2,price:1000},{id:'b',name:'Care',quantity:1,price:1000}],
+    costs:{p_a:400,p_b:0}};
+  const c={kind:'return',status:'approved',requestedAt:day+1,queuedAt:day+2,restockedAt:day+3,
+    refundStatus:'confirmed',refundAt:day+4,amount:1000,quantities:[1,0]};
+  const s={source:'a',simulation:true,orderCreated:1,resolvedAt:day,orderMinor:3000,paidMinor:3000,
+    checkedAt:day+5,feeMinor:50,refundedMinor:1000,netSettlementMinor:1950,review:'partially_refunded',
+    refundHistory:[{at:day+4,amountMinor:1000}]};
+  const read=(patch={},snapshot=s)=>settlements([{...order,returnCase:c,...patch}],new Map([['a',snapshot]]),'','').products;
+  const [oil,care]=read();
+  assert.deepEqual(oil,{name:'Oil',refunds:1000,revenue:1000,recovered:400,cost:400,profit:600,margin:60});
+  assert.equal(care.margin,100);
+  assert.equal(read({returnCase:{...c,restockedAt:undefined}})[0].profit,200);
+  assert.equal(read({costs:{}})[0].profit,null);
+  assert.equal(read({returnCase:null})[1].revenue,null);
+  assert.equal(read({},null)[0].margin,null);
+  const full=read({returnCase:null},{...s,review:'refunded',refundedMinor:3000,netSettlementMinor:-50});
+  assert.equal(full[0].profit,-800);
+  assert.equal(full[0].margin,null);
+  assert.deepEqual(read({status:'cancelled'}),[]);
+});
+
 test('Appointment reviews exclude changed bookings and separate tips, refunds and outstanding service amounts',()=>{
   const {appointmentPayments}=require('./financial-report.cjs');
   const visit={synthetic:true,status:'confirmed',date:'2026-12-02',source:'a',version:{isEqual:v=>v===1}};
