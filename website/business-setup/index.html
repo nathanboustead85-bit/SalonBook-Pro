@@ -167,8 +167,10 @@ main button:disabled{color:#465f5e;background:#e2eeec}
 #returnList .back{background:white;color:#005550;border:1px solid #68ada7}
 @media(max-width:520px){#returnList button{width:100%;margin-right:0}}
 #outstandingShop{background:white;border:1px solid #cbe7e2;border-left:4px solid #00756e;border-radius:12px;padding:14px;margin:12px 0}
-#expenseCategories progress{display:block;width:100%;height:12px;accent-color:#00756e;margin:6px 0}
+#expenseCategories meter{display:block;width:100%;height:12px;accent-color:#00756e;margin:6px 0}
 #expenseCategories article{background:white;border:1px solid #cbe7e2;padding:12px;border-radius:10px;margin-top:10px}
+#expenseCategories meter::-webkit-meter-optimum-value{background:#00756e}
+#expenseCategories meter::-moz-meter-bar{background:#00756e}
 </style><main><h1>Test business setup</h1><p>Isolated emulator only. No live business or booking link is created.</p><label>Test email <input id="email" type="email"></label><label>Password <input id="password" type="password"></label><button id="login">Sign in</button><button id="logout" disabled>Sign out</button><label>Business name <input id="name" maxlength="80" disabled></label><section id="arrangement">
 <h2><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="3"/><path d="M2 10h20M6 15h5"/></svg>Customer payments</h2>
 <p><strong>Your business. Your money. Your choice.</strong></p>
@@ -1396,7 +1398,7 @@ function renderReport(data){
       add(card,'strong',category+' · '+pounds(amount));
       add(card,'p',count+(count===1?' record':' records')+(share==null?'':' · '+share+'% of spending'));
       if(share!=null){
-        const bar=add(card,'progress','');
+        const bar=add(card,'meter','');
         bar.max=100;bar.value=share;bar.setAttribute('aria-label',category+' share of expenses');
       }
       if(prior!=null)add(card,'small','Previous '+pounds(prior)+' · Change '+(change>0?'+':'')+pounds(change));

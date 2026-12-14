@@ -1088,7 +1088,7 @@ def premium_controls(browser, width, height):
     assert "Monthly comparison" in csv and "Rent" in csv and "13.52" in csv
     assert '"Rent",1,12,100,10,2' in csv
     expect(page.locator("#expenseCategories")).to_contain_text("Previous £10.00 · Change +£2.00")
-    expect(page.get_by_role("progressbar",name="Rent share of expenses")).to_have_count(1)
+    expect(page.get_by_role("meter",name="Rent share of expenses")).to_have_count(1)
     layout(page,width)
     page.locator("#expenseCategories").screenshot(path=out / f"expense-categories-{width}.png")
     statements_complete = False
