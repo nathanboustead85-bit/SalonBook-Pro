@@ -311,3 +311,7 @@ Owners can load unique active names from their own practice catalogue and map ea
 ### Reusable appointment matching templates
 
 Owners can save up to ten named templates of up to 200 service and staff matches per practice business. Source labels are hashed with the business slug and field type in the browser. The server stores references derived from catalogue IDs and names. It omits inactive, renamed, replaced and ambiguous matches on reuse. Applying a template resets preview and local progress. Preview and approval still verify eligibility and scheduling. Templates do not contain uploaded files or customer rows. Use a non-sensitive template name.
+
+### Smart Import recovery across browser sessions
+
+After signing back into the same practice business, reselect the original staged contact or appointment file and reproduce its mappings and matching settings. Check saved batches queries the existing owner-scoped recovery index for each unconfirmed batch. Only saved approvals advance progress. A preview or missing match still requires review. Check import history before approving anything again. An interrupted check retains confirmed counts in the current session. Changing the file or mappings resets those counts. This feature stores no source rows, files or approval tokens in browser storage.

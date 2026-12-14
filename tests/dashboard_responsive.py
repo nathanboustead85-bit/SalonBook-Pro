@@ -521,6 +521,13 @@ def premium_controls(browser, width, height):
                     issues=[dict(row=3,related=2,issue="Appointment or break conflict")]))
             if body.get("rows", [{}])[0].get("name") == "Stage Test":
                 start = int(body["rows"][0]["email"].split("@")[0][1:])
+                if start==250:
+                    assert body["action"]=="recover"
+                    if "scan-interrupted" not in imports:
+                        imports.append("scan-interrupted")
+                        return route.abort()
+                    imports.append("no-approval")
+                    return route.fulfill(status=409,json={})
                 assert start in (0, 500)
                 assert [r["email"] for r in body["rows"]] == [f"s{i}@example.test" for i in range(start,min(501,start+250))]
                 if body["action"] == "approve":
@@ -1293,6 +1300,30 @@ def premium_controls(browser, width, height):
     expect(page.locator("#premium")).to_be_hidden()
     expect(page.locator("#manualRows")).to_be_empty()
     expect(page.locator("#billHistory")).to_be_empty()
+    page.close()
+
+    # A fresh browser context has no file, local counters or previous approval tokens.
+    page=browser.new_page(viewport={"width":width,"height":height})
+    page.route("**/*",fixture)
+    page.goto(base+"/business-setup/")
+    page.click("#login")
+    upload=page.locator("#smartFile")
+    expect(upload).to_have_value("")
+    upload_file("stages.csv",staged)
+    before=len(imports)
+    page.click("#resumeBatches")
+    expect(page.locator("#smartStatus")).to_contain_text("Recovery interrupted")
+    expect(page.locator("#migrationCount")).to_have_text("250 of 501 source rows confirmed")
+    page.click("#resumeBatches")
+    expect(page.locator("#smartStatus")).to_contain_text("Recovered 1 batch in this check. Check history and preview batch 2")
+    expect(page.locator("#migrationCount")).to_have_text("251 of 501 source rows confirmed")
+    expect(page.locator("#migrationBatches li[data-saved]")).to_have_count(2)
+    expect(page.locator("#stageNumber")).to_have_value("1")
+    expect(page.locator("#smartApprove")).to_be_hidden()
+    assert imports[before:]==["stage-recover","scan-interrupted","no-approval","stage-recover"]
+    layout(page,width)
+    page.locator("#migration").screenshot(path=out / f"reopened-{width}.png")
+    page.locator("#resumePanel").screenshot(path=out / f"resume-{width}.png")
     page.close()
 
 

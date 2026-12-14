@@ -139,6 +139,8 @@ main button:disabled{color:#465f5e;background:#e2eeec}
 #migration h3,#migration p{margin:0 0 8px}
 #migration progress{width:100%;height:14px;accent-color:#007b74}
 #migrationBatches{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,155px),1fr));gap:8px;list-style:none;padding:0;margin:10px 0}
+#resumePanel{background:#effaf8;border:1px solid #b4dfd9;border-radius:12px;padding:14px;color:#064f4c;margin:12px 0}
+#resumePanel p{margin:6px 0}
 #migrationBatches li{border:1px solid #bee2de;border-radius:10px;background:white;padding:10px}
 #migrationBatches li[data-uncertain]{border-left:4px solid #b67813;background:#fff9ea;color:#67410b}
 #migrationBatches button{display:block;margin:8px 0 0;min-height:44px}
@@ -268,6 +270,11 @@ main button:disabled{color:#465f5e;background:#e2eeec}
 <p id="appointmentStageInfo" hidden>One appointment per row. Preview checks the file for overlaps. Each batch is approved separately against the current diary. Existing appointments count towards the 500-record limit.</p><div id="stageMatch"><label><input type="checkbox" id="stageExact"> Skip exact contact matches across batches</label>
 <small>Checks the whole file for conflicting details. Each preview compares the selected batch with saved contacts. Use the same setting for recovery. Preview again to verify batches that needed no changes.</small></div>
 <label>Import batch<select id="stageNumber"></select></label>
+<section id="resumePanel">
+<strong>Returning to an import?</strong>
+<p>Reselect the original file and use the same mappings and matching settings. Check all unconfirmed batches against saved approvals. This does not approve or change records.</p>
+<button type="button" id="resumeBatches">Check saved batches</button>
+</section>
 </div>
 <button id="smartPreview" hidden>Preview import</button> <button id="smartRecover" hidden>Check recovery</button>
 <p role="status" id="smartStatus"></p>
@@ -2266,7 +2273,42 @@ $('smartFile').onchange=async()=>{
     $('smartRecover').hidden=false;$('smartClear').hidden=false;$('smartPreview').hidden=false;
   }catch{if(seq===importGeneration)$('smartStatus').textContent='Unsupported file. Check format, size, headers and formulas.';}
 };
-async function sendImport(approve,recover=false){
+function mappedBatch(rows,index,stagedExact){
+  if(appointmentMode())return {rows,version:2,appointmentBatch:index};
+  if(stagedExact)return {rows,version:2,skipExact:true,stage:index};
+  return {rows,version:2,...($('skipExact').checked?{skipExact:true}:{})};
+}
+async function resumeBatches(rows,stagedExact,seq,slug){
+  const select=$('stageNumber'),size=appointmentMode()?150:250;
+  const remaining=()=>Array.from(select.options).findIndex(o=>!confirmedBatches.has(o.index));
+  let recovered=0;
+  for(let index=0;index<select.length;index++){
+    if(confirmedBatches.has(index))continue;
+    const part=rows.slice(index*size,(index+1)*size);
+    migrationStep('Checking batch '+(index+1)+' of '+select.length+'…');
+    const response=await fetch('/api/smart-import',{method:'POST',cache:'no-store',redirect:'error',
+      headers:{Authorization:'Bearer '+token,'X-Boustio-Synthetic':'emulator-test','Content-Type':'application/json'},
+      body:JSON.stringify({slug,action:'recover',...mappedBatch(part,index,stagedExact)}),signal:AbortSignal.timeout(15000)});
+    if(seq!==importGeneration)return;
+    if(response.status===401){clear();return;}
+    if(response.status===409)continue;
+    if(!response.ok)throw Error();
+    const data=await response.json();
+    if(seq!==importGeneration)return;
+    if(data.synthetic!==true||data.slug!==slug)throw Error();
+    if(data.approved!==true)continue;
+    confirmedBatches.set(index,importOutcome(part.length,data,'Recovered',new Set(data.skipped||[]).size));
+    uncertainBatches.delete(index);
+    recovered++;
+  }
+  const next=remaining();
+  if(next>=0)select.selectedIndex=next;
+  const message='Recovered '+recovered+' '+(recovered===1?'batch':'batches')+' in this check. '+
+    (next<0?'All batches accounted for.':'Check history and preview batch '+(next+1)+' before approving.');
+  migrationStep(message);
+  $('smartStatus').textContent=message;
+}
+async function sendImport(approve,recover=false,all=false){
   if(!table||!local||!token||!completed||!billingSlug||$('smartPreview').disabled)return;
   if(Date.now()>=expiry){clear();return;}
   const seq=++importGeneration,slug=billingSlug;
@@ -2303,6 +2345,10 @@ async function sendImport(approve,recover=false){
         if(problems.length){showCorrections(problems);return;}
       }
       if(!catalogMode()&&rows.some(r=>!/@example\.test$/i.test(r.email)))throw Error();
+      if(all&&recover&&!$('stageBox').hidden){
+        await resumeBatches(rows,stagedExact,seq,slug);
+        return;
+      }
       if(appointmentMode()){
         if(!recover){
           const durations=await fetch('/api/smart-import',{method:'POST',cache:'no-store',redirect:'error',
@@ -2347,7 +2393,7 @@ async function sendImport(approve,recover=false){
         try{rows=parser.contactStage(rows,Number($('stageNumber').value),stagedExact);}
         catch{$('smartStatus').textContent='Use contacts only. Check the entire file for duplicate phones, duplicate emails and invalid test addresses.';return;}
       }
-      previewBatch=catalogMode()?{rows}:{rows,version:2,...(appointmentMode()?{appointmentBatch:Number($('stageNumber').value)}:stagedExact?{skipExact:true,stage:Number($('stageNumber').value)}:$('skipExact').checked?{skipExact:true}:{})};
+      previewBatch=catalogMode()?{rows}:mappedBatch(rows,Number($('stageNumber').value),stagedExact);
     }
     if(approve&&!previewBatch?.token)throw Error();
     if(approve&&!$('stageBox').hidden)uncertainBatches.add($('stageNumber').selectedIndex);
@@ -2422,11 +2468,13 @@ async function sendImport(approve,recover=false){
       $('smartStatus').textContent=error.message+' '+(error.importField==='date format'?'Choose day first or month first before preview.':'Check the source file. Count from the first record after the header.');
       return;
     }
+    if(all){$('smartStatus').textContent='Recovery interrupted. Confirmed batches are retained. Check saved batches again or review history.';return;}
     $('smartStatus').textContent=approve?'Import unconfirmed. Retry the same approval.':'Check mappings, limits, test emails, fictional phone numbers and connection.';
     $('smartApprove').hidden=!approve||!previewBatch?.token;
   }finally{if(seq===importGeneration)$('smartPreview').disabled=false;}
 }
 $('smartRecover').onclick=()=>sendImport(false,true);
+$('resumeBatches').onclick=()=>sendImport(false,true,true);
 $('smartPreview').onclick=()=>sendImport(false);
 $('smartApprove').onclick=()=>sendImport(true);
 let contactGeneration=0;
