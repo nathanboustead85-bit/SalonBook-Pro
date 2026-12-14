@@ -1228,6 +1228,37 @@ test('customer booking and employee calendar enforce independent identities and 
           assert.deepEqual((await returnsFor(other,second)).details,[]);
         }
         assert.equal(cleared.movements[0].revision,counted.movements[0].revision);
+        {
+          const before=await shop(owner,200);
+          await shop(owner,200,{...publish,revision:before.revision});
+          const placedOrder=await shop(buyer,200,{...dispatch,method:'collection',key:require('node:crypto').randomUUID()});
+          const id=placedOrder.id,start=await shop(owner,200);
+          const prep={action:'advanceOrder',id,stage:'preparing',revision:start.revision};
+          await shop(other,403,prep);
+          await shop(staff,403,prep);
+          await shop(buyer,403,prep);
+          await shop(owner,400,{...prep,readyAt:1});
+          await shop(owner,409,{...prep,stage:'ready'});
+          const preparing=await shop(owner,200,prep);
+          await shop(owner,409,prep);
+          const ready=await shop(owner,200,{...prep,revision:preparing.revision,stage:'ready'});
+          await shop(owner,409,{...prep,revision:ready.revision});
+          assert.deepEqual(ready.reserved,start.reserved);
+          assert.deepEqual(ready.products,start.products);
+          assert.deepEqual(ready.report,start.report);
+          assert.deepEqual(ready.movements,start.movements);
+          const row=ready.pending.find(p=>p.id===id);
+          assert.ok(row.preparingAt>0&&row.readyAt>=row.preparingAt);
+          const receipt=(await shop(buyer,200,history)).history.find(p=>p.id===id);
+          assert.equal(receipt.readyAt,row.readyAt);
+          assert.equal(receipt.status,'pending');
+          assert.equal(receipt.actor,undefined);
+          assert.equal((await shop(rival,200,history)).history.some(p=>p.id===id),false);
+          const closed=await shop(owner,200,{...cancel,id,revision:ready.revision});
+          assert.deepEqual(closed.products,before.products);
+          await shop(owner,409,{...prep,revision:closed.revision});
+          await shop(owner,200,{...publish,listed:false,revision:closed.revision});
+        }
         assert.equal((await shop(other,200,{slug:second})).movements,undefined);
       }
       {

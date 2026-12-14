@@ -590,6 +590,18 @@ async function loadShop(slug,params={action:'read'}){
     for(const order of shop.pending){
       const row=document.createElement('li');
       row.textContent=order.id.slice(0,8)+' · '+(order.method==='delivery'?'Delivery':order.method==='collection'?'Collection':'Practice order')+' · '+order.lines.map(line=>line.quantity+' × '+line.name).join(', ')+' · £'+(order.total/100).toFixed(2);
+      const readyLabel=order.method==='delivery'?'Ready for dispatch':'Ready for collection';
+      const stage=document.createElement('p');
+      stage.textContent=order.readyAt?readyLabel:order.preparingAt?'Preparing':'Order received';
+      row.append(stage);
+      if(!order.readyAt){
+        const advance=document.createElement('button');
+        advance.type='button';
+        advance.textContent=order.preparingAt?'Mark ready':'Start preparing';
+        advance.onclick=()=>loadShop(slug,{action:'advanceOrder',id:order.id,revision:shop.revision,
+          stage:order.preparingAt?'ready':'preparing'});
+        row.append(advance);
+      }
       for(const status of ['fulfilled','cancelled']){
         const button=document.createElement('button');
         button.textContent=status==='fulfilled'?'Mark fulfilled':'Cancel and restock';

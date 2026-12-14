@@ -332,7 +332,7 @@ def premium_controls(browser, width, height):
             return route.fulfill(path=root / "shop" / "thumbnail.mjs")
         if url == base + "/api/business-shop?slug=" + slug:
             return route.fulfill(json=dict(slug=slug, synthetic=True, acceptingOrders=False, owner=True,
-                collectionTitle="Salon favourites", pending=[], products=[dict(id="care", name="Practice shampoo", price=1200, stock=2, visible=True),
+                collectionTitle="Salon favourites", pending=[dict(id="c"*64,method="delivery",preparingAt=1797000300000,total=1200,lines=[dict(name="Practice shampoo",quantity=1)])], products=[dict(id="care", name="Practice shampoo", price=1200, stock=2, visible=True),
                     dict(id="oil", name="Test oil", price=900, stock=4, visible=True),
                     dict(id="tin", name="Test tin", price=600, stock=1, visible=True)],
                 performance=[dict(name="Practice shampoo",sold=12,available=2,held=1,suggest=4,rate=80,slow=False),
@@ -568,6 +568,8 @@ def premium_controls(browser, width, height):
     expect(page.locator("#stockAlert")).to_contain_text("Test oil (4)")
     expect(page.locator("#stockAlert")).not_to_contain_text("Test tin")
     expect(page.locator("#stockValue")).to_contain_text("Known cost subtotal £15.00")
+    expect(page.locator("#orders")).to_contain_text("Preparing")
+    expect(page.locator("#orders")).to_contain_text("Mark ready")
     expect(page.locator("#collectionTitle")).to_have_value("Salon favourites")
     expect(page.locator("#collectionTitle")).to_have_attribute("maxlength","48")
     page.locator("#welcomeForm").screenshot(path=out / f"owner-collection-{width}.png")
@@ -1264,6 +1266,9 @@ def subscriber_page(browser, width, height):
                     "createdAt": 1797000000000, "resolvedAt": 1797000600000, "total": 1200,
                     "payment":{"paid":1200,"refunded":300,"history":[{"at":1797010000000,"amountMinor":300}]},
                     "lines": [{"name": "Hydrating shampoo", "price": 1200, "quantity": 1}]},
+                    {"id":"c"*64,"status":"pending","method":"collection","createdAt":1796991000000,
+                     "preparingAt":1796991300000,"readyAt":1796991600000,"total":1200,
+                     "lines":[{"name":"Hydrating shampoo","price":1200,"quantity":1}]},
                     {"id":"b"*64,"status":"cancelled","createdAt":1796990000000,"total":500,
                      "lines":[{"name":"Other purchase","quantity":1,"price":500}]}]})
             assert payload["slug"] == slug
@@ -1451,6 +1456,11 @@ def subscriber_page(browser, width, height):
     page.fill("#lookup input[type=password]", "practice")
     page.click("#lookup button")
     expect(page.locator("#receipts")).to_contain_text("fulfilled")
+    expect(page.locator(".orderStage")).to_have_text("Ready for collection")
+    waiting=page.locator("#receipts section").nth(1)
+    expect(waiting).to_contain_text("Preparing")
+    expect(waiting.locator(".returnCase")).to_have_count(0)
+    waiting.screenshot(path=out / f"collection-ready-{width}.png")
     expect(page.locator("#lookup input[type=password]")).to_have_value("")
     layout(page, width)
     with page.expect_download() as download:

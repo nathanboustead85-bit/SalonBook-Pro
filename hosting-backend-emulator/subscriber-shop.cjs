@@ -59,6 +59,11 @@ function valuation(state,reserved){
   }
   return totals;
 }
+// Only timestamps belong in customer history. Actor IDs remain in the private audit.
+function progress(order){
+  const {preparingAt,readyAt}=order;
+  return {...(preparingAt?{preparingAt}:{}),...(readyAt?{readyAt}:{})};
+}
 function stockPerformance(state,fulfilled,reserved,now){
   const sales=new Map();
   for(const order of fulfilled){
@@ -250,7 +255,7 @@ async function access(db,body,actor){
               history:complete?events.map(({at,amountMinor})=>({at,amountMinor})):null};
           }
         }
-        return {id:doc.id,...(doc.data().returnCase?{returnCase:doc.data().returnCase}:{}),...(payment?{payment}:{}),...(method?{method}:{}),lines,total,status,createdAt,resolvedAt:resolvedAt??null};
+        return {id:doc.id,...progress(doc.data()),...(doc.data().returnCase?{returnCase:doc.data().returnCase}:{}),...(payment?{payment}:{}),...(method?{method}:{}),lines,total,status,createdAt,resolvedAt:resolvedAt??null};
       }).sort((a,b)=>b.createdAt-a.createdAt||a.id.localeCompare(b.id));
       return {status:200,body:{...summary,history}};
     }
@@ -333,13 +338,25 @@ async function access(db,body,actor){
         if(order.status==='pending')for(const line of order.lines)
           reserved.set(line.id,(reserved.get(line.id)||0)+line.quantity);
         if(order.status==='pending'&&pending.length<50)
-          pending.push({id:doc.id,...(order.method?{method:order.method}:{}),total:order.total,lines:order.lines});
+          pending.push({id:doc.id,...progress(order),...(order.method?{method:order.method}:{}),total:order.total,lines:order.lines});
       }
     }
     if(action==='read'){
       if(!exact(body,['slug','action']))return invalid;
     }else{
-      if(action==='resolve'){
+      if(action==='advanceOrder'){
+        if(!owner)return denied;
+        if(!exact(body,['action','slug','revision','id','stage'])||typeof body.id!=='string'||
+           !['preparing','ready'].includes(body.stage))return invalid;
+        const order=pending.find(p=>p.id===body.id);
+        if(!order||order.readyAt||body.revision!==state.revision||
+           body.stage!==(order.preparingAt?'ready':'preparing'))return conflict;
+        const at=Date.now(),field=body.stage==='ready'?'readyAt':'preparingAt';
+        const ref=orders.doc(order.id);
+        tx.create(ref.collection('fulfilmentEvents').doc(body.stage),{actor:actor.uid,at});
+        tx.update(ref,{[field]:at});
+        order[field]=at;
+      }else if(action==='resolve'){
         if(!owner)return denied;
         if(!exact(body,['action','slug','revision','id','status'])||
            !['fulfilled','cancelled'].includes(body.status)||typeof body.id!=='string')return invalid;

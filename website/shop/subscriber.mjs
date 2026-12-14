@@ -403,7 +403,10 @@ function receiptCard(order,name,idToken,current){
   const date=n=>new Date(n).toLocaleString('en-GB',{timeZone:'Europe/London'})+' UK'
   const lines=[name+' · Practice receipt',order.id,'Ordered '+date(order.createdAt),
     ...(order.method?[methodLabel(order.method)]:[]),
-    order.status+(order.resolvedAt?' · '+date(order.resolvedAt):''),
+    ...(order.status==='pending'&&!order.preparingAt?['Order received']:[]),
+    ...(order.preparingAt?['Preparing · '+date(order.preparingAt)]:[]),
+    ...(order.readyAt?[(order.method==='delivery'?'Ready for dispatch':'Ready for collection')+' · '+date(order.readyAt)]:[]),
+    ...(order.status==='pending'?[]:[order.status+(order.resolvedAt?' · '+date(order.resolvedAt):'')]),
     ...order.lines.map(line=>line.quantity+' × '+line.name+' at '+pounds(line.price)+' = '+pounds(line.quantity*line.price)),
     'Order total '+pounds(order.total)]
   const payment=order.payment
@@ -417,6 +420,12 @@ function receiptCard(order,name,idToken,current){
   }else lines.push('No confirmed practice statement')
   lines.push('No payment collected · Simulation only')
   card.append(element('strong','Boustio Shop'))
+  if(order.status==='pending'){
+    const ready=order.method==='delivery'?'Ready for dispatch':'Ready for collection'
+    const stage=element('div',order.readyAt?ready:order.preparingAt?'Preparing':'Order received')
+    stage.className='orderStage'
+    card.append(stage)
+  }
   for(const line of lines)card.append(element('p',line))
   let progress=[]
   const save=element('button','Download receipt')
