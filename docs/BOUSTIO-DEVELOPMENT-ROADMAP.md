@@ -290,6 +290,8 @@ Staged appointment previews check the entire file before slicing it into batches
 
 The practice dashboard counts source rows confirmed by approval or recovery during the current file selection. Each batch counts once. Previews, corrections and unconfirmed saves do not advance the count. Changing the mapping, reselecting a file, undoing a batch or signing out resets the local display. History remains the source of earlier approvals. No extra customer data or files are stored.
 
+The practice session report lists confirmed, recovered and already matched batches once per batch number. Exact matches count towards accounted rows and remain separate from new records. The downloadable CSV contains only batch numbers, fixed outcome labels and counts. Use history to check other sessions and later changes.
+
 ### Opt-in exact contact matching
 
 Practice files of up to 400 rows can skip contact-only duplicates within a batch or against the business’s imported synthetic contacts. Names and all optional details must match after standard import normalisation. The same email with conflicting data still blocks approval. Appointment checks remain mandatory. Preview lists skipped rows, and a batch with no new records needs no approval. Recovery requires the same choice. Undo only covers newly created records. Larger staged files default to strict duplicate checks.

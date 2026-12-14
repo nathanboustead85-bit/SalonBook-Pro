@@ -498,7 +498,7 @@ def premium_controls(browser, width, height):
                 assert len(body["rows"])==[150,1][index]
                 assert body["rows"][0]["email"]==f"visit{index*150}@example.test"
                 if body["action"]=="approve":
-                    assert body["token"]=="diary0"
+                    assert body["token"]==f"diary{index}"
                 return route.fulfill(json=dict(slug=slug,synthetic=True,customers=len(body["rows"]),
                     appointments=len(body["rows"]),issues=[],token=f"diary{index}",approved=body["action"]=="approve"))
             if body.get("skipExact") and "stage" in body:
@@ -780,10 +780,14 @@ def premium_controls(browser, width, height):
     page.click("#smartApprove")
     expect(page.locator("#smartStatus")).to_contain_text("unconfirmed")
     expect(page.locator("#migrationStep")).to_contain_text("Save unconfirmed")
+    expect(page.locator("#migrationDownload")).to_be_hidden()
     expect(page.locator("#migrationBar")).to_have_attribute("value","0")
     page.click("#smartRecover")
     expect(page.locator("#smartStatus")).to_contain_text("Already imported")
     expect(page.locator("#migrationStep")).to_contain_text("Recovered approval")
+    with page.expect_download() as recovered_report:
+        page.click("#migrationDownload")
+    assert "1,Recovered,1," in recovered_report.value.path().read_text()
     expect(page.locator("#migrationBar")).to_have_attribute("value","1")
     assert imports.count("saved") == 1
     staged = ("Name,Email\n" + "\n".join(f"Stage Test,s{i}@example.test" for i in range(501))).encode()
@@ -815,6 +819,7 @@ def premium_controls(browser, width, height):
         expect(page.locator("#smartStatus")).to_contain_text("No changes to approve")
         expect(page.locator("#migrationCount")).to_have_text("1 of 501 source rows confirmed")
     expect(page.locator("#migrationBatches li").last).to_contain_text("Already matched")
+    expect(page.locator("#migrationTotals")).to_contain_text("Exact matches skipped 1")
     expect(page.locator("#smartApprove")).to_be_hidden()
     layout(page,width)
     page.locator("#smart").screenshot(path=out / f"cross-batch-{width}.png")
@@ -891,12 +896,23 @@ def premium_controls(browser, width, height):
     expect(page.locator("#smartRows li")).to_have_count(150)
     page.click("#smartApprove")
     expect(page.locator("#migrationCount")).to_have_text("150 of 151 source rows confirmed")
+    expect(page.locator("#migrationOutcome")).to_have_text("Partial progress · 1 remaining")
     page.click("#smartPreview")
     expect(page.locator("#smartRows")).to_have_attribute("start","151")
     expect(page.locator("#smartRows li")).to_have_count(1)
     layout(page,width)
     page.locator("#smart").screenshot(path=out / f"appointment-batches-{width}.png")
+    page.click("#smartApprove")
+    expect(page.locator("#migrationOutcome")).to_have_text("All rows accounted for · 0 remaining")
+    with page.expect_download() as completed_report:
+        page.click("#migrationDownload")
+    completed=completed_report.value.path().read_text()
+    assert "Total,All rows accounted for,151,151,151,0,0,0" in completed
+    assert "example.test" not in completed and "Test Client" not in completed and "diary0" not in completed
+    layout(page,width)
+    page.locator("#migration").screenshot(path=out / f"import-completion-{width}.png")
     page.select_option("#smartType", "catalogue")
+    expect(page.locator("#migrationDownload")).to_be_hidden()
     with page.expect_download() as template:
         page.click("#templateFile")
     upload_file("catalogue.csv", template.value.path().read_bytes())

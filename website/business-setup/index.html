@@ -178,6 +178,9 @@ main button:disabled{color:#465f5e;background:#e2eeec}
 #paymentChecks span{display:block;font-size:14px;margin-top:4px}
 #paymentChecks button:hover{background:#def6f2}
 #financeLines [tabindex="-1"]:focus,#paymentChecks :focus-visible{outline:3px solid #00756e;outline-offset:2px}
+#migrationReport{background:white;border:1px solid #bee2de;border-radius:12px;padding:14px;margin-bottom:12px}
+#migrationReport strong{display:block;margin-bottom:6px}
+#migrationReport button{max-width:100%;margin:0;white-space:normal}
 </style><main><h1>Test business setup</h1><p>Isolated emulator only. No live business or booking link is created.</p><label>Test email <input id="email" type="email"></label><label>Password <input id="password" type="password"></label><button id="login">Sign in</button><button id="logout" disabled>Sign out</button><label>Business name <input id="name" maxlength="80" disabled></label><section id="arrangement">
 <h2><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="3"/><path d="M2 10h20M6 15h5"/></svg>Customer payments</h2>
 <p><strong>Your business. Your money. Your choice.</strong></p>
@@ -212,6 +215,11 @@ main button:disabled{color:#465f5e;background:#e2eeec}
 <strong id="migrationCount"></strong>
 <progress id="migrationBar" aria-label="Confirmed import rows" max="1" value="0"></progress>
 <ul id="migrationBatches"></ul>
+<div id="migrationReport" hidden>
+<strong id="migrationOutcome"></strong>
+<p id="migrationTotals"></p>
+<button type="button" id="migrationDownload">Download session report</button>
+</div>
 <p id="migrationStep" role="status"></p>
 <small>Counts cover this file and mapping in this session. Use import history to verify earlier work or undo a batch.</small>
 </section>
@@ -1716,17 +1724,51 @@ function correction(issue,offset){
   ]);
   return {record,reason:advice.get(issue.issue)||'Review the highlighted record in the preview and correct the source file.'};
 }
-const confirmedBatches=new Map(),matchedBatches=new Set();
+const confirmedBatches=new Map();
 function resetMigration(){
-  confirmedBatches.clear();matchedBatches.clear();
+  confirmedBatches.clear();
+  $('migrationReport').hidden=true;
+  $('migrationDownload').onclick=null;
+  $('migrationOutcome').textContent=$('migrationTotals').textContent='';
   $('migration').hidden=true;
   $('migrationBatches').replaceChildren();
   $('migrationCount').textContent=$('migrationStep').textContent='';
   $('migrationBar').value=0;
 }
+function importOutcome(rows,data,status,skipped){
+  // Retain only aggregate counts, never the source rows, file name or approval token.
+  const counts=[data.customers,data.appointments,data.services,data.staff,skipped];
+  return {rows,status,counts:counts.map(n=>Number.isSafeInteger(n)&&n>=0?n:0)};
+}
+function sessionReport(total,done){
+  $('migrationReport').hidden=!done;
+  $('migrationDownload').onclick=null;
+  if(!done)return;
+  const entries=[...confirmedBatches].sort(([a],[b])=>a-b);
+  const totals=[0,0,0,0,0];
+  const labels=['New customers','Appointments','New services','New staff profiles','Exact matches skipped'];
+  const report=[['Batch','Outcome','Confirmed source rows',...labels]];
+  for(const [index,item] of entries){
+    item.counts.forEach((n,i)=>totals[i]+=n);
+    report.push([index+1,item.status,item.rows,...item.counts]);
+  }
+  const state=done===total?'All rows accounted for':'Partial progress';
+  $('migrationOutcome').textContent=state+' · '+(total-done)+' remaining';
+  $('migrationTotals').textContent=labels.flatMap((label,i)=>totals[i]?[label+' '+totals[i]]:[]).join(' · ');
+  report.push(['Total',state,done,...totals],[],['Source rows','Remaining'],[total,total-done]);
+  $('migrationDownload').onclick=()=>{
+    const csv=report.map(row=>row.join(',')).join('\r\n');
+    const link=document.createElement('a');
+    link.download='boustio-practice-import.csv';
+    link.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));
+    link.click();
+    setTimeout(()=>URL.revokeObjectURL(link.href),1000);
+  };
+}
 function migrationStep(message,total=table?.length-1){
   if(!Number.isInteger(total)||total<1)return;
-  const done=[...confirmedBatches.values()].reduce((sum,n)=>sum+n,0);
+  const done=[...confirmedBatches.values()].reduce((sum,item)=>sum+item.rows,0);
+  sessionReport(total,done);
   $('migration').hidden=false;
   $('migrationBar').max=total;
   $('migrationBar').value=done;
@@ -1736,7 +1778,7 @@ function migrationStep(message,total=table?.length-1){
   const select=$('stageNumber');
   for(const option of select.options){
     const li=document.createElement('li'),saved=confirmedBatches.has(option.index);
-    li.textContent=option.text+' · '+(matchedBatches.has(option.index)?'Already matched':saved?'Confirmed':option.selected?'Selected':'Unconfirmed');
+    li.textContent=option.text+' · '+(saved?confirmedBatches.get(option.index).status:option.selected?'Selected':'Unconfirmed');
     if(saved)li.dataset.saved='';
     list.append(li);
   }
@@ -2075,9 +2117,8 @@ async function sendImport(approve,recover=false){
     const data=await response.json();
     if(seq!==importGeneration)return;
     if(data.synthetic!==true||data.slug!==slug)throw Error();
-    if(!approve&&!$('stageBox').hidden&&matchedBatches.delete($('stageNumber').selectedIndex)){
-      confirmedBatches.delete($('stageNumber').selectedIndex);
-    }
+    const batchIndex=$('stageBox').hidden?0:$('stageNumber').selectedIndex;
+    if(!approve&&confirmedBatches.get(batchIndex)?.status==='Already matched')confirmedBatches.delete(batchIndex);
     const skipped=new Set(data.skipped||[]);
     let counts=catalogMode()?data.services+' new service'+(data.services===1?'':'s')+' · '+data.staff+' new staff profile'+(data.staff===1?'':'s'):data.customers+' new customer'+(data.customers===1?'':'s')+' · '+data.appointments+' appointment'+(data.appointments===1?'':'s');
     if(skipped.size)counts+=' · '+skipped.size+(skipped.size===1?' exact duplicate skipped':' exact duplicates skipped');
@@ -2085,8 +2126,7 @@ async function sendImport(approve,recover=false){
       if(data.approved!==true)throw Error();
       if(!$('stageBox').hidden){
         const select=$('stageNumber'),label=select.selectedOptions[0].text;
-        matchedBatches.delete(select.selectedIndex);
-        confirmedBatches.set(select.selectedIndex,previewBatch.rows.length);
+        confirmedBatches.set(select.selectedIndex,importOutcome(previewBatch.rows.length,data,recover?'Recovered':'Confirmed',skipped.size));
         invalidateImport();hideContacts();closeHistory();
         const next=Array.from(select.options).findIndex(o=>!confirmedBatches.has(o.index));
         const more=next!==-1;
@@ -2097,7 +2137,7 @@ async function sendImport(approve,recover=false){
       }
       const savedRows=previewBatch.rows.length;
       clearImport();hideContacts();closeHistory();
-      confirmedBatches.set(0,savedRows);
+      confirmedBatches.set(0,importOutcome(savedRows,data,recover?'Recovered':'Confirmed',skipped.size));
       migrationStep((recover?'Recovered approval · ':'Import complete · ')+counts,savedRows);
       $('smartStatus').textContent=(recover?'Already imported · ':'Imported · ')+counts;refreshCalendar();return;
     }
@@ -2118,11 +2158,7 @@ async function sendImport(approve,recover=false){
     if(data.issues.length){migrationStep('Corrections needed · '+data.issues.length);$('smartStatus').textContent='Fix '+data.issues.length+' issues before approval. No records imported from this batch.';return;}
     if(skipped.size===previewBatch.rows.length){
       $('smartStatus').textContent='All contacts already match. No changes to approve.';
-      if(!$('stageBox').hidden){
-        const index=$('stageNumber').selectedIndex;
-        matchedBatches.add(index);
-        confirmedBatches.set(index,previewBatch.rows.length);
-      }
+      confirmedBatches.set(batchIndex,importOutcome(previewBatch.rows.length,data,'Already matched',skipped.size));
       migrationStep(counts+'. No new records.'+($('stageBox').hidden?'':confirmedBatches.size===$('stageNumber').length?' All batches checked.':' Select another unconfirmed batch.'));
       return;
     }
