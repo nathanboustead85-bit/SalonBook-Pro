@@ -86,13 +86,17 @@ async function processImport(db,uid,body){
   if(['history','undo','catalogPreview','catalogApprove','catalogRecover'].includes(action)){
     return require('./import-management.cjs').manage(db,business,uid,body);
   }
-  if(action==='contacts'){
+  if(action==='contacts'||action==='appointmentDurations'){
     if(Object.keys(body).length!==2)return invalid;
     return db.runTransaction(async tx=>{
       const [profile,plan]=await tx.getAll(business,business.collection('privatePreview').doc('subscription'));
       const c=profile.data();
       if(c?.syntheticOwner!==uid||c.business?.slug!==slug||c.business.acceptingBookings!==false||
         plan.data()?.businessId!==slug||!entitlement(plan.data(),slug,Date.now()).commercialAccess)return denied;
+      if(action==='appointmentDurations'){
+        const services=c.services.filter(s=>s.active===true).map(({name,durationMinutes})=>({name,durationMinutes}));
+        return {status:200,body:{slug,synthetic:true,services}};
+      }
       const records=await tx.get(business.collection('importContacts').limit(1001));
       if(records.size>1000)return conflict;
       const list=records.docs.map(d=>d.data()).filter(r=>r.synthetic===true).map(({name,email,...rest})=>({name,email,...Object.fromEntries(extras.filter(k=>rest[k]).map(k=>[k,rest[k]]))}));
@@ -101,8 +105,10 @@ async function processImport(db,uid,body){
   }
   const commit=action==='approve',recover=action==='recover',extended=body.version===2;
   const skipExact=extended&&body.skipExact===true;
+  const diaryStage=extended&&!skipExact&&Object.hasOwn(body,'appointmentBatch');
   const staged=skipExact&&Object.hasOwn(body,'stage');
-  if(!['preview','approve','recover'].includes(action)||Object.keys(body).length!==3+Number(commit)+Number(extended)+Number(skipExact)+Number(staged)||
+  if(!['preview','approve','recover'].includes(action)||Object.keys(body).length!==3+Number(commit)+Number(extended)+Number(skipExact)+Number(staged)+Number(diaryStage)||
+    (diaryStage&&(!Number.isInteger(body.appointmentBatch)||body.appointmentBatch<0||body.appointmentBatch>3))||
     (staged&&(!Number.isInteger(body.stage)||body.stage<0||body.stage>3))||
     (commit&&(typeof token!=='string'||!/^[0-9a-f-]{36}$/.test(token)))||
     !Array.isArray(rows)||rows.length<1||rows.length>(extended?400:100))return invalid;
@@ -116,9 +122,10 @@ async function processImport(db,uid,body){
     return row;
   });
   if(normalized.filter(r=>r.date||r.start||r.service||r.staff).length>150)return invalid;
+  if(diaryStage&&((body.appointmentBatch===3&&rows.length>50)||normalized.some(r=>!r.date||!r.start||!r.staff||!r.service)))return invalid;
   if(staged&&(rows.length>250||normalized.some(r=>r.date||r.start||r.staff||r.service)))return invalid;
   // Two positions can contain identical rows. Their recovery pointers must remain independent.
-  const digest=hash(JSON.stringify([slug,uid,normalized,...(skipExact?['skipExact']:[]),...(staged?[body.stage]:[])]));
+  const digest=hash(JSON.stringify([slug,uid,normalized,...(skipExact?['skipExact']:[]),...(staged?[body.stage]:[]),...(diaryStage?['appointments',body.appointmentBatch]:[])]));
   const session=business.collection('practiceImports').doc(commit?token:randomUUID());
   const contacts=business.collection('importContacts'),appointments=business.collection('appointments');
   const run=()=>db.runTransaction(async tx=>{

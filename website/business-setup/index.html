@@ -175,7 +175,7 @@ main button:disabled{color:#465f5e;background:#e2eeec}
 <h3>Boustio Smart Import</h3>
 <p>Use synthetic records with @example.test emails only. Choose a UTF-8 CSV (comma or semicolon), TSV or a single-sheet, values-only Excel workbook. Up to 1 MB. Use up to 1,000 contacts per practice business, 400 mixed rows including at most 150 appointments, or 100 catalogue rows. Split large mixed batches if prompted.</p>
 <p>For appointments, include a future date, start time (14:30 or 2:30 PM), service and professional matching this business. Check the converted dates and times before approval.</p>
-<label>Import type<select id="smartType"><option value="diary">Customers and appointments</option><option value="catalogue">Services, prices and staff</option></select></label>
+<label>Import type<select id="smartType"><option value="diary">Customers and appointments</option><option value="appointments">Appointments · 151–500 rows</option><option value="catalogue">Services, prices and staff</option></select></label>
 <small id="catalogInfo" hidden>One service and professional per row. Use minutes and GBP prices. New staff inherit business hours. No login or permissions are created.</small>
 <button id="templateFile">Download CSV template</button>
 <p>Use fictional numbers 07700 900000–900999 and synthetic notes only. After an interruption, reselect the same file and mapping, then check recovery.</p>
@@ -201,10 +201,10 @@ main button:disabled{color:#465f5e;background:#e2eeec}
 <small>Only contact rows with matching name, email, phone, preferred name and notes can be skipped. Appointments are checked separately. Use the same choice for recovery.</small>
 </div>
 <div id="stageBox" hidden>
-<p>Contacts only. Review and approve each batch separately. Earlier approvals stay saved if you stop. To resume, select a batch and check recovery.</p>
-<label><input type="checkbox" id="stageExact"> Skip exact contact matches across batches</label>
-<small>Checks the whole file for conflicting details. Each preview compares the selected batch with saved contacts. Use the same setting for recovery. Preview again to verify batches that needed no changes.</small>
-<label>Customer batch<select id="stageNumber"></select></label>
+<p id="contactStageInfo">Contacts only. Review and approve each batch separately. Earlier approvals stay saved if you stop. To resume, select a batch and check recovery.</p>
+<p id="appointmentStageInfo" hidden>One appointment per row. Preview checks the file for overlaps. Each batch is approved separately against the current diary. Existing appointments count towards the 500-record limit.</p><div id="stageMatch"><label><input type="checkbox" id="stageExact"> Skip exact contact matches across batches</label>
+<small>Checks the whole file for conflicting details. Each preview compares the selected batch with saved contacts. Use the same setting for recovery. Preview again to verify batches that needed no changes.</small></div>
+<label>Import batch<select id="stageNumber"></select></label>
 </div>
 <button id="smartPreview" hidden>Preview import</button> <button id="smartRecover" hidden>Check recovery</button>
 <p role="status" id="smartStatus"></p>
@@ -1558,6 +1558,7 @@ function clearImport(keepFile=false){
   $('smartRecover').hidden=true;$('smartPreview').hidden=true;$('smartClear').hidden=true;
 }
 $('smartClear').onclick=clearImport;
+const appointmentMode=()=>$('smartType').value==='appointments';
 function updateDateChoice(){
   const fields=Array.from($('mapFields').querySelectorAll('select'));
   const used=new Set(fields.filter(s=>Number(s.value)>=0&&s.value!=='').map(s=>s.value));
@@ -1566,7 +1567,7 @@ function updateDateChoice(){
   $('mappingHelp').textContent=review.length?'Choose a column or select Not mapped for '+review.join(', ')+'.'+(review.includes('Name')?' Use either a full name or separate names.':''):
     used.size+' of '+table[0].length+' columns mapped. Review before preview. Unmapped columns stay out of the import.';
   const date=$('mapFields').querySelector('[data-field="date"]');
-  $('dateChoice').hidden=!date||!date.value||date.value==='-1'||!$('stageBox').hidden;
+  $('dateChoice').hidden=!date||!date.value||date.value==='-1'||(!appointmentMode()&&!$('stageBox').hidden);
 }
 $('stageExact').onchange=resetMappingProgress;
 $('skipExact').onchange=resetMappingProgress;
@@ -1586,10 +1587,17 @@ $('smartFile').onchange=async()=>{
     const parsed=await parser.parse(file);
     if(seq!==importGeneration)return;
     table=parsed;
-    if(!catalogMode()&&table.length>401){
-      for(let i=0;i<table.length-1;i+=250){
-        const last=Math.min(i+250,table.length-1);
-        $('stageNumber').add(new Option(last===i+1?'Contact '+last:'Contacts '+(i+1)+'–'+last,String(i/250)));
+    const appointments=appointmentMode();
+    if(appointments&&(table.length<152||table.length>501)){
+      table=null;$('smartStatus').textContent='Choose 151–500 appointments. Use Customers and appointments for smaller files.';return;
+    }
+    $('contactStageInfo').hidden=appointments;$('stageMatch').hidden=appointments;$('appointmentStageInfo').hidden=!appointments;
+    if(appointments||!catalogMode()&&table.length>401){
+      const size=appointments?150:250;
+      for(let i=0;i<table.length-1;i+=size){
+        const last=Math.min(i+size,table.length-1);
+        const kind=appointments?'Appointment':'Contact';
+        $('stageNumber').add(new Option(last===i+1?kind+' '+last:kind+'s '+(i+1)+'–'+last,String(i/size)));
       }
       $('stageBox').hidden=false;
     }
@@ -1625,9 +1633,9 @@ async function sendImport(approve,recover=false){
       const columns=Object.fromEntries(Array.from($('mapFields').querySelectorAll('select'),el=>[el.dataset.field,Number(el.value)]));
       const parser=await import('/business-setup/import.mjs');
       if(seq!==importGeneration)return;
-      if(!catalogMode()&&$('stageBox').hidden){
+      if(!catalogMode()&&($('stageBox').hidden||appointmentMode())){
         const missing=['date','start','service','staff'].filter(key=>columns[key]<0);
-        if(missing.length&&missing.length<4){
+        if(missing.length&&(appointmentMode()||missing.length<4)){
           $('smartStatus').textContent='Map the remaining appointment fields · '+missing.join(' / ')+'. For contacts only, unmap all four.';
           return;
         }
@@ -1636,7 +1644,7 @@ async function sendImport(approve,recover=false){
         }
       }
       const stagedExact=!$('stageBox').hidden&&$('stageExact').checked;
-      const scan=$('stageBox').hidden?null:parser.inspectContacts(table,columns,stagedExact);
+      const scan=appointmentMode()||$('stageBox').hidden?null:parser.inspectContacts(table,columns,stagedExact);
       if(scan?.issues.length){showIssues(scan.issues);return;}
       let rows=scan?scan.rows:catalogMode()?parser.catalogue(table,columns):parser.mapped(table,columns,$('importDateOrder').value);
       if(!catalogMode()&&!scan){
@@ -1644,14 +1652,31 @@ async function sendImport(approve,recover=false){
         if(problems.length){showCorrections(problems);return;}
       }
       if(!catalogMode()&&rows.some(r=>!/@example\.test$/i.test(r.email)))throw Error();
-      if(!catalogMode()&&rows.filter(r=>r.date||r.start||r.service||r.staff).length>150){
-        $('smartStatus').textContent='Split appointments into batches of 150 or fewer.';return;
+      if(appointmentMode()){
+        if(!recover){
+          const durations=await fetch('/api/smart-import',{method:'POST',cache:'no-store',redirect:'error',
+            headers:{Authorization:'Bearer '+token,'X-Boustio-Synthetic':'emulator-test','Content-Type':'application/json'},
+            body:JSON.stringify({slug,action:'appointmentDurations'}),signal:AbortSignal.timeout(15000)});
+          if(seq!==importGeneration)return;
+          if(durations.status===401){clear();return;}
+          if(!durations.ok)throw Error();
+          const catalog=await durations.json();
+          if(seq!==importGeneration)return;
+          if(catalog.slug!==slug||catalog.synthetic!==true)throw Error();
+          const issues=parser.scheduleIssues(rows,catalog.services);
+          if(issues.length){showCorrections(issues);return;}
+        }
+        const start=150*Number($('stageNumber').value);
+        rows=rows.slice(start,start+150);
       }
-      if(!$('stageBox').hidden){
+      if(!catalogMode()&&rows.filter(r=>r.date||r.start||r.service||r.staff).length>150){
+        $('smartStatus').textContent='Choose Appointments · 151–500 rows for larger appointment files.';return;
+      }
+      if(scan){
         try{rows=parser.contactStage(rows,Number($('stageNumber').value),stagedExact);}
         catch{$('smartStatus').textContent='Use contacts only. Check the entire file for duplicate phones, duplicate emails and invalid test addresses.';return;}
       }
-      previewBatch=catalogMode()?{rows}:{rows,version:2,...(stagedExact?{skipExact:true,stage:Number($('stageNumber').value)}:$('skipExact').checked?{skipExact:true}:{})};
+      previewBatch=catalogMode()?{rows}:{rows,version:2,...(appointmentMode()?{appointmentBatch:Number($('stageNumber').value)}:stagedExact?{skipExact:true,stage:Number($('stageNumber').value)}:$('skipExact').checked?{skipExact:true}:{})};
     }
     if(approve&&!previewBatch?.token)throw Error();
     $('smartStatus').textContent=approve?'Saving practice records…':'Checking records…';
@@ -1691,7 +1716,7 @@ async function sendImport(approve,recover=false){
       migrationStep((recover?'Recovered approval · ':'Import complete · ')+counts,savedRows);
       $('smartStatus').textContent=(recover?'Already imported · ':'Imported · ')+counts;refreshCalendar();return;
     }
-    $('smartRows').start=$('stageBox').hidden?1:1+250*Number($('stageNumber').value);
+    $('smartRows').start=$('stageBox').hidden?1:1+(appointmentMode()?150:250)*Number($('stageNumber').value);
     previewBatch.rows.forEach((row,i)=>{
       const item=document.createElement('li'),issue=data.issues.find(x=>x.row===i+2);
       item.textContent=[row.name,row.preferredName,row.email,row.phone,row.notes,row.date,row.start,row.service,row.duration&&row.duration+' min',row.price&&'£'+row.price,row.staff,issue?.issue].filter(Boolean).join(' · ');

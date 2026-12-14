@@ -295,3 +295,7 @@ Practice files of up to 400 rows can skip contact-only duplicates within a batch
 ### Staged exact contact matching
 
 For practice contact files of 401–1,000 rows, owners can choose exact matching across batches. The browser checks all mapped rows for conflicting details before sending a batch of up to 250. Source order and batch boundaries stay fixed. The server compares each batch with saved contacts and checks again on approval. Recovery includes the batch position and exact-match choice. A batch containing only saved matches needs no write or approval. Preview it again after reloading. Undo removes only records created by the approved batch.
+
+### Staged appointment migrations
+
+The Appointments option accepts 151–500 synthetic appointment rows in batches of up to 150. Before preview, the browser compares all mapped start times using active service durations, customer emails and staff names. Existing diary, availability, identity and capacity checks still run per batch. The 500-record diary limit includes existing appointments. Each approval is independent. Recovery uses the same file, mapping and batch position. Use history to undo individual approvals if a later batch cannot proceed.

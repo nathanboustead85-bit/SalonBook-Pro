@@ -462,6 +462,17 @@ def premium_controls(browser, width, height):
             if body["action"] == "contacts":
                 return route.fulfill(json=dict(slug=slug, synthetic=True,
                     contacts=[dict(name="Test Client",email="client@example.test")]))
+            if body["action"]=="appointmentDurations":
+                assert set(body)=={"slug","action"}
+                return route.fulfill(json=dict(slug=slug,synthetic=True,services=[dict(name="Cut",durationMinutes=45)]))
+            if "appointmentBatch" in body:
+                index=body["appointmentBatch"]
+                assert len(body["rows"])==[150,1][index]
+                assert body["rows"][0]["email"]==f"visit{index*150}@example.test"
+                if body["action"]=="approve":
+                    assert body["token"]=="diary0"
+                return route.fulfill(json=dict(slug=slug,synthetic=True,customers=len(body["rows"]),
+                    appointments=len(body["rows"]),issues=[],token=f"diary{index}",approved=body["action"]=="approve"))
             if body.get("skipExact") and "stage" in body:
                 assert body["stage"]==2 and body["action"]=="preview"
                 assert [r["email"].lower() for r in body["rows"]]==["s0@example.test"]
@@ -783,6 +794,25 @@ def premium_controls(browser, width, height):
     page.click("#smartClear")
     expect(page.locator("#migration")).to_be_hidden()
     expect(page.locator("#stageBox")).to_be_hidden()
+    page.select_option("#smartType","appointments")
+    from datetime import date, timedelta
+    visits=["Name,Email,Date,Start,Service,Staff"]+[
+        f"Test Client,visit{i}@example.test,{date(2030,1,1)+timedelta(days=i)},10:00,Cut,Alex" for i in range(151)]
+    upload_file("overlap.csv",("\n".join(visits[:-1]+["Other Client,other@example.test,2030-01-01,10:30,Cut,Alex"])).encode())
+    expect(page.locator("#stageNumber option")).to_have_count(2)
+    page.click("#smartPreview")
+    expect(page.locator("#checkList")).to_contain_text("Record 151 · Reschedule the staff overlap with record 1")
+    expect(page.locator("#smartApprove")).to_be_hidden()
+    upload_file("appointments.csv","\n".join(visits).encode())
+    page.click("#smartPreview")
+    expect(page.locator("#smartRows li")).to_have_count(150)
+    page.click("#smartApprove")
+    expect(page.locator("#migrationCount")).to_have_text("150 of 151 source rows confirmed")
+    page.click("#smartPreview")
+    expect(page.locator("#smartRows")).to_have_attribute("start","151")
+    expect(page.locator("#smartRows li")).to_have_count(1)
+    layout(page,width)
+    page.locator("#smart").screenshot(path=out / f"appointment-batches-{width}.png")
     page.select_option("#smartType", "catalogue")
     with page.expect_download() as template:
         page.click("#templateFile")

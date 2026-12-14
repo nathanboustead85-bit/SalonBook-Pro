@@ -265,3 +265,24 @@ export function readiness(rows){
   })
   return issues
 }
+
+export function scheduleIssues(rows,services){
+  const issues=[],dates=new Map()
+  rows.forEach((r,i)=>{
+    const record=i+1
+    const issue=reason=>issues.push({record,reason})
+    if(!r.date||!r.start||!r.service||!r.staff)return issue('Include one complete appointment on every row')
+    const matches=services.filter(s=>s.name.trim().toLowerCase()===r.service.trim().toLowerCase())
+    if(matches.length!==1||!Number.isInteger(matches[0].durationMinutes)||matches[0].durationMinutes<=0)
+      return issue('Match one active service with a valid duration')
+    const [h,m]=r.start.split(':').map(Number)
+    const start=h*60+m,end=start+matches[0].durationMinutes
+    const staff=r.staff.trim().toLowerCase(),email=r.email.trim().toLowerCase()
+    const day=dates.get(r.date)||[]
+    const prior=day.find(p=>(p.staff===staff||p.email===email)&&start<p.end&&p.start<end)
+    if(prior)issue('Reschedule the '+(prior.staff===staff?'staff':'customer')+' overlap with record '+prior.record)
+    day.push({record,staff,email,start,end})
+    dates.set(r.date,day)
+  })
+  return issues
+}

@@ -127,6 +127,19 @@ test('customer booking and employee calendar enforce independent identities and 
           assert.ok(checked.issues.length);
           assert.equal(checked.token,undefined);
         }
+        const durations={slug,action:'appointmentDurations'};
+        await send(durations,403,other);
+        const available=(await send(durations)).services;
+        assert.ok(available.some(s=>s.name==='Haircut'&&s.durationMinutes>15));
+        assert.ok(available.every(s=>Object.keys(s).sort().join(',')==='durationMinutes,name'));
+        const batch={...preview,version:2,appointmentBatch:0,rows:[visit]};
+        await send({...batch,rows:[person]},400);
+        await send({...batch,rows:Array(151).fill(visit)},400);
+        await send({...batch,appointmentBatch:4},400);
+        const firstBatch=await send(batch);
+        await send({...batch,appointmentBatch:1,action:'recover'},409);
+        await send({...batch,appointmentBatch:1,action:'approve',token:firstBatch.token},409);
+        assert.equal((await send({...batch,action:'recover'})).token,firstBatch.token);
         const overlapResult=await send({...preview,rows:[visit,{...visit,email:'more@example.test',start:'10:15'}]});
         assert.deepEqual(overlapResult.issues,[{row:3,related:2,issue:'Appointment or break conflict'}]);
         const incomplete=await send({...preview,rows:[{...visit,staff:''}]});
@@ -154,6 +167,9 @@ test('customer booking and employee calendar enforce independent identities and 
         assert.equal(result.approved,true);
         assert.deepEqual(await send(approve),result);
         assert.equal((await contacts.get()).size,2);
+        const later=await send({...batch,appointmentBatch:1,rows:[{...visit,start:'10:15',email:'later@example.test'}]});
+        assert.equal(later.issues[0].issue,'Appointment or break conflict');
+        assert.equal(later.token,undefined);
         const query={action:'contacts',slug};
         {
           const fresh={...person,name:'Fresh Client',email:'fresh@example.test'};
