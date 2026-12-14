@@ -267,3 +267,7 @@ Owner reports use the UK fulfilment date to select orders and show current case 
 ### Shop profitability after refunds
 
 The owner dashboard and CSV show product revenue after matched refunds and gross profit before fees, VAT and overheads. Returned inventory reduces cost only after restocking, using original unit costs. Unallocated partial refunds on multi-product orders suppress affected revenue and margins. Missing costs leave profit unavailable, and zero revenue has no percentage margin. These estimates do not alter sales, settlements or tax calculations.
+
+### Shop performance and stock planning
+
+The owner inventory panel ranks current products by fulfilled units in the last 30 days, less confirmed restocks from those orders. Estimated sell-through uses net units divided by net units plus available and reserved units. Under 20% flags visible stocked products for review. Recommendations use 14 days of net sales rounded up or one above the configured alert, capped by inventory capacity. Hidden products and products without net sales receive no suggested purchase. No automatic ordering occurs.

@@ -334,6 +334,8 @@ def premium_controls(browser, width, height):
                 pending=[], products=[dict(id="care", name="Practice shampoo", price=1200, stock=2, visible=True),
                     dict(id="oil", name="Test oil", price=900, stock=4, visible=True),
                     dict(id="tin", name="Test tin", price=600, stock=1, visible=True)],
+                performance=[dict(name="Practice shampoo",sold=12,available=2,held=1,suggest=4,rate=80,slow=False),
+                             dict(name="Test oil",sold=0,available=4,held=0,suggest=0,rate=0,slow=True)],
                 thresholds=dict(p_oil=4,p_tin=0), reserved=dict(care=1),
                 valuation=dict(available=7,reserved=1,availableCost=1000,reservedCost=500,missing=5),
                 movements=[dict(at=1797000000000,reason="Damaged",changes=[dict(name="Practice shampoo",before=3,after=2,quantity=1)])],
@@ -528,6 +530,10 @@ def premium_controls(browser, width, height):
     page.click("#movementPanel summary")
     expect(page.locator("#stockHistory")).to_contain_text("3 → 2")
     layout(page, width)
+    page.click("#stockTrends summary")
+    for value in ["Best seller","Sell-through 80%","Suggested restock · 4 units","No net sales"]:
+        expect(page.locator("#stockRanks")).to_contain_text(value)
+    layout(page,width)
     page.locator("#inventory").screenshot(path=out / f"inventory-{width}.png")
     page.click("#adjustPanel summary")
     page.click("#movementPanel summary")

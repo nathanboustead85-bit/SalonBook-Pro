@@ -492,6 +492,9 @@ test('customer booking and employee calendar enforce independent identities and 
       const next=await shop(buyer,200,{...basket,key:require('node:crypto').randomUUID()});
       const done=await shop(owner,200,{...cancel,revision:6,id:next.id,status:'fulfilled'});
       assert.equal(done.products[0].stock,1);
+      assert.equal(done.performance.find(p=>p.id==='care').sold,3);
+      assert.equal(done.performance.find(p=>p.id==='care').rate,75);
+      assert.deepEqual((await shop(other,200,{slug:second})).performance,[]);
       assert.deepEqual(done.pending,[]);
       assert.equal(done.movements[0].reason,'Fulfilled');
       assert.equal(done.movements[0].changes[0].before,done.movements[0].changes[0].after);
@@ -1004,6 +1007,7 @@ test('customer booking and employee calendar enforce independent identities and 
           const updated=await shop(owner,200);
           assert.equal(updated.products.find(p=>p.id==='oil').stock,before+1);
           assert.equal(updated.revision,cleared.revision+1);
+          assert.equal(updated.performance.find(p=>p.id==='oil').sold,cleared.performance.find(p=>p.id==='oil').sold-1);
           assert.equal(updated.movements[0].reason,'Return received');
           const {reviewOrder,processQueuedRefund}=require('./shop-reconciliation.cjs');
           const {randomBytes,createHmac}=require('node:crypto');
@@ -1687,4 +1691,27 @@ test('Deposit overrides prioritise services, cap fixed amounts and preserve zero
   assert.equal(amount(6500,'other',false),990);
   assert.equal(amount(6500,'other',true),0);
   assert.equal(amount(6501,'cut',true),3251);
+});
+
+test('Shop performance ranks net sales and respects reservations, thresholds and the rolling window',()=>{
+  const {stockPerformance}=require('./subscriber-shop.cjs');
+  const now=1800000000000;
+  const product=(id,stock,visible=true)=>({id,name:id,stock,visible});
+  const state={products:[product('slow',20),product('care',2),product('new',0),product('hidden',0,false)],
+    thresholds:{p_slow:0}};
+  const sale=(id,quantity,resolvedAt=now)=>({resolvedAt,lines:[{id,quantity}]});
+  const orders=[sale('care',14),sale('care',40,now-30*86400000),sale('care',40,now+1),
+    sale('slow',1),sale('hidden',2)];
+  orders[0].returnCase={kind:'return',status:'approved',restockedAt:now,quantities:[2]};
+  const run=()=>stockPerformance(state,orders,new Map([['care',1]]),now);
+  const rows=run();
+  assert.deepEqual(rows[0],{id:'care',name:'care',sold:12,available:2,held:1,rate:80,suggest:4,slow:false});
+  assert.equal(rows.find(p=>p.id==='new').rate,null);
+  assert.equal(rows.find(p=>p.id==='slow').slow,true);
+  assert.equal(rows.find(p=>p.id==='hidden').suggest,0);
+  state.thresholds.p_care=9;
+  assert.equal(run()[0].suggest,8);
+  delete orders[0].returnCase.restockedAt;
+  assert.equal(run()[0].sold,14);
+  assert.equal(stockPerformance(state,[],new Map(),now).every(p=>!p.suggest),true);
 });

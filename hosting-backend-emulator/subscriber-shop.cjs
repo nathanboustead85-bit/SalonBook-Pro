@@ -58,6 +58,30 @@ function valuation(state,reserved){
   }
   return totals;
 }
+function stockPerformance(state,fulfilled,reserved,now){
+  const sales=new Map();
+  for(const order of fulfilled){
+    if(!Number.isSafeInteger(order.resolvedAt)||order.resolvedAt<=now-30*86400000||order.resolvedAt>now)continue;
+    const c=order.returnCase;
+    const restored=c?.status==='approved'&&c.kind==='return'&&c.restockedAt>0&&c.restockedAt<=now;
+    order.lines.forEach((l,i)=>{
+      const returned=restored?(c.quantities?.[i]??l.quantity):0;
+      sales.set(l.id,(sales.get(l.id)||0)+l.quantity-returned);
+    });
+  }
+  const rows=state.products.map(p=>{
+    const sold=sales.get(p.id)||0,held=reserved.get(p.id)||0;
+    const supply=sold+p.stock+held;
+    const threshold=state.thresholds?.['p_'+p.id]??3;
+    const target=Math.min(9999-held,Math.max(threshold+1,Math.ceil(sold*14/30)));
+    const suggest=p.visible&&sold>0?Math.max(0,target-p.stock):0;
+    return {id:p.id,name:p.name,sold,available:p.stock,held,suggest,
+      rate:supply?Number((100*sold/supply).toFixed(1)):null,
+      slow:p.visible&&p.stock>0&&sold*5<supply};
+  });
+  return rows.sort((a,b)=>b.sold-a.sold||a.name.localeCompare(b.name)||a.id.localeCompare(b.id));
+}
+
 async function access(db,body,actor){
   if(process.env.FUNCTIONS_EMULATOR!=='true'||process.env.GCLOUD_PROJECT!=='demo-boustio-backend'||
      process.env.FIRESTORE_EMULATOR_HOST!=='127.0.0.1:8080')throw Error('Emulator required');
@@ -265,9 +289,11 @@ async function access(db,body,actor){
     }
     // Only an authenticated owner receives business-wide practice figures.
     const report={fulfilled:0,sales:0,units:0,pending:0,cancelled:0};
+    const fulfilled=[];
     function count(order){
       if(order.status==='fulfilled'){
         report.fulfilled++;
+        fulfilled.push(order);
         report.sales+=order.total;
         report.units+=order.lines.reduce((sum,line)=>sum+line.quantity,0);
       }else if(order.status==='cancelled')report.cancelled++;
@@ -310,10 +336,11 @@ async function access(db,body,actor){
           }
         }
         record(body.status==='cancelled'?'Restocked':'Fulfilled',body.id,pending[index].lines);
-        tx.update(orders.doc(body.id),{status:body.status,resolvedAt:Date.now()});
+        const resolvedAt=Date.now();
+        tx.update(orders.doc(body.id),{status:body.status,resolvedAt});
         for(const line of pending[index].lines)reserved.set(line.id,reserved.get(line.id)-line.quantity);
         report.pending--;
-        count({...pending[index],status:body.status});
+        count({...pending[index],status:body.status,resolvedAt});
         pending.splice(index,1);
       }else if(action==='adjust'){
         if(!owner)return denied;
@@ -385,7 +412,7 @@ async function access(db,body,actor){
       state.revision++;
       tx.update(shop,{thresholds:state.thresholds??{},delivery:state.delivery===true,photos,welcome:state.welcome??'',listed:state.listed,costs:state.costs??{},products:state.products,revision:state.revision});
     }
-    return {status:200,body:{...summary,...(owner?{...(returns.length?{returns}:{}),pending,report,valuation:valuation(state,reserved),thresholds:state.thresholds??{},...(movements.length?{movements}:{}),...(state.delivery===true?{delivery:true}:{}),...(report.pending?{reserved:Object.fromEntries(reserved)}:{}),...(Object.keys(photos).length?{photos}:{}),...(state.welcome?{welcome:state.welcome}:{}),costs:state.costs??{}}:{}),owner,edit,revision:state.revision,listed:state.listed,products:state.products}};
+    return {status:200,body:{...summary,...(owner?{...(returns.length?{returns}:{}),pending,report,performance:stockPerformance(state,fulfilled,reserved,Date.now()),valuation:valuation(state,reserved),thresholds:state.thresholds??{},...(movements.length?{movements}:{}),...(state.delivery===true?{delivery:true}:{}),...(report.pending?{reserved:Object.fromEntries(reserved)}:{}),...(Object.keys(photos).length?{photos}:{}),...(state.welcome?{welcome:state.welcome}:{}),costs:state.costs??{}}:{}),owner,edit,revision:state.revision,listed:state.listed,products:state.products}};
   });
 }
-module.exports={provision,access};
+module.exports={provision,access,stockPerformance};

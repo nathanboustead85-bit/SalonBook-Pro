@@ -4,6 +4,9 @@
 #adjustPanel:not([open]) #adjustForm{display:none}
 #inventory select,#inventory input{box-sizing:border-box;display:block;width:100%;min-width:0;padding:10px;font:inherit;border:1px solid #87aaa7;border-radius:9px}
 #inventory summary{cursor:pointer;font-weight:700;color:#005a55;padding:12px 0}
+#stockRanks{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:10px}
+#stockRanks article{padding:12px;border:1px solid #b7dbd6;background:#f4fcfa;border-radius:12px;color:#064f4c}
+#stockRanks p{margin:6px 0}
 #inventory li{margin:8px 0}
 #stockAlert{background:#e3f7f2;color:#004f50;padding:10px;border-radius:8px}
 #shopTools label{display:block;margin:10px 0}
@@ -284,6 +287,12 @@ main button:disabled{color:#465f5e;background:#e2eeec}
 <h4>Current stock at cost</h4>
 <p id="stockValue"></p>
 <p id="stockAlert" role="status"></p>
+<details id="stockTrends" hidden>
+<summary>Shop performance · Last 30 days</summary>
+<p>Ranked by units fulfilled less those returned to stock. Estimated sell-through divides those units by the same units plus available and reserved stock.</p>
+<div id="stockRanks"></div>
+<p>Slow moving means under 20% sell-through. Check listing age and time out of stock. Suggested quantities aim for 14 days of sales or one above your alert level, whichever is higher. No orders are placed.</p>
+</details>
 <details id="adjustPanel"><summary>Adjust available stock</summary>
 <form id="adjustForm">
 <label>Product<select id="adjustItem" required></select></label>
@@ -336,6 +345,7 @@ function resetShop(){
   $('returnList').replaceChildren();$('shopReturns').hidden=true;$('shopReport').textContent='';$('orders').replaceChildren();$('shopProducts').replaceChildren();$('productForm').reset();$('shopStatus').textContent='';
 }
 function resetInventory(){
+  $('stockTrends').hidden=true;$('stockTrends').open=false;$('stockRanks').replaceChildren();
   $('inventory').hidden=true;$('adjustPanel').open=$('movementPanel').open=false;
   $('adjustForm').reset();$('adjustItem').replaceChildren();$('stockHistory').replaceChildren();
   $('stockValue').textContent=$('stockAlert').textContent=$('stockCheck').textContent='';$('saveStock').disabled=true;
@@ -344,6 +354,20 @@ function renderInventory(shop){
   resetInventory();
   if(!shop.products.length)return;
   $('inventory').hidden=false;
+  if(shop.performance?.length){
+    $('stockTrends').hidden=false;
+    for(const p of shop.performance){
+      const card=document.createElement('article');
+      const add=(tag,text)=>{const el=document.createElement(tag);el.textContent=text;card.append(el);};
+      add('strong',p.name);
+      if(p.sold>0&&p.sold===shop.performance[0].sold)add('p','Best seller');
+      if(p.slow)add('p',p.sold?'Slow moving':'No net sales');
+      add('p',p.sold+' net units sold · '+p.available+' available · '+p.held+' reserved');
+      add('p','Sell-through '+(p.rate==null?'unavailable':p.rate+'%'));
+      if(p.suggest)add('strong','Suggested restock · '+p.suggest+' units');
+      $('stockRanks').append(card);
+    }
+  }
   const value=shop.valuation;
   if(value){
     const money=n=>(n/100).toLocaleString('en-GB',{style:'currency',currency:'GBP'});
