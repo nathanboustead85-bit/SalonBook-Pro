@@ -171,6 +171,7 @@ main button:disabled{color:#465f5e;background:#e2eeec}
 #returnList .back{background:white;color:#005550;border:1px solid #68ada7}
 @media(max-width:520px){#returnList button{width:100%;margin-right:0}}
 #outstandingShop{background:white;border:1px solid #cbe7e2;border-left:4px solid #00756e;border-radius:12px;padding:14px;margin:12px 0}
+@media(min-width:700px){#expenseCategories dl{grid-template-columns:repeat(3,minmax(0,1fr));overflow-wrap:anywhere}}
 #expenseCategories meter{display:block;width:100%;height:12px;accent-color:#00756e;margin:6px 0}
 #expenseCategories article{background:white;border:1px solid #cbe7e2;padding:12px;border-radius:10px;margin-top:10px}
 #expenseCategories meter::-webkit-meter-optimum-value{background:#00756e}
@@ -1620,7 +1621,36 @@ function renderReport(data){
     };
     add(box,'h4','Operating expenses by category');
     add(box,'p','Gross expenses before VAT recovery. Voided entries are excluded.');
-    rows.push([],['Operating expenses by category'],['Category','Records','Gross GBP','Share %','Previous GBP','Change GBP']);
+    const metrics=add(box,'dl','');
+    const priorIncome=data.comparison?.changes.find(c=>c.key==='income')?.prior;
+    const priorSpend=data.comparison?.changes.find(c=>c.key==='expenses')?.prior;
+    const ratio=(spend,income)=>income>0&&Number.isSafeInteger(spend)?100*spend/income:null;
+    const current=ratio(s.expenses,s.income),previous=ratio(priorSpend,priorIncome);
+    const shift=current==null||previous==null?null:Number((current-previous).toFixed(2));
+    const impact=Number.isSafeInteger(s.input)?s.expenses-s.input:null;
+    const before=impact==null||s.net==null?null:s.net+impact;
+    const show=(name,value)=>{
+      const cell=add(metrics,'div','');
+      add(cell,'dt',name);add(cell,'dd',value);
+    };
+    const percent=n=>n==null?'Unavailable':n.toFixed(2)+'%';
+    show('Expenses / income',percent(current));
+    if(data.comparison){
+      show('Previous share',percent(previous));
+      show('Share change',shift==null?'Unavailable':(shift>0?'+':'')+shift.toFixed(2)+' pp');
+    }
+    show('Profit before expenses',pounds(before));
+    show('Expenses after VAT recovery',pounds(impact));
+    show('Estimated net profit',pounds(s.net));
+    add(box,'p','Shares compare gross expenses with income. Changes are in percentage points. Estimated profit already deducts expenses after VAT recovery.');
+    rows.push([],['Expense impact','Value','Unit'],
+      ['Expenses / income',current==null?'':Number(current.toFixed(2)),'%'],
+      ['Previous share',previous==null?'':Number(previous.toFixed(2)),'%'],
+      ['Share change',shift??'','percentage points'],
+      ['Profit before expenses',before==null?'':before/100,'GBP'],
+      ['Expenses after VAT recovery',impact==null?'':impact/100,'GBP'],
+      ['Estimated net profit',s.net==null?'':s.net/100,'GBP']);
+    rows.push([],['Operating expenses by category'],['Category','Records','Gross GBP','Share %','Previous GBP','Change GBP','Change %']);
     for(const item of data.expenseCategories){
       const {category,amount,count,share,prior,change}=item;
       const card=add(box,'article','');
@@ -1630,8 +1660,10 @@ function renderReport(data){
         const bar=add(card,'meter','');
         bar.max=100;bar.value=share;bar.setAttribute('aria-label',category+' share of expenses');
       }
-      if(prior!=null)add(card,'small','Previous '+pounds(prior)+' · Change '+(change>0?'+':'')+pounds(change));
-      rows.push([category,count,amount/100,share??'',prior==null?'':prior/100,change==null?'':change/100]);
+      const growth=prior>0&&change!=null?Number((100*change/prior).toFixed(1)):null;
+      const note=growth!=null?' · '+(growth>0?'+':'')+growth+'%':prior===0&&amount>0?' · New spending':'';
+      if(prior!=null)add(card,'small','Previous '+pounds(prior)+' · Change '+(change>0?'+':'')+pounds(change)+note);
+      rows.push([category,count,amount/100,share??'',prior==null?'':prior/100,change==null?'':change/100,growth??'']);
     }
     $('financeLines').append(box);
   }

@@ -407,7 +407,7 @@ def premium_controls(browser, width, height):
                                    dict(key="appointments",value=2550,prior=2520,difference=30,percent=1.2),
                                    dict(key="sales",value=5600,prior=4000,difference=1600,percent=40),
                                    dict(key="profit",value=1160,prior=610,difference=550,percent=90.2),
-                                   dict(key="expenses",value=monthly["expenses"],prior=0,difference=monthly["expenses"],percent=None),
+                                   dict(key="expenses",value=monthly["expenses"],prior=1000 if overheads else 0,difference=200 if overheads else 0,percent=20 if overheads else None),
                                    dict(key="net",value=monthly["net"],prior=None,difference=None,percent=None)],
                         "trend":[{"from":f"2026-12-{i+1:02}","to":f"2026-12-{min(i+2,13):02}",
                                   "priorFrom":f"2026-11-{18+i}","priorTo":f"2026-11-{min(19+i,30)}",
@@ -1204,6 +1204,12 @@ def premium_controls(browser, width, height):
     assert '"Rent",1,12,100,10,2' in csv
     expect(page.locator("#expenseCategories")).to_contain_text("Previous £10.00 · Change +£2.00")
     expect(page.get_by_role("meter",name="Rent share of expenses")).to_have_count(1)
+    impact=page.locator("#expenseCategories dl")
+    expect(impact.locator("dd")).to_have_text(["14.72%","15.34%","-0.61 pp","£23.52","£10.00","£13.52"])
+    expect(page.locator("#expenseCategories article")).to_contain_text("+20%")
+    assert '"Expenses after VAT recovery",10,"GBP"' in csv
+    assert '"Rent",1,12,100,10,2,20' in csv
+    assert '"Share change",-0.61,"percentage points"' in csv
     layout(page,width)
     page.locator("#expenseCategories").screenshot(path=out / f"expense-categories-{width}.png")
     statements_complete = False
