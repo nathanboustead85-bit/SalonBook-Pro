@@ -407,6 +407,7 @@ def premium_controls(browser, width, height):
                                   "priorFrom":f"2026-11-{18+i}","priorTo":f"2026-11-{min(19+i,30)}",
                                   "sales":5600 if i==12 else 0,"prior":4000 if i==6 else 0}
                                  for i in range(0,13,2)]},
+                    "combinedPayments":dict(status="review"),
                     "appointmentPayments":dict(bookings=3,matched=2,review=1,deposit=3000,balance=5000,refunds=500,
                         exceptions=[dict(date="2026-12-02",time="09:30",ref="abcdef0123456789",reason="missing"),
                           dict(date="2026-12-03",time="11:30",ref="fedcba9876543210",reason="flagged",net=6200,refunds=500,outstanding=0)],
@@ -979,6 +980,7 @@ def premium_controls(browser, width, height):
     page.select_option("#vatRate", "20")
     page.click("#financeForm button")
     expect(page.locator("#financeStats")).to_contain_text("£61.50")
+    expect(page.locator("#combinedPayments")).to_contain_text("Combined totals unavailable")
     expect(page.locator("#bookingPayments")).to_contain_text("2 of 3 bookings reviewed")
     expect(page.locator("#bookingPayments")).to_contain_text("£7.00")
     for item in ["Missing reviews · 1","£82.00","£75.00","Tip refunds £1.00","Deposit refunds £2.00","Balance refunds £3.00"]:

@@ -115,6 +115,9 @@ function engine({businessId,owner,account,customer,billingSecret,connectSecret,c
     authorise(actor,'PAYMENTS_READ');
     const result=appointmentState(visit);
     const references=new Map(Object.entries(result.parts).map(([kind,p])=>[p.reference,kind]));
+    const posted=Object.values(result.parts).filter(p=>p.paidMinor>0)
+      .map(p=>settlement(jobs.get('connect:'+p.reference)));
+    result.appointmentFeeMinor=posted.every(Boolean)?posted.reduce((sum,p)=>sum+p.fee,0):null;
     result.transactions=[];
     for(const entry of audit){
       if(entry.lane!=='connect'||!references.has(entry.id))continue;
@@ -237,8 +240,10 @@ function engine({businessId,owner,account,customer,billingSecret,connectSecret,c
     const job=jobs.get(lane+':'+id);
     check(job);
     // Internal cumulative test statement only. This is not a Stripe webhook type.
-    if(!billing&&e.type==='fixture.shop_statement'){
-      check(job.kind==='shop'&&['paid','partially_refunded','refunded'].includes(job.status));
+    if(!billing&&['fixture.shop_statement','fixture.appointment_statement'].includes(e.type)){
+      const eligible=e.type==='fixture.shop_statement'?job.kind==='shop':
+        job.visit&&['deposit','appointment','tip'].includes(job.kind);
+      check(eligible&&['paid','partially_refunded','refunded'].includes(job.status));
       check(!job.pendingRefund&&job.intent===obj.payment_intent&&obj.id.startsWith('txn_'));
       check(obj.amount===job.amountMinor&&obj.refunded===(job.refunded??0));
       check(Number.isSafeInteger(obj.fee)&&obj.fee>=0&&obj.fee<=obj.amount);

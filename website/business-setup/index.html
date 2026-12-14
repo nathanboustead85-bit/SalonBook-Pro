@@ -109,18 +109,18 @@ main button:disabled{color:#465f5e;background:#e2eeec}
 #appointmentActivity summary{padding:12px 0;font-weight:700;color:#005550;cursor:pointer}
 #appointmentActivity select{display:block;width:100%;min-height:44px;margin:8px 0}
 #appointmentActivity details:not([open]) .month{display:none}
-:is(#settlements,#bookingPayments){margin:18px 0;padding:16px;border:1px solid #b4dfd9;border-radius:16px;color:#064f4c;background:#f5fcfa;overflow-wrap:anywhere}
-:is(#settlements,#bookingPayments) h4{font-size:19px;margin:0}
-:is(#settlements,#bookingPayments) p{margin:8px 0}
-:is(#settlements,#bookingPayments) dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,125px),1fr));gap:8px;margin:14px 0}
-:is(#settlements,#bookingPayments) dl div{background:white;padding:10px;border-radius:10px;border:1px solid #cbe7e2}
-:is(#settlements,#bookingPayments) dl div:last-child{background:#006b65;color:white}
-:is(#settlements,#bookingPayments) dt{font-size:14px}
+:is(#settlements,#bookingPayments,#combinedPayments){margin:18px 0;padding:16px;border:1px solid #b4dfd9;border-radius:16px;color:#064f4c;background:#f5fcfa;overflow-wrap:anywhere}
+:is(#settlements,#bookingPayments,#combinedPayments) h4{font-size:19px;margin:0}
+:is(#settlements,#bookingPayments,#combinedPayments) p{margin:8px 0}
+:is(#settlements,#bookingPayments,#combinedPayments) dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,125px),1fr));gap:8px;margin:14px 0}
+:is(#settlements,#bookingPayments,#combinedPayments) dl div{background:white;padding:10px;border-radius:10px;border:1px solid #cbe7e2}
+:is(#settlements,#bookingPayments,#combinedPayments) dl div:last-child{background:#006b65;color:white}
+:is(#settlements,#bookingPayments,#combinedPayments) dt{font-size:14px}
 :is(#bookingPayments,#settlements) summary{cursor:pointer;font-weight:700;padding:12px 0}
 :is(#bookingPayments,#settlements) details{border-top:1px solid #b4dfd9;margin-top:12px}
 :is(#bookingPayments,#settlements) article{background:white;border:1px solid #cbe7e2;border-radius:12px;padding:12px;margin-bottom:8px}
 #bookingPayments dl div:last-child{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap}
-:is(#settlements,#bookingPayments) dd{font-size:18px;font-weight:700;margin:4px 0 0}
+:is(#settlements,#bookingPayments,#combinedPayments) dd{font-size:18px;font-weight:700;margin:4px 0 0}
 #financeLines .month{padding:14px 0;border-bottom:1px solid #d5e7e5}
 .month progress{display:block;width:100%;height:14px;accent-color:#007e75}
 .month progress:last-of-type{accent-color:#52627d}
@@ -1020,6 +1020,36 @@ function renderReport(data){
   metric('Sales matched to receipts',data.matched);metric('Shop gross profit',data.profit);
   const s=data.summary;
   metric('Operating expenses',s.expenses);metric('Estimated net profit',s.net);
+  if(data.combinedPayments){
+    const t=data.combinedPayments,box=document.createElement('section');
+    box.id='combinedPayments';
+    const add=(parent,tag,value)=>{
+      const el=document.createElement(tag);el.textContent=value;parent.append(el);return el;
+    };
+    add(box,'h4','Appointments and Shop');
+    const basis='Practice payments by appointment date and Shop fulfilment date. Manual receipts excluded.';
+    add(box,'p',basis);
+    rows.push([],['Appointments and Shop'],[basis]);
+    if(t.status==='complete'||t.status==='fees_pending'){
+      const grid=add(box,'dl','');
+      for(const [label,key] of [['Service payments after refunds','service'],['Shop sales after refunds','shop'],
+        ['Sales refunds already deducted','refunds'],['Combined net sales','sales'],['Tips after refunds','tips'],
+        ['Received before fees','received'],['Appointment fees','appointmentFees'],['Shop fees','shopFees'],
+        ['Total processing fees','fees'],['Combined net settlement','net']]){
+        const value=t[key],cell=add(grid,'div','');
+        add(cell,'dt',label);add(cell,'dd',value==null?'Pending':pounds(value));
+        rows.push([label,value==null?'Pending':value/100,'GBP']);
+      }
+      const note=t.status==='fees_pending'?'Waiting for appointment fee statements.':
+        'Settlement includes tips. Business expenses, product costs and taxes are excluded.';
+      add(box,'p',note);rows.push([note]);
+    }else{
+      const note=t.status==='empty'?'No appointments or fulfilled orders in this period.':
+        'Combined totals unavailable. Check flagged appointments and unmatched statements below.';
+      add(box,'strong',note);rows.push([note]);
+    }
+    $('financeLines').append(box);
+  }
   if(data.appointmentPayments){
     const t=data.appointmentPayments,box=document.createElement('section');
     box.id='bookingPayments';

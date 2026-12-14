@@ -119,7 +119,7 @@ async function reviewAppointment(db,auth,simulation,token,slug,id,inspectOnly=fa
     const previous=(await tx.get(ref)).data();
     const snapshot={
       source:result.source,version:doc.updateTime,checkedAt:Date.now(),simulation:true,
-      transactions:result.transactions,
+      transactions:result.transactions,appointmentFeeMinor:result.appointmentFeeMinor,
       total:result.totalMinor,deposit:deposit.paidMinor,balance:balance.paidMinor,
       refunds:result.serviceRefundMinor,tips:result.tipNetMinor,tipStatus:tip.status,outstanding:result.outstandingMinor,
       review:result.reviewRequired||[deposit,balance,tip].some(p=>p.pendingRefundMinor>0||['failed','pending'].includes(p.status))
@@ -139,7 +139,7 @@ async function receiveAppointment(db,auth,simulation,token,slug,id,raw,signature
   if(!Buffer.isBuffer(raw)||raw.length>65536)throw Error('Invalid delivery');
   const event=JSON.parse(raw.toString('utf8'));
   const reference=event.data?.object?.metadata?.reference;
-  if(!['payment_intent.succeeded','payment_intent.payment_failed','refund.updated'].includes(event.type)||
+  if(!['payment_intent.succeeded','payment_intent.payment_failed','refund.updated','fixture.appointment_statement'].includes(event.type)||
      !Object.values(current.parts).some(p=>p.reference===reference))throw Error('Unrelated event');
   const outcome=simulation.receive('connect',raw,signature);
   await reviewAppointment(db,auth,simulation,token,slug,id);

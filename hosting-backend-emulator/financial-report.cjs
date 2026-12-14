@@ -353,7 +353,7 @@ function settlements(orders,snapshots,from,to){
 module.exports.settlements=settlements;
 
 function appointmentPayments(visits,reviews,from,to){
-  const totals={exceptions:[],missing:0,stale:0,invalid:0,depositRefunds:0,balanceRefunds:0,tipRefunds:0,bookings:0,matched:0,review:0,deposit:0,balance:0,refunds:0,tips:0,outstanding:0,oldest:null};
+  const totals={fees:0,exceptions:[],missing:0,stale:0,invalid:0,depositRefunds:0,balanceRefunds:0,tipRefunds:0,bookings:0,matched:0,review:0,deposit:0,balance:0,refunds:0,tips:0,outstanding:0,oldest:null};
   const keys=['deposit','balance','refunds','tips','outstanding'];
   for(const visit of visits){
     if(visit.synthetic!==true||!['confirmed','cancelled'].includes(visit.status)||!date(visit.date)||
@@ -375,6 +375,11 @@ function appointmentPayments(visits,reviews,from,to){
     const paid=r.deposit+r.balance;
     if(!historyMatches(r)||!r.total||paid>r.total||r.refunds>paid||r.outstanding!==(visit.status==='cancelled'?0:r.total-paid)){exclude('invalid');continue;}
     totals.matched++;
+    const fee=r.appointmentFeeMinor;
+    if(!Number.isSafeInteger(fee)||fee<0||!r.transactions||
+       fee>paid+r.transactions.filter(t=>t.kind==='tip'&&t.amountMinor>0).reduce((n,t)=>n+t.amountMinor,0))
+      totals.fees=null;
+    else if(totals.fees!==null)totals.fees+=fee;
     if(!r.transactions){
       totals.depositRefunds=totals.balanceRefunds=totals.tipRefunds=null;
     }else if(totals.depositRefunds!==null){
@@ -418,3 +423,20 @@ function historyMatches(r){
     refunded.deposit+refunded.balance===r.refunds&&paid.tip-refunded.tip===r.tips;
 }
 module.exports.historyMatches=historyMatches;
+
+// Both inputs are scoped to the same business and UK date range. Never add manual receipts here.
+function combinedPayments(a,s){
+  if(!a.bookings&&!s.orders)return {status:'empty'};
+  if(a.matched!==a.bookings||a.review||s.matched!==s.orders)return {status:'review'};
+  const service=a.bookings?a.netService:0,shop=s.orders?s.netSales:0;
+  const tips=a.bookings?a.tips:0;
+  const refunds=(a.bookings?a.refunds:0)+(s.orders?s.refunds:0);
+  const sales=service+shop,received=sales+tips;
+  const appointmentFees=a.bookings?a.fees:0,shopFees=s.orders?s.fees:0;
+  if(![service,shop,tips,refunds,sales,received,shopFees].every(n=>Number.isSafeInteger(n)&&n>=0))
+    return {status:'review'};
+  const fees=Number.isSafeInteger(appointmentFees)&&appointmentFees>=0?appointmentFees+shopFees:null;
+  return {status:fees===null?'fees_pending':'complete',service,shop,refunds,sales,tips,received,
+    appointmentFees,shopFees,fees,net:fees===null?null:received-fees};
+}
+module.exports.combinedPayments=combinedPayments;

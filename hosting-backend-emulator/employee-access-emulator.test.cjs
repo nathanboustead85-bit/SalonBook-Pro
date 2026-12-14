@@ -756,9 +756,18 @@ test('customer booking and employee calendar enforce independent identities and 
           assert.deepEqual(beforeRetry.data().transactions.map(t=>t.amountMinor),[1500]);
           assert.equal(await sendVisit(deposit.reference),'duplicate');
           assert.ok(beforeRetry.updateTime.isEqual((await savedReview.get()).updateTime));
+          assert.equal(beforeRetry.data().appointmentFeeMinor,null);
+          const statement={id:'txn_deposit',payment_intent:'pi_visit',amount:1500,refunded:0,
+            fee:45,net:1455,metadata:{reference:deposit.reference}};
+          await assert.rejects(deliver('evt_wrong_net','fixture.appointment_statement',{...statement,net:1456},true));
+          await assert.rejects(deliver('evt_wrong_lane','fixture.shop_statement',statement,true));
+          assert.equal(await deliver('evt_deposit_net','fixture.appointment_statement',statement,true),'matched');
+          assert.equal(await deliver('evt_deposit_net','fixture.appointment_statement',statement,true),'duplicate');
+          assert.equal((await savedReview.get()).data().appointmentFeeMinor,45);
           await review();
         }
         const figures=await payments(owner,200,report);
+        assert.equal(figures.appointmentPayments.fees,45);
         assert.equal(figures.appointmentPayments.deposit,1500);
         assert.equal(figures.appointmentPayments.outstanding,5000);
         assert.equal(figures.appointmentPayments.matched,1);
@@ -1724,6 +1733,25 @@ test('practice loyalty awards once per linked attended appointment and keeps VIP
   const [after]=balances('one',sample,[{member:member.id,points:5}]);
   assert.equal(after.balance,5);
   assert.equal(after.vip,true);
+});
+
+test('Combined receipts separate net tips, sales, refunds and verified fees',()=>{
+  const {combinedPayments}=require('./financial-report.cjs');
+  const a={bookings:1,matched:1,review:0,netService:3000,refunds:500,tips:300,fees:82};
+  const s={orders:1,matched:1,netSales:1200,refunds:800,fees:55};
+  const result=combinedPayments(a,s);
+  assert.deepEqual(result,{status:'complete',service:3000,shop:1200,refunds:1300,sales:4200,tips:300,
+    received:4500,appointmentFees:82,shopFees:55,fees:137,net:4363});
+  const pending=combinedPayments({...a,fees:null},s);
+  assert.equal(pending.status,'fees_pending');
+  assert.equal(pending.net,null);
+  assert.equal(pending.received,4500);
+  assert.deepEqual(combinedPayments({...a,review:1},s),{status:'review'});
+  assert.deepEqual(combinedPayments(a,{...s,matched:0}),{status:'review'});
+  const empty={orders:0,bookings:0,matched:0};
+  assert.equal(combinedPayments(empty,s).net,1145);
+  assert.equal(combinedPayments(a,empty).net,3218);
+  assert.equal(combinedPayments(empty,empty).status,'empty');
 });
 
 test('Shop net sales exclude refunds and keep unmatched order values separate from payouts',()=>{
