@@ -1875,10 +1875,15 @@ test('Appointment reviews exclude changed bookings and separate tips, refunds an
   const detail=read({transactions:history});
   assert.deepEqual([detail.depositRefunds,detail.balanceRefunds,detail.tipRefunds],[0,500,100]);
   assert.equal(detail.netService,6000);
+  assert.deepEqual(detail.feeChecks,[{date:visit.date,time:null,ref:'a'}]);
+  assert.equal(read({transactions:history,appointmentFeeMinor:6801}).fees,null);
+  assert.equal(read({transactions:history,appointmentFeeMinor:0}).fees,0);
+  assert.deepEqual(read({transactions:history,appointmentFeeMinor:135}).feeChecks,[]);
   const source='abcdef0123456789'.repeat(4);
   const mixed=appointmentPayments([{...visit,source,start:'09:30',email:'private'},visit,
     {...visit,synthetic:false},{...visit,date:'2026-11-30'}],
     new Map([[source,{...r,source,transactions:history,privateId:'secret'}]]),'2026-12-01','2026-12-31');
+  assert.deepEqual(mixed.feeChecks,[{date:visit.date,time:'09:30',ref:source.slice(0,16)}]);
   assert.deepEqual(mixed.exceptions,[
     {date:visit.date,ref:'a',time:null,reason:'missing'},
     {date:visit.date,ref:source.slice(0,16),time:'09:30',reason:'flagged',net:6200,refunds:500,outstanding:0}

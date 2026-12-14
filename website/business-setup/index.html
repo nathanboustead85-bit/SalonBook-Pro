@@ -1073,6 +1073,20 @@ function renderReport(data){
         add(cell,'dt',label);add(cell,'dd',pounds(t[key]));
         rows.push([label,t[key]/100,'GBP']);
       }
+      if(t.feeChecks?.length){
+        const panel=add(box,'details','');
+        panel.id='appointmentFeeChecks';
+        add(panel,'summary','Appointment fee statements to check ('+t.feeChecks.length+')');
+        add(panel,'p','Check the latest statement for each payment and refund. Missing fees stay pending.');
+        rows.push([],['Appointment fee statements to check'],['Appointment date','UK time','Reference']);
+        for(const item of t.feeChecks){
+          add(panel,'p',item.date.split('-').reverse().join('/')+' · '+(item.time??'Time unavailable')+' · '+item.ref);
+          rows.push([item.date,item.time??'',item.ref]);
+        }
+      }else if(Number.isSafeInteger(t.fees)){
+        add(box,'p','Processing fees for reviewed appointments · '+pounds(t.fees));
+        rows.push(['Processing fees for reviewed appointments',t.fees/100,'GBP']);
+      }
       if(Number.isSafeInteger(t.depositRefunds)){
         add(box,'h5','Refunds already deducted');
         const parts=[['Deposit refunds',t.depositRefunds],['Balance refunds',t.balanceRefunds],['Tip refunds',t.tipRefunds]];

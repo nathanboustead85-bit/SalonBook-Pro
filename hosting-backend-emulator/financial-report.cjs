@@ -353,7 +353,7 @@ function settlements(orders,snapshots,from,to){
 module.exports.settlements=settlements;
 
 function appointmentPayments(visits,reviews,from,to){
-  const totals={fees:0,exceptions:[],missing:0,stale:0,invalid:0,depositRefunds:0,balanceRefunds:0,tipRefunds:0,bookings:0,matched:0,review:0,deposit:0,balance:0,refunds:0,tips:0,outstanding:0,oldest:null};
+  const totals={fees:0,feeChecks:[],exceptions:[],missing:0,stale:0,invalid:0,depositRefunds:0,balanceRefunds:0,tipRefunds:0,bookings:0,matched:0,review:0,deposit:0,balance:0,refunds:0,tips:0,outstanding:0,oldest:null};
   const keys=['deposit','balance','refunds','tips','outstanding'];
   for(const visit of visits){
     if(visit.synthetic!==true||!['confirmed','cancelled'].includes(visit.status)||!date(visit.date)||
@@ -378,8 +378,10 @@ function appointmentPayments(visits,reviews,from,to){
     const fee=r.appointmentFeeMinor;
     if(!Number.isSafeInteger(fee)||fee<0||!r.transactions||
        fee>paid+r.transactions.filter(t=>t.kind==='tip'&&t.amountMinor>0).reduce((n,t)=>n+t.amountMinor,0))
+    {
       totals.fees=null;
-    else if(totals.fees!==null)totals.fees+=fee;
+      totals.feeChecks.push(reference);
+    }else if(totals.fees!==null)totals.fees+=fee;
     if(!r.transactions){
       totals.depositRefunds=totals.balanceRefunds=totals.tipRefunds=null;
     }else if(totals.depositRefunds!==null){
@@ -393,6 +395,7 @@ function appointmentPayments(visits,reviews,from,to){
     totals.oldest=Math.min(totals.oldest??r.checkedAt,r.checkedAt);
     for(const key of keys)totals[key]+=r[key];
   }
+  totals.feeChecks.sort((a,b)=>(a.date+(a.time??'')+a.ref).localeCompare(b.date+(b.time??'')+b.ref));
   totals.exceptions.sort((a,b)=>(a.date+(a.time??'')+a.ref).localeCompare(b.date+(b.time??'')+b.ref));
   if(!totals.matched)for(const key of [...keys,'depositRefunds','balanceRefunds','tipRefunds'])totals[key]=null;
   totals.netService=totals.matched?totals.deposit+totals.balance-totals.refunds:null;

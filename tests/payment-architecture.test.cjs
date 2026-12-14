@@ -417,12 +417,29 @@ test('Appointment deposit, outstanding balance and optional tip survive interrup
   assert.equal(read().servicePaidMinor,6500);
   assert.equal(read().tipNetMinor,500);
   assert.throws(()=>start('tip',500));
+  function post(part,ref,amount,fee,refunded=0){
+    const key=part+'_'+refunded;
+    const event={id:'evt_statement_'+key,type:'fixture.appointment_statement',data:{object:{
+      id:'txn_'+key,currency:'gbp',payment_intent:'pi_'+part,amount,refunded,fee,
+      net:amount-refunded-fee,metadata:{reference:ref}}}};
+    assert.equal(deliver(open(),event),'matched');
+    assert.equal(deliver(open(),event),'duplicate');
+  }
+  post('deposit',deposit.reference,1500,45);
+  post('balance',balance.reference,5000,95);
+  assert.equal(read().appointmentFeeMinor,null);
+  post('tip',tip.reference,500,15);
+  assert.equal(read().appointmentFeeMinor,155);
   const tipRefund=app.refund(owner,tip.reference);
+  assert.equal(read().appointmentFeeMinor,null);
   const returned={id:'evt_tip_returned',type:'refund.updated',data:{object:{id:'re_tip',currency:'gbp',
     payment_intent:'pi_tip',metadata:tipRefund.metadata,status:'succeeded',amount:500}}};
   assert.equal(deliver(app,returned),'refunded');
   assert.equal(deliver(open(),returned),'duplicate');
   assert.equal(read().tipNetMinor,0);
+  assert.equal(read().appointmentFeeMinor,null);
+  post('tip',tip.reference,500,15,500);
+  assert.equal(read().appointmentFeeMinor,155);
   assert.equal(read().serviceNetMinor,6500);
   assert.equal(read().outstandingMinor,0);
   const refund=app.refund(owner,balance.reference,'partial',1000);
@@ -430,6 +447,9 @@ test('Appointment deposit, outstanding balance and optional tip survive interrup
   deliver(app,{id:'evt_refund',type:'refund.updated',data:{object:{id:'re_balance',currency:'gbp',
     payment_intent:'pi_balance',metadata:refund.metadata,status:'succeeded',amount:1000}}});
   assert.equal(read().serviceNetMinor,5500);
+  assert.equal(read().appointmentFeeMinor,null);
+  post('balance',balance.reference,5000,90,1000);
+  assert.equal(read().appointmentFeeMinor,150);
   const transactions=read().transactions;
   assert.deepEqual(transactions.map(t=>[t.kind,t.amountMinor]),[
     ['deposit',1500],['balance',5000],['tip',500],['tip',-500],['balance',-1000]]);
