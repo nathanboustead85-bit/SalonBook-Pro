@@ -172,6 +172,12 @@ def main():
                                             stderr=subprocess.DEVNULL, text=True, timeout=30).strip()
         except (OSError, subprocess.SubprocessError):
             pass
+    auth = "TOKEN_PRESENT" if token else "NO_REVIEWER_CREDENTIAL"
+    if os.getenv("GITHUB_ACTIONS"):
+        if os.getenv("REVIEWER_AUTH_OUTCOME") != "success":
+            auth, token = "FEDERATION_NOT_SUCCESSFUL", ""
+        elif not token:
+            auth = "MISSING_AUTH_OUTPUT"
     post = client(token)
     rows = verify(post, args.recent_condition_change)
     end = utc()
@@ -180,7 +186,7 @@ def main():
     signing = audit(post, start, end)
     evidence = {"case": "10480510", "project": PROJECT, "revision": os.getenv("GITHUB_SHA"),
                 "run": os.getenv("GITHUB_RUN_ID"), "attempt": os.getenv("GITHUB_RUN_ATTEMPT"),
-                "checks": rows, "signBlob": signing, "activationApproved": False}
+                "reviewerCredential": auth, "checks": rows, "signBlob": signing, "activationApproved": False}
     print(json.dumps(evidence, indent=2))
     last = rows[-2*len(PERMISSIONS):]
     return 0 if (all(r["outcome"] == "MATCH" for r in last)

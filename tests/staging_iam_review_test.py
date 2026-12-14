@@ -102,9 +102,35 @@ class Review(unittest.TestCase):
         self.assertNotIn(":testIamPermissions", workflow)
         self.assertIn(":batchGet", workflow)
         self.assertIn("verify_denied(check, status, payload)", workflow)
+        self.assertNotIn("  policy:\n", workflow)
+        workflow = (ROOT / ".github/workflows/staging-runtime-iam-probe.yml").read_text()
         self.assertIn("security/staging_iam_review.py", workflow)
-        policy = workflow.split("  policy:\n")[1].split("  verify:\n")[0]
+        policy = workflow.split("  policy:\n")[1]
         self.assertIn("github.event_name == 'workflow_dispatch'", policy)
         self.assertNotIn("service_account:", policy)
         self.assertNotIn("WRITER_ACCESS_TOKEN", policy)
         self.assertEqual(review.client("")(review.LOGS, {}), ("NO_REVIEWER_CREDENTIAL", {}))
+
+        for required in ("environment: boustio-staging", "id-token: write",
+                         "staging-runtime-iam-probe.yml@refs/heads/boustio-release-integration",
+                         "workloadIdentityPools/boustio-github-staging/providers/github-actions",
+                         "steps.reviewer.outputs.auth_token", "steps.reviewer.outcome",
+                         "set -euo pipefail", "python3 -I security/staging_iam_review.py"):
+            self.assertIn(required, policy)
+        self.assertLess(policy.index("Unexpected identity claim"), policy.index("id: reviewer"))
+
+    def test_federation_failure_and_missing_output(self):
+        for outcome, token, reason in (("failure", "discard", "FEDERATION_NOT_SUCCESSFUL"),
+                                       ("success", "", "MISSING_AUTH_OUTPUT")):
+            env = {"GITHUB_ACTIONS": "true", "REVIEWER_AUTH_OUTCOME": outcome,
+                   "REVIEWER_TOKEN": token}
+            with patch.dict(review.os.environ, env, clear=True), patch("sys.argv", ["review"]), \
+                    patch("builtins.print") as output, patch.object(review.subprocess, "check_output") as cli:
+                self.assertEqual(review.main(), 1)
+                cli.assert_not_called()
+                report = json.loads(output.call_args.args[0])
+                self.assertEqual(report["reviewerCredential"], reason)
+                self.assertEqual(len(report["checks"]), 12)
+                self.assertTrue(all(row["outcome"] == "UNVERIFIED" for row in report["checks"]))
+                self.assertEqual(report["signBlob"]["coverage"], "UNVERIFIED")
+                self.assertNotIn("discard", json.dumps(report))

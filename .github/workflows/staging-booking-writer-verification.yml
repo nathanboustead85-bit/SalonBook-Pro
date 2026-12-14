@@ -3,6 +3,7 @@ on:
   push:
     branches: [boustio-release-integration]
     paths:
+      - '.github/workflows/staging-runtime-iam-probe.yml'
       - '.github/workflows/staging-booking-writer-verification.yml'
       - 'security/staging_iam_review.py'
       - 'tests/staging_iam_review_test.py'
@@ -25,46 +26,6 @@ jobs:
           node -e "const a=require('node:assert/strict'),w=require('./staging-backend/writer-permission-plan.json'),p=require('./staging-backend/permission-plan.json'),i=require('./staging-backend/service-identity.cjs'),g=require('./security/phase51-consolidated-gates.json');a.equal(w.identity,i.writer);a.equal(new Set([w.identity,p.proposedRuntimeIdentity,i.verifier]).size,3);a.equal(w.databaseId,'boustio-synthetic');for(const x of [w,p]){a.equal(x.activationApproved,false);a.equal(x.deploymentEnabled,false)}a.equal(Object.keys(g.gates).length,7);a(Object.values(g.gates).every(x=>x.status==='OPEN'))"
       - name: Offline case 10480510 regressions
         run: python3 -m unittest discover -s tests -p 'staging_iam_review_test.py' -v
-  policy:
-    name: Independent read-only policy and signing evidence
-    needs: prerequisites
-    if: >-
-      github.event_name == 'workflow_dispatch' &&
-      github.repository == 'nathanboustead85-bit/SalonBook-Pro' &&
-      github.repository_id == '1438383994' &&
-      github.repository_owner_id == '346351662' &&
-      github.ref == 'refs/heads/boustio-release-integration'
-    environment: boustio-staging
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    permissions:
-      contents: read
-      id-token: write
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-        with:
-          persist-credentials: false
-      - name: Use existing direct reviewer federation without impersonation
-        id: reviewer
-        uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed
-        with:
-          workload_identity_provider: projects/1035453677284/locations/global/workloadIdentityPools/boustio-github-staging/providers/github-actions
-          project_id: boustio-staging
-          create_credentials_file: false
-          export_environment_variables: false
-      - name: Record sanitized results even when reviewer access is unavailable
-        if: ${{ !cancelled() && steps.reviewer.outcome != 'skipped' }}
-        env:
-          REVIEWER_TOKEN: ${{ steps.reviewer.outputs.auth_token }}
-        run: |
-          set -euo pipefail
-          python3 -I security/staging_iam_review.py | tee "$RUNNER_TEMP/iam-review.json"
-      - name: Retain sanitized evidence for review
-        if: ${{ !cancelled() && steps.reviewer.outcome != 'skipped' }}
-        run: |
-          echo '### Firebase case 10480510 — independent review still required' >> "$GITHUB_STEP_SUMMARY"
-          echo '    No authorization for activation or IAM changes.' >> "$GITHUB_STEP_SUMMARY"
-          sed 's/^/    /' "$RUNNER_TEMP/iam-review.json" >> "$GITHUB_STEP_SUMMARY"
   verify:
     name: Verify staging booking writer
     needs: prerequisites
