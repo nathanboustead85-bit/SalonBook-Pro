@@ -201,7 +201,14 @@ function contactIssues(rows,skipExact=false){
     else unique(emails,email,'Duplicate email')
     if(Object.hasOwn(r,'phone')){
       if(!/^07700900\d{3}$/.test(r.phone))issue('Invalid fictional phone')
-      else unique(phones,r.phone,'Duplicate phone')
+      else {
+        const emailMatch=emails.get(email),phoneMatch=phones.get(r.phone)
+        if(emailMatch&&emailMatch!==record&&phoneMatch&&emailMatch!==phoneMatch){
+          issues.push({record,reason:'Email matches contact '+emailMatch+' but phone matches contact '+phoneMatch,
+            first:'',emailMatch,phoneMatch})
+        }
+        unique(phones,r.phone,'Duplicate phone')
+      }
     }
   })
   return issues

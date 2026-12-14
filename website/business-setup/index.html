@@ -142,6 +142,8 @@ main button:disabled{color:#465f5e;background:#e2eeec}
 #migrationBatches li{border:1px solid #bee2de;border-radius:10px;background:white;padding:10px}
 #migrationBatches li[data-saved]{background:#006963;color:white}
 #duplicateChoice{background:#f1fbf9;padding:12px;border-radius:12px;margin:10px 0}
+#issueSummary{background:#effaf8;border:1px solid #b4dfd9;border-radius:12px;padding:14px;color:#064f4c;overflow-wrap:anywhere}
+#issueSummary p{margin:6px 0}
 #smart #skipExact,#smart #stageExact{width:18px;height:18px;display:inline;vertical-align:middle;accent-color:#007b74}
 #smartRows li[data-skipped]{border-left:3px solid #00877d;padding-left:8px}
 #matchNames{background:#f1fbf9;padding:14px;border:1px solid #b7ded9;border-radius:14px;margin:12px 0;overflow-wrap:anywhere}
@@ -270,6 +272,7 @@ main button:disabled{color:#465f5e;background:#e2eeec}
 <section id="fileIssues" hidden>
 <h3>Contact file checks</h3>
 <p>Count from the first contact, excluding the header. Correct the source file and select it again. The report excludes contact details.</p>
+<div id="issueSummary" role="status"></div>
 <ul id="issueList"></ul>
 <button type="button" id="issueDownload">Download issue report (CSV)</button>
 </section>
@@ -1992,16 +1995,36 @@ function resetMappingProgress(){
 function clearIssues(){
   $('readiness').hidden=true;$('checkList').replaceChildren();$('checkDownload').onclick=null;
   $('fileIssues').hidden=true;
-  $('issueList').replaceChildren();
+  $('issueList').replaceChildren();$('issueSummary').replaceChildren();
   $('issueDownload').onclick=null;
 }
-function showIssues(issues){
+function showIssues(issues,recover){
   migrationStep('Corrections needed · '+issues.length+'. Check the contact file before continuing.');
   $('smartStatus').textContent=issues.length+(issues.length===1?' issue':' issues')+' found. Check for duplicate emails, duplicate phones and invalid contacts. No batch sent.';
   $('fileIssues').hidden=false;
-  for(const {record,reason,first} of issues.slice(0,10)){
+  const batch=record=>Math.ceil(record/250);
+  const affected=new Set(issues.map(i=>i.record));
+  const conflicts=issues.filter(i=>i.emailMatch);
+  const batches=new Set();
+  for(const i of issues){
+    batches.add(batch(i.record));
+    if(i.first)batches.add(batch(i.first));
+  }
+  const summary=$('issueSummary');
+  const line=(tag,text)=>{
+    const el=document.createElement(tag);el.textContent=text;summary.append(el);
+  };
+  line('strong',affected.size+(affected.size===1?' contact flagged':' contacts flagged')+' · '+issues.length+(issues.length===1?' issue':' issues'));
+  line('p','Batches to review · '+[...batches].sort((a,b)=>a-b).join(', '));
+  if(conflicts.length)line('p','Email and phone point to different contacts. Verify both records before correcting the file. Skipping exact matches cannot resolve this.');
+  if(recover)line('p','Recovery paused before contacting the server. Check import history before retrying with the original file, mapping and batch.');
+  const ordered=conflicts.length?[...conflicts,...issues.filter(i=>!i.emailMatch)]:issues;
+  for(const {record,reason,first,emailMatch,phoneMatch} of ordered.slice(0,10)){
     const li=document.createElement('li');
     li.textContent='Contact '+record+' · '+reason+(first?' matches contact '+first:'');
+    li.textContent+=' · Batch '+batch(record);
+    if(emailMatch)li.textContent+=' · Email in batch '+batch(emailMatch)+' · Phone in batch '+batch(phoneMatch);
+    else if(first&&batch(first)!==batch(record))li.textContent+=' · Match in batch '+batch(first);
     $('issueList').append(li);
   }
   if(issues.length>10){
@@ -2251,7 +2274,7 @@ async function sendImport(approve,recover=false){
       }
       const stagedExact=!$('stageBox').hidden&&$('stageExact').checked;
       const scan=appointmentMode()||$('stageBox').hidden?null:parser.inspectContacts(table,columns,stagedExact);
-      if(scan?.issues.length){showIssues(scan.issues);return;}
+      if(scan?.issues.length){showIssues(scan.issues,recover);return;}
       let rows=scan?scan.rows:catalogMode()?parser.catalogue(table,columns):parser.mapped(table,columns,$('importDateOrder').value);
       if(!catalogMode()&&!scan){
         const problems=parser.readiness(rows);

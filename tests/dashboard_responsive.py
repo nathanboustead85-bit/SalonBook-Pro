@@ -850,6 +850,29 @@ def premium_controls(browser, width, height):
         "402,Invalid test email,", "402,Invalid fictional phone,", "403,Invalid fictional phone,"]
     layout(page,width)
     page.locator("#smart").screenshot(path=out / f"contact-checks-{width}.png")
+    crossed=("Name,Email,Phone\n"+"\n".join(
+        f"Stage Test,s{i}@example.test,"+("07700900001" if i==0 else "07700900002" if i==250 else "")
+        for i in range(500))+"\nStage Test,S0@example.test,+447700900002").encode()
+    upload_file("crossed.csv",crossed)
+    page.check("#stageExact")
+    page.select_option("#stageNumber","2")
+    page.click("#smartRecover")
+    summary=page.locator("#issueSummary")
+    expect(summary).to_contain_text("1 contact flagged · 3 issues")
+    expect(summary).to_contain_text("Batches to review · 1, 2, 3")
+    expect(summary).to_contain_text("Recovery paused")
+    expect(page.locator("#issueList li").first).to_contain_text("Email matches contact 1 but phone matches contact 251")
+    expect(page.locator("#smartApprove")).to_be_hidden()
+    with page.expect_download() as report:
+        page.click("#issueDownload")
+    corrections=report.value.path().read_text()
+    assert "501,Email matches contact 1 but phone matches contact 251," in corrections
+    assert "@" not in corrections and "7700" not in corrections and "Stage Test" not in corrections
+    layout(page,width)
+    page.locator("#fileIssues").screenshot(path=out / f"identity-checks-{width}.png")
+    page.click("#smartPreview")
+    expect(summary).not_to_contain_text("Recovery paused")
+    expect(page.locator("#smartApprove")).to_be_hidden()
     shared=staged.rsplit(b"\n",1)[0]+b"\nStage Test,S0@example.test"
     upload_file("shared.csv",shared)
     page.check("#stageExact")
