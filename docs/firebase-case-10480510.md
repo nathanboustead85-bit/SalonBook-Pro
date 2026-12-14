@@ -42,6 +42,16 @@ After a separately approved conditional policy change use `--recent-condition-ch
 
 ## Evidence register
 
+### Owner Cloud Shell screenshots · 2026-12-14 · case 10480510
+
+Owner-supplied terminal output for boustio-staging (1035453677284). Separate identity from the protected GitHub reviewer. Screenshots and raw logs are excluded from the repository.
+
+- One direct writer binding with SyntheticBookingWriterOnly and the exact synthetic-only expression. BoustioStagingBookingWriter (GA) contained only datastore.databases.get and datastore.entities.create, get and update. Ancestry listed just the project. No deny policies appeared in the project listing.
+- Initial synthetic requests returned 403. With x-goog-user-project set to boustio-staging, all twelve project-context requests returned HTTP 200. The synthetic context returned CAN_ACCESS for create, update, get and database get and CANNOT_ACCESS for delete and list. The default context returned CANNOT_ACCESS for all six. All twelve displayed overall decisions matched. The screenshots omit echoed tuples and detailed allow and deny explanations. They do not establish runtime isolation or replace the protected evidence requirements.
+- The filtered project auditConfigs result was empty for iam.googleapis.com, iamcredentials.googleapis.com and allServices. The owner queried the exact SignBlob filter below with 90-day freshness and a 100-entry cap. No rows or error appeared. Historical capture, retention and private entry visibility remain unverified. No caller, signer or dependency can be excluded.
+- Next check the owner's effective logging.logEntries.list and logging.privateLogEntries.list permissions and relevant log views, sinks, retention and exclusions. Preserve Token Creator bindings. No audit configuration change, cloud write probe or activation approved. All seven gates remain OPEN.
+
+
 ### Protected project-context evidence · 2026-12-14 22:02 UTC
 
 [Run 49403484392](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49403484392) at 7bfd40865a44c76cccc7301ea632922fe58e8836 remains BLOCKED.
