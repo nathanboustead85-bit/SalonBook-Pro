@@ -41,6 +41,7 @@ function browse(products,cards,collectionTitle){
   byId('collectionHint').textContent='Show only '+featuredCount+(featuredCount===1?' featured product':' featured products')
   const query=byId('query'),sort=byId('sort'),available=byId('available')
   const category=byId('category'),only=byId('shortlisted')
+  const budget=byId('budget')
   const saved=new Set()
   const names=[...new Set(products.map(p=>p.category).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'en-GB'))
   category.replaceChildren(new Option('All categories',''),...names.map(n=>new Option(n,n)))
@@ -72,7 +73,13 @@ function browse(products,cards,collectionTitle){
   count()
   function update(){
     const words=query.value.trim().toLowerCase().split(/\s+/)
-    const visible=entries.filter(e=>(!featuredOnly.checked||e.p.featured)&&(!only.checked||saved.has(e.p))&&(!category.value||e.p.category===category.value)&&(!available.checked||e.p.inStock)&&words.every(word=>e.text.includes(word)))
+    const raw=budget.value.trim().replace(/^£\s*/,'').replace(',','.')
+    const valid=!budget.value.trim()||/^\d+(?:\.\d{0,2})?$/.test(raw)
+    const [whole,fraction='']=raw.split('.')
+    const limit=raw?Number(whole)*100+Number(fraction.padEnd(2,'0')):Infinity
+    budget.setAttribute('aria-invalid',String(!valid))
+    byId('budgetError').hidden=valid
+    const visible=entries.filter(e=>valid&&e.p.price<=limit&&(!featuredOnly.checked||e.p.featured)&&(!only.checked||saved.has(e.p))&&(!category.value||e.p.category===category.value)&&(!available.checked||e.p.inStock)&&words.every(word=>e.text.includes(word)))
     if(sort.value==='default')visible.sort((a,b)=>Number(!!b.p.featured)-Number(!!a.p.featured))
     if(sort.value==='name')visible.sort((a,b)=>a.p.name.localeCompare(b.p.name,'en-GB'))
     if(sort.value==='low'||sort.value==='high'){
@@ -81,6 +88,7 @@ function browse(products,cards,collectionTitle){
     }
     list.replaceChildren(...visible.map(e=>e.card))
     byId('matches').textContent=visible.length+' of '+entries.length+' products'
+    if(!valid){byId('matches').textContent='Check the maximum price.';return}
     if(!visible.length)list.append(element('p',only.checked&&!saved.size?'No saved products. Clear filters to browse this shop.':entries.length?'No matches. Try clearing the filters.':'No products listed yet.'))
   }
   function reset(){
@@ -89,10 +97,11 @@ function browse(products,cards,collectionTitle){
     sort.value='default'
     featuredOnly.checked=false
     only.checked=false
+    budget.value=''
     available.checked=false
     update()
   }
-  query.oninput=category.onchange=sort.onchange=available.onchange=only.onchange=featuredOnly.onchange=update
+  budget.oninput=query.oninput=category.onchange=sort.onchange=available.onchange=only.onchange=featuredOnly.onchange=update
   const open=byId('openCollection')
   open.hidden=!featuredCount
   open.textContent='Explore '+(collectionTitle||'featured products')+' →'

@@ -323,3 +323,7 @@ The practice report API now compares non-voided spending across the same UK cale
 ### Reconciliation exceptions · owner report API
 
 Practice reports count bookings requiring review across eligible bookings and unmatched shop statements across fulfilled orders. Fee checks use matched appointments only and can overlap booking exceptions. Never sum the three counts as unique cases. Equal-length comparisons show count differences and percentage-point changes from unrounded rates. A missing denominator leaves the rate and corresponding point change unavailable. The existing payment completeness rules still apply. The owner report and CSV now separate the three rates. With no eligible records, the report explains the gap and the CSV leaves the rate blank.
+
+### Subscriber shops · maximum product price
+
+Customers can set an inclusive per-product maximum in GBP on each practice shop. Prices use integer pennies and accept a decimal point or comma. Clearing filters keeps saved products and basket items. The limit stays on the current page and leaves order validation, stock and checkout unchanged.

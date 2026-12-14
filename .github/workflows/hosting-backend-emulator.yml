@@ -2,7 +2,7 @@ name: Hosting backend emulator verification
 on:
   push:
     branches: [boustio-release-integration]
-    paths: ['firebase.backend-emulator.json','hosting-backend-emulator/**','website/**','.github/workflows/hosting-backend-emulator.yml']
+    paths: ['tests/subscriber-budget.cjs','firebase.backend-emulator.json','hosting-backend-emulator/**','website/**','.github/workflows/hosting-backend-emulator.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -31,6 +31,8 @@ jobs:
           npm install --prefix hosting-backend-emulator --no-package-lock
           npx playwright --version
           test -d /ms-playwright
+      - name: Check subscriber shop price filtering
+        run: node tests/subscriber-budget.cjs
       - name: Verify isolated customer and employee access
         run: |
           npx firebase emulators:exec --config firebase.backend-emulator.json --only hosting,functions,firestore,auth --project demo-boustio-backend "node hosting-backend-emulator/seed.cjs && node --test hosting-backend-emulator/employee-access-emulator.test.cjs"
