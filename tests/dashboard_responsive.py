@@ -862,6 +862,18 @@ def premium_controls(browser, width, height):
     page.click("#smartPreview")
     expect(page.locator("#checkList")).to_contain_text("Record 151 · Reschedule the staff overlap with record 1")
     expect(page.locator("#smartApprove")).to_be_hidden()
+    conflict=visits[:-1]+["Different Client,VISIT0@example.test,2031-01-01,10:00,Cut,Alex"]
+    upload_file("identity.csv","\n".join(conflict).encode())
+    page.click("#smartPreview")
+    expect(page.locator("#checkList")).to_contain_text("Record 151 · Check customer name against record 1")
+    expect(page.locator("#smartApprove")).to_be_hidden()
+    with page.expect_download() as correction_file:
+        page.click("#checkDownload")
+    correction_text=correction_file.value.path().read_text()
+    assert '151,"Check customer name against record 1"' in correction_text
+    assert "example.test" not in correction_text and "Different Client" not in correction_text
+    layout(page,width)
+    page.locator("#readiness").screenshot(path=out / f"import-identity-{width}.png")
     upload_file("appointments.csv","\n".join(visits).encode())
     page.click("#smartPreview")
     expect(page.locator("#smartRows li")).to_have_count(150)

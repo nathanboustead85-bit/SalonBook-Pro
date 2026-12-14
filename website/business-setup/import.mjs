@@ -267,7 +267,7 @@ export function readiness(rows){
 }
 
 export function scheduleIssues(rows,services){
-  const issues=[],dates=new Map()
+  const issues=[],dates=new Map(),contacts=new Map(),phones=new Map()
   rows.forEach((r,i)=>{
     const record=i+1
     const issue=reason=>issues.push({record,reason})
@@ -278,6 +278,21 @@ export function scheduleIssues(rows,services){
     const [h,m]=r.start.split(':').map(Number)
     const start=h*60+m,end=start+matches[0].durationMinutes
     const staff=r.staff.trim().toLowerCase(),email=r.email.trim().toLowerCase()
+    // Check identities across all batches without copying contact data into corrections.
+    const priorContact=contacts.get(email)
+    if(priorContact){
+      const first=rows[priorContact-1]
+      for(const [key,label] of [['name','name'],['phone','phone'],['preferredName','preferred name'],['notes','notes']]){
+        const value=r[key]?.trim()
+        if(value&&value!==first[key]?.trim())issue('Check customer '+label+' against record '+priorContact)
+      }
+    }else contacts.set(email,record)
+    const phone=r.phone?.trim()
+    if(phone){
+      const owner=phones.get(phone)
+      if(owner&&owner.email!==email)issue('Phone belongs to another contact in record '+owner.record)
+      else if(!owner)phones.set(phone,{email,record})
+    }
     const day=dates.get(r.date)||[]
     const prior=day.find(p=>(p.staff===staff||p.email===email)&&start<p.end&&p.start<end)
     if(prior)issue('Reschedule the '+(prior.staff===staff?'staff':'customer')+' overlap with record '+prior.record)

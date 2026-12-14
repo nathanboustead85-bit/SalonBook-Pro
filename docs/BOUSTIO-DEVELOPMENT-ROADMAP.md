@@ -284,6 +284,8 @@ Practice imports suggest exact customer, appointment and service catalogue label
 
 Practice appointment previews identify incomplete mappings, missing customer details, partial appointment rows and invalid quarter-hour starts. The server checks availability again at approval. Same-file conflicts refer to record numbers excluding the header. Existing diary conflicts disclose no competing customer details. Correction downloads contain only record numbers and fixed guidance. Changing the mapping or file clears the report.
 
+Staged appointment previews check the entire file before slicing it into batches. For each email, use consistent names and put optional contact details on the first visit. Later visits may omit those details. A phone number shared by different emails needs review. Corrections identify the source records without exporting personal values. Server checks remain authoritative for existing records and approval.
+
 ### Migration progress
 
 The practice dashboard counts source rows confirmed by approval or recovery during the current file selection. Each batch counts once. Previews, corrections and unconfirmed saves do not advance the count. Changing the mapping, reselecting a file, undoing a batch or signing out resets the local display. History remains the source of earlier approvals. No extra customer data or files are stored.
