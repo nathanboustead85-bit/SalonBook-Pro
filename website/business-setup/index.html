@@ -138,7 +138,7 @@ main button:disabled{color:#465f5e;background:#e2eeec}
 #migrationBatches li{border:1px solid #bee2de;border-radius:10px;background:white;padding:10px}
 #migrationBatches li[data-saved]{background:#006963;color:white}
 #duplicateChoice{background:#f1fbf9;padding:12px;border-radius:12px;margin:10px 0}
-#smart #skipExact{width:18px;height:18px;display:inline;vertical-align:middle;accent-color:#007b74}
+#smart #skipExact,#smart #stageExact{width:18px;height:18px;display:inline;vertical-align:middle;accent-color:#007b74}
 #smartRows li[data-skipped]{border-left:3px solid #00877d;padding-left:8px}
 #mapFields label{min-width:0}
 #smart ol{padding-left:24px;max-height:300px;overflow:auto}
@@ -202,6 +202,8 @@ main button:disabled{color:#465f5e;background:#e2eeec}
 </div>
 <div id="stageBox" hidden>
 <p>Contacts only. Review and approve each batch separately. Earlier approvals stay saved if you stop. To resume, select a batch and check recovery.</p>
+<label><input type="checkbox" id="stageExact"> Skip exact contact matches across batches</label>
+<small>Checks the whole file for conflicting details. Each preview compares the selected batch with saved contacts. Use the same setting for recovery. Preview again to verify batches that needed no changes.</small>
 <label>Customer batch<select id="stageNumber"></select></label>
 </div>
 <button id="smartPreview" hidden>Preview import</button> <button id="smartRecover" hidden>Check recovery</button>
@@ -1482,9 +1484,9 @@ function correction(issue,offset){
   ]);
   return {record,reason:advice.get(issue.issue)||'Review the highlighted record in the preview and correct the source file.'};
 }
-const confirmedBatches=new Map();
+const confirmedBatches=new Map(),matchedBatches=new Set();
 function resetMigration(){
-  confirmedBatches.clear();
+  confirmedBatches.clear();matchedBatches.clear();
   $('migration').hidden=true;
   $('migrationBatches').replaceChildren();
   $('migrationCount').textContent=$('migrationStep').textContent='';
@@ -1502,7 +1504,7 @@ function migrationStep(message,total=table?.length-1){
   const select=$('stageNumber');
   for(const option of select.options){
     const li=document.createElement('li'),saved=confirmedBatches.has(option.index);
-    li.textContent=option.text+' · '+(saved?'Confirmed':option.selected?'Selected':'Unconfirmed');
+    li.textContent=option.text+' · '+(matchedBatches.has(option.index)?'Already matched':saved?'Confirmed':option.selected?'Selected':'Unconfirmed');
     if(saved)li.dataset.saved='';
     list.append(li);
   }
@@ -1549,7 +1551,7 @@ function invalidateImport(){
   $('smartPreview').disabled=false;
 }
 function clearImport(keepFile=false){
-  $('skipExact').checked=false;$('duplicateChoice').hidden=true;
+  $('stageExact').checked=false;$('skipExact').checked=false;$('duplicateChoice').hidden=true;
   resetMigration();
   $('dateChoice').hidden=true;$('importDateOrder').value='iso';
   invalidateImport();$('mappingHelp').hidden=true;$('mappingHelp').textContent='';table=null;$('stageBox').hidden=true;$('stageNumber').replaceChildren();if(keepFile!==true)$('smartFile').value='';$('mapFields').replaceChildren();
@@ -1566,6 +1568,7 @@ function updateDateChoice(){
   const date=$('mapFields').querySelector('[data-field="date"]');
   $('dateChoice').hidden=!date||!date.value||date.value==='-1'||!$('stageBox').hidden;
 }
+$('stageExact').onchange=resetMappingProgress;
 $('skipExact').onchange=resetMappingProgress;
 $('importDateOrder').onchange=resetMappingProgress;
 $('mapFields').onchange=()=>{resetMappingProgress();updateDateChoice();};
@@ -1632,7 +1635,8 @@ async function sendImport(approve,recover=false){
           $('smartStatus').textContent='Map email and either full name or first name with optional surname.';return;
         }
       }
-      const scan=$('stageBox').hidden?null:parser.inspectContacts(table,columns);
+      const stagedExact=!$('stageBox').hidden&&$('stageExact').checked;
+      const scan=$('stageBox').hidden?null:parser.inspectContacts(table,columns,stagedExact);
       if(scan?.issues.length){showIssues(scan.issues);return;}
       let rows=scan?scan.rows:catalogMode()?parser.catalogue(table,columns):parser.mapped(table,columns,$('importDateOrder').value);
       if(!catalogMode()&&!scan){
@@ -1644,10 +1648,10 @@ async function sendImport(approve,recover=false){
         $('smartStatus').textContent='Split appointments into batches of 150 or fewer.';return;
       }
       if(!$('stageBox').hidden){
-        try{rows=parser.contactStage(rows,Number($('stageNumber').value));}
+        try{rows=parser.contactStage(rows,Number($('stageNumber').value),stagedExact);}
         catch{$('smartStatus').textContent='Use contacts only. Check the entire file for duplicate phones, duplicate emails and invalid test addresses.';return;}
       }
-      previewBatch=catalogMode()?{rows}:{rows,version:2,...($('skipExact').checked?{skipExact:true}:{})};
+      previewBatch=catalogMode()?{rows}:{rows,version:2,...(stagedExact?{skipExact:true,stage:Number($('stageNumber').value)}:$('skipExact').checked?{skipExact:true}:{})};
     }
     if(approve&&!previewBatch?.token)throw Error();
     $('smartStatus').textContent=approve?'Saving practice records…':'Checking records…';
@@ -1661,6 +1665,9 @@ async function sendImport(approve,recover=false){
     const data=await response.json();
     if(seq!==importGeneration)return;
     if(data.synthetic!==true||data.slug!==slug)throw Error();
+    if(!approve&&!$('stageBox').hidden&&matchedBatches.delete($('stageNumber').selectedIndex)){
+      confirmedBatches.delete($('stageNumber').selectedIndex);
+    }
     const skipped=new Set(data.skipped||[]);
     let counts=catalogMode()?data.services+' new service'+(data.services===1?'':'s')+' · '+data.staff+' new staff profile'+(data.staff===1?'':'s'):data.customers+' new customer'+(data.customers===1?'':'s')+' · '+data.appointments+' appointment'+(data.appointments===1?'':'s');
     if(skipped.size)counts+=' · '+skipped.size+(skipped.size===1?' exact duplicate skipped':' exact duplicates skipped');
@@ -1668,6 +1675,7 @@ async function sendImport(approve,recover=false){
       if(data.approved!==true)throw Error();
       if(!$('stageBox').hidden){
         const select=$('stageNumber'),label=select.selectedOptions[0].text;
+        matchedBatches.delete(select.selectedIndex);
         confirmedBatches.set(select.selectedIndex,previewBatch.rows.length);
         invalidateImport();hideContacts();closeHistory();
         const next=Array.from(select.options).findIndex(o=>!confirmedBatches.has(o.index));
@@ -1700,7 +1708,12 @@ async function sendImport(approve,recover=false){
     if(data.issues.length){migrationStep('Corrections needed · '+data.issues.length);$('smartStatus').textContent='Fix '+data.issues.length+' issues before approval. No records imported from this batch.';return;}
     if(skipped.size===previewBatch.rows.length){
       $('smartStatus').textContent='All contacts already match. No changes to approve.';
-      migrationStep(counts+'. No new records.');
+      if(!$('stageBox').hidden){
+        const index=$('stageNumber').selectedIndex;
+        matchedBatches.add(index);
+        confirmedBatches.set(index,previewBatch.rows.length);
+      }
+      migrationStep(counts+'. No new records.'+($('stageBox').hidden?'':confirmedBatches.size===$('stageNumber').length?' All batches checked.':' Select another unconfirmed batch.'));
       return;
     }
     if(!data.token)throw Error();

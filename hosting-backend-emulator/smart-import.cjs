@@ -101,7 +101,9 @@ async function processImport(db,uid,body){
   }
   const commit=action==='approve',recover=action==='recover',extended=body.version===2;
   const skipExact=extended&&body.skipExact===true;
-  if(!['preview','approve','recover'].includes(action)||Object.keys(body).length!==3+Number(commit)+Number(extended)+Number(skipExact)||
+  const staged=skipExact&&Object.hasOwn(body,'stage');
+  if(!['preview','approve','recover'].includes(action)||Object.keys(body).length!==3+Number(commit)+Number(extended)+Number(skipExact)+Number(staged)||
+    (staged&&(!Number.isInteger(body.stage)||body.stage<0||body.stage>3))||
     (commit&&(typeof token!=='string'||!/^[0-9a-f-]{36}$/.test(token)))||
     !Array.isArray(rows)||rows.length<1||rows.length>(extended?400:100))return invalid;
   const allowed=extended?[...fields,...extras]:fields;
@@ -114,7 +116,9 @@ async function processImport(db,uid,body){
     return row;
   });
   if(normalized.filter(r=>r.date||r.start||r.service||r.staff).length>150)return invalid;
-  const digest=hash(JSON.stringify([slug,uid,normalized,...(skipExact?['skipExact']:[])]));
+  if(staged&&(rows.length>250||normalized.some(r=>r.date||r.start||r.staff||r.service)))return invalid;
+  // Two positions can contain identical rows. Their recovery pointers must remain independent.
+  const digest=hash(JSON.stringify([slug,uid,normalized,...(skipExact?['skipExact']:[]),...(staged?[body.stage]:[])]));
   const session=business.collection('practiceImports').doc(commit?token:randomUUID());
   const contacts=business.collection('importContacts'),appointments=business.collection('appointments');
   const run=()=>db.runTransaction(async tx=>{

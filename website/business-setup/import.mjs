@@ -180,13 +180,18 @@ export function catalogue(table,columns){
   return table.slice(1).map(row=>Object.fromEntries(keys.map(k=>[k,row[columns[k]]??''])))
 }
 
-function contactIssues(rows){
+function contactIssues(rows,skipExact=false){
   const emails=new Map(),phones=new Map(),issues=[]
   rows.forEach((r,i)=>{
     const record=i+1
     const issue=(reason,first='')=>issues.push({record,reason,first})
     function unique(map,value,reason){
-      if(map.has(value))issue(reason,map.get(value))
+      if(map.has(value)){
+        const first=map.get(value),prior=rows[first-1]
+        if(skipExact&&prior.email.trim().toLowerCase()===email&&
+          ['name','phone','preferredName','notes'].every(k=>(prior[k]??'').trim()===(r[k]??'').trim()))return
+        issue(reason,first)
+      }
       else map.set(value,record)
     }
     if(r.date||r.start||r.staff||r.service)issue('Separate appointments from contacts')
@@ -202,14 +207,14 @@ function contactIssues(rows){
   return issues
 }
 
-export function inspectContacts(table,columns){
+export function inspectContacts(table,columns,skipExact=false){
   const rows=mapRows(table,columns,true)
-  return {rows,issues:contactIssues(rows)}
+  return {rows,issues:contactIssues(rows,skipExact)}
 }
 
-export function contactStage(rows,index){
+export function contactStage(rows,index,skipExact=false){
   check(rows.length>400&&rows.length<=1000&&Number.isInteger(index)&&index>=0&&index*250<rows.length)
-  check(!contactIssues(rows).length)
+  check(!contactIssues(rows,skipExact).length)
   return rows.slice(index*250,index*250+250)
 }
 

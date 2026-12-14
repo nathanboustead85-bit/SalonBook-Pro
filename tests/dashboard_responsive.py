@@ -462,6 +462,10 @@ def premium_controls(browser, width, height):
             if body["action"] == "contacts":
                 return route.fulfill(json=dict(slug=slug, synthetic=True,
                     contacts=[dict(name="Test Client",email="client@example.test")]))
+            if body.get("skipExact") and "stage" in body:
+                assert body["stage"]==2 and body["action"]=="preview"
+                assert [r["email"].lower() for r in body["rows"]]==["s0@example.test"]
+                return route.fulfill(json=dict(synthetic=True,slug=slug,customers=0,appointments=0,issues=[],skipped=[2]))
             if body.get("skipExact"):
                 assert body["action"]=="preview" and body["version"]==2
                 if len(body["rows"])==1:
@@ -727,7 +731,28 @@ def premium_controls(browser, width, height):
         "402,Invalid test email,", "402,Invalid fictional phone,", "403,Invalid fictional phone,"]
     layout(page,width)
     page.locator("#smart").screenshot(path=out / f"contact-checks-{width}.png")
+    shared=staged.rsplit(b"\n",1)[0]+b"\nStage Test,S0@example.test"
+    upload_file("shared.csv",shared)
+    page.check("#stageExact")
+    page.select_option("#stageNumber","2")
+    for _ in range(2):
+        page.click("#smartPreview")
+        expect(page.locator("#smartStatus")).to_contain_text("No changes to approve")
+        expect(page.locator("#migrationCount")).to_have_text("1 of 501 source rows confirmed")
+    expect(page.locator("#migrationBatches li").last).to_contain_text("Already matched")
+    expect(page.locator("#smartApprove")).to_be_hidden()
+    layout(page,width)
+    page.locator("#smart").screenshot(path=out / f"cross-batch-{width}.png")
+    page.uncheck("#stageExact")
+    expect(page.locator("#migrationBar")).to_have_attribute("value","0")
+    page.click("#smartPreview")
+    expect(page.locator("#issueList")).to_contain_text("Contact 501 · Duplicate email matches contact 1")
+    upload_file("conflicting.csv",shared.replace(b"Stage Test,S0",b"Other Person,S0"))
+    page.check("#stageExact")
+    page.click("#smartPreview")
+    expect(page.locator("#issueList")).to_contain_text("Contact 501 · Duplicate email matches contact 1")
     upload_file("stages.csv", staged)
+    expect(page.locator("#stageExact")).not_to_be_checked()
     expect(page.locator("#fileIssues")).to_be_hidden()
     expect(page.locator("#skipExact")).to_be_hidden()
     expect(page.locator("#stageNumber option")).to_have_count(3)

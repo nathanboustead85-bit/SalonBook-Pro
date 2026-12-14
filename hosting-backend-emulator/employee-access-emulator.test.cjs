@@ -1122,6 +1122,31 @@ test('customer booking and employee calendar enforce independent identities and 
         assert.equal(contacts[0].preferredName,'Pat');
         assert.equal(contacts[0].notes,'Practice notes');
         assert.ok(contacts.every(c=>c.phone.startsWith('07700900')));
+        {
+          const fresh={...rows[0],email:'cross@example.test',phone:'07700900999'};
+          const mixed={...preview,skipExact:true,stage:1,rows:[rows[0],fresh]};
+          await send({...mixed,stage:4},400);
+          await send({...mixed,rows:rows.slice(0,251)},400);
+          await send({...mixed,rows:[{...fresh,staff:'Staff'}]},400);
+          const first=await send(mixed);
+          assert.deepEqual(first.skipped,[2]);
+          assert.equal(first.customers,1);
+          await send({...mixed,action:'recover',stage:0},409);
+          await send({...mixed,action:'approve',token:first.token,stage:0},409);
+          const secondPreview=await send({...mixed,stage:2});
+          assert.equal((await send({...mixed,action:'recover'})).token,first.token);
+          await send({...mixed,action:'approve',token:first.token});
+          await send({...mixed,action:'approve',stage:2,token:secondPreview.token},409);
+          const unchanged=await send({...mixed,stage:2});
+          assert.deepEqual(unchanged.skipped,[2,3]);
+          assert.equal(unchanged.token,undefined);
+          assert.equal((await send({...mixed,action:'recover'})).approved,true);
+          assert.equal((await send({...mixed,rows:[{...fresh,notes:'Different'}]})).issues.length,1);
+          await send({action:'undo',token:first.token});
+          await send({...mixed,action:'recover'},409);
+          assert.equal((await send({action:'contacts'})).contacts.some(c=>c.email===fresh.email),false);
+          assert.deepEqual((await send({...mixed,rows:[rows[0]]})).skipped,[2]);
+        }
         const next={...preview,rows:rows.slice(0,250).map((r,i)=>({...r,email:'stage'+i+'@example.test',phone:'07700900'+(400+i)}))};
         const stage=await send(next);
         await send({...next,action:'approve',token:stage.token});

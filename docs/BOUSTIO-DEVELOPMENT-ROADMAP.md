@@ -290,4 +290,8 @@ The practice dashboard counts source rows confirmed by approval or recovery duri
 
 ### Opt-in exact contact matching
 
-Practice files of up to 400 rows can skip contact-only duplicates within a batch or against the business’s imported synthetic contacts. Names and all optional details must match after standard import normalisation. The same email with conflicting data still blocks approval. Appointment checks remain mandatory. Preview lists skipped rows, and a batch with no new records needs no approval. Recovery requires the same choice. Undo only covers newly created records. Larger staged files retain strict duplicate checks.
+Practice files of up to 400 rows can skip contact-only duplicates within a batch or against the business’s imported synthetic contacts. Names and all optional details must match after standard import normalisation. The same email with conflicting data still blocks approval. Appointment checks remain mandatory. Preview lists skipped rows, and a batch with no new records needs no approval. Recovery requires the same choice. Undo only covers newly created records. Larger staged files default to strict duplicate checks.
+
+### Staged exact contact matching
+
+For practice contact files of 401–1,000 rows, owners can choose exact matching across batches. The browser checks all mapped rows for conflicting details before sending a batch of up to 250. Source order and batch boundaries stay fixed. The server compares each batch with saved contacts and checks again on approval. Recovery includes the batch position and exact-match choice. A batch containing only saved matches needs no write or approval. Preview it again after reloading. Undo removes only records created by the approved batch.
