@@ -1,4 +1,5 @@
 'use strict';
+const {withLease}=require('./booking-lease.cjs');
 const {createHash}=require('node:crypto');
 const {startTrial}=require('../commercial/subscription-lifecycle.cjs');
 const {entitlement}=require('../commercial/subscription-entitlements.cjs');
@@ -96,7 +97,7 @@ async function access(db,body,actor){
     (actor.previewBusiness ? actor.previewBusiness!==slug : slugFor(actor.uid)!==slug)))return denied;
   const business=db.collection('previewBusinesses').doc(slug);
   const {subscription,shop}=refs(business);
-  return db.runTransaction(async tx=>{
+  const run=()=>db.runTransaction(async tx=>{
     const [businessDoc,planDoc,shopDoc]=await Promise.all([tx.get(business),tx.get(subscription),tx.get(shop)]);
     const profile=businessDoc.data(),plan=planDoc.data(),state=shopDoc.data();
     const unavailable=actor?denied:absent;
@@ -147,7 +148,6 @@ async function access(db,body,actor){
     }
     if(action==='restockReturn'||action==='queueRefund'){
       if(actor.previewBusiness||actor.uid!==state.owner)return denied;
-      if(!exact(body,['action','slug','id'])||typeof body.id!=='string'||!/^[a-f0-9]{64}$/.test(body.id))return invalid;
       const ref=orders.doc(body.id),doc=await tx.get(ref),order=doc.data(),item=order?.returnCase;
       if(order?.status!=='fulfilled'||item?.status!=='approved')return conflict;
       const restock=action==='restockReturn',field=restock?'restockedAt':'queuedAt';
@@ -414,5 +414,13 @@ async function access(db,body,actor){
     }
     return {status:200,body:{...summary,...(owner?{...(returns.length?{returns}:{}),pending,report,performance:stockPerformance(state,fulfilled,reserved,Date.now()),valuation:valuation(state,reserved),thresholds:state.thresholds??{},...(movements.length?{movements}:{}),...(state.delivery===true?{delivery:true}:{}),...(report.pending?{reserved:Object.fromEntries(reserved)}:{}),...(Object.keys(photos).length?{photos}:{}),...(state.welcome?{welcome:state.welcome}:{}),costs:state.costs??{}}:{}),owner,edit,revision:state.revision,listed:state.listed,products:state.products}};
   });
+  // Return writes share an order document and restocks share the shop revision.
+  // Serialise across emulator workers. The transaction still checks every replay.
+  if(action==='restockReturn'||action==='queueRefund'){
+    if(actor.previewBusiness||slugFor(actor.uid)!==slug)return denied;
+    if(!exact(body,['action','slug','id'])||typeof body.id!=='string'||!/^[a-f0-9]{64}$/.test(body.id))return invalid;
+    return withLease(db,'shop-returns-'+slug,run);
+  }
+  return run();
 }
 module.exports={provision,access,stockPerformance};
