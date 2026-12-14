@@ -1300,6 +1300,7 @@ function renderReport(data){
         button.type='button';
         add(button,'strong',c.group+' · '+c.ref);
         add(button,'span',[c.day?.split('-').reverse().join('/'),c.reason].filter(Boolean).join(' · '));
+        button.setAttribute('aria-label',Array.from(button.children,node=>node.textContent).join(' · '));
         button.onclick=()=>{
           c.target.closest('details').open=true;
           c.target.tabIndex=-1;
