@@ -42,6 +42,17 @@ After a separately approved conditional policy change use `--recent-condition-ch
 
 ## Evidence register
 
+### Protected project-context evidence · 2026-12-14 22:02 UTC
+
+[Run 49403484392](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49403484392) at 7bfd40865a44c76cccc7301ea632922fe58e8836 remains BLOCKED.
+
+- [Writer and signing evidence](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49403484392/job/152059364460) returned HTTP 200 for all six permissions on each of the two contexts above. All twelve decisions were UNKNOWN_INFO for both allow and deny explanations. Zero verified. Neither default denial nor synthetic access is established.
+- Project policy HTTP 200. One direct writer binding with the exact recorded synthetic CEL. No direct unconditional writer grant or public binding observed. Role definition, ancestry and project deny listing each returned 403. Inherited permissions and least privilege remain unverified.
+- No project audit entries for iam.googleapis.com, iamcredentials.googleapis.com or allServices. Inherited and historical Data Access coverage unknown. Project permission inspection returned 200 with neither logging.logEntries.list nor logging.privateLogEntries.list. SignBlob entries.list returned 403 for 2026-09-15T22:02:25Z through 2026-12-14T22:02:25Z exclusive. Dependencies remain unknown. Preserve Token Creator grants.
+- [Calendar evidence](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49403484392/job/152059364998) returned UNKNOWN_INFO for both Auth checks and four Firestore contexts. Six other Firestore requests returned 429. Subsequent calendar batches allow one 65-second cooldown and retain the first 429 in priorStatuses. Repeated failures remain unverified.
+- Next use an existing authorised independent reviewer with hierarchy, custom role, deny and private Data Access visibility. Inspect inherited audit settings and retention before interpreting logs. Follow the Cloud Shell procedure on the reviewed SHA. Do not expand the writer or federation grants, enable logging or run write probes.
+
+
 - [49370119252](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49370119252) passed writer reads. Google STS rejected the reviewer workflow identity with unauthorized_client at the provider attribute condition before issuing a token. All twelve checks and signing audit remain unverified. No missing GitHub secret was indicated. The exact failed expression is unknown. [48259583975](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/48259583975) authenticated the runtime workflow but ancestry was denied and policy answers were UNKNOWN_INFO.
 - FEDERATION_NOT_SUCCESSFUL means inspect the protected auth step and compare actual claims against the existing provider condition read-only. MISSING_AUTH_OUTPUT means inspect the pinned action output. TOKEN_PRESENT alone proves no visibility. For incomplete decisions ask an existing authorised reviewer to inspect relevant hierarchy policies, deny policies, role definitions and group membership. For unavailable or empty logs confirm IAM Credentials Data Access recording, retention and log view scope including private entries. Use the Cloud Shell procedure above if needed. Do not relax federation conditions, add keys or change grants.
 

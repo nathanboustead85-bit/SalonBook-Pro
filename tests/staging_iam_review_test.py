@@ -190,3 +190,12 @@ class Review(unittest.TestCase):
             del response["accessTuple"]["conditionContext"]
             return code, response
         self.assertTrue(all(r["outcome"] == "UNVERIFIED" for r in review.verify(missing_context)))
+
+    def test_calendar_rate_limit_is_bounded_and_recorded(self):
+        with patch.object(review.time, "sleep") as wait:
+            rows = review.evaluate(lambda *_: (429, {}), calendar=True)
+            wait.assert_called_once_with(65)
+        self.assertEqual(len(rows), 10)
+        self.assertEqual(rows[0]["priorStatuses"], [429])
+        self.assertTrue(all(r["outcome"] == "UNVERIFIED" for r in rows))
+        self.assertTrue(all(not r["priorStatuses"] for r in rows[1:]))

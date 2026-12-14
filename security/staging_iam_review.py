@@ -176,6 +176,7 @@ def state(value):
 
 def evaluate(post, attempt=1, calendar=False):
     results = []
+    cooldown_used = False
     for query, expected in matrix(utc()):
         if calendar:
             if query["permission"] == "datastore.databases.get":
@@ -185,6 +186,12 @@ def evaluate(post, attempt=1, calendar=False):
             read = query["permission"] in ("datastore.entities.get", "datastore.entities.list")
             expected = "CAN_ACCESS" if synthetic and read else "CANNOT_ACCESS"
         code, reply = post(TROUBLESHOOT, {"accessTuple": query})
+        retried = calendar and code == 429 and not cooldown_used
+        if retried:
+            # One shared cooldown per calendar batch. Keep the original tuple and timestamp.
+            cooldown_used = True
+            time.sleep(65)
+            code, reply = post(TROUBLESHOOT, {"accessTuple": query})
         actual = state(reply.get("overallAccessState"))
         allow = state(field(reply.get("allowPolicyExplanation"), "allowAccessState"))
         deny = state(field(reply.get("denyPolicyExplanation"), "denyAccessState"))
@@ -198,7 +205,7 @@ def evaluate(post, attempt=1, calendar=False):
             if actual == ("CAN_ACCESS" if granted else "CANNOT_ACCESS"):
                 outcome = "MATCH" if actual == expected else "MISMATCH"
         results.append(dict(query, expected=expected, observed=actual, allow=allow,
-                            deny=deny, status=code, outcome=outcome, attempt=attempt, checkedAt=utc()))
+                            deny=deny, status=code, priorStatuses=[429] if retried else [], outcome=outcome, attempt=attempt, checkedAt=utc()))
     return results
 
 
