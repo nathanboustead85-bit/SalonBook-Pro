@@ -140,3 +140,9 @@ h3{font-size:15px}
 .saveProduct input{margin:0;width:17px;height:17px;accent-color:var(--teal)}
 .saveProduct:has(:checked){background:var(--mint);border-color:var(--teal)}
 .saveProduct:focus-within{outline:3px solid var(--teal);outline-offset:2px}
+
+#browse #collection{grid-column:1/-1;display:flex;align-items:center;gap:12px;min-height:52px;cursor:pointer;padding:12px;background:var(--mint);border:1px solid #96d7cc;border-radius:12px;color:var(--deep);overflow-wrap:anywhere}
+#collection strong,#collection small{display:block}
+#collection strong{font-size:17px}
+#collection input{flex-shrink:0}
+#browse #collection:has(:checked){border-color:var(--teal);box-shadow:inset 4px 0 var(--teal)}

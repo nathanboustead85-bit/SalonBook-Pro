@@ -982,10 +982,16 @@ test('customer booking and employee calendar enforce independent identities and 
         await shop(owner,200,{...publish,revision:13,listed:false});
         const greeting={action:'welcome',revision:14,welcome:'Our salon favourites'};
         await shop(other,403,greeting);
+        const titled={...greeting,collectionTitle:'Winter essentials'};
+        await shop(other,403,titled);
+        for(const title of ['x'.repeat(49),'<img>',42,' Wrong '])
+          await shop(owner,400,{...greeting,collectionTitle:title});
         await shop(owner,400,{...greeting,welcome:'x'.repeat(161)});
         await shop(owner,400,{...greeting,welcome:'<script>'});
         await shop(owner,400,{...greeting,listed:true});
-        assert.equal((await shop(owner,200,greeting)).welcome,greeting.welcome);
+        assert.equal((await shop(owner,200,titled)).welcome,greeting.welcome);
+        assert.equal((await shop(owner,200)).collectionTitle,titled.collectionTitle);
+        assert.equal((await shop(other,200,{slug:second})).collectionTitle,undefined);
         await shop(owner,409,greeting);
         assert.equal((await shop(other,200,{slug:second})).welcome,undefined);
         await request(preview,owner.token,404);
@@ -1003,6 +1009,7 @@ test('customer booking and employee calendar enforce independent identities and 
         await shop(owner,200,{...publish,revision:17});
         const display=await request(preview,owner.token,200);
         assert.equal(display.welcome,greeting.welcome);
+        assert.equal(display.collectionTitle,titled.collectionTitle);
         assert.equal(display.products.find(p=>p.id==='oil').photo,samplePhoto);
         assert.equal(JSON.stringify(display).includes('B'.repeat(100)),false);
         assert.equal(display.photos,undefined);
@@ -1010,7 +1017,8 @@ test('customer booking and employee calendar enforce independent identities and 
         assert.equal(JSON.stringify(display).includes('Private range'),false);
         assert.deepEqual(display.products.filter(p=>p.featured).map(p=>[p.id,p.picture]),[['oil','dropper']]);
         assert.equal((await shop(other,200,{slug:second})).products.some(p=>p.picture==='dropper'),false);
-        await shop(owner,200,{...greeting,revision:18,welcome:''});
+        await shop(owner,200,{...greeting,revision:18,welcome:'',collectionTitle:''});
+        assert.equal((await request(preview,owner.token,200)).collectionTitle,undefined);
         assert.equal((await request(preview,owner.token,200)).welcome,undefined);
         await shop(owner,200,{...publish,revision:19,listed:false});
         await shop(owner,409,{...tagged,photo:null});

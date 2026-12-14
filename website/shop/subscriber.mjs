@@ -33,7 +33,12 @@ function illustration(shape,index,name){
     svg('rect',{x:75,y:101,width:50,height:34,rx:2,fill:'#fff9e9'}),label)
   return art
 }
-function browse(products,cards){
+function browse(products,cards,collectionTitle){
+  const featuredOnly=byId('featuredOnly')
+  const featuredCount=products.filter(p=>p.featured).length
+  byId('collection').hidden=!featuredCount
+  byId('collectionName').textContent=collectionTitle||'Featured products'
+  byId('collectionHint').textContent='Show only '+featuredCount+(featuredCount===1?' featured product':' featured products')
   const query=byId('query'),sort=byId('sort'),available=byId('available')
   const category=byId('category'),only=byId('shortlisted')
   const saved=new Set()
@@ -67,7 +72,7 @@ function browse(products,cards){
   count()
   function update(){
     const words=query.value.trim().toLowerCase().split(/\s+/)
-    const visible=entries.filter(e=>(!only.checked||saved.has(e.p))&&(!category.value||e.p.category===category.value)&&(!available.checked||e.p.inStock)&&words.every(word=>e.text.includes(word)))
+    const visible=entries.filter(e=>(!featuredOnly.checked||e.p.featured)&&(!only.checked||saved.has(e.p))&&(!category.value||e.p.category===category.value)&&(!available.checked||e.p.inStock)&&words.every(word=>e.text.includes(word)))
     if(sort.value==='default')visible.sort((a,b)=>Number(!!b.p.featured)-Number(!!a.p.featured))
     if(sort.value==='name')visible.sort((a,b)=>a.p.name.localeCompare(b.p.name,'en-GB'))
     if(sort.value==='low'||sort.value==='high'){
@@ -82,11 +87,12 @@ function browse(products,cards){
     query.value=''
     category.value=''
     sort.value='default'
+    featuredOnly.checked=false
     only.checked=false
     available.checked=false
     update()
   }
-  query.oninput=category.onchange=sort.onchange=available.onchange=only.onchange=update
+  query.oninput=category.onchange=sort.onchange=available.onchange=only.onchange=featuredOnly.onchange=update
   byId('resetBrowse').onclick=()=>{reset();query.focus()}
   reset()
   byId('browse').hidden=!entries.length
@@ -145,7 +151,7 @@ async function load(){
     if(data.delivery===true)method.add(new Option('Simulated delivery','delivery'))
     basket.hidden=false
     render()
-    browse(data.products,cards)
+    browse(data.products,cards,data.collectionTitle)
   }catch{status.textContent='This shop is unavailable.'}
 }
 const byId=id=>document.getElementById(id)

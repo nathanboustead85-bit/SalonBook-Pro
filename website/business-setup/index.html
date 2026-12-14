@@ -359,7 +359,9 @@ main button:disabled{color:#465f5e;background:#e2eeec}
 <button id="deliveryToggle" type="button">Enable practice delivery</button>
 <form id="welcomeForm" autocomplete="off">
 <label>Shop welcome message <input id="welcomeText" maxlength="160" placeholder="Introduce your collection"></label>
-<button>Save welcome message</button>
+<label>Featured collection name <input id="collectionTitle" maxlength="48" placeholder="Winter essentials" aria-describedby="collectionHelp"></label>
+<small id="collectionHelp">Shown above your featured products. Leave blank to use “Featured products”.</small>
+<button>Save welcome message and collection</button>
 </form>
 <button id="visibility">Enable shop preview</button> <a id="shopLink" hidden>View my shop</a>
 <h4 id="shop-financials">Shop financials · All time</h4>
@@ -514,6 +516,7 @@ async function loadShop(slug,params={action:'read'}){
       r.fulfilled+' fulfilled · '+r.pending+' pending · '+r.cancelled+' cancelled';
     clearReport();activeShop=shop;renderInventory(shop);
     $('welcomeText').value=shop.welcome||'';
+    $('collectionTitle').value=shop.collectionTitle||'';
     const categories=new Set(shop.products.map(p=>p.category).filter(Boolean));
     $('shopCategories').replaceChildren(...Array.from(categories,c=>new Option(c,c)));
     $('reloadOrders').onclick=()=>loadShop(slug);
@@ -652,7 +655,7 @@ $('removePhoto').onclick=()=>{resetPhoto();photoChange=null;$('photoStatus').tex
 $('productForm').onreset=()=>{editing=null;resetPhoto();};
 $('welcomeForm').onsubmit=e=>{
   e.preventDefault();
-  if(activeShop)loadShop(activeShop.slug,{action:'welcome',revision:activeShop.revision,welcome:$('welcomeText').value.trim()});
+  if(activeShop)loadShop(activeShop.slug,{action:'welcome',revision:activeShop.revision,welcome:$('welcomeText').value.trim(),collectionTitle:$('collectionTitle').value.trim()});
 };
 $('deliveryToggle').onclick=()=>{
   if(activeShop)loadShop(activeShop.slug,{action:'delivery',revision:activeShop.revision,delivery:!activeShop.delivery});

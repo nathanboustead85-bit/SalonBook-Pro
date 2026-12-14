@@ -332,7 +332,7 @@ def premium_controls(browser, width, height):
             return route.fulfill(path=root / "shop" / "thumbnail.mjs")
         if url == base + "/api/business-shop?slug=" + slug:
             return route.fulfill(json=dict(slug=slug, synthetic=True, acceptingOrders=False, owner=True,
-                pending=[], products=[dict(id="care", name="Practice shampoo", price=1200, stock=2, visible=True),
+                collectionTitle="Salon favourites", pending=[], products=[dict(id="care", name="Practice shampoo", price=1200, stock=2, visible=True),
                     dict(id="oil", name="Test oil", price=900, stock=4, visible=True),
                     dict(id="tin", name="Test tin", price=600, stock=1, visible=True)],
                 performance=[dict(name="Practice shampoo",sold=12,available=2,held=1,suggest=4,rate=80,slow=False),
@@ -568,6 +568,9 @@ def premium_controls(browser, width, height):
     expect(page.locator("#stockAlert")).to_contain_text("Test oil (4)")
     expect(page.locator("#stockAlert")).not_to_contain_text("Test tin")
     expect(page.locator("#stockValue")).to_contain_text("Known cost subtotal £15.00")
+    expect(page.locator("#collectionTitle")).to_have_value("Salon favourites")
+    expect(page.locator("#collectionTitle")).to_have_attribute("maxlength","48")
+    page.locator("#welcomeForm").screenshot(path=out / f"owner-collection-{width}.png")
     page.locator("#shopProducts button").last.click()
     expect(page.locator("#productThreshold")).to_have_value("0")
     page.click("#productForm button[type=reset]")
@@ -1283,7 +1286,7 @@ def subscriber_page(browser, width, height):
             return route.fulfill(json={"slug": slug, "synthetic": True, "acceptingOrders": False,
                 "id": "abc12345", "method": "delivery", "status": "pending", "total": 1200})
         if url == base + "/api/shop-preview?slug=" + slug:
-            return route.fulfill(json={"slug": slug, "name": "Sample Cuts", "synthetic": True, "welcome": "Our salon favourites", "delivery": True,
+            return route.fulfill(json={"slug": slug, "name": "Sample Cuts", "synthetic": True, "welcome": "Our salon favourites", "collectionTitle": "Winter essentials", "delivery": True,
                 "acceptingOrders": False, "products": [
                     {"id": "repair", "picture": "tube", "name": "Conditioner", "description": "Repair & shine", "category": "Treatments",
                      "price": 950, "inStock": False},
@@ -1308,6 +1311,16 @@ def subscriber_page(browser, width, height):
     expect(page.locator("article").first.locator(".photo b")).to_have_text("Featured")
     expect(page.locator("article").first.locator("svg text")).to_have_text("S")
     expect(page.locator("#welcome")).to_have_text("Our salon favourites")
+    expect(page.locator("#collectionName")).to_have_text("Winter essentials")
+    page.locator("#featuredOnly").press("Space")
+    expect(page.locator("#products article")).to_have_count(1)
+    expect(page.locator("#products")).to_contain_text("Hydrating shampoo")
+    layout(page,width)
+    page.screenshot(path=out / f"collection-{width}.png",full_page=True)
+    page.select_option("#category","Treatments")
+    expect(page.locator("#matches")).to_have_text("0 of 2 products")
+    page.click("#resetBrowse")
+    expect(page.locator("#featuredOnly")).not_to_be_checked()
     expect(page.locator("#category option")).to_have_count(3)
     save=page.get_by_role("checkbox",name="Save Conditioner for comparison")
     save.press("Space")
