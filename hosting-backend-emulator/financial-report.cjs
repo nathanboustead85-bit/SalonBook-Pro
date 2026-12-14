@@ -499,3 +499,26 @@ function paymentChanges(current,prior){
   return changes;
 }
 module.exports.paymentChanges=paymentChanges;
+
+// Counts only. A flagged appointment may also have an incomplete fee statement.
+function reconciliationSummary(appointments,shop){
+  function group(total,count){
+    return {total,count,percent:total?Number((100*count/total).toFixed(1)):null};
+  }
+  return {
+    bookings:group(appointments.bookings,appointments.exceptions.length),
+    orders:group(shop.orders,shop.orders-shop.matched),
+    fees:group(appointments.matched,appointments.feeChecks.length)
+  };
+}
+
+function reconciliationChanges(current,previous){
+  return ['bookings','orders','fees'].map(key=>{
+    const now=current[key],prior=previous[key];
+    const points=now.total&&prior.total
+      ?Number((100*(now.count/now.total-prior.count/prior.total)).toFixed(1)):null;
+    return {key,current:now,previous:prior,difference:now.count-prior.count,points};
+  });
+}
+module.exports.reconciliationSummary=reconciliationSummary;
+module.exports.reconciliationChanges=reconciliationChanges;

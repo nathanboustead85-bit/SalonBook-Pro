@@ -162,10 +162,14 @@ async function manual(db,actor,body){
       const reviews=new Map(snapshots.map(d=>[d.id,d.data()]));
       result.appointmentPayments=finance.appointmentPayments(booked,reviews,body.from,body.to);
       result.combinedPayments=finance.combinedPayments(result.appointmentPayments,result.settlements);
+      result.reconciliation=finance.reconciliationSummary(result.appointmentPayments,result.settlements);
       if(result.comparison){
         const {from,to}=result.comparison;
-        const prior=finance.combinedPayments(finance.appointmentPayments(booked,reviews,from,to),
-          finance.settlements(sales,statements,from,to));
+        const priorBookings=finance.appointmentPayments(booked,reviews,from,to);
+        const priorShop=finance.settlements(sales,statements,from,to);
+        const prior=finance.combinedPayments(priorBookings,priorShop);
+        result.comparison.reconciliation=finance.reconciliationChanges(result.reconciliation,
+          finance.reconciliationSummary(priorBookings,priorShop));
         result.paymentComparison={from,to,status:prior.status,changes:finance.paymentChanges(result.combinedPayments,prior)};
       }
       result.customers=finance.customerInsights(customerVisits,receipts,sales,result,reportDay);
