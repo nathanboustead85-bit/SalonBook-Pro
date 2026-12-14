@@ -459,7 +459,7 @@ def premium_controls(browser, width, height):
                 return route.fulfill(json=dict(slug=slug, synthetic=True, history=batches))
             if body["action"] == "undo":
                 assert body["token"] == "test-catalogue"
-                batches[0].update(canUndo=False, undone=True)
+                batches[0].update(canUndo=False, undone=True, undoneAt=1799003600000)
                 return route.fulfill(json=dict(slug=slug, synthetic=True, undone=True))
             if body["action"] in ("catalogPreview", "catalogApprove"):
                 assert body["rows"] == [dict(service="Practice styling",duration="45",price="32.50",staff="Test Stylist")]
@@ -1019,8 +1019,26 @@ def premium_controls(browser, width, height):
     layout(page, width)
     page.locator("#smart").screenshot(path=out / f"history-{width}.png")
     page.check("#historyList input")
+    expect(page.locator("#historyList strong")).to_contain_text("services · 1 / staff profiles · 1")
+    expect(page.locator("#historyTotals")).to_contain_text("1 still approved")
+    page.uncheck("#historyList input")
+    expect(page.locator("#historyList button")).to_be_disabled()
+    expect(page.locator("#historyList strong")).to_be_hidden()
+    page.check("#historyList input")
+    layout(page,width)
+    page.locator("#smartHistory").screenshot(path=out / f"undo-review-{width}.png")
     page.click("#historyList button")
     expect(page.locator("#historyList")).to_contain_text("Undone")
+    expect(page.locator("#historyList button")).to_have_count(0)
+    expect(page.locator("#historyTotals")).to_contain_text("0 still approved · 1 undone")
+    with page.expect_download() as audit:
+        page.click("#historyExport")
+    audit_csv=audit.value.path().read_text()
+    assert '"Undone",' in audit_csv and audit_csv.count('Z"')==2 and audit_csv.endswith(',0,0,1,1')
+    assert "test-catalogue" not in audit_csv and "@" not in audit_csv
+    page.locator("#smartHistory").screenshot(path=out / f"import-audit-{width}.png")
+    page.click("#smartHistory summary")
+    expect(page.locator("#historyList")).to_be_empty()
     page.click("#billOpen")
     expect(page.locator("#billHistory")).to_contain_text("£24.99 · failed")
     layout(page, width)

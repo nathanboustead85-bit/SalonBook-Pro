@@ -113,7 +113,8 @@ async function manage(db,business,uid,body){
     if(action==='history'){
       const history=(await tx.get(sessions.orderBy('approvedAt','desc').limit(50))).docs.map(doc=>{
         const row=doc.data(),r=row.result;
-        return {token:doc.id,approvedAt:row.approvedAt,undone:!!row.undoneAt,canUndo:!!row.manifest&&!row.undoneAt,
+        return {token:doc.id,approvedAt:row.approvedAt,undone:!!row.undoneAt,undoneAt:row.undoneAt??null,
+          canUndo:row.uid===uid&&!!row.manifest&&!row.undoneAt,
           customers:r.customers??0,appointments:r.appointments??0,staff:r.staff??0,services:r.services??0};
       });
       return ok({slug,history});

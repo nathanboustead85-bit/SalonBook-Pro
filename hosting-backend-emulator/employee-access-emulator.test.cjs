@@ -291,6 +291,10 @@ test('customer booking and employee calendar enforce independent identities and 
         await send(restoreCatalogue,409);
         assert.deepEqual((await ref.get()).data(),original);
         assert.ok((await send(history)).history.some(r=>r.token===undo.token&&r.undone&&!r.canUndo));
+        const audit=(await send(history)).history.find(r=>r.token===undo.token);
+        assert.ok(Number.isSafeInteger(audit.undoneAt)&&audit.undoneAt>=audit.approvedAt);
+        assert.equal(audit.undoneBy,undefined);
+        assert.equal(audit.manifest,undefined);
         assert.deepEqual((await send({...history,slug:second},200,other)).history,[]);
         const edit=await add([{...visit,email:'edited@example.test',date:'',start:'',staff:'',service:''}]);
         const edited=(await ref.collection('importContacts').where('batch','==',edit.token).get()).docs[0];
