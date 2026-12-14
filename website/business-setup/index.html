@@ -191,6 +191,12 @@ main button:disabled{color:#465f5e;background:#e2eeec}
 <ul id="issueList"></ul>
 <button type="button" id="issueDownload">Download issue report (CSV)</button>
 </section>
+<section id="readiness" hidden>
+<h3>Import checks</h3>
+<p>Record numbers exclude the header. Correct the source file and preview it again. The download omits customer details.</p>
+<ul id="checkList"></ul>
+<button type="button" id="checkDownload">Download corrections (CSV)</button>
+</section>
 <ol id="smartRows"></ol>
 <button id="smartApprove" hidden>Approve practice import</button>
 <button id="smartClear" hidden>Clear preview</button>
@@ -1421,7 +1427,41 @@ async function saveExpense(fields){
   }finally{if(seq===expenseSeq)$('expenseSave').disabled=false;}
 }
 let importGeneration=0,table=null,previewBatch=null;
+function showCorrections(issues){
+  $('readiness').hidden=false;
+  $('smartStatus').textContent=issues.length+' checks need attention. Approval is unavailable.';
+  for(const issue of issues.slice(0,10)){
+    const li=document.createElement('li');
+    li.textContent='Record '+issue.record+' · '+issue.reason;
+    $('checkList').append(li);
+  }
+  if(issues.length>10)$('smartStatus').textContent+=' Showing the first 10. Download all corrections below.';
+  $('checkDownload').onclick=()=>{
+    const csv=['Record,Correction',...issues.map(x=>x.record+',"'+x.reason.replaceAll('"','""')+'"')].join('\r\n');
+    const link=document.createElement('a');
+    link.download='boustio-corrections.csv';
+    link.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));
+    link.click();
+    setTimeout(()=>URL.revokeObjectURL(link.href),1000);
+  };
+}
+function correction(issue,offset){
+  const record=issue.row-1+offset;
+  const related=Number.isInteger(issue.related)&&issue.related>=2&&issue.related<issue.row?issue.related-1+offset:null;
+  const advice=new Map([
+    ['Appointment or break conflict',related?'Reschedule the overlap with record '+related:'Check the diary, staff breaks and time off. Choose another slot.'],
+    ['Duplicate appointment',related?'Remove the duplicate of record '+related:'Check the existing diary before importing this appointment.'],
+    ['Outside opening hours','Allow the full service duration within staff working hours.'],
+    ['Match one active service and professional','Match the service and staff names and check who offers the service.'],
+    ['Choose a future date and a quarter-hour start','Choose a future date and a quarter-hour start.'],
+    ['Duplicate contact','Check for a matching email before importing again.'],
+    ['Email matches another name','Check the name and email against the existing contact.'],
+    ['Telephone matches a different contact','Verify which contact owns the phone number.']
+  ]);
+  return {record,reason:advice.get(issue.issue)||'Review the highlighted record in the preview and correct the source file.'};
+}
 function clearIssues(){
+  $('readiness').hidden=true;$('checkList').replaceChildren();$('checkDownload').onclick=null;
   $('fileIssues').hidden=true;
   $('issueList').replaceChildren();
   $('issueDownload').onclick=null;
@@ -1518,9 +1558,23 @@ async function sendImport(approve,recover=false){
       const columns=Object.fromEntries(Array.from($('mapFields').querySelectorAll('select'),el=>[el.dataset.field,Number(el.value)]));
       const parser=await import('/business-setup/import.mjs');
       if(seq!==importGeneration)return;
+      if(!catalogMode()&&$('stageBox').hidden){
+        const missing=['date','start','service','staff'].filter(key=>columns[key]<0);
+        if(missing.length&&missing.length<4){
+          $('smartStatus').textContent='Map the remaining appointment fields · '+missing.join(' / ')+'. For contacts only, unmap all four.';
+          return;
+        }
+        if(columns.email<0||columns.name<0&&columns.first<0||columns.name>=0&&(columns.first>=0||columns.last>=0)){
+          $('smartStatus').textContent='Map email and either full name or first name with optional surname.';return;
+        }
+      }
       const scan=$('stageBox').hidden?null:parser.inspectContacts(table,columns);
       if(scan?.issues.length){showIssues(scan.issues);return;}
       let rows=scan?scan.rows:catalogMode()?parser.catalogue(table,columns):parser.mapped(table,columns,$('importDateOrder').value);
+      if(!catalogMode()&&!scan){
+        const problems=parser.readiness(rows);
+        if(problems.length){showCorrections(problems);return;}
+      }
       if(!catalogMode()&&rows.some(r=>!/@example\.test$/i.test(r.email)))throw Error();
       if(!catalogMode()&&rows.filter(r=>r.date||r.start||r.service||r.staff).length>150){
         $('smartStatus').textContent='Split appointments into batches of 150 or fewer.';return;
@@ -1562,6 +1616,10 @@ async function sendImport(approve,recover=false){
       item.textContent=[row.name,row.preferredName,row.email,row.phone,row.notes,row.date,row.start,row.service,row.duration&&row.duration+' min',row.price&&'£'+row.price,row.staff,issue?.issue].filter(Boolean).join(' · ');
       $('smartRows').append(item);
     });
+    if(data.issues.length&&!catalogMode()){
+      showCorrections(data.issues.map(x=>correction(x,$('smartRows').start-1)));
+      return;
+    }
     if(data.issues.length){$('smartStatus').textContent='Fix '+data.issues.length+' issues before approval. No records imported from this batch.';return;}
     if(!data.token)throw Error();
     previewBatch.token=data.token;$('smartApprove').hidden=false;

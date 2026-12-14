@@ -127,6 +127,11 @@ test('customer booking and employee calendar enforce independent identities and 
           assert.ok(checked.issues.length);
           assert.equal(checked.token,undefined);
         }
+        const overlapResult=await send({...preview,rows:[visit,{...visit,email:'more@example.test',start:'10:15'}]});
+        assert.deepEqual(overlapResult.issues,[{row:3,related:2,issue:'Appointment or break conflict'}]);
+        const incomplete=await send({...preview,rows:[{...visit,staff:''}]});
+        assert.deepEqual(incomplete.issues,[{row:2,issue:'Missing staff'}]);
+        assert.equal(incomplete.token,undefined);
         const ready=await send(preview);
         assert.equal(ready.customers,2);
         assert.equal(ready.appointments,1);
@@ -136,6 +141,9 @@ test('customer booking and employee calendar enforce independent identities and 
         await send({...approve,slug:second},409,other);
         const clash=calendar.doc('held');
         await clash.create({synthetic:true,status:'confirmed',staffId:'initial-staff',date,start:'10:15',end:'10:45'});
+        const diaryCheck=await send(preview);
+        assert.equal(diaryCheck.issues[0].issue,'Appointment or break conflict');
+        assert.equal(diaryCheck.issues[0].related,undefined);
         await send(approve,409);
         assert.equal((await contacts.get()).size,0);
         await clash.update({status:'cancelled'});

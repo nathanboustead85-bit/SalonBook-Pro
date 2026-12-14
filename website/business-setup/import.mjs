@@ -245,3 +245,18 @@ export function columnSuggestions(headers,catalogueMode=false){
   }
   return suggestions
 }
+
+export function readiness(rows){
+  const issues=[]
+  rows.forEach((r,i)=>{
+    const add=reason=>issues.push({record:i+1,reason})
+    if(!r.name?.trim())add('Enter a customer name')
+    if(!/^\w[\w.+-]{0,62}@example\.test$/i.test(r.email.trim()))add('Enter a valid @example.test address')
+    const fields=['date','start','service','staff']
+    if(!fields.some(k=>r[k]?.trim()))return
+    const missing=fields.filter(k=>!r[k]?.trim())
+    if(missing.length)add('Complete appointment fields · '+missing.join(' / '))
+    if(r.start&&!/:(00|15|30|45)$/.test(r.start))add('Choose a quarter-hour start')
+  })
+  return issues
+}

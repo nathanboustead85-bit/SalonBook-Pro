@@ -462,6 +462,10 @@ def premium_controls(browser, width, height):
             if body["action"] == "contacts":
                 return route.fulfill(json=dict(slug=slug, synthetic=True,
                     contacts=[dict(name="Test Client",email="client@example.test")]))
+            if body.get("rows", [{}])[0].get("name") == "Conflict Test":
+                assert body["action"] == "preview"
+                return route.fulfill(json=dict(synthetic=True,slug=slug,customers=1,appointments=1,
+                    issues=[dict(row=3,related=2,issue="Appointment or break conflict")]))
             if body.get("rows", [{}])[0].get("name") == "Stage Test":
                 start = int(body["rows"][0]["email"].split("@")[0][1:])
                 assert start in (0, 500)
@@ -623,6 +627,23 @@ def premium_controls(browser, width, height):
     upload_file("mixed.csv", b"Name;Email,Phone\nSam;sam@example.test,07700900042")
     expect(page.locator("#smartStatus")).to_contain_text("Unsupported")
     directory = b'First Name;Last Name;Email Address;Phone Number;Nickname;Notes;Reference ID\r\nSam;Test;sam@example.test;07700900042;Sam;"Practice, note";ignored'
+    header=b"Name,Email,Date,Time,Service,Staff\n"
+    upload_file("incomplete.csv",header+b",bad,2030-01-15,10:05,Cut,")
+    page.click("#smartPreview")
+    expect(page.locator("#checkList li")).to_have_count(4)
+    expect(page.locator("#smartApprove")).to_be_hidden()
+    upload_file("clash.csv",header+b"Conflict Test,first@example.test,2030-01-15,10:00,Cut,Test professional\nOther Test,other@example.test,2030-01-15,10:15,Cut,Test professional")
+    page.click("#smartPreview")
+    expect(page.locator("#checkList")).to_contain_text("Record 2 · Reschedule the overlap with record 1")
+    expect(page.locator("#smartApprove")).to_be_hidden()
+    with page.expect_download() as corrections:
+        page.click("#checkDownload")
+    report=corrections.value.path().read_text()
+    assert "overlap with record 1" in report and "example.test" not in report and "Conflict Test" not in report
+    layout(page,width)
+    page.locator("#readiness").screenshot(path=out / f"readiness-{width}.png")
+    page.select_option("#importDateOrder","dmy")
+    expect(page.locator("#readiness")).to_be_hidden()
     upload_file("salon.csv", b"Client_Full_Name,customerEmailAddress,Appointment Start Date,Appointment-Start-Time,Service Name,Team Member,Reference ID\nTest Client,client@example.test,2030-01-15,10:00,Cut,Test professional,private")
     expect(page.locator("#mappingHelp")).to_contain_text("6 of 7 columns mapped")
     page.click("#smartPreview")

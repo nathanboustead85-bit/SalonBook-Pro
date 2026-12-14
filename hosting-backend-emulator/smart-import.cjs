@@ -13,11 +13,11 @@ const overlap=(a,b)=>!Number.isFinite(minutes(b.start))||!Number.isFinite(minute
   minutes(a.start)<minutes(b.end)&&minutes(b.start)<minutes(a.end);
 const denied={status:403},invalid={status:400},conflict={status:409};
 function inspect(slug,rows,catalog,existing,calendar){
-  const contacts=new Map(),visits=new Map(),issues=[],days=new Set(),seen=new Set();
+  const contacts=new Map(),visits=new Map(),issues=[],days=new Set(),seen=new Map(),sourceRows=new Map();
   const today=new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/London'}).format(new Date());
   const phones=new Map([...existing].filter(([,p])=>p.phone).map(([id,p])=>[p.phone,id]));
   for(const [i,row] of rows.entries()){
-    const problem=issue=>issues.push({row:i+2,issue});
+    const problem=(issue,related)=>issues.push({row:i+2,issue,...(related?{related}:{})});
     const {name,email,date,start,service,staff}=row;
     if(!/^[\p{L}][\p{L}\p{M} .’'-]{0,79}$/u.test(name)||!/^\w[\w.+-]{0,62}@example\.test$/.test(email)){
       problem('Use a test name and an @example.test email');continue;
@@ -41,6 +41,8 @@ function inspect(slug,rows,catalog,existing,calendar){
       if(prior){problem('Duplicate contact');continue;}
       contacts.set(id,person);continue;
     }
+    const missing=Object.entries({date,start,service,staff}).filter(([,value])=>!value).map(([field])=>field);
+    if(missing.length){problem('Missing '+missing.join(' / '));continue;}
     const when=new Date(date+'T00:00:00Z'),t=minutes(start);
     if(!/^\d{4}-\d\d-\d\d$/.test(date)||!Number.isFinite(+when)||when.toISOString().slice(0,10)!==date||
        date<=today||!Number.isFinite(t)||t%15){problem('Choose a future date and a quarter-hour start');continue;}
@@ -55,13 +57,15 @@ function inspect(slug,rows,catalog,existing,calendar){
       problem('Outside opening hours');continue;
     }
     const key='synthetic-'+hash(JSON.stringify([slug,id,date,start,s.id,m.id]));
-    if(seen.has(key)||calendar.some(a=>a.id===key)){problem('Duplicate appointment');continue;}
-    seen.add(key);
+    if(seen.has(key)||calendar.some(a=>a.id===key)){problem('Duplicate appointment',seen.get(key));continue;}
+    seen.set(key,i+2);
     const visit={synthetic:true,owner:'import-'+id,serviceId:s.id,staffId:m.id,date,start,end:label(end),status:'confirmed',revision:0};
     const blocks=[...calendar,...visits.values()].filter(x=>x.date===date&&x.status!=='cancelled'&&
       (x.staffId===m.id||x.owner===visit.owner));
     blocks.push(...(m.weeklyBreaks||[]).filter(x=>x.day===day),...(m.timeOff||[]).filter(x=>x.date===date));
-    if(blocks.some(x=>overlap(visit,x))){problem('Appointment or break conflict');continue;}
+    const conflict=blocks.find(x=>overlap(visit,x));
+    if(conflict){problem('Appointment or break conflict',sourceRows.get(conflict));continue;}
+    sourceRows.set(visit,i+2);
     if(!prior)contacts.set(id,person);
     visits.set(key,visit);days.add(m.id+'_'+date);
   }

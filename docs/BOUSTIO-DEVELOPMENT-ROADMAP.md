@@ -279,3 +279,7 @@ Practice CSV, TSV and values-only XLSX imports accept explicit day-first or mont
 ### Smart Import column recognition
 
 Practice imports suggest exact customer, appointment and service catalogue labels after normalising case and common separators. Duplicate candidates and competing full and split names require explicit choices before preview or recovery. Only mapped fields enter the request. Synthetic exports exercise these conventions. Current provider exports still require independent verification.
+
+### Smart Import readiness checks
+
+Practice appointment previews identify incomplete mappings, missing customer details, partial appointment rows and invalid quarter-hour starts. The server checks availability again at approval. Same-file conflicts refer to record numbers excluding the header. Existing diary conflicts disclose no competing customer details. Correction downloads contain only record numbers and fixed guidance. Changing the mapping or file clears the report.
