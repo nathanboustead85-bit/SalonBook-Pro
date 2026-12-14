@@ -1256,6 +1256,14 @@ test('customer booking and employee calendar enforce independent identities and 
           assert.equal((await shop(rival,200,history)).history.some(p=>p.id===id),false);
           const closed=await shop(owner,200,{...cancel,id,revision:ready.revision});
           assert.deepEqual(closed.products,before.products);
+          const past=closed.recentOrders.find(p=>p.id===id);
+          assert.equal(past.status,'cancelled');
+          assert.equal(past.readyAt,row.readyAt);
+          assert.ok(past.resolvedAt>=row.readyAt);
+          assert.deepEqual((await shop(owner,200)).recentOrders,closed.recentOrders);
+          assert.equal(past.customer,undefined);
+          assert.equal((await shop(buyer,200,history)).recentOrders,undefined);
+          assert.equal((await shop(other,200,{slug:second})).recentOrders,undefined);
           await shop(owner,409,{...prep,revision:closed.revision});
           await shop(owner,200,{...publish,listed:false,revision:closed.revision});
         }

@@ -321,7 +321,7 @@ async function access(db,body,actor){
       }else if(order.status==='cancelled')report.cancelled++;
       else if(order.status==='pending')report.pending++;
     }
-    const returns=[],pending=[],reserved=new Map();
+    const recentOrders=[],returns=[],pending=[],reserved=new Map();
     if(owner){
       const recent=await tx.get(ledger.orderBy('revision','desc').limit(50));
       for(const doc of recent.docs){
@@ -334,6 +334,10 @@ async function access(db,body,actor){
       for(const doc of snapshot.docs){
         const order=doc.data();
         count(order);
+        if(owner&&['fulfilled','cancelled'].includes(order.status)){
+          const {status,resolvedAt,total,method}=order;
+          recentOrders.push({id:doc.id,status,resolvedAt,total,...progress(order),...(method?{method}:{})});
+        }
         if(owner&&order.returnCase)returns.push({id:doc.id,lines:order.lines,total:order.total,...order.returnCase});
         if(order.status==='pending')for(const line of order.lines)
           reserved.set(line.id,(reserved.get(line.id)||0)+line.quantity);
@@ -375,6 +379,8 @@ async function access(db,body,actor){
         for(const line of pending[index].lines)reserved.set(line.id,reserved.get(line.id)-line.quantity);
         report.pending--;
         count({...pending[index],status:body.status,resolvedAt});
+        const {total,method}=pending[index];
+        recentOrders.push({id:body.id,status:body.status,resolvedAt,total,...progress(pending[index]),...(method?{method}:{})});
         pending.splice(index,1);
       }else if(action==='adjust'){
         if(!owner)return denied;
@@ -451,7 +457,7 @@ async function access(db,body,actor){
       state.revision++;
       tx.update(shop,{thresholds:state.thresholds??{},delivery:state.delivery===true,photos,welcome:state.welcome??'',collectionTitle:state.collectionTitle??'',listed:state.listed,costs:state.costs??{},products:state.products,revision:state.revision});
     }
-    return {status:200,body:{...summary,...(owner?{...(returns.length?{returns}:{}),pending,report,performance:stockPerformance(state,fulfilled,reserved,Date.now()),valuation:valuation(state,reserved),thresholds:state.thresholds??{},...(movements.length?{movements}:{}),...(state.delivery===true?{delivery:true}:{}),...(report.pending?{reserved:Object.fromEntries(reserved)}:{}),...(Object.keys(photos).length?{photos}:{}),...(state.welcome?{welcome:state.welcome}:{}),...(state.collectionTitle?{collectionTitle:state.collectionTitle}:{}),costs:state.costs??{}}:{}),owner,edit,revision:state.revision,listed:state.listed,products:state.products}};
+    return {status:200,body:{...summary,...(owner?{...(returns.length?{returns}:{}),pending,report,...(recentOrders.length?{recentOrders:recentOrders.sort((a,b)=>b.resolvedAt-a.resolvedAt||a.id.localeCompare(b.id)).slice(0,20)}:{}),performance:stockPerformance(state,fulfilled,reserved,Date.now()),valuation:valuation(state,reserved),thresholds:state.thresholds??{},...(movements.length?{movements}:{}),...(state.delivery===true?{delivery:true}:{}),...(report.pending?{reserved:Object.fromEntries(reserved)}:{}),...(Object.keys(photos).length?{photos}:{}),...(state.welcome?{welcome:state.welcome}:{}),...(state.collectionTitle?{collectionTitle:state.collectionTitle}:{}),costs:state.costs??{}}:{}),owner,edit,revision:state.revision,listed:state.listed,products:state.products}};
   });
   // Return writes share an order document and restocks share the shop revision.
   // Serialise across emulator workers. The transaction still checks every replay.

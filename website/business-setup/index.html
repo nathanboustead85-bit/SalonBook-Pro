@@ -367,7 +367,9 @@ main button:disabled{color:#465f5e;background:#e2eeec}
 <h4 id="shop-financials">Shop financials · All time</h4>
 <p>Practice figures only. No payments collected.</p><p id="shopReport"></p>
 <h4>Pending practice orders</h4><button id="reloadOrders">Refresh orders and products</button>
-<ul id="orders"></ul>
+<label>Order stage<select id="orderFilter"><option value="">All pending</option><option value="received">Received</option><option value="preparing">Preparing</option><option value="ready">Ready</option></select></label>
+<p id="queueCount" role="status"></p><ul id="orders"></ul>
+<details id="orderArchive"><summary>Recent fulfilments and cancellations</summary><ol id="pastOrders"></ol></details>
 <section id="shopReturns" hidden><h4>Returns and refund requests</h4>
 <p>Practice decisions only. Approval leaves payments and stock unchanged.</p><ul id="returnList"></ul></section>
 <section id="inventory" hidden>
@@ -430,7 +432,7 @@ function resetShop(){
   resetInventory();
   shopGeneration++;$('welcomeForm').reset();$('shopCategories').replaceChildren();activeShop=null;editing=null;
   $('shopTools').hidden=true;$('shopLink').hidden=true;$('shopLink').removeAttribute('href');
-  $('returnList').replaceChildren();$('shopReturns').hidden=true;$('shopReport').textContent='';$('orders').replaceChildren();$('shopProducts').replaceChildren();$('productForm').reset();$('shopStatus').textContent='';
+  $('returnList').replaceChildren();$('shopReturns').hidden=true;$('shopReport').textContent='';$('orders').replaceChildren();$('pastOrders').replaceChildren();$('queueCount').textContent='';$('orderFilter').value='';$('orderArchive').open=false;$('shopProducts').replaceChildren();$('productForm').reset();$('shopStatus').textContent='';
 }
 function resetInventory(){
   $('stockTrends').hidden=true;$('stockTrends').open=false;$('stockRanks').replaceChildren();
@@ -593,6 +595,7 @@ async function loadShop(slug,params={action:'read'}){
       const readyLabel=order.method==='delivery'?'Ready for dispatch':'Ready for collection';
       const stage=document.createElement('p');
       stage.textContent=order.readyAt?readyLabel:order.preparingAt?'Preparing':'Order received';
+      row.dataset.stage=order.readyAt?'ready':order.preparingAt?'preparing':'received';
       row.append(stage);
       if(!order.readyAt){
         const advance=document.createElement('button');
@@ -609,6 +612,26 @@ async function loadShop(slug,params={action:'read'}){
         row.append(button);
       }
       $('orders').append(row);
+    }
+    const filterQueue=()=>{
+      let shown=0;
+      for(const row of $('orders').children){
+        row.hidden=!!$('orderFilter').value&&row.dataset.stage!==$('orderFilter').value;
+        if(!row.hidden)shown++;
+      }
+      $('queueCount').textContent=shown+' shown · '+shop.report.pending+' pending'+(shop.report.pending>shop.pending.length?' · Filtering the first '+shop.pending.length+' orders':'');
+    };
+    $('orderFilter').onchange=filterQueue;
+    filterQueue();
+    $('pastOrders').replaceChildren();
+    $('orderArchive').hidden=!shop.recentOrders?.length;
+    const ukTime=at=>new Date(at).toLocaleString('en-GB',{timeZone:'Europe/London',dateStyle:'medium',timeStyle:'short'})+' UK';
+    for(const item of shop.recentOrders||[]){
+      const row=document.createElement('li');
+      row.textContent=[item.id.slice(0,8),item.method,'£'+(item.total/100).toFixed(2),
+        item.preparingAt&&'Preparing '+ukTime(item.preparingAt),item.readyAt&&'Ready '+ukTime(item.readyAt),
+        (item.status==='fulfilled'?'Fulfilled':'Cancelled')+' '+ukTime(item.resolvedAt)].filter(Boolean).join(' · ');
+      $('pastOrders').append(row);
     }
     $('deliveryToggle').textContent=shop.delivery?'Disable practice delivery':'Enable practice delivery';
     $('visibility').textContent=shop.listed?'Hide shop preview':'Enable shop preview';

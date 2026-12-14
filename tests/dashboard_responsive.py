@@ -332,7 +332,7 @@ def premium_controls(browser, width, height):
             return route.fulfill(path=root / "shop" / "thumbnail.mjs")
         if url == base + "/api/business-shop?slug=" + slug:
             return route.fulfill(json=dict(slug=slug, synthetic=True, acceptingOrders=False, owner=True,
-                collectionTitle="Salon favourites", pending=[dict(id="c"*64,method="delivery",preparingAt=1797000300000,total=1200,lines=[dict(name="Practice shampoo",quantity=1)])], products=[dict(id="care", name="Practice shampoo", price=1200, stock=2, visible=True),
+                collectionTitle="Salon favourites", recentOrders=[dict(id="b"*64,status="fulfilled",method="delivery",total=900,resolvedAt=1797000900000)], pending=[dict(id="c"*64,method="delivery",preparingAt=1797000300000,total=1200,lines=[dict(name="Practice shampoo",quantity=1)])], products=[dict(id="care", name="Practice shampoo", price=1200, stock=2, visible=True),
                     dict(id="oil", name="Test oil", price=900, stock=4, visible=True),
                     dict(id="tin", name="Test tin", price=600, stock=1, visible=True)],
                 performance=[dict(name="Practice shampoo",sold=12,available=2,held=1,suggest=4,rate=80,slow=False),
@@ -568,6 +568,12 @@ def premium_controls(browser, width, height):
     expect(page.locator("#stockAlert")).to_contain_text("Test oil (4)")
     expect(page.locator("#stockAlert")).not_to_contain_text("Test tin")
     expect(page.locator("#stockValue")).to_contain_text("Known cost subtotal £15.00")
+    page.select_option("#orderFilter","ready")
+    expect(page.locator("#orders li:visible")).to_have_count(0)
+    page.select_option("#orderFilter","preparing")
+    expect(page.locator("#orders li:visible")).to_have_count(1)
+    page.click("#orderArchive summary")
+    expect(page.locator("#pastOrders")).to_contain_text("Fulfilled")
     expect(page.locator("#orders")).to_contain_text("Preparing")
     expect(page.locator("#orders")).to_contain_text("Mark ready")
     expect(page.locator("#collectionTitle")).to_have_value("Salon favourites")
@@ -1460,6 +1466,13 @@ def subscriber_page(browser, width, height):
     waiting=page.locator("#receipts section").nth(1)
     expect(waiting).to_contain_text("Preparing")
     expect(waiting.locator(".returnCase")).to_have_count(0)
+    page.get_by_text("Show outstanding orders (1)",exact=True).click()
+    expect(page.locator("#receipts section:visible")).to_have_count(1)
+    expect(waiting).to_be_visible()
+    layout(page,width)
+    page.locator("#receipts").screenshot(path=out / f"outstanding-{width}.png")
+    page.get_by_text("Show all orders",exact=True).click()
+    expect(page.locator("#receipts section:visible")).to_have_count(3)
     waiting.screenshot(path=out / f"collection-ready-{width}.png")
     expect(page.locator("#lookup input[type=password]")).to_have_value("")
     layout(page, width)

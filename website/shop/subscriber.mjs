@@ -540,7 +540,20 @@ lookup.onsubmit=async event=>{
     const data=await response.json()
     if(current!==generation||!tracking.open)return
     if(data.slug!==slug||data.synthetic!==true||data.acceptingOrders!==false)throw Error()
-    receipts.replaceChildren(...data.history.map(order=>receiptCard(order,data.name,idToken,current)))
+    const cards=data.history.map(order=>receiptCard(order,data.name,idToken,current))
+    receipts.replaceChildren(...cards)
+    const outstanding=data.history.filter(order=>order.status==='pending').length
+    if(outstanding&&outstanding<cards.length){
+      const toggle=element('button','Show outstanding orders ('+outstanding+')')
+      toggle.type='button'
+      let onlyOpen=false
+      toggle.onclick=()=>{
+        onlyOpen=!onlyOpen
+        cards.forEach((card,i)=>{card.hidden=onlyOpen&&data.history[i].status!=='pending'})
+        toggle.textContent=onlyOpen?'Show all orders':'Show outstanding orders ('+outstanding+')'
+      }
+      receipts.prepend(toggle)
+    }
     if(!data.history.length)receipts.textContent='No orders at this shop yet.'
     timeout=setTimeout(clearHistory,120000)
     void showRewards(current,idToken)
