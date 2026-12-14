@@ -287,3 +287,7 @@ Practice appointment previews identify incomplete mappings, missing customer det
 ### Migration progress
 
 The practice dashboard counts source rows confirmed by approval or recovery during the current file selection. Each batch counts once. Previews, corrections and unconfirmed saves do not advance the count. Changing the mapping, reselecting a file, undoing a batch or signing out resets the local display. History remains the source of earlier approvals. No extra customer data or files are stored.
+
+### Opt-in exact contact matching
+
+Practice files of up to 400 rows can skip contact-only duplicates within a batch or against the business’s imported synthetic contacts. Names and all optional details must match after standard import normalisation. The same email with conflicting data still blocks approval. Appointment checks remain mandatory. Preview lists skipped rows, and a batch with no new records needs no approval. Recovery requires the same choice. Undo only covers newly created records. Larger staged files retain strict duplicate checks.

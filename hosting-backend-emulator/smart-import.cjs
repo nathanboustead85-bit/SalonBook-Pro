@@ -12,7 +12,8 @@ const match=(list,name)=>list.filter(x=>x.active===true&&x.name.trim().toLowerCa
 const overlap=(a,b)=>!Number.isFinite(minutes(b.start))||!Number.isFinite(minutes(b.end))||
   minutes(a.start)<minutes(b.end)&&minutes(b.start)<minutes(a.end);
 const denied={status:403},invalid={status:400},conflict={status:409};
-function inspect(slug,rows,catalog,existing,calendar){
+function inspect(slug,rows,catalog,existing,calendar,skipExact){
+  const skipped=[];
   const contacts=new Map(),visits=new Map(),issues=[],days=new Set(),seen=new Map(),sourceRows=new Map();
   const today=new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/London'}).format(new Date());
   const phones=new Map([...existing].filter(([,p])=>p.phone).map(([id,p])=>[p.phone,id]));
@@ -38,7 +39,12 @@ function inspect(slug,rows,catalog,existing,calendar){
     if(row.phone)phones.set(row.phone,id);
     if(prior&&(prior.name!==name||prior.email!==email)){problem('Email matches another name');continue;}
     if(!date&&!start&&!service&&!staff){
-      if(prior){problem('Duplicate contact');continue;}
+      if(prior){
+        if(skipExact&&extras.every(k=>row[k]===prior[k])&&(!existing.has(id)||prior.synthetic===true)){
+          skipped.push(i+2);
+        }else problem('Duplicate contact');
+        continue;
+      }
       contacts.set(id,person);continue;
     }
     const missing=Object.entries({date,start,service,staff}).filter(([,value])=>!value).map(([field])=>field);
@@ -69,7 +75,7 @@ function inspect(slug,rows,catalog,existing,calendar){
     if(!prior)contacts.set(id,person);
     visits.set(key,visit);days.add(m.id+'_'+date);
   }
-  return {contacts,visits,issues,days};
+  return {contacts,visits,issues,days,skipped};
 }
 async function processImport(db,uid,body){
   if(process.env.FUNCTIONS_EMULATOR!=='true'||process.env.GCLOUD_PROJECT!=='demo-boustio-backend'||
@@ -94,7 +100,8 @@ async function processImport(db,uid,body){
     });
   }
   const commit=action==='approve',recover=action==='recover',extended=body.version===2;
-  if(!['preview','approve','recover'].includes(action)||Object.keys(body).length!==3+Number(commit)+Number(extended)||
+  const skipExact=extended&&body.skipExact===true;
+  if(!['preview','approve','recover'].includes(action)||Object.keys(body).length!==3+Number(commit)+Number(extended)+Number(skipExact)||
     (commit&&(typeof token!=='string'||!/^[0-9a-f-]{36}$/.test(token)))||
     !Array.isArray(rows)||rows.length<1||rows.length>(extended?400:100))return invalid;
   const allowed=extended?[...fields,...extras]:fields;
@@ -107,7 +114,7 @@ async function processImport(db,uid,body){
     return row;
   });
   if(normalized.filter(r=>r.date||r.start||r.service||r.staff).length>150)return invalid;
-  const digest=hash(JSON.stringify([slug,uid,normalized]));
+  const digest=hash(JSON.stringify([slug,uid,normalized,...(skipExact?['skipExact']:[])]));
   const session=business.collection('practiceImports').doc(commit?token:randomUUID());
   const contacts=business.collection('importContacts'),appointments=business.collection('appointments');
   const run=()=>db.runTransaction(async tx=>{
@@ -123,13 +130,14 @@ async function processImport(db,uid,body){
       if(prior.expiresAt<=now)return conflict;
     }
     const [people,bookings]=await Promise.all([tx.get(contacts.limit(1001)),tx.get(appointments.limit(501))]);
-    const result=inspect(slug,normalized,c,new Map(people.docs.map(d=>[d.id,d.data()])),bookings.docs.map(d=>({...d.data(),id:d.id})));
-    const summary={slug,synthetic:true,customers:result.contacts.size,appointments:result.visits.size,issues:result.issues};
+    const result=inspect(slug,normalized,c,new Map(people.docs.map(d=>[d.id,d.data()])),bookings.docs.map(d=>({...d.data(),id:d.id})),skipExact);
+    const summary={slug,synthetic:true,customers:result.contacts.size,appointments:result.visits.size,issues:result.issues,...(skipExact?{skipped:result.skipped}:{})};
     // Keep approval and rollback within 500 Firestore writes, including day locks.
     if(result.contacts.size+result.visits.size+result.days.size>490)return invalid;
     if(people.size+summary.customers>1000||bookings.size+summary.appointments>500)return conflict;
     if(result.issues.length)return commit?conflict:{status:200,body:summary};
-    const fingerprint=hash(JSON.stringify([[...result.contacts],[...result.visits]]));
+    if(skipExact&&result.skipped.length===rows.length)return commit?conflict:{status:200,body:summary};
+    const fingerprint=hash(JSON.stringify([[...result.contacts],[...result.visits],...(skipExact?[result.skipped]:[])]));
     if(!commit){
       tx.set(business.collection('importRecovery').doc(digest),{session:session.id});
       tx.create(session,{uid,digest,fingerprint,summary,expiresAt:now+600000});

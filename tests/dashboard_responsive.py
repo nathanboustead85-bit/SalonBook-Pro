@@ -462,6 +462,11 @@ def premium_controls(browser, width, height):
             if body["action"] == "contacts":
                 return route.fulfill(json=dict(slug=slug, synthetic=True,
                     contacts=[dict(name="Test Client",email="client@example.test")]))
+            if body.get("skipExact"):
+                assert body["action"]=="preview" and body["version"]==2
+                if len(body["rows"])==1:
+                    return route.fulfill(json=dict(synthetic=True,slug=slug,customers=0,appointments=0,issues=[],skipped=[2]))
+                return route.fulfill(json=dict(synthetic=True,slug=slug,customers=1,appointments=0,issues=[],skipped=[3],token="checked"))
             if body.get("rows", [{}])[0].get("name") == "Conflict Test":
                 assert body["action"] == "preview"
                 return route.fulfill(json=dict(synthetic=True,slug=slug,customers=1,appointments=1,
@@ -647,6 +652,22 @@ def premium_controls(browser, width, height):
     page.locator("#readiness").screenshot(path=out / f"readiness-{width}.png")
     page.select_option("#importDateOrder","dmy")
     expect(page.locator("#readiness")).to_be_hidden()
+    contact=b"Name,Email\nTest Client,client@example.test"
+    upload_file("matches.csv",contact+b"\nTest Client,client@example.test")
+    page.check("#skipExact")
+    page.click("#smartPreview")
+    expect(page.locator("#smartRows li[data-skipped]")).to_have_count(1)
+    expect(page.locator("#smartApprove")).to_be_visible()
+    layout(page,width)
+    page.locator("#smart").screenshot(path=out / f"duplicates-{width}.png")
+    page.uncheck("#skipExact")
+    expect(page.locator("#smartApprove")).to_be_hidden()
+    expect(page.locator("#smartRows")).to_be_empty()
+    upload_file("existing.csv",contact)
+    page.check("#skipExact")
+    page.click("#smartPreview")
+    expect(page.locator("#smartStatus")).to_contain_text("No changes to approve")
+    expect(page.locator("#smartApprove")).to_be_hidden()
     upload_file("salon.csv", b"Client_Full_Name,customerEmailAddress,Appointment Start Date,Appointment-Start-Time,Service Name,Team Member,Reference ID\nTest Client,client@example.test,2030-01-15,10:00,Cut,Test professional,private")
     expect(page.locator("#mappingHelp")).to_contain_text("6 of 7 columns mapped")
     page.click("#smartPreview")
@@ -708,6 +729,7 @@ def premium_controls(browser, width, height):
     page.locator("#smart").screenshot(path=out / f"contact-checks-{width}.png")
     upload_file("stages.csv", staged)
     expect(page.locator("#fileIssues")).to_be_hidden()
+    expect(page.locator("#skipExact")).to_be_hidden()
     expect(page.locator("#stageNumber option")).to_have_count(3)
     page.click("#smartPreview")
     expect(page.locator("#smartRows li")).to_have_count(250)

@@ -137,6 +137,9 @@ main button:disabled{color:#465f5e;background:#e2eeec}
 #migrationBatches{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,155px),1fr));gap:8px;list-style:none;padding:0;margin:10px 0}
 #migrationBatches li{border:1px solid #bee2de;border-radius:10px;background:white;padding:10px}
 #migrationBatches li[data-saved]{background:#006963;color:white}
+#duplicateChoice{background:#f1fbf9;padding:12px;border-radius:12px;margin:10px 0}
+#smart #skipExact{width:18px;height:18px;display:inline;vertical-align:middle;accent-color:#007b74}
+#smartRows li[data-skipped]{border-left:3px solid #00877d;padding-left:8px}
 #mapFields label{min-width:0}
 #smart ol{padding-left:24px;max-height:300px;overflow:auto}
 #smart li{padding:8px;border-bottom:1px solid #d5e7e5}
@@ -193,6 +196,10 @@ main button:disabled{color:#465f5e;background:#e2eeec}
 <option value="mdy">Month first · 01/15/2030</option>
 </select></label>
 <small>Use one date order per file. YYYY-MM-DD and Excel serial dates work with every choice. Times stay local to the business.</small></div>
+<div id="duplicateChoice" hidden>
+<label><input type="checkbox" id="skipExact"> Skip exact contact duplicates</label>
+<small>Only contact rows with matching name, email, phone, preferred name and notes can be skipped. Appointments are checked separately. Use the same choice for recovery.</small>
+</div>
 <div id="stageBox" hidden>
 <p>Contacts only. Review and approve each batch separately. Earlier approvals stay saved if you stop. To resume, select a batch and check recovery.</p>
 <label>Customer batch<select id="stageNumber"></select></label>
@@ -1542,6 +1549,7 @@ function invalidateImport(){
   $('smartPreview').disabled=false;
 }
 function clearImport(keepFile=false){
+  $('skipExact').checked=false;$('duplicateChoice').hidden=true;
   resetMigration();
   $('dateChoice').hidden=true;$('importDateOrder').value='iso';
   invalidateImport();$('mappingHelp').hidden=true;$('mappingHelp').textContent='';table=null;$('stageBox').hidden=true;$('stageNumber').replaceChildren();if(keepFile!==true)$('smartFile').value='';$('mapFields').replaceChildren();
@@ -1558,6 +1566,7 @@ function updateDateChoice(){
   const date=$('mapFields').querySelector('[data-field="date"]');
   $('dateChoice').hidden=!date||!date.value||date.value==='-1'||!$('stageBox').hidden;
 }
+$('skipExact').onchange=resetMappingProgress;
 $('importDateOrder').onchange=resetMappingProgress;
 $('mapFields').onchange=()=>{resetMappingProgress();updateDateChoice();};
 $('stageNumber').onchange=()=>{
@@ -1590,6 +1599,7 @@ $('smartFile').onchange=async()=>{
       if(field.matches.length===1&&!field.review)select.value=String(field.matches[0]);
       label.append(select);$('mapFields').append(label);
     }
+    $('duplicateChoice').hidden=catalogMode()||!$('stageBox').hidden;
     updateDateChoice();
     migrationStep('Review the mapping, then preview the records.');
     $('smartStatus').textContent=(table.length-1)+(catalogMode()?' rows. Map service, minutes, price and staff.':' records. Map email and either full name or first name with optional surname. Map all four appointment fields together.');
@@ -1637,7 +1647,7 @@ async function sendImport(approve,recover=false){
         try{rows=parser.contactStage(rows,Number($('stageNumber').value));}
         catch{$('smartStatus').textContent='Use contacts only. Check the entire file for duplicate phones, duplicate emails and invalid test addresses.';return;}
       }
-      previewBatch=catalogMode()?{rows}:{rows,version:2};
+      previewBatch=catalogMode()?{rows}:{rows,version:2,...($('skipExact').checked?{skipExact:true}:{})};
     }
     if(approve&&!previewBatch?.token)throw Error();
     $('smartStatus').textContent=approve?'Saving practice records…':'Checking records…';
@@ -1651,7 +1661,9 @@ async function sendImport(approve,recover=false){
     const data=await response.json();
     if(seq!==importGeneration)return;
     if(data.synthetic!==true||data.slug!==slug)throw Error();
-    const counts=catalogMode()?data.services+' new service'+(data.services===1?'':'s')+' · '+data.staff+' new staff profile'+(data.staff===1?'':'s'):data.customers+' new customer'+(data.customers===1?'':'s')+' · '+data.appointments+' appointment'+(data.appointments===1?'':'s');
+    const skipped=new Set(data.skipped||[]);
+    let counts=catalogMode()?data.services+' new service'+(data.services===1?'':'s')+' · '+data.staff+' new staff profile'+(data.staff===1?'':'s'):data.customers+' new customer'+(data.customers===1?'':'s')+' · '+data.appointments+' appointment'+(data.appointments===1?'':'s');
+    if(skipped.size)counts+=' · '+skipped.size+(skipped.size===1?' exact duplicate skipped':' exact duplicates skipped');
     if(approve||recover&&data.approved){
       if(data.approved!==true)throw Error();
       if(!$('stageBox').hidden){
@@ -1675,6 +1687,10 @@ async function sendImport(approve,recover=false){
     previewBatch.rows.forEach((row,i)=>{
       const item=document.createElement('li'),issue=data.issues.find(x=>x.row===i+2);
       item.textContent=[row.name,row.preferredName,row.email,row.phone,row.notes,row.date,row.start,row.service,row.duration&&row.duration+' min',row.price&&'£'+row.price,row.staff,issue?.issue].filter(Boolean).join(' · ');
+      if(skipped.has(i+2)){
+        item.dataset.skipped='true';
+        item.textContent='Exact match · Skipped · '+item.textContent;
+      }
       $('smartRows').append(item);
     });
     if(data.issues.length&&!catalogMode()){
@@ -1682,6 +1698,11 @@ async function sendImport(approve,recover=false){
       return;
     }
     if(data.issues.length){migrationStep('Corrections needed · '+data.issues.length);$('smartStatus').textContent='Fix '+data.issues.length+' issues before approval. No records imported from this batch.';return;}
+    if(skipped.size===previewBatch.rows.length){
+      $('smartStatus').textContent='All contacts already match. No changes to approve.';
+      migrationStep(counts+'. No new records.');
+      return;
+    }
     if(!data.token)throw Error();
     migrationStep('Ready for review · '+counts+'. Approve only after checking the preview.');
     previewBatch.token=data.token;$('smartApprove').hidden=false;

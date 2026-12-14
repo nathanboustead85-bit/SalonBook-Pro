@@ -155,6 +155,32 @@ test('customer booking and employee calendar enforce independent identities and 
         assert.deepEqual(await send(approve),result);
         assert.equal((await contacts.get()).size,2);
         const query={action:'contacts',slug};
+        {
+          const fresh={...person,name:'Fresh Client',email:'fresh@example.test'};
+          const batch={slug,action:'preview',version:2,skipExact:true,rows:[person,fresh,{...fresh,email:'FRESH@example.test'}]};
+          const match=await send(batch);
+          assert.equal(match.customers,1);
+          assert.deepEqual(match.skipped,[2,4]);
+          const all=await send({...batch,rows:[person]});
+          assert.deepEqual(all.skipped,[2]);
+          assert.equal(all.token,undefined);
+          for(const patch of [{name:'Other'},{notes:'Changed'},{phone:'07700900012'}]){
+            const changed=await send({...batch,rows:[{...person,...patch}]});
+            assert.equal(changed.issues.length,1);
+            assert.deepEqual(changed.skipped,[]);
+            assert.equal(changed.token,undefined);
+          }
+          assert.ok((await send({...batch,rows:[visit]})).issues.length);
+          const {skipExact,...strict}=batch;
+          await send({...strict,action:'approve',token:match.token},409);
+          await send({...strict,action:'recover'},409);
+          assert.deepEqual((await send({...batch,action:'recover'})).skipped,[2,4]);
+          const saved=await send({...batch,action:'approve',token:match.token});
+          assert.deepEqual(saved.skipped,[2,4]);
+          assert.equal((await contacts.get()).size,3);
+          await send({action:'undo',slug,token:match.token});
+          assert.equal((await contacts.get()).size,2);
+        }
         const people=(await send(query)).contacts;
         assert.equal(people.length,2);
         assert.deepEqual(Object.keys(people[0]).sort(),['email','name']);
