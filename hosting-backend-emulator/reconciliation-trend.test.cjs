@@ -35,3 +35,23 @@ test('changes use unrounded proportions and preserve unknown baselines',()=>{
   assert.equal(orders.points,null);
   assert.equal(fees.points,0);
 });
+
+test('owner review panel and CSV preserve zero, overlapping fees and absent baselines',()=>{
+  const html=require('node:fs').readFileSync(__dirname+'/../website/business-setup/index.html','utf8');
+  const start=html.indexOf('  if(data.reconciliation){');
+  const source=html.slice(start,html.indexOf('  if(checks.length){',start));
+  const current=summary({bookings:2,matched:1,exceptions:[{}],feeChecks:[{}]},{orders:0,matched:0});
+  const prior=summary({bookings:4,matched:4,exceptions:[],feeChecks:[]},{orders:1,matched:1});
+  const data={reconciliation:current,comparison:{from:'2026-01-01',to:'2026-01-07',reconciliation:changes(current,prior)}};
+  const nodes=[],rows=[];
+  function element(){const el={append(){},setAttribute(){}};nodes.push(el);return el;}
+  const render=()=>require('node:vm').runInNewContext(source,{data,rows,$:element,document:{createElement:element}});
+  render();
+  assert.deepEqual(Array.from(rows.at(-3)),['Bookings to review',1,2,50,0,4,0,1,50]);
+  assert.deepEqual(Array.from(rows.at(-2)),['Unmatched shop orders',0,0,'',0,1,0,0,'']);
+  assert.equal(rows.at(-1)[3],100);
+  assert.ok(nodes.some(n=>n.textContent==='Rate change unavailable'));
+  delete data.comparison;
+  render();
+  assert.ok(rows.at(-1).slice(4).every(v=>v===''));
+});

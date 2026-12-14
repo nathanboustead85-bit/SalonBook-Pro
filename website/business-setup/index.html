@@ -199,6 +199,14 @@ main button:disabled{color:#465f5e;background:#e2eeec}
 #expenseCategories article{background:white;border:1px solid #cbe7e2;padding:12px;border-radius:10px;margin-top:10px}
 #expenseCategories meter::-webkit-meter-optimum-value{background:#00756e}
 #expenseCategories meter::-moz-meter-bar{background:#00756e}
+#reviewRates{background:#f4faf9;border:1px solid #b4dfd9;border-radius:16px;padding:16px;margin:14px 0;overflow-wrap:anywhere;color:#064f4c}
+#reviewRates h4{margin:0;font-size:18px}
+#reviewRates p{margin:6px 0 12px;font-size:14px}
+#reviewRates>div{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:10px}
+#reviewRates>div>div{display:grid;align-content:start;gap:4px;background:white;padding:14px;border-radius:12px;border:1px solid #cbe4e1}
+#reviewRates strong{color:#00736b;font-size:19px}
+#reviewRates small{display:block;color:#395b60;font-size:14px}
+#reviewRates>small{margin-top:10px}
 #paymentChecks{padding:16px;border:1px solid #b4dfd9;border-radius:16px;background:#f5fcfa;color:#064f4c;margin:14px 0;overflow-wrap:anywhere}
 #paymentChecks .checkTools{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:10px}
 #paymentChecks .checkTools label{min-width:0;margin:0;font-weight:600}
@@ -1552,6 +1560,43 @@ function renderReport(data){
     }
     add(box,'p','Practice snapshots only. No bank payout verified. These sales are already included in income.');
     $('financeLines').append(box);
+  }
+  if(data.reconciliation){
+    const panel=document.createElement('section');
+    panel.id='reviewRates';
+    panel.setAttribute('aria-label','Payment review rates');
+    const add=(parent,tag,value)=>{
+      const el=document.createElement(tag);
+      el.textContent=value;
+      parent.append(el);
+      return el;
+    };
+    add(panel,'h4','Payment review rates');
+    add(panel,'p','Fee checks cover matched bookings only. A booking can appear in both checks.');
+    const grid=add(panel,'div','');
+    const prior=data.comparison;
+    if(prior?.reconciliation){
+      add(panel,'small','Previous period · '+prior.from+' – '+prior.to);
+      rows.push([],['Previous review period',prior.from,prior.to]);
+    }
+    rows.push([],['Payment review','Checks','Eligible','Rate %','Previous checks','Previous eligible','Previous rate %','Change in checks','Change in percentage points']);
+    const describe=r=>r.total?r.count+' of '+r.total+' ('+r.percent+'%)':'No eligible records';
+    for(const [key,label] of [['bookings','Bookings to review'],['orders','Unmatched shop orders'],['fees','Fee checks']]){
+      const now=data.reconciliation[key];
+      const change=prior?.reconciliation?.find(item=>item.key===key);
+      const before=change?.previous;
+      const card=add(grid,'div','');
+      add(card,'b',label);
+      add(card,'strong',describe(now));
+      if(before){
+        add(card,'small','Previous · '+describe(before));
+        add(card,'small',change.points==null?'Rate change unavailable':
+          (change.points>0?'+':'')+change.points+' percentage points');
+      }
+      rows.push([label,now.count,now.total,now.percent??'',before?.count??'',before?.total??'',
+        before?.percent??'',change?.difference??'',change?.points??'']);
+    }
+    $('financeLines').append(panel);
   }
   if(checks.length){
     const panel=document.createElement('details');
