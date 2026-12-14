@@ -78,7 +78,15 @@ function shopComparison(fulfilled,statements,now){
       refunds:result.refunds,net:result.netSales,
       profit:complete?result.products.reduce((n,p)=>n+p.profit,0):null};
   }
-  return {current:period(now),previous:period(now-periodMs)};
+  // Same open-start, closed-end boundaries as the two summary periods.
+  const step=periodMs/6;
+  const buckets=Array.from({length:12},(_,i)=>({end:now-(11-i)*step,gross:0,orders:0}));
+  for(const o of fulfilled){
+    if(o.status!=='fulfilled'||!Number.isSafeInteger(o.resolvedAt))continue;
+    const bucket=buckets[11-Math.floor((now-o.resolvedAt)/step)];
+    if(bucket){bucket.gross+=o.total;bucket.orders++;}
+  }
+  return {current:period(now),previous:period(now-periodMs),buckets};
 }
 
 function shopAnalytics(orders,now){

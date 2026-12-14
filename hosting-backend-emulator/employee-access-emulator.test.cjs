@@ -2079,3 +2079,17 @@ test('Shop comparisons reconcile refunds and recovered stock once across adjacen
   assert.equal(read({returnCase:{...c,restockedAt:undefined}}).current.profit,1200);
   assert.equal(shopComparison([],new Map(),now).current.profit,null);
 });
+
+test('Shop trend buckets include each fulfilled order once and agree with both totals',()=>{
+  const {shopComparison}=require('./subscriber-shop.cjs');
+  const now=1800000000000,step=5*86400000;
+  const orders=Array.from({length:13},(_,i)=>({status:'fulfilled',resolvedAt:now-i*step,total:i+1}));
+  const {buckets,current,previous}=shopComparison([...orders,{...orders[0],resolvedAt:now+1},
+    {...orders[0],status:'cancelled'},{...orders[0],status:'pending'}],new Map(),now);
+  assert.deepEqual(buckets.map(b=>b.gross),[12,11,10,9,8,7,6,5,4,3,2,1]);
+  assert.equal(buckets[11].end,now);
+  assert.equal(current.gross,21);
+  assert.equal(previous.gross,57);
+  assert.ok(buckets.every(b=>b.orders===1));
+  assert.ok(shopComparison([],new Map(),now).buckets.every(b=>!b.orders&&!b.gross));
+});

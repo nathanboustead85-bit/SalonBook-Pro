@@ -102,9 +102,13 @@ main button:disabled{color:#465f5e;background:#e2eeec}
 #comparison .change{display:grid;grid-template-columns:1fr auto;gap:3px 12px;border-bottom:1px solid #d5e7e5;padding:10px 0}
 #comparison small{grid-column:1/-1;font-size:14px;color:#395b60}
 #comparison .trend{margin-top:14px}
-#comparison meter{width:100%;height:16px;display:block}
-#comparison meter::-webkit-meter-optimum-value{background:#00776f}
-#comparison meter.prior::-webkit-meter-optimum-value{background:#6b8393}
+#shopTrend{background:#f3fbfa;border:1px solid #cbe4e1;border-radius:14px;padding:14px;margin:12px 0}
+#shopTrend .series{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:12px}
+#shopTrend article{background:white;border:1px solid #d4eae7;border-radius:10px;padding:10px;overflow-wrap:anywhere}
+#shopTrend small{display:block;margin-top:5px}
+#shopTrend meter,#comparison meter{width:100%;height:16px;display:block}
+#shopTrend meter::-webkit-meter-optimum-value,#comparison meter::-webkit-meter-optimum-value{background:#00776f}
+#shopTrend meter.prior::-webkit-meter-optimum-value,#comparison meter.prior::-webkit-meter-optimum-value{background:#6b8393}
 @media(max-width:490px){#comparison .change{grid-template-columns:1fr}#comparison{padding:12px}}
 #appointmentActivity summary{padding:12px 0;font-weight:700;color:#005550;cursor:pointer}
 #appointmentActivity select{display:block;width:100%;min-height:44px;margin:8px 0}
@@ -480,6 +484,41 @@ function renderInventory(shop){
     const money=n=>(n/100).toLocaleString('en-GB',{style:'currency',currency:'GBP'});
     const add=(tag,text)=>{const node=document.createElement(tag);node.textContent=text;comparison.append(node);};
     add('h4','Last 30 days vs previous 30 days');
+    const rows=[['Practice Shop metric','Current GBP','Previous GBP','Change GBP','Change %']];
+    const buckets=periods.buckets;
+    if(buckets?.length===12){
+      const chart=document.createElement('section');
+      chart.id='shopTrend';
+      const label=document.createElement('label'),select=document.createElement('select');
+      label.textContent='Five-day trends';
+      select.add(new Option('Gross sales','gross'));
+      select.add(new Option('Fulfilled orders','orders'));
+      label.append(select);
+      const grid=document.createElement('div');
+      grid.className='series';
+      grid.setAttribute('aria-live','polite');
+      const date=new Intl.DateTimeFormat('en-GB',{day:'numeric',month:'short',timeZone:'Europe/London'});
+      const render=()=>{
+        grid.replaceChildren();
+        const key=select.value,max=Math.max(1,...buckets.map(b=>b[key]));
+        for(let i=6;i<12;i++){
+          const card=document.createElement('article');
+          for(const j of [i,i-6]){
+            const bucket=buckets[j],value=bucket[key];
+            const caption=document.createElement('small'),bar=document.createElement('meter');
+            caption.textContent=(j===i?'Now':'Prior')+' · to '+date.format(bucket.end)+' · '+
+              (key==='gross'?money(value):value+(value===1?' order':' orders'));
+            bar.max=max;bar.value=value;
+            bar.setAttribute('aria-label',caption.textContent);
+            if(j!==i)bar.className='prior';
+            card.append(caption,bar);
+          }
+          grid.append(card);
+        }
+      };
+      select.onchange=render;render();
+      chart.append(label,grid);comparison.append(chart);
+    }
     add('p','Matched statements · '+current.matched+' of '+current.orders+' now · '+previous.matched+' of '+previous.orders+' previously');
     for(const [key,label] of [['gross','Gross sales'],['refunds','Refunds'],['net','Sales after refunds'],['profit','Adjusted gross profit']]){
       const a=current[key],b=previous[key];
@@ -488,7 +527,21 @@ function renderInventory(shop){
         'Change '+(a>b?'+':'')+money(a-b):'';
       add('strong',label);
       add('p',value(a,current)+' now · '+value(b,previous)+' previously');
-      if(delta)add('p',delta);
+      const pct=delta&&b>0?Number((100*(a-b)/b).toFixed(1)):null;
+      if(delta)add('p',delta+(pct===null?'':' · '+(pct>0?'+':'')+pct+'%'));
+      const amount=(n,p)=>!p.orders?'No orders':n==null?'Unavailable':n/100;
+      rows.push([label,amount(a,current),amount(b,previous),delta?(a-b)/100:'',pct??'']);
+    }
+    if(buckets?.length===12){
+      rows.push([],['Period','Matched statements','Fulfilled orders'],['Current',current.matched,current.orders],
+        ['Previous',previous.matched,previous.orders],[],
+        ['Period','Five-day window ending UTC','Gross sales GBP','Fulfilled orders']);
+      buckets.forEach((b,i)=>rows.push([i<6?'Previous':'Current',new Date(b.end).toISOString(),b.gross/100,b.orders]));
+      const download=document.createElement('button');
+      download.type='button';download.textContent='Download Shop CSV';
+      download.setAttribute('aria-label','Download Shop CSV');
+      download.onclick=()=>downloadReport(rows,'boustio-practice-shop-'+new Date(buckets[11].end).toISOString().slice(0,10)+'.csv');
+      comparison.append(download);
     }
     add('p','Refunds follow the original fulfilment date. Profit credits returned stock at checkout cost and excludes fees and overheads. Unmatched statements, uncertain refund allocations or missing costs can leave figures unavailable.');
   }
@@ -1699,7 +1752,10 @@ function renderReport(data){
   for(const item of data.items)rows.push([item.name,item.units,decimal(item.sales),decimal(item.cost),decimal(item.profit),margin(item)??'']);
   rows.push([],['Date','Shop sales GBP','Manual receipts GBP']);
   for(const day of data.days)rows.push([day.day,decimal(day.sales),decimal(day.receipts)]);
-  $('financeDownload').onclick=()=>{
+  $('financeDownload').onclick=()=>downloadReport(rows,'boustio-practice-'+(data.from||'start')+'-'+(data.to||'latest')+'.csv');
+  $('financeBody').hidden=false;
+}
+function downloadReport(rows,filename){
     const quote=value=>{
       if(typeof value==='number')return String(value);
       const text=String(value).replace(/[\r\n\t]/g,' ');
@@ -1708,10 +1764,8 @@ function renderReport(data){
     };
     const file=new Blob(['\uFEFF'+rows.map(row=>row.map(quote).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'});
     const link=document.createElement('a');
-    link.download='boustio-practice-'+(data.from||'start')+'-'+(data.to||'latest')+'.csv';
+    link.download=filename;
     link.href=URL.createObjectURL(file);link.click();setTimeout(()=>URL.revokeObjectURL(link.href),1000);
-  };
-  $('financeBody').hidden=false;
 }
 $('financeForm').oninput=clearReport;
 $('financeForm').onsubmit=async event=>{

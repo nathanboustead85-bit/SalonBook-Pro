@@ -335,7 +335,8 @@ def premium_controls(browser, width, height):
                 collectionTitle="Salon favourites", recentOrders=[dict(id="b"*64,status="fulfilled",method="delivery",total=900,resolvedAt=1797000900000)], pending=[dict(id="c"*64,method="delivery",preparingAt=1797000300000,total=1200,lines=[dict(name="Practice shampoo",quantity=1)])], products=[dict(id="care", name="Practice shampoo", price=1200, stock=2, visible=True),
                     dict(id="oil", name="Test oil", price=900, stock=4, visible=True),
                     dict(id="tin", name="Test tin", price=600, stock=1, visible=True)],
-                comparison=dict(current=dict(orders=5,matched=5,gross=12500,refunds=1250,net=11250,profit=None),
+                comparison=dict(buckets=[dict(end=1797000000000-(11-i)*432000000,gross=n*2500,orders=n)
+                                         for i,n in enumerate([0,1,0,1,2,0,1,0,1,1,0,2])],current=dict(orders=5,matched=5,gross=12500,refunds=1250,net=11250,profit=None),
                                 previous=dict(orders=4,matched=4,gross=10000,refunds=0,net=10000,profit=4000)),
                 analytics=dict(count=5,sales=12500,timed=4,minutes=38,rows=[
                     dict(name="Practice shampoo",sales=10000,profit=4500),dict(name="Test oil",sales=2500,profit=None)]),
@@ -603,6 +604,23 @@ def premium_controls(browser, width, height):
     for value in ["£112.50 now","Change +£12.50","Unavailable now · £40.00 previously","5 of 5"]:
         expect(page.locator("#shopComparison")).to_contain_text(value)
     layout(page,width)
+    expect(page.locator("#shopComparison")).to_contain_text("Change +£25.00 · +25%")
+    expect(page.locator("#shopComparison")).not_to_contain_text("Infinity")
+    expect(page.locator("#shopTrend meter")).to_have_count(12)
+    expect(page.locator("#shopTrend")).to_contain_text("£50.00")
+    page.locator("#shopTrend").screenshot(path=out / f"shop-trend-{width}.png")
+    selector=page.get_by_label("Five-day trends")
+    selector.select_option("orders")
+    expect(page.locator("#shopTrend")).to_contain_text("2 orders")
+    layout(page,width)
+    selector.select_option("gross")
+    with page.expect_download() as saved:
+        page.get_by_text("Download Shop CSV",exact=True).click()
+    shop_csv=saved.value.path().read_text()
+    assert '"Gross sales",125,100,25,25' in shop_csv
+    assert '"Refunds",12.5,0,12.5,""' in shop_csv
+    assert '"Adjusted gross profit","Unavailable",40,"",""' in shop_csv
+    assert shop_csv.count("Z\",")==12 and "@" not in shop_csv
     page.locator("#shopComparison").screenshot(path=out / f"shop-comparison-{width}.png")
     page.locator("#stockTrends").screenshot(path=out / f"shop-analytics-{width}.png")
     for value in ["Best seller","Sell-through 80%","Suggested restock · 4 units","No net sales"]:
