@@ -28,7 +28,8 @@ jobs:
             for (const k of ['sub','repository','repository_id','repository_owner_id','ref','environment','event_name','workflow_ref']) core.info(k+': '+JSON.stringify(c[k]));
             const expected={repository_id:'1438383994',repository_owner_id:'346351662',ref:'refs/heads/boustio-release-integration',environment:'boustio-staging',event_name:'workflow_dispatch',workflow_ref:'nathanboustead85-bit/SalonBook-Pro/.github/workflows/staging-runtime-iam-probe.yml@refs/heads/boustio-release-integration'};
             for(const [k,v] of Object.entries(expected)) if(c[k]!==v) throw Error('Unexpected identity claim: '+k);
-      - uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed
+      - id: calendar_auth
+        uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed
         with:
           workload_identity_provider: projects/1035453677284/locations/global/workloadIdentityPools/boustio-github-staging/providers/github-actions
           project_id: boustio-staging
@@ -53,6 +54,9 @@ jobs:
           gcloud projects get-ancestors boustio-staging --format='table(type,id)'
       - name: Verify effective calendar permissions using read-only Policy Troubleshooter
         id: effective
+        env:
+          REVIEWER_AUTH_OUTCOME: ${{ steps.calendar_auth.outcome }}
+          REVIEWER_TOKEN: ${{ steps.calendar_auth.outputs.auth_token }}
         if: always() && steps.ancestry.outcome != 'skipped' && steps.ancestry.outcome != 'cancelled'
         run: |
           set -euo pipefail
@@ -73,17 +77,7 @@ jobs:
           }
           check firebaseauth.users.get CAN_ACCESS
           check firebaseauth.users.update CANNOT_ACCESS
-          for database in boustio-synthetic '(default)'; do
-            resource="//firestore.googleapis.com/projects/boustio-staging/databases/$database"
-            echo "Evaluating database resource: $resource"
-            expected=CANNOT_ACCESS
-            if [[ "$database" == boustio-synthetic ]]; then expected=CAN_ACCESS; fi
-            check datastore.entities.get "$expected"
-            check datastore.entities.list "$expected"
-            check datastore.entities.create CANNOT_ACCESS
-            check datastore.entities.update CANNOT_ACCESS
-            check datastore.entities.delete CANNOT_ACCESS
-          done
+          python3 -I security/staging_iam_review.py --calendar || failed=1
           echo 'Policy evaluation only. Unsupported resources or incomplete visibility remain unverified; no data operations performed.'
           exit "$failed"
       - name: Enforce verification completeness

@@ -11,7 +11,7 @@ ROOT = Path(__file__).resolve().parents[1]
 def decision(url, body):
     assert url == review.TROUBLESHOOT
     q = body["accessTuple"]
-    granted = q["fullResourceName"].endswith("/boustio-synthetic") and q["permission"] in (
+    granted = q["conditionContext"]["resource"]["name"].endswith("/boustio-synthetic") and q["permission"] in (
         "datastore.entities.create", "datastore.entities.update",
         "datastore.entities.get", "datastore.databases.get")
     return 200, {"accessTuple": copy.deepcopy(q),
@@ -28,7 +28,7 @@ class Review(unittest.TestCase):
         self.assertEqual(len(rows), 12)
         for db in ("boustio-synthetic", "(default)"):
             name = "projects/boustio-staging/databases/" + db
-            subset = [r for r in rows if r["fullResourceName"] == "//firestore.googleapis.com/" + name]
+            subset = [r for r in rows if r["conditionContext"]["resource"]["name"] == name]
             self.assertEqual(len(subset), 6)
             self.assertEqual({r["permission"] for r in subset if r["expected"] == "CAN_ACCESS"},
                              set(plan["proposedPermissions"]) if db == "boustio-synthetic" else set())
@@ -36,6 +36,7 @@ class Review(unittest.TestCase):
                 self.assertEqual(sum(r["permission"] == "datastore.entities." + action for r in subset), 1)
             for r in subset:
                 self.assertEqual(r["outcome"], "MATCH")
+                self.assertEqual(r["fullResourceName"], "//cloudresourcemanager.googleapis.com/projects/boustio-staging")
                 self.assertEqual(r["principal"], plan["identity"])
                 self.assertEqual(r["conditionContext"]["resource"], {
                     "name": name, "service": "firestore.googleapis.com", "type": "firestore.googleapis.com/Database"})
@@ -83,7 +84,8 @@ class Review(unittest.TestCase):
                 "request": {"payload": "DO_NOT_EXPORT"}, "status": {"code": 7}}}]}
         report = review.audit(logs, "start", "end")
         self.assertEqual(calls[0]["resourceNames"], ["projects/boustio-staging"])
-        self.assertIn("iam.serviceAccounts.signBlob", calls[0]["filter"])
+        self.assertIn('protoPayload.serviceName="iamcredentials.googleapis.com"', calls[0]["filter"])
+        self.assertIn('protoPayload.methodName="SignBlob"', calls[0]["filter"])
         self.assertNotIn("DO_NOT_EXPORT", json.dumps(report))
         event = report["events"][0]
         self.assertTrue(event["adminCaller"])
@@ -134,3 +136,57 @@ class Review(unittest.TestCase):
                 self.assertTrue(all(row["outcome"] == "UNVERIFIED" for row in report["checks"]))
                 self.assertEqual(report["signBlob"]["coverage"], "UNVERIFIED")
                 self.assertNotIn("discard", json.dumps(report))
+
+    def test_static_visibility(self):
+        role = "projects/boustio-staging/roles/writer"
+        grant = {"members": ["serviceAccount:" + review.WRITER], "role": role,
+                 "condition": {"expression": review.CEL}}
+        policy = {"etag": "fixture", "version": 3, "bindings": [grant],
+                  "auditConfigs": [{"service": "iam.googleapis.com",
+                                    "auditLogConfigs": [{"logType": "DATA_READ"}]}]}
+        permissions = list(review.EXPECTED)
+
+        def fixture(url, body):
+            self.assertTrue(review.readonly(url, body))
+            if url == review.ANCESTRY:
+                return 200, {"ancestor": [{"resourceId": {"type": "project", "id": review.PROJECT}},
+                                          {"resourceId": {"type": "folder", "id": "123"}}]}
+            if url == review.LOG_ACCESS:
+                return 200, {"permissions": [review.PRIVATE[0]]}
+            if url.endswith("denypolicies"):
+                return 200, {"policies": [{}]} if "folders" in url else {}
+            if url.endswith("getIamPolicy"):
+                self.assertEqual(body["options"]["requestedPolicyVersion"], 3)
+                return 200, policy
+            self.assertTrue(url.endswith(role))
+            return 200, {"name": role, "includedPermissions": permissions}
+
+        result = review.static_review(fixture)
+        self.assertTrue(result["unexemptedDataReadObserved"])
+        self.assertEqual(result["loggingAccess"], "UNVERIFIED")
+        project, folder = result["scopes"]
+        self.assertEqual(project["writerBinding"], "MATCH")
+        self.assertEqual(folder["writerBinding"], "REVIEW_REQUIRED")
+        self.assertEqual(folder["denyReview"], "REVIEW_REQUIRED")
+        permissions.append("datastore.entities.delete")
+        self.assertEqual(review.static_review(fixture)["scopes"][0]["writerBinding"], "MISMATCH")
+        permissions.pop()
+        grant.pop("condition")
+        self.assertEqual(review.static_review(fixture)["scopes"][0]["unconditional"], 1)
+        grant["condition"] = {"expression": review.CEL.replace(review.SYNTHETIC, "(default)")}
+        self.assertEqual(review.static_review(fixture)["scopes"][0]["writerBinding"], "MISMATCH")
+        policy["bindings"].append(grant)
+        self.assertEqual(review.static_review(fixture)["scopes"][0]["writerBinding"], "MISMATCH")
+        self.assertFalse(review.readonly(review.CRM + "/v3/projects/boustio-staging:setIamPolicy", {}))
+
+    def test_calendar_and_context_evidence(self):
+        rows = review.evaluate(lambda *_: (403, {}), calendar=True)
+        self.assertEqual(len(rows), 10)
+        self.assertEqual({r["fullResourceName"] for r in rows}, {review.FULL})
+        self.assertEqual(sum(r["expected"] == "CAN_ACCESS" for r in rows), 2)
+
+        def missing_context(url, body):
+            code, response = decision(url, body)
+            del response["accessTuple"]["conditionContext"]
+            return code, response
+        self.assertTrue(all(r["outcome"] == "UNVERIFIED" for r in review.verify(missing_context)))

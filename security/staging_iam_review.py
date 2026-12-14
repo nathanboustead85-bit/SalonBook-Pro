@@ -31,15 +31,115 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
+CRM = "https://cloudresourcemanager.googleapis.com"
+ROOT = "projects/" + PROJECT
+FULL = "//cloudresourcemanager.googleapis.com/" + ROOT
+IAM = "https://iam.googleapis.com"
+ANCESTRY = CRM + "/v1/" + ROOT + ":getAncestry"
+LOG_ACCESS = CRM + "/v1/" + ROOT + ":testIamPermissions"
+PRIVATE = ["logging.logEntries.list", "logging.privateLogEntries.list"]
+CEL = ('resource.type == "firestore.googleapis.com/Database" && '
+       'resource.name == "projects/boustio-staging/databases/boustio-synthetic"')
+EXPECTED = {"datastore.entities.create", "datastore.entities.update",
+            "datastore.entities.get", "datastore.databases.get"}
+
+
+def readonly(url, body):
+    if url in (TROUBLESHOOT, LOGS, ANCESTRY, LOG_ACCESS):
+        return body is not None
+    if body is None:
+        return bool(re.fullmatch(re.escape(IAM) + r"/v1/projects/boustio-staging/roles/[A-Za-z0-9_.]+", url)
+                    or re.fullmatch(re.escape(IAM) + r"/v2/policies/cloudresourcemanager.googleapis.com%2F"
+                                    r"(projects|folders|organizations)%2F[0-9]+/denypolicies", url))
+    return bool(re.fullmatch(re.escape(CRM) + r"/v3/(projects/boustio-staging|folders/[0-9]+|organizations/[0-9]+):getIamPolicy", url))
+
+
+def inspect_scope(post, scope, number):
+    code, policy = post(CRM + "/v3/" + scope + ":getIamPolicy", {"options": {"requestedPolicyVersion": 3}})
+    attachment = scope.split("/")[0] + "%2F" + number
+    dc, deny = post(IAM + "/v2/policies/cloudresourcemanager.googleapis.com%2F" + attachment + "/denypolicies", None)
+    result = {"scope": scope, "policyStatus": code, "denyStatus": dc, "denyReview": "UNVERIFIED",
+              "writerBinding": "UNVERIFIED", "auditConfigs": "UNVERIFIED"}
+    if dc == 200 and "error" not in deny and isinstance(deny.get("policies", []), list):
+        result["denyReview"] = "REVIEW_REQUIRED" if deny.get("policies") or deny.get("nextPageToken") else "NONE_LISTED"
+    if code != 200 or "error" in policy or not policy.get("etag"):
+        return result
+    bindings = policy.get("bindings", [])
+    if not isinstance(bindings, list) or any(not isinstance(field(b, "members"), list) for b in bindings):
+        return result
+    direct = [b for b in bindings if "serviceAccount:" + WRITER in b["members"]]
+    broad = [b for b in bindings if set(b["members"]) & {"allUsers", "allAuthenticatedUsers"}]
+    result.update(directBindings=len(direct), publicBindings=len(broad),
+                  unconditional=sum(not field(b.get("condition"), "expression") for b in direct + broad),
+                  groupBindings=sum(any(m.startswith(("group:", "principalSet:", "domain:"))
+                                        for m in b["members"]) for b in bindings))
+    configs = policy.get("auditConfigs", [])
+    if isinstance(configs, list):
+        result["auditConfigs"] = {service: [
+            {"type": state(log.get("logType")), "exemptions": len(log.get("exemptedMembers", []))}
+            for config in configs if field(config, "service") == service
+            for log in config.get("auditLogConfigs", []) if isinstance(log, dict)]
+            for service in ("iam.googleapis.com", "iamcredentials.googleapis.com", "allServices")}
+    if scope != ROOT:
+        result["writerBinding"] = "REVIEW_REQUIRED" if direct or broad else "NONE_DIRECT"
+        return result
+    if len(direct) != 1 or broad:
+        result["writerBinding"] = "MISMATCH"
+        return result
+    binding = direct[0]
+    result["exactSyntheticOnly"] = field(binding.get("condition"), "expression") == CEL
+    role = binding.get("role", "")
+    if not re.fullmatch(r"projects/boustio-staging/roles/[A-Za-z0-9_.]+", role):
+        result["writerBinding"] = "MISMATCH"
+        return result
+    rc, definition = post(IAM + "/v1/" + role, None)
+    result["roleStatus"] = rc
+    if rc == 200 and definition.get("name") == role and "includedPermissions" in definition:
+        actual = set(definition["includedPermissions"])
+        result["missing"] = sorted(EXPECTED - actual)
+        result["extraCount"] = len(actual - EXPECTED)
+        exact = (actual == EXPECTED and not definition.get("deleted") and
+                 definition.get("stage") != "DISABLED" and result["exactSyntheticOnly"])
+        result["writerBinding"] = "MATCH" if exact else "MISMATCH"
+    return result
+
+
+def static_review(post):
+    code, ancestry = post(ANCESTRY, {})
+    scopes = [inspect_scope(post, ROOT, "1035453677284")]
+    ancestors = ancestry.get("ancestor", []) if code == 200 else []
+    for item in ancestors:
+        resource = field(item, "resourceId")
+        kind, number = field(resource, "type"), field(resource, "id")
+        if kind in ("folder", "organization") and isinstance(number, str) and number.isdigit():
+            scopes.append(inspect_scope(post, kind + "s/" + number, number))
+    status, access = post(LOG_ACCESS, {"permissions": PRIVATE})
+    visible = access.get("permissions", []) if status == 200 else []
+    ancestry_complete = (bool(ancestors) and len(ancestors) == len(scopes)
+                         and any(field(field(a, "resourceId"), "type") == "project" and
+                                 field(field(a, "resourceId"), "id") in (PROJECT, "1035453677284")
+                                 for a in ancestors))
+    audit_visible = any(
+        log["type"] == "DATA_READ" and log["exemptions"] == 0
+        for scope in scopes if isinstance(scope["auditConfigs"], dict)
+        for service in ("iam.googleapis.com", "allServices")
+        for log in scope["auditConfigs"][service])
+    return {"hierarchyReturned": ancestry_complete, "unexemptedDataReadObserved": audit_visible,
+            "ancestryStatus": code, "scopes": scopes, "loggingAccessStatus": status,
+            "loggingPermissionsObserved": [p for p in PRIVATE if p in visible],
+            "loggingAccess": "OBSERVED" if status == 200 and set(PRIVATE) <= set(visible) else "UNVERIFIED",
+            "indirectAccessAndBoundaries": "INDEPENDENT_REVIEW_REQUIRED", "databaseIsolation": "UNVERIFIED"}
+
+
 def client(token):
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
 
     def post(url, body):
         if not token:
             return "NO_REVIEWER_CREDENTIAL", {}
-        if url not in (TROUBLESHOOT, LOGS):
+        if not readonly(url, body):
             raise ValueError("Unexpected endpoint")
-        request = urllib.request.Request(url, json.dumps(body).encode(), {
+        request = urllib.request.Request(url, None if body is None else json.dumps(body).encode(), {
             "Authorization": "Bearer " + token, "Content-Type": "application/json"})
         try:
             with opener.open(request, timeout=15) as response:
@@ -60,7 +160,7 @@ def matrix(at):
         for permission in PERMISSIONS:
             allowed = db == SYNTHETIC and permission not in (
                 "datastore.entities.delete", "datastore.entities.list")
-            yield {"principal": WRITER, "fullResourceName": "//firestore.googleapis.com/" + name,
+            yield {"principal": WRITER, "fullResourceName": FULL,
                    "permission": permission, "conditionContext": {
                        "resource": resource, "request": {"receiveTime": at}}}, (
                        "CAN_ACCESS" if allowed else "CANNOT_ACCESS")
@@ -74,9 +174,16 @@ def state(value):
     return value if isinstance(value, str) and re.fullmatch("[A-Z_]{1,80}", value) else "MISSING"
 
 
-def evaluate(post, attempt=1):
+def evaluate(post, attempt=1, calendar=False):
     results = []
     for query, expected in matrix(utc()):
+        if calendar:
+            if query["permission"] == "datastore.databases.get":
+                continue
+            query["principal"] = "boustio-staging-calendar" + DOMAIN
+            synthetic = query["conditionContext"]["resource"]["name"].endswith("/" + SYNTHETIC)
+            read = query["permission"] in ("datastore.entities.get", "datastore.entities.list")
+            expected = "CAN_ACCESS" if synthetic and read else "CANNOT_ACCESS"
         code, reply = post(TROUBLESHOOT, {"accessTuple": query})
         actual = state(reply.get("overallAccessState"))
         allow = state(field(reply.get("allowPolicyExplanation"), "allowAccessState"))
@@ -118,9 +225,8 @@ def audit(post, start, end):
     query = {"resourceNames": ["projects/" + PROJECT], "pageSize": 200,
              "orderBy": "timestamp desc", "filter":
              f'timestamp >= "{start}" AND timestamp < "{end}" AND '
-             'protoPayload.serviceName=("iamcredentials.googleapis.com" OR "iam.googleapis.com") AND '
-             '(protoPayload.methodName=~"(?i)(^|[.])signblob$" OR '
-             'protoPayload.authorizationInfo.permission="iam.serviceAccounts.signBlob")'}
+             'protoPayload.serviceName="iamcredentials.googleapis.com" AND '
+             'protoPayload.methodName="SignBlob"'}
     report = {"from": start, "until": end, "admin": ADMIN, "events": [],
               "coverage": "UNVERIFIED", "dependencyReview": "REQUIRED"}
     seen = set()
@@ -132,6 +238,8 @@ def audit(post, start, end):
             break
         for entry in entries:
             payload = field(entry, "protoPayload") or {}
+            if not payload or not field(entry, "timestamp"):
+                return report
             auth = field(payload, "authenticationInfo") or {}
             caller = identity(field(auth, "principalEmail") or field(auth, "principalSubject"))
             target = identity(field(payload, "resourceName"))
@@ -164,6 +272,7 @@ def audit(post, start, end):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--recent-condition-change", action="store_true")
+    parser.add_argument("--calendar", action="store_true")
     args = parser.parse_args()
     token = os.environ.pop("REVIEWER_TOKEN", "")
     if not token and not os.environ.get("GITHUB_ACTIONS"):
@@ -179,18 +288,33 @@ def main():
         elif not token:
             auth = "MISSING_AUTH_OUTPUT"
     post = client(token)
+    if args.calendar:
+        rows = evaluate(post, calendar=True)
+        print(json.dumps({"calendarContextChecks": rows, "databaseIsolation": "UNVERIFIED"}, indent=2))
+        return 0 if len(rows) == 10 and all(r["outcome"] == "MATCH" for r in rows) else 1
     rows = verify(post, args.recent_condition_change)
+    checks = static_review(post)
     end = utc()
     start = (dt.datetime.fromisoformat(end.replace("Z", "+00:00")) -
              dt.timedelta(days=90)).isoformat().replace("+00:00", "Z")
     signing = audit(post, start, end)
     evidence = {"case": "10480510", "project": PROJECT, "revision": os.getenv("GITHUB_SHA"),
                 "run": os.getenv("GITHUB_RUN_ID"), "attempt": os.getenv("GITHUB_RUN_ATTEMPT"),
-                "reviewerCredential": auth, "checks": rows, "signBlob": signing, "activationApproved": False}
+                "staticReview": checks, "reviewerCredential": auth, "checks": rows, "signBlob": signing, "activationApproved": False}
     print(json.dumps(evidence, indent=2))
     last = rows[-2*len(PERMISSIONS):]
-    return 0 if (all(r["outcome"] == "MATCH" for r in last)
-                 and signing["coverage"] == "VISIBLE_PAGES_ONLY") else 1
+    scopes = checks["scopes"]
+    return 0 if (checks["hierarchyReturned"] and checks["unexemptedDataReadObserved"]
+                 and checks["loggingAccess"] == "OBSERVED"
+                 and scopes[0]["writerBinding"] == "MATCH"
+                 and all(scope["denyReview"] == "NONE_LISTED" for scope in scopes)
+                 and all(scope["writerBinding"] == "NONE_DIRECT" for scope in scopes[1:])
+                 and len(last) == 12 and all(r["outcome"] == "MATCH" for r in last)
+                 and signing["coverage"] == "VISIBLE_PAGES_ONLY"
+                 and any(e["adminCaller"] or e["adminDelegate"] for e in signing["events"])
+                 and all(e["timestamp"] and e["statusCode"] is not None
+                         and "UNRESOLVED" not in (e["caller"], e["target"])
+                         for e in signing["events"])) else 1
 
 
 if __name__ == "__main__":

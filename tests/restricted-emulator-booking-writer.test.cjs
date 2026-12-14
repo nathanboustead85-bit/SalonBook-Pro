@@ -128,3 +128,26 @@ test("25, 50, 100, 250, 500 and 1000 concurrent requests across independent busi
  }
 
 });
+
+test("10480510 isolated probe lifecycle and conditional cleanup",async()=>{
+  // The Admin emulator bypasses IAM. Test containment and version preconditions only.
+  const {randomUUID}=require("node:crypto");
+  const id=randomUUID();
+  const synthetic=getFirestore(app,"boustio-synthetic");
+  const ref=synthetic.collection("iamProbeFixtures").doc(id);
+  const cleanup=async version=>ref.delete({lastUpdateTime:version});
+  const created=await ref.create({id,stage:1});
+  let owned=created.writeTime;
+  try{
+    await a.rejects(ref.create({id,stage:1}),e=>e.code===6);
+    const updated=await ref.update({stage:2},{lastUpdateTime:owned});
+    owned=updated.writeTime;
+    a.equal((await ref.get()).get("stage"),2);
+    // A cleanup operator must never delete an intervening version.
+    if(!owned.isEqual(created.writeTime))
+      await a.rejects(cleanup(created.writeTime),e=>e.code===9);
+  }finally{
+    await cleanup(owned);
+  }
+  a.equal((await ref.get()).exists,false);
+});
