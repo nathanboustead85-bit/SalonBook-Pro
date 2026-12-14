@@ -280,11 +280,12 @@ function receiptCard(order,name,idToken,current){
   lines.push('No payment collected · Simulation only')
   card.append(element('strong','Boustio Shop'))
   for(const line of lines)card.append(element('p',line))
+  let progress=[]
   const save=element('button','Download receipt')
   save.onclick=()=>{
     const a=document.createElement('a')
     a.download='boustio-'+order.id+'.txt'
-    a.href=URL.createObjectURL(new Blob([lines.join('\\n')],{type:'text/plain;charset=utf-8'}))
+    a.href=URL.createObjectURL(new Blob([lines.concat(progress).join('\\n')],{type:'text/plain;charset=utf-8'}))
     a.click()
     setTimeout(()=>URL.revokeObjectURL(a.href),1000)
   }
@@ -292,6 +293,7 @@ function receiptCard(order,name,idToken,current){
   print.onclick=()=>{
     const copy=card.cloneNode(true)
     copy.querySelectorAll('button,.returnCase').forEach(button=>button.remove())
+    for(const line of progress)copy.append(element('p',line))
     copy.id='shopPrint'
     document.body.append(copy)
     try{window.print()}finally{copy.remove()}
@@ -303,12 +305,31 @@ function receiptCard(order,name,idToken,current){
     panel.setAttribute('aria-live','polite')
     card.append(panel)
     const show=item=>{
-      panel.replaceChildren(element('strong',item.kind==='return'?'Return request':'Refund request'),
-        element('p','Requested · '+date(item.requestedAt)))
+      const amount=item.amount??order.total
+      const attempt=item.refundAttempt??1
+      const events=[['Requested',item.requestedAt]]
+      if(item.reviewedAt)events.push([item.status==='approved'?'Approved':'Declined',item.reviewedAt])
+      if(item.queuedAt)events.push(['First refund queued',item.queuedAt])
+      let state={requested:'Awaiting review',declined:'Request declined',approved:'Approved'}[item.status]||'Under review'
+      if(item.queuedAt){
+        const outcome={failed:'Refund failed',cancelled:'Refund cancelled',confirmed:'Refund confirmed'}[item.refundStatus]
+        if(outcome&&item.refundAt)events.push([outcome+' · Attempt '+attempt,item.refundAt])
+        if(item.retryRequestedAt){
+          events.push(['Retry requested',item.retryRequestedAt])
+          state='Retry awaiting verification'
+        }else if(item.refundStatus==='confirmed'){
+          const matches=payment?.history?.filter(e=>e.at===item.refundAt&&e.amountMinor===amount)
+          state=matches?.length===1&&payment.refunded>=amount?'Refund reconciled':'Awaiting statement match'
+        }else state=outcome||(item.refundStatus?'Under review':'Refund queued · Attempt '+attempt)
+      }
+      const heading=(item.kind==='return'?'Return request':'Refund request')+' · '+pounds(amount)
+      const timeline=element('ol','')
+      for(const [label,at] of events)timeline.append(element('li',label+' · '+date(at)))
+      panel.classList.add('refundProgress')
+      panel.replaceChildren(element('strong',heading),element('b',state),timeline)
       if(item.selected)panel.append(element('p',item.reason+' · '+item.selected.map(l=>l.quantity+' × '+l.name).join(', ')+' · '+pounds(item.amount)))
-      if(item.queuedAt)panel.append(element('p','Simulated refund · '+(item.refundStatus||'queued')))
-      if(item.reviewedAt)panel.append(element('p',item.status+' · '+date(item.reviewedAt)))
-      panel.append(element('p','Practice review only. No refund issued here.'))
+      panel.append(element('small','Practice only · No real money moves.'))
+      progress=[heading,state,...Array.from(timeline.children,li=>li.textContent)]
     }
     if(order.returnCase)show(order.returnCase)
     else{

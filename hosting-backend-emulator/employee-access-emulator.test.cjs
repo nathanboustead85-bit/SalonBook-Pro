@@ -1145,6 +1145,11 @@ test('customer booking and employee calendar enforce independent identities and 
               assert.equal((await shop(owner,200,command)).retryRequested,true);
               assert.equal((await shop(owner,200,command)).retryRequested,true);
               assert.ok((await shop(owner,200)).returns.find(r=>r.id===id).retryRequestedAt);
+              const pendingRetry=(await shop(buyer,200,history)).history.find(o=>o.id===id);
+              assert.ok(pendingRetry.returnCase.retryRequestedAt);
+              assert.equal(pendingRetry.returnCase.refundStatus,'cancelled');
+              assert.equal(pendingRetry.returnCase.refundAttempt,2);
+              assert.equal((await shop(rival,200,history)).history.some(o=>o.id===id),false);
             }
             const next=await processQueuedRefund(...args);
             await assert.rejects(retryShopRefund(...args,attempt),/Retry unavailable/);
@@ -1186,6 +1191,10 @@ test('customer booking and employee calendar enforce independent identities and 
           assert.equal(final.returnCase.refundStatus,'confirmed');
           assert.equal(final.payment.refunded,1000);
           assert.equal(final.payment.history.length,1);
+          assert.equal(final.returnCase.refundAttempt,3);
+          assert.equal(final.returnCase.retryRequestedAt,undefined);
+          assert.deepEqual(final.payment.history[0],{at:final.returnCase.refundAt,amountMinor:1000});
+          assert.equal((await shop(rival,200,history)).history.some(o=>o.id===id),false);
           const returnsFor=async(who,business)=>(await request('manual-payments',who.token,200,
             {slug:business,action:'report',from:'',to:''})).settlements.returns;
           const activity=await returnsFor(owner,slug);

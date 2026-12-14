@@ -126,3 +126,11 @@ h3{font-size:15px}
 .returnCase label,.returnCase select,.returnCase input{min-width:0;max-width:100%;width:100%;box-sizing:border-box}
 .returnCase select,.returnCase input{padding:10px;border:1px solid #70afa6;border-radius:10px;background:white;color:#064f4c;font:inherit}
 .returnCase button:disabled{opacity:.55}
+
+#receipts section>p:nth-child(3){overflow-wrap:anywhere}
+#receipts .refundProgress{background:white;border:1px solid var(--line);padding:16px;color:var(--deep)}
+.refundProgress b{background:var(--mint);border-radius:10px;padding:8px 12px;justify-self:start}
+.refundProgress ol{list-style:none;margin:4px 0 0 6px;padding:0;border-left:2px solid #a8ded5}
+.refundProgress li{position:relative;padding:0 0 14px 16px;color:#254b49;font-size:14px}
+.refundProgress li:last-child{padding-bottom:0}
+.refundProgress li::before{content:"";position:absolute;left:-6px;top:5px;width:10px;height:10px;border-radius:50%;background:var(--teal)}
