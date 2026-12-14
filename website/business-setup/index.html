@@ -130,6 +130,7 @@ main button:disabled{color:#465f5e;background:#e2eeec}
 #smart h3{color:#005550;margin:0;font-size:21px}
 #smart p{margin:8px 0}
 #mapFields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 12px}
+#mappingHelp{padding:12px;background:#edfaf7;border-left:4px solid #00877d;border-radius:8px;overflow-wrap:anywhere}
 #mapFields label{min-width:0}
 #smart ol{padding-left:24px;max-height:300px;overflow:auto}
 #smart li{padding:8px;border-bottom:1px solid #d5e7e5}
@@ -170,6 +171,7 @@ main button:disabled{color:#465f5e;background:#e2eeec}
 <button id="templateFile">Download CSV template</button>
 <p>Use fictional numbers 07700 900000–900999 and synthetic notes only. After an interruption, reselect the same file and mapping, then check recovery.</p>
 <label>Practice file<input id="smartFile" type="file" accept=".csv,.tsv,.xlsx"></label>
+<p id="mappingHelp" role="status" hidden></p>
 <div id="mapFields"></div>
 <div id="dateChoice" hidden><label>Appointment date format<select id="importDateOrder">
 <option value="iso">ISO or Excel dates only</option>
@@ -1454,13 +1456,19 @@ function invalidateImport(){
 }
 function clearImport(keepFile=false){
   $('dateChoice').hidden=true;$('importDateOrder').value='iso';
-  invalidateImport();table=null;$('stageBox').hidden=true;$('stageNumber').replaceChildren();if(keepFile!==true)$('smartFile').value='';$('mapFields').replaceChildren();
+  invalidateImport();$('mappingHelp').hidden=true;$('mappingHelp').textContent='';table=null;$('stageBox').hidden=true;$('stageNumber').replaceChildren();if(keepFile!==true)$('smartFile').value='';$('mapFields').replaceChildren();
   $('smartRecover').hidden=true;$('smartPreview').hidden=true;$('smartClear').hidden=true;
 }
 $('smartClear').onclick=clearImport;
 function updateDateChoice(){
+  const fields=Array.from($('mapFields').querySelectorAll('select'));
+  const used=new Set(fields.filter(s=>Number(s.value)>=0&&s.value!=='').map(s=>s.value));
+  const review=fields.filter(s=>s.value==='').map(s=>s.parentElement.firstChild.textContent);
+  $('mappingHelp').hidden=false;
+  $('mappingHelp').textContent=review.length?'Choose a column or select Not mapped for '+review.join(', ')+'.'+(review.includes('Name')?' Use either a full name or separate names.':''):
+    used.size+' of '+table[0].length+' columns mapped. Review before preview. Unmapped columns stay out of the import.';
   const date=$('mapFields').querySelector('[data-field="date"]');
-  $('dateChoice').hidden=!date||date.value==='-1'||!$('stageBox').hidden;
+  $('dateChoice').hidden=!date||!date.value||date.value==='-1'||!$('stageBox').hidden;
 }
 $('importDateOrder').onchange=invalidateImport;
 $('mapFields').onchange=()=>{invalidateImport();updateDateChoice();};
@@ -1481,21 +1489,13 @@ $('smartFile').onchange=async()=>{
       }
       $('stageBox').hidden=false;
     }
-    const names=catalogMode()?{service:['Service','Treatment'],duration:['Duration','Minutes','Duration minutes'],price:['Price','Price GBP'],staff:['Staff','Professional','Employee']}:{name:['Name','Full name','Customer','Client name'],email:['Email','Email address','E-mail','Client email'],
-      first:['First name','Given name','First name (required)'],last:['Surname','Last name','Family name'],preferredName:['Preferred name','Nickname'],
-      phone:['Phone','Mobile','Telephone','Phone number','Mobile number','Mobile phone','Client phone'],notes:['Notes','Customer notes','Client notes','Note'],
-      date:['Date','Appointment date','Booking date','Visit date'],start:['Start','Start time','Time','Appointment time','Booking time'],service:['Service','Treatment'],
-      staff:['Staff','Professional','Employee']};
-    for(const [key,aliases] of Object.entries(names)){
+    for(const field of parser.columnSuggestions(table[0],catalogMode())){
       const label=document.createElement('label'),select=document.createElement('select');
-      label.textContent=aliases[0];select.dataset.field=key;
+      label.textContent=field.label;select.dataset.field=field.key;
+      if(field.review)select.append(new Option('Choose a column or skip',''));
       select.append(new Option('Not mapped','-1'));
-      const matches=[];
-      table[0].forEach((name,i)=>{
-        select.append(new Option((i+1)+' · '+name,String(i)));
-        if(aliases.some(a=>a.toLowerCase()===name.toLowerCase().replace(/[_\s]+/g,' ')))matches.push(i);
-      });
-      if(matches.length===1)select.value=String(matches[0]);
+      table[0].forEach((name,i)=>select.append(new Option((i+1)+' · '+name,String(i))));
+      if(field.matches.length===1&&!field.review)select.value=String(field.matches[0]);
       label.append(select);$('mapFields').append(label);
     }
     updateDateChoice();
@@ -1511,6 +1511,10 @@ async function sendImport(approve,recover=false){
   try{
     if(!approve){
       clearIssues();previewBatch=null;$('smartRows').replaceChildren();
+      if(Array.from($('mapFields').querySelectorAll('select')).some(s=>s.value==='')){
+        $('smartStatus').textContent='Resolve the column choices listed above before preview or recovery.';
+        return;
+      }
       const columns=Object.fromEntries(Array.from($('mapFields').querySelectorAll('select'),el=>[el.dataset.field,Number(el.value)]));
       const parser=await import('/business-setup/import.mjs');
       if(seq!==importGeneration)return;

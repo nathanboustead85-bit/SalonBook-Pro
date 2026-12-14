@@ -212,3 +212,36 @@ export function contactStage(rows,index){
   check(!contactIssues(rows).length)
   return rows.slice(index*250,index*250+250)
 }
+
+// Match complete labels only. Never infer a field from customer data.
+export function columnSuggestions(headers,catalogueMode=false){
+  const service=['Service','Treatment','Service name','Treatment name','Appointment service']
+  const staff=['Staff','Professional','Employee','Staff name','Staff member','Team member','Stylist','Therapist','Practitioner','Employee name','Assigned staff']
+  const fields=catalogueMode?{
+    service,duration:['Duration','Minutes','Duration minutes','Duration (mins)','Service duration (minutes)','Duration mins'],
+    price:['Price','Price GBP','Price (£)','Price (GBP)','Service price','Service price GBP'],staff
+  }:{
+    name:['Name','Full name','Customer','Client name','Customer name','Client full name','Customer full name'],
+    email:['Email','Email address','E-mail','Client email','Customer email','Client email address','Customer email address','E-mail address'],
+    first:['First name','Given name','First name (required)','Client first name','Customer first name'],
+    last:['Surname','Last name','Family name','Client surname','Client last name','Customer last name','Customer surname'],
+    preferredName:['Preferred name','Nickname','Client preferred name'],
+    phone:['Phone','Mobile','Telephone','Phone number','Mobile number','Mobile phone','Client phone','Client mobile','Customer mobile','Customer phone','Mobile phone number','Client phone number','Customer phone number'],
+    notes:['Notes','Customer notes','Client notes','Note'],
+    date:['Date','Appointment date','Booking date','Visit date','Appointment start date'],
+    start:['Start','Start time','Time','Appointment time','Booking time','Booking start time','Appointment start time'],
+    service,staff
+  }
+  const normal=value=>value.trim().replace(/([a-z])([A-Z])/g,'$1 $2').toLowerCase().replace(/[_\s-]+/g,' ')
+  const labels=headers.map(normal)
+  const suggestions=Object.entries(fields).map(([key,aliases])=>{
+    const allowed=new Set(aliases.map(normal))
+    const matches=labels.flatMap((label,i)=>allowed.has(label)?[i]:[])
+    return {key,label:aliases[0],matches,review:matches.length>1}
+  })
+  const has=key=>suggestions.some(s=>s.key===key&&s.matches.length)
+  if(has('name')&&(has('first')||has('last'))){
+    for(const s of suggestions)if(['name','first','last'].includes(s.key)&&s.matches.length)s.review=true
+  }
+  return suggestions
+}
