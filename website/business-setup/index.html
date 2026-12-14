@@ -176,6 +176,11 @@ main button:disabled{color:#465f5e;background:#e2eeec}
 #expenseCategories meter::-webkit-meter-optimum-value{background:#00756e}
 #expenseCategories meter::-moz-meter-bar{background:#00756e}
 #paymentChecks{padding:16px;border:1px solid #b4dfd9;border-radius:16px;background:#f5fcfa;color:#064f4c;margin:14px 0;overflow-wrap:anywhere}
+#paymentChecks .checkTools{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:10px}
+#paymentChecks .checkTools label{min-width:0;margin:0;font-weight:600}
+#paymentChecks .checkTools input,#paymentChecks .checkTools select{min-width:0;width:100%;box-sizing:border-box;min-height:46px;margin:5px 0 0;border:1px solid #9ccfc9;background:white;color:#064f4c;border-radius:10px;padding:10px;font:inherit;font-weight:400}
+#paymentChecks input[type=button]{background:#006c66;color:white;border:0;border-radius:10px;min-height:44px;max-width:100%;font:inherit;padding:10px 14px;cursor:pointer}
+#paymentChecks input:disabled{opacity:.65;cursor:default}
 #paymentChecks summary{cursor:pointer;font-weight:700;font-size:18px}
 #paymentChecks select,#paymentChecks button{box-sizing:border-box;width:100%;min-height:44px;border-radius:10px;color:#005550;background:white;border:1px solid #9ccfc9;padding:12px;text-align:left;font:inherit}
 #paymentChecks button{margin:6px 0;white-space:normal;cursor:pointer}
@@ -1429,20 +1434,43 @@ function renderReport(data){
     };
     add(panel,'summary','Payment checks ('+checks.length+')');
     add(panel,'p','One payment can need several checks. Opening a record leaves payment status unchanged.');
-    const filter=add(panel,'select','');
+    const tools=add(panel,'div','');
+    tools.className='checkTools';
+    const filter=add(add(tools,'label','Payment type'),'select','');
     filter.setAttribute('aria-label','Filter payment checks');
     filter.add(new Option('All checks',''));
     for(const group of new Set(checks.map(c=>c.group)))filter.add(new Option(group,group));
+    const reason=add(add(tools,'label','Reason'),'select','');
+    reason.setAttribute('aria-label','Reason');
+    reason.add(new Option('All reasons',''));
+    const reasons=new Map();
+    for(const c of checks)reasons.set(c.reason,(reasons.get(c.reason)||0)+1);
+    for(const [name,total] of reasons)reason.add(new Option(name+' ('+total+')',name));
+    const search=add(add(tools,'label','Payment reference'),'input','');
+    search.type='search';
+    search.spellcheck=false;
+    search.placeholder='Full or partial reference';
+    search.autocomplete='off';
     const count=add(panel,'p','');
     count.setAttribute('role','status');
+    const save=add(panel,'input','');
+    save.type='button';
+    save.value='Export visible checks';
+    save.setAttribute('aria-label',save.value);
     const list=add(panel,'div','');
     checks.sort((a,b)=>(a.day||'').localeCompare(b.day||''));
     rows.push([],['Payment checks'],['Type','Date','Reference','Reason']);
     for(const c of checks)rows.push([c.group,c.day||'',c.ref,c.reason]);
     function renderChecks(){
       list.replaceChildren();
-      for(const c of checks){
-        if(filter.value&&filter.value!==c.group)continue;
+      const query=search.value.trim().toLowerCase();
+      const visible=checks.filter(c=>(!filter.value||filter.value===c.group)&&
+        (!reason.value||reason.value===c.reason)&&String(c.ref??'').toLowerCase().includes(query));
+      save.disabled=!visible.length;
+      save.onclick=visible.length?()=>downloadReport([
+        ['Type','Date','Reference','Reason'],...visible.map(c=>[c.group,c.day||'',c.ref,c.reason])
+      ],'boustio-practice-payment-checks.csv'):null;
+      for(const c of visible){
         const button=add(list,'button','');
         button.type='button';
         add(button,'strong',c.group+' · '+c.ref);
@@ -1455,9 +1483,9 @@ function renderReport(data){
           c.target.scrollIntoView({block:'center'});
         };
       }
-      count.textContent='Showing '+list.childElementCount+' of '+checks.length+' checks · Oldest first';
+      count.textContent='Showing '+list.childElementCount+' of '+checks.length+' checks · Oldest first'+(visible.length?'':' · Clear a filter or try another reference.');
     }
-    filter.onchange=renderChecks;
+    filter.onchange=reason.onchange=search.oninput=renderChecks;
     renderChecks();
     $('financeLines').prepend(panel);
   }
