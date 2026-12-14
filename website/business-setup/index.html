@@ -11,6 +11,15 @@
 #stockAlert{background:#e3f7f2;color:#004f50;padding:10px;border-radius:8px}
 #shopTools label{display:block;margin:10px 0}
 #shopTools input:not([type=checkbox]){display:block;box-sizing:border-box;width:100%;border:1px solid #70938c;border-radius:8px;padding:10px;font:inherit}
+#welcomeForm>small{display:block;margin-bottom:10px}
+#brandPreview{display:flex;align-items:center;gap:14px;background:linear-gradient(120deg,#003f42,#00736b);color:white;padding:18px;border-radius:18px;margin:14px 0;overflow-wrap:anywhere}
+#brandPreview>div{min-width:0}
+#brandPreview strong{font-size:21px}
+#brandPreview p,#brandPreview small{color:inherit;margin:6px 0}
+#brandPreview[data-style=pearl]{background:linear-gradient(120deg,white,#d4f8f0);border:1px solid #b2dfd6;color:#005852}
+#brandPreview[data-style=lagoon]{background:radial-gradient(ellipse at 90% 115%,#ffffff19 0 33%,transparent 33.4%),radial-gradient(ellipse at 90% 120%,#ffffff14 0 47%,transparent 47.4%),linear-gradient(118deg,#003f42,#007b71)}
+#brandPreview :is(canvas,span){background:white;color:#005852;flex:none;width:60px;height:60px;border-radius:14px;line-height:60px;text-align:center;font:bold 22px/60px Georgia}
+#brandPreview [hidden],#shopTools #removeLogo[hidden]{display:none}
 #shopTools button,#shopTools a{display:inline-block;font:inherit;color:white;background:#006c66;border:0;border-radius:9px;padding:11px;margin:4px;cursor:pointer}
 #shopTools [hidden]{display:none}
 body{margin:0;background:#f2f8f7;font:16px/1.5 system-ui;color:#102e32}
@@ -387,11 +396,18 @@ main button:disabled{color:#465f5e;background:#e2eeec}
 <button id="deliveryToggle" type="button">Enable practice delivery</button>
 <form id="welcomeForm" autocomplete="off">
 <label>Shop header<select id="shopHeader"><option value="classic">Classic · Deep teal</option><option value="lagoon">Lagoon · Teal waves</option><option value="pearl">Pearl · Soft mint</option></select></label>
-<small>Lagoon and Pearl use your business initials. Classic keeps the original single letter.</small>
+<small>Without a logo, Lagoon and Pearl show your initials. Classic shows the first letter.</small>
+<label>Business logo<input id="shopLogo" type="file" accept="image/png,image/jpeg" aria-describedby="logoHelp"></label>
+<small id="logoHelp">PNG or JPEG up to 4 MB. Your public shop shows a square preview on white. The original file stays on this device.</small>
+<button type="button" id="removeLogo" hidden>Remove logo</button>
+<p id="logoStatus" role="status"></p>
 <label>Shop welcome message <input id="welcomeText" maxlength="160" placeholder="Introduce your collection"></label>
 <label>Featured collection name <input id="collectionTitle" maxlength="48" placeholder="Winter essentials" aria-describedby="collectionHelp"></label>
 <small id="collectionHelp">Shown above your featured products. Leave blank to use “Featured products”.</small>
-<button>Save shop header and collection</button>
+<div id="brandPreview" aria-label="Shop header preview" role="group">
+<canvas id="logoCanvas" hidden aria-label="Logo preview"></canvas><span id="brandInitials" aria-hidden="true"></span>
+<div><strong id="brandName"></strong><p id="brandGreeting"></p><small id="brandCollection"></small></div></div>
+<button id="brandSave">Save shop header and collection</button>
 </form>
 <button id="visibility">Enable shop preview</button> <a id="shopLink" hidden>View my shop</a>
 <h4 id="shop-financials">Shop financials · All time</h4>
@@ -467,7 +483,7 @@ $('save').onclick=()=>{if(!saved&&!unknown&&$('name').value.trim().length>=2)set
 let activeShop=null,editing=null,shopGeneration=0;
 function resetShop(){
   resetInventory();
-  shopGeneration++;$('welcomeForm').reset();$('shopCategories').replaceChildren();activeShop=null;editing=null;
+  shopGeneration++;resetLogo();$('welcomeForm').reset();$('shopCategories').replaceChildren();activeShop=null;editing=null;
   $('shopTools').hidden=true;$('shopLink').hidden=true;$('shopLink').removeAttribute('href');
   $('returnList').replaceChildren();$('shopReturns').hidden=true;$('shopReport').textContent='';$('orders').replaceChildren();$('pastOrders').replaceChildren();$('queueCount').textContent='';$('orderFilter').value='';$('orderArchive').open=false;$('shopProducts').replaceChildren();$('productForm').reset();$('shopStatus').textContent='';
 }
@@ -647,6 +663,8 @@ async function loadShop(slug,params={action:'read'}){
     $('shopHeader').value=shop.headerStyle||'classic';
     $('welcomeText').value=shop.welcome||'';
     $('collectionTitle').value=shop.collectionTitle||'';
+    resetLogo();renderBrand(shop);
+    if(shop.logo)prepareLogo(null,shop.logo);
     const categories=new Set(shop.products.map(p=>p.category).filter(Boolean));
     $('shopCategories').replaceChildren(...Array.from(categories,c=>new Option(c,c)));
     $('reloadOrders').onclick=()=>loadShop(slug);
@@ -816,9 +834,52 @@ $('productPhoto').onchange=()=>{
 };
 $('removePhoto').onclick=()=>{resetPhoto();photoChange=null;$('photoStatus').textContent='Save product to remove the photo.';};
 $('productForm').onreset=()=>{editing=null;resetPhoto();};
+let logoChange,logoSequence=0;
+function resetLogo(){
+  logoSequence++;logoChange=undefined;
+  $('shopLogo').value='';$('logoStatus').textContent='';
+  $('logoCanvas').width=128;$('logoCanvas').hidden=$('removeLogo').hidden=true;
+  $('brandInitials').hidden=$('brandSave').disabled=false;
+  for(const id of ['brandInitials','brandName','brandGreeting','brandCollection'])$(id).textContent='';
+}
+function renderBrand(shop){
+  const style=$('shopHeader').value,name=shop?.name||'Business shop';
+  $('brandPreview').dataset.style=style;
+  $('brandName').textContent=name;
+  const words=name.match(/[\p{L}\p{N}]+/gu)||[];
+  $('brandInitials').textContent=style==='classic'?Array.from(name)[0].toUpperCase():
+    Array.from(words.slice(0,2).map(word=>Array.from(word)[0]).join('').toUpperCase()).slice(0,2).join('')||'B';
+  $('brandGreeting').textContent=$('welcomeText').value.trim();
+  $('brandCollection').textContent=$('collectionTitle').value.trim();
+}
+async function prepareLogo(file,saved){
+  const seq=++logoSequence;
+  $('brandSave').disabled=true;
+  $('logoStatus').textContent='Preparing logo…';
+  try{
+    const {thumbnail,paint}=await import('/shop/thumbnail.mjs');
+    const value=file?await thumbnail(file):saved;
+    if(seq!==logoSequence)return;
+    paint($('logoCanvas'),value);
+    if(file)logoChange=value;
+    $('logoCanvas').hidden=$('removeLogo').hidden=false;
+    $('brandInitials').hidden=true;
+    $('logoStatus').textContent=file?'Logo ready to save.':'Saved logo';
+  }catch{
+    if(seq===logoSequence)$('logoStatus').textContent='Logo unchanged. Choose a valid PNG or JPEG up to 4 MB.';
+  }finally{
+    if(seq===logoSequence){$('shopLogo').value='';$('brandSave').disabled=false;}
+  }
+}
+$('shopLogo').onchange=()=>{const file=$('shopLogo').files[0];if(file)prepareLogo(file);};
+$('removeLogo').onclick=()=>{
+  resetLogo();logoChange=null;renderBrand(activeShop);
+  $('logoStatus').textContent='Save to remove the logo.';
+};
+$('welcomeForm').oninput=()=>renderBrand(activeShop);
 $('welcomeForm').onsubmit=e=>{
   e.preventDefault();
-  if(activeShop)loadShop(activeShop.slug,{action:'welcome',revision:activeShop.revision,headerStyle:$('shopHeader').value,welcome:$('welcomeText').value.trim(),collectionTitle:$('collectionTitle').value.trim()});
+  if(activeShop&&!$('brandSave').disabled)loadShop(activeShop.slug,{action:'welcome',...(logoChange===undefined?{}:{logo:logoChange}),revision:activeShop.revision,headerStyle:$('shopHeader').value,welcome:$('welcomeText').value.trim(),collectionTitle:$('collectionTitle').value.trim()});
 };
 $('deliveryToggle').onclick=()=>{
   if(activeShop)loadShop(activeShop.slug,{action:'delivery',revision:activeShop.revision,delivery:!activeShop.delivery});

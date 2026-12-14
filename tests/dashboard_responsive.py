@@ -332,7 +332,7 @@ def premium_controls(browser, width, height):
             return route.fulfill(path=root / "shop" / "thumbnail.mjs")
         if url == base + "/api/business-shop?slug=" + slug:
             return route.fulfill(json=dict(slug=slug, synthetic=True, acceptingOrders=False, owner=True,
-                headerStyle="lagoon",collectionTitle="Salon favourites", recentOrders=[dict(id="b"*64,status="fulfilled",method="delivery",total=900,resolvedAt=1797000900000)], pending=[dict(id="c"*64,method="delivery",preparingAt=1797000300000,total=1200,lines=[dict(name="Practice shampoo",quantity=1)])], products=[dict(id="care", name="Practice shampoo", price=1200, stock=2, visible=True),
+                name="Sample Cuts",headerStyle="lagoon",collectionTitle="Salon favourites", recentOrders=[dict(id="b"*64,status="fulfilled",method="delivery",total=900,resolvedAt=1797000900000)], pending=[dict(id="c"*64,method="delivery",preparingAt=1797000300000,total=1200,lines=[dict(name="Practice shampoo",quantity=1)])], products=[dict(id="care", name="Practice shampoo", price=1200, stock=2, visible=True),
                     dict(id="oil", name="Test oil", price=900, stock=4, visible=True),
                     dict(id="tin", name="Test tin", price=600, stock=1, visible=True)],
                 comparison=dict(buckets=[dict(end=1797000000000-(11-i)*432000000,gross=n*2500,orders=n)
@@ -659,6 +659,29 @@ def premium_controls(browser, width, height):
         page.click("#removePhoto")
         expect(page.locator("#photoPreview")).to_be_hidden()
     page.click("#productForm button[type=reset]")
+    logo=page.locator("#shopLogo")
+    logo.set_input_files(dict(name="fake.png",mimeType="image/png",buffer=b"<svg/>"))
+    expect(page.locator("#logoStatus")).to_contain_text("unchanged")
+    expect(page.locator("#brandInitials")).to_have_text("SC")
+    logo_png=page.evaluate("""() => {
+        const c=document.createElement('canvas'); c.width=c.height=128
+        const ctx=c.getContext('2d')
+        ctx.fillStyle='#00685f'
+        for(const [x,y] of [[64,36],[37,72],[91,72]]){
+            ctx.beginPath();ctx.arc(x,y,18,0,2*Math.PI);ctx.fill()
+        }
+        return c.toDataURL().split(',')[1]
+    }""")
+    logo.set_input_files(dict(name="sample.png",mimeType="image/png",buffer=base64.b64decode(logo_png)))
+    expect(page.locator("#logoStatus")).to_have_text("Logo ready to save.")
+    expect(page.locator("#logoCanvas")).to_be_visible()
+    page.fill("#welcomeText","Our salon favourites")
+    expect(page.locator("#brandGreeting")).to_have_text("Our salon favourites")
+    layout(page,width)
+    page.locator("#welcomeForm").screenshot(path=out / f"logo-editor-{width}.png")
+    page.click("#removeLogo")
+    expect(page.locator("#brandInitials")).to_be_visible()
+    expect(page.locator("#logoCanvas")).to_be_hidden()
     upload = page.locator("#smartFile")
     expect(upload).to_be_visible()
     def upload_file(name, data):
@@ -1401,6 +1424,11 @@ def subscriber_page(browser, width, height):
     base = "http://127.0.0.1:5000"
     assets = {"/shop/" + slug: "subscriber.html", "/shop/subscriber.mjs": "subscriber.mjs",
               "/shop/shop.css": "shop.css", "/shop/thumbnail.mjs": "thumbnail.mjs"}
+    import base64
+    logo_pixels=base64.b64encode(bytes(
+        channel for y in range(128) for x in range(128)
+        for channel in ((0,104,95) if any((x-a)**2+(y-b)**2<18**2 for a,b in [(64,36),(37,72),(91,72)]) else (255,255,255))
+    )).decode()
     header_style="lagoon"
     with_photo = False
     attempts = []
@@ -1458,7 +1486,7 @@ def subscriber_page(browser, width, height):
             return route.fulfill(json={"slug": slug, "synthetic": True, "acceptingOrders": False,
                 "id": "abc12345", "method": "delivery", "status": "pending", "total": 1200})
         if url == base + "/api/shop-preview?slug=" + slug:
-            return route.fulfill(json={"slug": slug, "name": "Sample Cuts", "headerStyle":header_style, "synthetic": True, "welcome": "Our salon favourites", "collectionTitle": "Winter essentials", "delivery": True,
+            return route.fulfill(json={"slug": slug, "name": "Sample Cuts", "headerStyle":header_style, **({"logo":logo_pixels} if header_style=="pearl" else {}), "synthetic": True, "welcome": "Our salon favourites", "collectionTitle": "Winter essentials", "delivery": True,
                 "acceptingOrders": False, "products": [
                     {"id": "repair", "picture": "tube", "name": "Conditioner", "description": "Repair & shine", "category": "Treatments",
                      "price": 950, "inStock": False},
@@ -1690,6 +1718,9 @@ def subscriber_page(browser, width, height):
     with_photo = True
     page.reload()
     expect(page.locator("#identity")).to_have_attribute("data-style","pearl")
+    expect(page.locator("#identity canvas")).to_have_count(1)
+    expect(page).to_have_title("Sample Cuts | Boustio Shop")
+    assert page.locator("#identity canvas").evaluate("c=>[...c.getContext('2d').getImageData(64,36,1,1).data]")==[0,104,95,255]
     page.locator("#identity").screenshot(path=out / f"pearl-{width}.png")
     expect(page.locator("#savedCount")).to_have_text("Saved only (0)")
     expect(page.locator(".photo canvas")).to_have_count(1)

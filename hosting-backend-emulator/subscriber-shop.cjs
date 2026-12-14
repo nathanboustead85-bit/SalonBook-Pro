@@ -172,9 +172,15 @@ async function access(db,body,actor){
       Object.entries(photos).some(([key,value])=>!pixels(value)||!state.products.some(p=>'p_'+p.id===key)))return unavailable;
     const delivery=state.delivery===true;
     const summary={synthetic:true,acceptingOrders:false,slug,name:profile.business.name};
+    const logoRef=business.collection('privatePreview').doc('shopLogo');
+    async function readLogo(){
+      const value=(await tx.get(logoRef)).data()?.pixels;
+      return pixels(value)?value:null;
+    }
     if(!actor){
       if(!state.listed||profile.business.published!==true)return absent;
-      return {status:200,body:{...summary,...(delivery?{delivery:true}:{}),...(state.welcome?{welcome:state.welcome}:{}),
+      const logo=await readLogo();
+      return {status:200,body:{...summary,...(logo?{logo}:{}),...(delivery?{delivery:true}:{}),...(state.welcome?{welcome:state.welcome}:{}),
         ...(state.headerStyle?{headerStyle:state.headerStyle}:{}),
         ...(state.collectionTitle&&state.products.some(p=>p.visible&&p.featured)?{collectionTitle:state.collectionTitle}:{}),products:state.products.filter(p=>p.visible).map(p=>({
         id:p.id,name:p.name,...(photos['p_'+p.id]?{photo:photos['p_'+p.id]}:{}),...(p.picture?{picture:p.picture}:{}),...(p.featured?{featured:true}:{}),
@@ -354,6 +360,7 @@ async function access(db,body,actor){
       return receipt(order);
     }
     const owner=actor.uid===state.owner && !actor.previewBusiness;
+    let logo=owner?await readLogo():null;
     let edit=owner;
     if(!owner){
       if(actor.previewBusiness!==slug||!/^[a-zA-Z0-9-]{1,128}$/.test(actor.uid))return denied;
@@ -460,7 +467,8 @@ async function access(db,body,actor){
       }else if(action==='welcome'){
         if(!owner)return denied;
         const styled=Object.hasOwn(body,'headerStyle'),titled=Object.hasOwn(body,'collectionTitle');
-        if(!exact(body,['slug','action','revision','welcome',...(titled?['collectionTitle']:[]),...(styled?['headerStyle']:[])])||
+        if(!exact(body,['slug','action','revision','welcome',...(titled?['collectionTitle']:[]),...(styled?['headerStyle']:[]),...(Object.hasOwn(body,'logo')?['logo']:[])])||
+           (body.logo!=null&&!pixels(body.logo))||
            (styled&&!validHeader(body.headerStyle))||
            !label(body.welcome,160)||(titled&&!label(body.collectionTitle,48)))return invalid;
       }else if(action==='visibility'){
@@ -494,6 +502,11 @@ async function access(db,body,actor){
         record(body.reason);
       }else if(action==='delivery')state.delivery=body.delivery;
       else if(action==='welcome'){
+        if(Object.hasOwn(body,'logo')){
+          logo=body.logo;
+          if(logo)tx.set(logoRef,{pixels:logo});
+          else tx.delete(logoRef);
+        }
         state.welcome=body.welcome;
         if(Object.hasOwn(body,'headerStyle'))state.headerStyle=body.headerStyle;
         if(Object.hasOwn(body,'collectionTitle'))state.collectionTitle=body.collectionTitle;
@@ -526,7 +539,7 @@ async function access(db,body,actor){
       tx.update(shop,{...(state.headerStyle?{headerStyle:state.headerStyle}:{}),thresholds:state.thresholds??{},delivery:state.delivery===true,photos,welcome:state.welcome??'',collectionTitle:state.collectionTitle??'',listed:state.listed,costs:state.costs??{},products:state.products,revision:state.revision});
     }
     const asOf=Date.now();
-    return {status:200,body:{...summary,...(owner?{...(returns.length?{returns}:{}),pending,report,...(recentOrders.length?{recentOrders:recentOrders.sort((a,b)=>b.resolvedAt-a.resolvedAt||a.id.localeCompare(b.id)).slice(0,20)}:{}),comparison:shopComparison(fulfilled,statements,asOf),analytics:shopAnalytics(fulfilled,asOf),performance:stockPerformance(state,fulfilled,reserved,asOf),valuation:valuation(state,reserved),thresholds:state.thresholds??{},...(movements.length?{movements}:{}),...(state.delivery===true?{delivery:true}:{}),...(report.pending?{reserved:Object.fromEntries(reserved)}:{}),...(Object.keys(photos).length?{photos}:{}),...(state.welcome?{welcome:state.welcome}:{}),...(state.headerStyle?{headerStyle:state.headerStyle}:{}),...(state.collectionTitle?{collectionTitle:state.collectionTitle}:{}),costs:state.costs??{}}:{}),owner,edit,revision:state.revision,listed:state.listed,products:state.products}};
+    return {status:200,body:{...summary,...(owner?{...(logo?{logo}:{}),...(returns.length?{returns}:{}),pending,report,...(recentOrders.length?{recentOrders:recentOrders.sort((a,b)=>b.resolvedAt-a.resolvedAt||a.id.localeCompare(b.id)).slice(0,20)}:{}),comparison:shopComparison(fulfilled,statements,asOf),analytics:shopAnalytics(fulfilled,asOf),performance:stockPerformance(state,fulfilled,reserved,asOf),valuation:valuation(state,reserved),thresholds:state.thresholds??{},...(movements.length?{movements}:{}),...(state.delivery===true?{delivery:true}:{}),...(report.pending?{reserved:Object.fromEntries(reserved)}:{}),...(Object.keys(photos).length?{photos}:{}),...(state.welcome?{welcome:state.welcome}:{}),...(state.headerStyle?{headerStyle:state.headerStyle}:{}),...(state.collectionTitle?{collectionTitle:state.collectionTitle}:{}),costs:state.costs??{}}:{}),owner,edit,revision:state.revision,listed:state.listed,products:state.products}};
   });
   // Return writes share an order document and restocks share the shop revision.
   // Serialise across emulator workers. The transaction still checks every replay.

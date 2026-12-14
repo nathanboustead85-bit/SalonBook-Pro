@@ -114,6 +114,7 @@ async function load(){
   delete byId('identity').dataset.style
   byId('openCollection').hidden=true
   byId('openCollection').onclick=null
+  document.title='Business shop | Boustio'
   title.textContent='Business shop'
   status.textContent='Checking practice shop…'
   byId('browse').hidden=true
@@ -168,6 +169,14 @@ async function load(){
       const initials=data.name.match(/[\p{L}\p{N}]+/gu)?.slice(0,2).map(word=>Array.from(word)[0]).join('')
       if(initials)document.querySelector('.mark').textContent=Array.from(initials.toUpperCase()).slice(0,2).join('')
     }
+    if(data.logo){
+      const logo=document.createElement('canvas')
+      try{
+        paint(logo,data.logo)
+        document.querySelector('.mark').replaceChildren(logo)
+      }catch{/* Keep the business initials if a logo cannot be displayed. */}
+    }
+    document.title=data.name+' | Boustio Shop'
     title.textContent=data.name
     book.href='/book/'+slug
     book.hidden=false

@@ -990,7 +990,8 @@ test('customer booking and employee calendar enforce independent identities and 
         await shop(owner,200,{...publish,revision:13,listed:false});
         const greeting={action:'welcome',revision:14,welcome:'Our salon favourites'};
         await shop(other,403,greeting);
-        const titled={...greeting,collectionTitle:'Winter essentials',headerStyle:'lagoon'};
+        const titled={...greeting,collectionTitle:'Winter essentials',headerStyle:'lagoon',logo:'AHVu'.repeat(16384)};
+        for(const logo of ['bad','!'.repeat(65536),42,{}])await shop(owner,400,{...titled,logo});
         for(const headerStyle of ['red','<style>',42,null])await shop(owner,400,{...titled,headerStyle});
         await shop(staff,403,titled);
         await shop(other,403,titled);
@@ -1021,6 +1022,10 @@ test('customer booking and employee calendar enforce independent identities and 
         assert.equal(display.welcome,greeting.welcome);
         assert.equal(display.collectionTitle,titled.collectionTitle);
         assert.equal(display.headerStyle,'lagoon');
+        assert.equal(display.logo,titled.logo);
+        assert.equal((await shop(owner,200)).logo,titled.logo);
+        assert.equal((await shop(other,200,{slug:second})).logo,undefined);
+        await shop(owner,409,{...titled,logo:null});
         assert.equal((await shop(owner,200)).headerStyle,'lagoon');
         assert.equal((await shop(other,200,{slug:second})).headerStyle,undefined);
         assert.equal(display.products.find(p=>p.id==='oil').photo,samplePhoto);
@@ -1030,9 +1035,10 @@ test('customer booking and employee calendar enforce independent identities and 
         assert.equal(JSON.stringify(display).includes('Private range'),false);
         assert.deepEqual(display.products.filter(p=>p.featured).map(p=>[p.id,p.picture]),[['oil','dropper']]);
         assert.equal((await shop(other,200,{slug:second})).products.some(p=>p.picture==='dropper'),false);
-        await shop(owner,200,{...greeting,revision:18,welcome:'',collectionTitle:''});
+        await shop(owner,200,{...greeting,revision:18,welcome:'',collectionTitle:'',logo:null});
         assert.equal((await request(preview,owner.token,200)).collectionTitle,undefined);
         assert.equal((await request(preview,owner.token,200)).headerStyle,'lagoon');
+        assert.equal((await request(preview,owner.token,200)).logo,undefined);
         assert.equal((await request(preview,owner.token,200)).welcome,undefined);
         await shop(owner,200,{...publish,revision:19,listed:false});
         await shop(owner,409,{...tagged,photo:null});

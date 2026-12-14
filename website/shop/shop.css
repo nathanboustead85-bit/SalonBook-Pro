@@ -184,3 +184,6 @@ h3{font-size:15px}
 #openCollection{background:white;color:#005852;margin-top:14px;max-width:100%;overflow-wrap:anywhere;text-align:left}
 #identity[data-style=pearl] #openCollection{background:#006962;color:white}
 #openCollection:focus-visible{outline:3px solid currentColor;outline-offset:-5px}
+
+#identity .mark canvas{display:block;width:100%;height:100%;border-radius:18%;background:white}
+#identity .mark:has(canvas){background:transparent;border-radius:18%}
