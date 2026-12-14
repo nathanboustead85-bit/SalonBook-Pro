@@ -327,3 +327,7 @@ Practice reports count bookings requiring review across eligible bookings and un
 ### Subscriber shops · maximum product price
 
 Customers can set an inclusive per-product maximum in GBP on each practice shop. Prices use integer pennies and accept a decimal point or comma. Clearing filters keeps saved products and basket items. The limit stays on the current page and leaves order validation, stock and checkout unchanged.
+
+### Smart Import · Unicode text exports
+
+The practice website accepts UTF-8 CSV and TSV, plus UTF-16 little-endian and big-endian text with a byte order mark. The existing byte limit applies before decoding. Reject malformed sequences and embedded nulls. Apply the same column, row and formula checks after decoding. Workbook and Android readers are unchanged.

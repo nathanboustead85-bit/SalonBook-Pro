@@ -32,6 +32,14 @@ function csv(text,separator){
   return result
 }
 const decode=bytes=>new TextDecoder('utf-8',{fatal:true}).decode(bytes)
+// Excel Unicode text exports declare byte order. Never guess an encoding for workbook XML.
+function delimitedText(bytes){
+  const encoding=bytes[0]===255&&bytes[1]===254?'utf-16le':
+    bytes[0]===254&&bytes[1]===255?'utf-16be':'utf-8'
+  const text=new TextDecoder(encoding,{fatal:true}).decode(bytes)
+  check(!text.includes('\u0000'))
+  return text
+}
 async function workbook(bytes){
   const view=new DataView(bytes.buffer),u16=i=>view.getUint16(i,true),u32=i=>view.getUint32(i,true)
   const end=bytes.length-22,parts=new Map()
@@ -101,7 +109,7 @@ export async function parse(file){
   const excel=/\.xlsx$/i.test(file.name)
   const tab=/\.tsv$/i.test(file.name)
   check(excel||tab||/\.csv$/i.test(file.name))
-  const table=excel?await workbook(bytes):csv(decode(bytes),tab?'\t':null)
+  const table=excel?await workbook(bytes):csv(delimitedText(bytes),tab?'\t':null)
   check(table.length>=2&&table.length<=1001&&table[0].every(Boolean)&&
     table.every(row=>row.length<=table[0].length&&row.every(value=>value.length<=300&&(!/^[=+@-]/.test(value)||/^\+44 *7700 *900\d{3}$/.test(value)))))
   return table

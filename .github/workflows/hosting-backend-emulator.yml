@@ -2,7 +2,7 @@ name: Hosting backend emulator verification
 on:
   push:
     branches: [boustio-release-integration]
-    paths: ['tests/subscriber-budget.cjs','firebase.backend-emulator.json','hosting-backend-emulator/**','website/**','.github/workflows/hosting-backend-emulator.yml']
+    paths: ['tests/import-encoding.test.mjs','tests/subscriber-budget.cjs','firebase.backend-emulator.json','hosting-backend-emulator/**','website/**','.github/workflows/hosting-backend-emulator.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -23,6 +23,8 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
+      - name: Check Smart Import text encodings and appointment matching
+        run: node --test tests/import-encoding.test.mjs tests/appointment-import.test.mjs
       - name: Check expense trends, profit drivers and reconciliation
         run: node --test hosting-backend-emulator/expense-trend.test.cjs hosting-backend-emulator/reconciliation-trend.test.cjs
       - name: Install isolated tooling and demo fixtures
