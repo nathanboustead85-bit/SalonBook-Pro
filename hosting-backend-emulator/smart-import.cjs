@@ -86,13 +86,20 @@ async function processImport(db,uid,body){
   if(['history','undo','catalogPreview','catalogApprove','catalogRecover'].includes(action)){
     return require('./import-management.cjs').manage(db,business,uid,body);
   }
-  if(action==='contacts'||action==='appointmentDurations'){
+  if(action==='contacts'||action==='appointmentDurations'||action==='appointmentChoices'){
     if(Object.keys(body).length!==2)return invalid;
     return db.runTransaction(async tx=>{
       const [profile,plan]=await tx.getAll(business,business.collection('privatePreview').doc('subscription'));
       const c=profile.data();
       if(c?.syntheticOwner!==uid||c.business?.slug!==slug||c.business.acceptingBookings!==false||
         plan.data()?.businessId!==slug||!entitlement(plan.data(),slug,Date.now()).commercialAccess)return denied;
+      if(action==='appointmentChoices'){
+        const unique=list=>list.filter(x=>x.active===true&&match(list,x.name).length===1);
+        const services=unique(c.services);
+        const staff=unique(c.staff).map(m=>({name:m.name.trim(),
+          services:services.filter(s=>m.serviceIds.includes(s.id)).map(s=>s.name.trim())}));
+        return {status:200,body:{slug,synthetic:true,staff,services:services.map(s=>s.name.trim())}};
+      }
       if(action==='appointmentDurations'){
         const services=c.services.filter(s=>s.active===true).map(({name,durationMinutes})=>({name,durationMinutes}));
         return {status:200,body:{slug,synthetic:true,services}};

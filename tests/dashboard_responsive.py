@@ -462,6 +462,10 @@ def premium_controls(browser, width, height):
             if body["action"] == "contacts":
                 return route.fulfill(json=dict(slug=slug, synthetic=True,
                     contacts=[dict(name="Test Client",email="client@example.test")]))
+            if body["action"]=="appointmentChoices":
+                assert set(body)=={"slug","action"}
+                return route.fulfill(json=dict(slug=slug,synthetic=True,services=["Cut","Colour"],
+                    staff=[dict(name="Test professional",services=["Cut"]),dict(name="Other",services=["Colour"])]))
             if body["action"]=="appointmentDurations":
                 assert set(body)=={"slug","action"}
                 return route.fulfill(json=dict(slug=slug,synthetic=True,services=[dict(name="Cut",durationMinutes=45)]))
@@ -683,6 +687,28 @@ def premium_controls(browser, width, height):
     page.click("#smartPreview")
     expect(page.locator("#smartStatus")).to_contain_text("No changes to approve")
     expect(page.locator("#smartApprove")).to_be_hidden()
+    upload_file("renamed.csv",header+b"Test Client,client@example.test,2030-01-15,10:00,Trim,Alex")
+    page.click("#getMatches")
+    services=page.locator("#matchFields [data-kind=service]")
+    team=page.locator("#matchFields [data-kind=staff]")
+    expect(services).to_have_value("")
+    expect(team).to_have_value("")
+    page.click("#smartPreview")
+    expect(page.locator("#checkList")).to_contain_text("Choose both")
+    services.select_option("Cut")
+    team.select_option("Other")
+    page.click("#smartPreview")
+    expect(page.locator("#checkList")).to_contain_text("offers the matched service")
+    team.select_option("Test professional")
+    page.click("#smartPreview")
+    expect(page.locator("#smartApprove")).to_be_visible()
+    expect(page.locator("#smartRows")).to_contain_text("Cut · Test professional")
+    layout(page,width)
+    page.locator("#matchNames").screenshot(path=out / f"matching-{width}.png")
+    services.select_option("Colour")
+    expect(page.locator("#smartApprove")).to_be_hidden()
+    page.click("#smartClear")
+    expect(page.locator("#matchFields")).to_be_empty()
     upload_file("salon.csv", b"Client_Full_Name,customerEmailAddress,Appointment Start Date,Appointment-Start-Time,Service Name,Team Member,Reference ID\nTest Client,client@example.test,2030-01-15,10:00,Cut,Test professional,private")
     expect(page.locator("#mappingHelp")).to_contain_text("6 of 7 columns mapped")
     page.click("#smartPreview")

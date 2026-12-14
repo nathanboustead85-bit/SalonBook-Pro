@@ -129,6 +129,13 @@ test('customer booking and employee calendar enforce independent identities and 
         }
         const durations={slug,action:'appointmentDurations'};
         await send(durations,403,other);
+        const choices={slug,action:'appointmentChoices'};
+        await send(choices,403,other);
+        await send({...choices,extra:true},400);
+        const options=await send(choices);
+        assert.ok(options.services.includes('Haircut'));
+        assert.ok(options.staff.some(s=>s.name==='Test professional'&&s.services.includes('Haircut')));
+        assert.ok(options.staff.every(s=>Object.keys(s).sort().join(',')==='name,services'));
         const available=(await send(durations)).services;
         assert.ok(available.some(s=>s.name==='Haircut'&&s.durationMinutes>15));
         assert.ok(available.every(s=>Object.keys(s).sort().join(',')==='durationMinutes,name'));
@@ -406,6 +413,7 @@ test('customer booking and employee calendar enforce independent identities and 
       await request(preview,owner.token,404);
       const staff=await createIdentity('shop-staff',slug);
       await request('smart-import',staff.token,403,{slug,action:'preview',rows:[]});
+      await request('smart-import',staff.token,403,{slug,action:'appointmentChoices'});
       await request('premium-billing',staff.token,403,{slug,action:'read'});
       await request('premium-billing',staff.token,403,{slug,action:'overview'});
       const member=ref.collection('memberships').doc(staff.uid);

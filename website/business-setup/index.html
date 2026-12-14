@@ -140,6 +140,10 @@ main button:disabled{color:#465f5e;background:#e2eeec}
 #duplicateChoice{background:#f1fbf9;padding:12px;border-radius:12px;margin:10px 0}
 #smart #skipExact,#smart #stageExact{width:18px;height:18px;display:inline;vertical-align:middle;accent-color:#007b74}
 #smartRows li[data-skipped]{border-left:3px solid #00877d;padding-left:8px}
+#matchNames{background:#f1fbf9;padding:14px;border:1px solid #b7ded9;border-radius:14px;margin:12px 0;overflow-wrap:anywhere}
+#matchFields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:10px}
+#matchFields label{min-width:0}
+#matchFields select{width:100%;min-width:0}
 #mapFields label{min-width:0}
 #smart ol{padding-left:24px;max-height:300px;overflow:auto}
 #smart li{padding:8px;border-bottom:1px solid #d5e7e5}
@@ -196,6 +200,11 @@ main button:disabled{color:#465f5e;background:#e2eeec}
 <option value="mdy">Month first · 01/15/2030</option>
 </select></label>
 <small>Use one date order per file. YYYY-MM-DD and Excel serial dates work with every choice. Times stay local to the business.</small></div>
+<section id="matchNames" hidden>
+<button type="button" id="getMatches">Match services and staff</button>
+<p id="matchHint">Optional · Translate names from your file to active Boustio names. Each choice applies throughout this file.</p>
+<div id="matchFields"></div>
+</section>
 <div id="duplicateChoice" hidden>
 <label><input type="checkbox" id="skipExact"> Skip exact contact duplicates</label>
 <small>Only contact rows with matching name, email, phone, preferred name and notes can be skipped. Appointments are checked separately. Use the same choice for recovery.</small>
@@ -1546,11 +1555,12 @@ function showIssues(issues){
 }
 function invalidateImport(){
   clearIssues();
-  importGeneration++;previewBatch=null;
+  importGeneration++;previewBatch=null;$('getMatches').disabled=false;
   $('smartApprove').hidden=true;$('smartRows').replaceChildren();$('smartStatus').textContent='';
   $('smartPreview').disabled=false;
 }
 function clearImport(keepFile=false){
+  clearMatches();
   $('stageExact').checked=false;$('skipExact').checked=false;$('duplicateChoice').hidden=true;
   resetMigration();
   $('dateChoice').hidden=true;$('importDateOrder').value='iso';
@@ -1559,8 +1569,75 @@ function clearImport(keepFile=false){
 }
 $('smartClear').onclick=clearImport;
 const appointmentMode=()=>$('smartType').value==='appointments';
+let appointmentChoices=null;
+function clearMatches(){
+  appointmentChoices=null;
+  $('matchNames').hidden=true;
+  $('matchFields').replaceChildren();
+  $('getMatches').disabled=false;
+}
+const nameKey=value=>value.trim().toLowerCase();
+$('getMatches').onclick=async()=>{
+  if(!table||!local||!token||!completed||!billingSlug||Date.now()>=expiry)return;
+  resetMappingProgress();
+  const seq=importGeneration,slug=billingSlug;
+  $('getMatches').disabled=true;
+  try{
+    const response=await fetch('/api/smart-import',{method:'POST',cache:'no-store',redirect:'error',
+      headers:{Authorization:'Bearer '+token,'X-Boustio-Synthetic':'emulator-test','Content-Type':'application/json'},
+      body:JSON.stringify({slug,action:'appointmentChoices'}),signal:AbortSignal.timeout(15000)});
+    if(seq!==importGeneration)return;
+    if(response.status===401){clear();return;}
+    if(!response.ok)throw Error();
+    const data=await response.json();
+    if(seq!==importGeneration)return;
+    if(data.slug!==slug||data.synthetic!==true||Date.now()>=expiry)throw Error();
+    const fragment=document.createDocumentFragment();
+    for(const key of ['service','staff']){
+      const index=Number($('mapFields').querySelector('[data-field="'+key+'"]').value);
+      const names=new Map();
+      for(const row of table.slice(1)){
+        const value=row[index]?.trim();
+        if(value)names.set(nameKey(value),value);
+      }
+      const options=key==='service'?data.services:data.staff.map(m=>m.name);
+      for(const [source,name] of names){
+        const label=document.createElement('label'),select=document.createElement('select');
+        label.textContent=(key==='service'?'Service · ':'Staff · ')+name;
+        select.dataset.kind=key;select.dataset.source=source;
+        select.add(new Option('Choose a match',''));
+        for(const value of options)select.add(new Option(value,value));
+        select.value=options.find(value=>nameKey(value)===source)||'';
+        label.append(select);fragment.append(label);
+      }
+    }
+    $('matchFields').replaceChildren(fragment);
+    appointmentChoices=data;
+    $('smartStatus').textContent='Review matches before preview. Ambiguous or inactive names are excluded. Repeat the same choices for recovery.';
+  }catch{if(seq===importGeneration)$('smartStatus').textContent='Unable to load active names. Check your sign-in and retry.';}
+  finally{if(seq===importGeneration)$('getMatches').disabled=false;}
+};
+$('matchFields').onchange=resetMappingProgress;
+function applyMatches(rows){
+  const lookup={service:new Map(),staff:new Map()};
+  for(const select of $('matchFields').querySelectorAll('select')){
+    lookup[select.dataset.kind].set(select.dataset.source,select.value);
+  }
+  const problems=[];
+  rows.forEach((row,i)=>{
+    if(!row.service&&!row.staff)return;
+    for(const key of ['service','staff'])row[key]=lookup[key].get(nameKey(row[key]))||'';
+    if(!row.service||!row.staff)problems.push({record:i+1,reason:'Choose both service and staff matches'});
+    else if(!appointmentChoices.staff.some(m=>m.name===row.staff&&m.services.includes(row.service)))
+      problems.push({record:i+1,reason:'Choose a professional who offers the matched service'});
+  });
+  return problems;
+}
 function updateDateChoice(){
+  clearMatches();
   const fields=Array.from($('mapFields').querySelectorAll('select'));
+  $('matchNames').hidden=catalogMode()||(!appointmentMode()&&!$('stageBox').hidden)||
+    !['staff','service'].every(k=>fields.some(s=>s.dataset.field===k&&s.value&&s.value!=='-1'));
   const used=new Set(fields.filter(s=>Number(s.value)>=0&&s.value!=='').map(s=>s.value));
   const review=fields.filter(s=>s.value==='').map(s=>s.parentElement.firstChild.textContent);
   $('mappingHelp').hidden=false;
@@ -1621,6 +1698,7 @@ async function sendImport(approve,recover=false){
   if(!table||!local||!token||!completed||!billingSlug||$('smartPreview').disabled)return;
   if(Date.now()>=expiry){clear();return;}
   const seq=++importGeneration,slug=billingSlug;
+  $('getMatches').disabled=false;
   migrationStep(approve?'Saving this batch…':recover?'Checking recovery…':'Review the mapping and correct any issues below.');
   $('smartPreview').disabled=true;$('smartApprove').hidden=true;
   try{
@@ -1649,6 +1727,7 @@ async function sendImport(approve,recover=false){
       let rows=scan?scan.rows:catalogMode()?parser.catalogue(table,columns):parser.mapped(table,columns,$('importDateOrder').value);
       if(!catalogMode()&&!scan){
         const problems=parser.readiness(rows);
+        if(!problems.length&&appointmentChoices)problems.push(...applyMatches(rows));
         if(problems.length){showCorrections(problems);return;}
       }
       if(!catalogMode()&&rows.some(r=>!/@example\.test$/i.test(r.email)))throw Error();

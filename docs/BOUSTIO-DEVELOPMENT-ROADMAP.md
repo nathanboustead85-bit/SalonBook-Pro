@@ -299,3 +299,7 @@ For practice contact files of 401–1,000 rows, owners can choose exact matching
 ### Staged appointment migrations
 
 The Appointments option accepts 151–500 synthetic appointment rows in batches of up to 150. Before preview, the browser compares all mapped start times using active service durations, customer emails and staff names. Existing diary, availability, identity and capacity checks still run per batch. The 500-record diary limit includes existing appointments. Each approval is independent. Recovery uses the same file, mapping and batch position. Use history to undo individual approvals if a later batch cannot proceed.
+
+### Service and staff matching for appointment imports
+
+Owners can load unique active names from their own practice catalogue and map each source label across the selected file. Matching ignores case and surrounding spaces. Unrecognised names need manual selection. The preview checks staff eligibility and uses mapped names for scheduling. The server independently validates the current catalogue, diary and approval. Choices stay in memory. Repeat mappings when recovering a preview. No services or employee profiles are created by matching.
