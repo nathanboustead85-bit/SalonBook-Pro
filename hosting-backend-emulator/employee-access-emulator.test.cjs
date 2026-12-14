@@ -1098,7 +1098,7 @@ test('customer booking and employee calendar enforce independent identities and 
           assert.equal(updated.revision,cleared.revision+1);
           assert.equal(updated.performance.find(p=>p.id==='oil').sold,cleared.performance.find(p=>p.id==='oil').sold-1);
           assert.equal(updated.movements[0].reason,'Return received');
-          const {reviewOrder,processQueuedRefund}=require('./shop-reconciliation.cjs');
+          const {reviewOrder,processQueuedRefund,retryShopRefund}=require('./shop-reconciliation.cjs');
           const {randomBytes,createHmac}=require('node:crypto');
           const connectSecret=randomBytes(32);
           const sim=require('../commercial/stripe-simulation.cjs').simulation({businessId:slug,owner:owner.uid,
@@ -1121,7 +1121,28 @@ test('customer booking and employee calendar enforce independent identities and 
           await assert.rejects(processQueuedRefund(...args));
           const queued=await Promise.all([shop(owner,200,queue),shop(owner,200,queue)]);
           assert.deepEqual(queued[0],queued[1]);
-          const refund=await processQueuedRefund(...args);
+          let refund=await processQueuedRefund(...args);
+          await assert.rejects(retryShopRefund(...args,1),/Retry unavailable/);
+          for(const [attempt,status] of [[1,'failed'],[2,'canceled']]){
+            deliver('evt_unsuccessful_'+attempt,'refund.updated',{id:'re_unsuccessful_'+attempt,
+              payment_intent:'pi_returns',amount:1000,status,metadata:refund.metadata});
+            assert.deepEqual(await processQueuedRefund(...args),refund);
+            assert.deepEqual(await processQueuedRefund(...args),refund);
+            const report=(await request('manual-payments',owner.token,200,
+              {slug,action:'report',from:'',to:''})).settlements.returns;
+            const row=report.details.find(r=>r.status===(attempt===1?'failed':'cancelled'));
+            assert.equal(row.refundAttempt,attempt);
+            assert.equal(report.reconciled,0);
+            assert.equal(report.restocked,1);
+            await assert.rejects(retryShopRefund(db,auth,sim,other.token,slug,id,attempt),/Forbidden/);
+            await assert.rejects(retryShopRefund(...args,attempt+1),/Retry unavailable/);
+            await retryShopRefund(...args,attempt);
+            await assert.rejects(retryShopRefund(...args,attempt),/Retry unavailable/);
+            const next=await processQueuedRefund(...args);
+            assert.notEqual(next.idempotencyKey,refund.idempotencyKey);
+            assert.equal(next.amount,refund.amount);
+            refund=next;
+          }
           assert.equal(refund.amount,1000);
           assert.deepEqual(await processQueuedRefund(...args),refund);
           const receiptFor=async()=> (await shop(buyer,200,history)).history.find(o=>o.id===id);
@@ -1129,7 +1150,7 @@ test('customer booking and employee calendar enforce independent identities and 
           deliver('evt_return_refund','refund.updated',{id:'re_item',payment_intent:'pi_returns',amount:1000,
             status:'succeeded',metadata:refund.metadata});
           deliver('evt_return_final','fixture.shop_statement',{id:'txn_after',payment_intent:'pi_returns',refunded:1000,fee:50,net:950});
-          const outcome=business.collection('practiceOrders').doc(id).collection('returnEvents').doc('refundResult');
+          const outcome=business.collection('practiceOrders').doc(id).collection('returnEvents').doc('refundResult-3');
           const interrupted={
             collection:name=>db.collection(name),
             runTransaction:callback=>db.runTransaction(tx=>callback({
@@ -1147,7 +1168,10 @@ test('customer booking and employee calendar enforce independent identities and 
           assert.equal(recorded.data().amount,1000);
           await processQueuedRefund(...args);
           assert.ok(recorded.updateTime.isEqual((await outcome.get()).updateTime));
-          assert.equal(sim.report(actor,'connect').history.filter(e=>e.id===source&&e.status==='refund_requested').length,1);
+          const attempts=sim.report(actor,'connect').history.filter(e=>e.id===source&&e.status==='refund_requested');
+          assert.equal(attempts.filter(e=>e.requestKey===refund.idempotencyKey).length,1);
+          assert.equal(attempts.length,3);
+          await assert.rejects(retryShopRefund(...args,3),/Retry unavailable/);
           const final=await receiptFor();
           assert.equal(final.returnCase.refundStatus,'confirmed');
           assert.equal(final.payment.refunded,1000);

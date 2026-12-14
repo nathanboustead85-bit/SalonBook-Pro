@@ -22,28 +22,59 @@ async function withOwner(db,auth,token,slug,collection,id,callback){
   });
 }
 // Called only by the isolated fixture runner. Never initiate a refund within a retryable Firestore transaction.
+function resultId(attempt){
+  return attempt===1?'refundResult':'refundResult-'+attempt;
+}
+
+// The owner must identify the failed attempt. A stale command cannot advance a later failure.
+async function retryShopRefund(db,auth,simulation,token,slug,id,expected){
+  if(typeof id!=='string'||!/^[a-f0-9]{64}$/.test(id)||!Number.isSafeInteger(expected)||expected<1||
+     expected>=Number.MAX_SAFE_INTEGER)throw Error('Invalid retry');
+  await withOwner(db,auth,token,slug,'practiceOrders',id,async(tx,business,doc,actor)=>{
+    const {returnCase:item,status,total,lines}=doc.data();
+    if(status!=='fulfilled'||item?.status!=='approved'||!item.queuedAt||
+       (item.refundAttempt??1)!==expected||!['failed','cancelled'].includes(item.refundStatus))
+      throw Error('Retry unavailable');
+    const audit=doc.ref.collection('returnEvents');
+    const prior=(await tx.get(audit.doc(resultId(expected)))).data();
+    const result=simulation.reconcileShop(actor,{businessId:slug,id,status,total,lines});
+    const amount=item.amount??total;
+    const terminal=item.refundStatus==='failed'?'refund_failed':'refund_canceled';
+    if(!prior?.requestKey||prior.refundStatus!==item.refundStatus||prior.amount!==amount||
+       prior.at!==item.refundAt||!['paid','partially_refunded'].includes(result.review)||
+       result.paidMinor-result.refundedMinor<amount||
+       !simulation.report(actor,'connect').history.some(e=>e.id===result.source&&e.requestKey===prior.requestKey&&
+         e.status===terminal&&e.at===prior.at&&e.amountMinor===amount))throw Error('Review refund');
+    const {refundStatus,refundAt,...queued}=item;
+    tx.create(audit.doc('retry-'+expected),{actor:actor.uid,at:Date.now(),amount,previous:refundStatus});
+    tx.update(doc.ref,{returnCase:{...queued,refundAttempt:expected+1}});
+  });
+}
+
 async function processQueuedRefund(db,auth,simulation,token,slug,id){
   if(typeof id!=='string'||!/^[a-f0-9]{64}$/.test(id))throw Error('Forbidden');
-  const [actor,source,amount]=await withOwner(db,auth,token,slug,'practiceOrders',id,(tx,business,doc,actor)=>{
+  const [actor,source,amount,attempt]=await withOwner(db,auth,token,slug,'practiceOrders',id,(tx,business,doc,actor)=>{
     const {returnCase:item,status,total,lines}=doc.data();
     if(status!=='fulfilled'||item?.status!=='approved'||!item.queuedAt)throw Error('Not queued');
     const result=simulation.reconcileShop(actor,{businessId:slug,id,status,total,lines});
     if(result.review==='amount_mismatch')throw Error('Amount changed');
-    return [actor,result.source,item.amount??total];
+    const attempt=item.refundAttempt??1;
+    if(!Number.isSafeInteger(attempt)||attempt<1)throw Error('Invalid attempt');
+    return [actor,result.source,item.amount??total,attempt];
   });
-  const request=simulation.refund(actor,source,'shop-return',amount);
+  const request=simulation.refund(actor,source,attempt===1?'shop-return':'shop-return-'+attempt,amount);
   const event=simulation.report(actor,'connect').history.find(e=>e.id===source&&e.requestKey===request.idempotencyKey&&
     ['partially_refunded','refunded','refund_failed','refund_canceled'].includes(e.status));
   await withOwner(db,auth,token,slug,'practiceOrders',id,(tx,business,doc,who)=>{
     // Commit the settlement, return outcome and audit together, including on recovery.
     const order=doc.data(),item=order.returnCase;
-    if(item?.status!=='approved'||!item.queuedAt||(item.amount??order.total)!==amount)
+    if((item?.refundAttempt??1)!==attempt||item?.status!=='approved'||!item.queuedAt||(item.amount??order.total)!==amount)
       throw Error('Return changed');
     const result=reconcileOrder(tx,business,doc,who,simulation,slug,true);
     if(result.source!==source||result.review==='amount_mismatch')throw Error('Order changed');
     if(!event||item.refundStatus)return;
-    const refundStatus=event.status.startsWith('refund_')?'failed':'confirmed';
-    tx.create(doc.ref.collection('returnEvents').doc('refundResult'),{actor:who.uid,at:event.at,refundStatus,amount});
+    const refundStatus=event.status==='refund_canceled'?'cancelled':event.status==='refund_failed'?'failed':'confirmed';
+    tx.create(doc.ref.collection('returnEvents').doc(resultId(attempt)),{requestKey:request.idempotencyKey,actor:who.uid,at:event.at,refundStatus,amount});
     tx.update(doc.ref,{returnCase:{...item,refundStatus,refundAt:event.at}});
   });
   return request;
@@ -165,7 +196,7 @@ async function provisionTerms(db,auth,token,slug,id,totalMinor){
     return terms;
   });
 }
-module.exports={processQueuedRefund,reviewOrder,receiveAppointment,reviewAppointment,depositPolicy,provisionTerms,validRules,selectDeposit};
+module.exports={retryShopRefund,processQueuedRefund,reviewOrder,receiveAppointment,reviewAppointment,depositPolicy,provisionTerms,validRules,selectDeposit};
 
 module.exports.customerSummary=async function customerSummary(db,actor,body){
   if(process.env.GCLOUD_PROJECT!=='demo-boustio-backend'||process.env.FIRESTORE_EMULATOR_HOST!=='127.0.0.1:8080'||

@@ -233,7 +233,13 @@ function returnActivity(cases,byOrder){
     if(!c.queuedAt&&!c.refundStatus){row.status='approved';continue;}
     if(!timestamp(c.queuedAt))continue;
     if(!c.refundStatus){row.status='queued';continue;}
-    if(c.refundStatus==='failed'){row.status='failed';continue;}
+    if(['failed','cancelled'].includes(c.refundStatus)){
+      if(!timestamp(c.refundAt)||!Number.isSafeInteger(c.refundAttempt??1)||(c.refundAttempt??1)<1)continue;
+      row.status=c.refundStatus;
+      row.refundAt=c.refundAt;
+      row.refundAttempt=c.refundAttempt??1;
+      continue;
+    }
     if(c.refundStatus!=='confirmed'||!timestamp(c.refundAt))continue;
     const events=statement?.refundHistory;
     if(!Number.isSafeInteger(item.net)||!Array.isArray(events)||
