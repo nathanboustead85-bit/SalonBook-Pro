@@ -146,3 +146,16 @@ h3{font-size:15px}
 #collection strong{font-size:17px}
 #collection input{flex-shrink:0}
 #browse #collection:has(:checked){border-color:var(--teal);box-shadow:inset 4px 0 var(--teal)}
+
+#products .viewProduct,.detailTop button,.relatedProduct{background:var(--mint);color:var(--deep);overflow-wrap:anywhere}
+#productDetails{width:min(460px,94vw);max-height:90dvh;overflow:auto;overflow-wrap:anywhere;border:0;border-radius:20px;padding:0;background:white;color:inherit;box-shadow:0 16px 64px #002e3355}
+#productDetails::backdrop{background:#00272999}
+.detailTop{display:flex;justify-content:space-between;gap:10px;align-items:center;color:var(--deep);padding:12px 18px;border-bottom:1px solid var(--line);position:sticky;top:0;z-index:1;background:white}
+.detailTop button{flex-shrink:0}
+#detailBody{display:grid;gap:10px;padding:18px}
+#detailBody .photo :is(canvas,svg){height:clamp(150px,29dvh,260px)}
+#detailBody h2{font-size:23px;line-height:1.2}
+#detailBody strong{font-size:19px;color:var(--deep)}
+#detailBody h3{font-size:16px;margin-top:4px}
+#detailBody .relatedProduct{text-align:left}
+#productDetails button:focus-visible,#products .viewProduct:focus-visible{outline:3px solid var(--teal);outline-offset:2px}

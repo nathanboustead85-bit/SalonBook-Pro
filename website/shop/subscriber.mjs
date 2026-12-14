@@ -138,7 +138,12 @@ async function load(){
       add.dataset.stock=String(item.inStock)
       add.disabled=!item.inStock||busy||checking
       add.onclick=()=>change(item,1)
-      card.append(add)
+      const details=element('button','View details')
+      details.className='viewProduct'
+      details.setAttribute('aria-label','View details for '+item.name)
+      details.setAttribute('aria-haspopup','dialog')
+      details.onclick=()=>showProduct(data,item)
+      card.append(details,add)
       return card
     })
     document.querySelector('.mark').textContent=Array.from(data.name.trim())[0]?.toUpperCase()||'B'
@@ -161,6 +166,70 @@ const methodLabel=value=>value==='delivery'?'Simulated delivery':'Collection'
 const cart=new Map()
 const pounds=p=>'£'+(p/100).toFixed(2)
 let key=crypto.randomUUID(),busy=false,checking=false,checkoutGeneration=0
+const details=byId('productDetails')
+const detailBody=byId('detailBody')
+let detailItem=null
+byId('closeDetails').onclick=()=>details.close()
+details.onclose=()=>{
+  detailItem=null
+  detailBody.replaceChildren()
+  byId('detailShop').textContent=''
+}
+
+function showProduct(shop,item){
+  detailItem=item
+  byId('detailShop').textContent=shop.name
+  detailBody.replaceChildren()
+  if(item.photo||shapes.has(item.picture)){
+    const photo=element('div','')
+    photo.className='photo'
+    if(item.photo){
+      const canvas=document.createElement('canvas')
+      canvas.setAttribute('role','img')
+      canvas.setAttribute('aria-label',item.name)
+      paint(canvas,item.photo)
+      photo.append(canvas)
+    }else photo.append(illustration(item.picture,'Detail',shop.name))
+    detailBody.append(photo)
+  }
+  const heading=element('h2',item.name)
+  heading.id='detailName'
+  heading.tabIndex=-1
+  const add=element('button','Add to basket')
+  add.id='detailAdd'
+  add.onclick=()=>change(item,1)
+  const quantity=element('small','')
+  quantity.id='detailQuantity'
+  quantity.setAttribute('aria-live','polite')
+  if(item.category)detailBody.append(element('small',item.category))
+  detailBody.append(heading,element('p',item.description),
+    element('strong',pounds(item.price)+(item.inStock?' · In stock':' · Sold out')),
+    element('small',shop.delivery?'Collection or practice delivery':'Collection only'),add,quantity)
+  const same=p=>Boolean(item.category&&p.category===item.category)
+  const more=shop.products.filter(p=>p!==item&&p.inStock)
+    .sort((a,b)=>Number(same(b))-Number(same(a))||Number(!!b.featured)-Number(!!a.featured)).slice(0,3)
+  if(more.length){
+    detailBody.append(element('h3','More from this shop'))
+    for(const product of more){
+      const link=element('button',product.name+' · '+pounds(product.price)+' ›')
+      link.className='relatedProduct'
+      link.onclick=()=>showProduct(shop,product)
+      detailBody.append(link)
+    }
+  }
+  updateDetail()
+  if(!details.open)details.showModal()
+  heading.focus({preventScroll:true})
+  details.scrollTop=0
+}
+function updateDetail(){
+  if(!detailItem)return
+  const n=cart.get(detailItem.id)?.quantity||0
+  const limit=n>=99||(!n&&cart.size>=20)
+  byId('detailAdd').disabled=!detailItem.inStock||busy||checking||limit
+  byId('detailQuantity').textContent=(n?n+' in basket · '+pounds(n*detailItem.price):'Practice only · No payment collected')+
+    (limit?' · Basket limit reached':'')
+}
 function change(item,delta){
   if(busy||checking)return
   const quantity=(cart.get(item.id)?.quantity||0)+delta
@@ -172,6 +241,7 @@ function change(item,delta){
   render()
 }
 function render(){
+  updateDetail()
   const lines=byId('lines')
   lines.replaceChildren()
   let total=0
@@ -432,5 +502,5 @@ lookup.onsubmit=async event=>{
   }catch{if(current===generation)receipts.textContent='Unable to load orders. Check your test sign-in.'}
   finally{if(current===generation)lookup.querySelector('button').disabled=false}
 }
-window.addEventListener('pagehide',()=>{checkoutGeneration++;busy=false;checking=false;key=crypto.randomUUID();clearHistory();tracking.open=false;form.reset();cart.clear();render();basket.hidden=true;result.textContent=''})
+window.addEventListener('pagehide',()=>{details.close();checkoutGeneration++;busy=false;checking=false;key=crypto.randomUUID();clearHistory();tracking.open=false;form.reset();cart.clear();render();basket.hidden=true;result.textContent=''})
 window.addEventListener('pageshow',load)
