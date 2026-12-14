@@ -1726,6 +1726,29 @@ test('practice loyalty awards once per linked attended appointment and keeps VIP
   assert.equal(after.vip,true);
 });
 
+test('Shop net sales exclude refunds and keep unmatched order values separate from payouts',()=>{
+  const {settlements}=require('./financial-report.cjs');
+  const day=Date.parse('2026-06-01T23:15Z');
+  const order=(source,total)=>({source,reference:source,total,status:'fulfilled',orderCreated:1,resolvedAt:day});
+  const paid=order('a',2000),refunded=order('b',1000),pending=order('c',700);
+  const statement=(o,review,refunds)=>({...o,simulation:true,orderMinor:o.total,review,checkedAt:day+1,
+    paidMinor:o.total,refundedMinor:refunds,feeMinor:50,netSettlementMinor:o.total-refunds-50});
+  const snapshots=new Map([['a',statement(paid,'partially_refunded',500)],['b',statement(refunded,'refunded',1000)],
+    ['c',statement(pending,'refund_pending',0)]]);
+  const read=orders=>settlements(orders,snapshots,'2026-06-02','2026-06-02');
+  const complete=read([paid,refunded]);
+  assert.equal(complete.netSales,1500);
+  assert.equal(complete.net,1400);
+  assert.deepEqual(complete.outstanding,[]);
+  const mixed=read([paid,pending,order('d',350),order('e',400),{...order('f',900),status:'cancelled'},
+    {...order('g',800),resolvedAt:day-86400000}]);
+  assert.deepEqual(mixed.outstanding,[{status:'missing',count:2,orderValue:750},
+    {status:'refund_pending',count:1,orderValue:700}]);
+  for(const key of ['gross','refunds','fees','netSales','net'])assert.equal(mixed[key],null);
+  assert.equal(read([]).netSales,null);
+  assert.equal(read([order('d',null)]).outstanding[0].orderValue,null);
+});
+
 test('Settlement totals require complete snapshots and UK fulfilment dates',()=>{
   const {settlements}=require('./financial-report.cjs');
   const order={source:'a',reference:'ab120000',status:'fulfilled',orderCreated:10,resolvedAt:Date.parse('2026-06-01T23:15Z'),total:1500};

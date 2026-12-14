@@ -166,6 +166,7 @@ main button:disabled{color:#465f5e;background:#e2eeec}
 #returnList button{min-height:44px;max-width:100%;white-space:normal;margin:8px 6px 0 0}
 #returnList .back{background:white;color:#005550;border:1px solid #68ada7}
 @media(max-width:520px){#returnList button{width:100%;margin-right:0}}
+#outstandingShop{background:white;border:1px solid #cbe7e2;border-left:4px solid #00756e;border-radius:12px;padding:14px;margin:12px 0}
 </style><main><h1>Test business setup</h1><p>Isolated emulator only. No live business or booking link is created.</p><label>Test email <input id="email" type="email"></label><label>Password <input id="password" type="password"></label><button id="login">Sign in</button><button id="logout" disabled>Sign out</button><label>Business name <input id="name" maxlength="80" disabled></label><section id="arrangement">
 <h2><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="3"/><path d="M2 10h20M6 15h5"/></svg>Customer payments</h2>
 <p><strong>Your business. Your money. Your choice.</strong></p>
@@ -1089,12 +1090,13 @@ function renderReport(data){
     rows.push([],['Simulated shop settlements by fulfilment date'],['Orders matched',t.matched,'Fulfilled',t.orders]);
     if(t.orders&&t.matched===t.orders){
       const grid=add(box,'dl','');
-      for(const [label,key] of [['Gross payments','gross'],['Refunds','refunds'],['Processing fees','fees'],['Net settlement','net']]){
+      for(const [label,key] of [['Gross payments','gross'],['Refunds','refunds'],['Net Shop sales','netSales'],['Processing fees','fees'],['Net settlement','net']]){
         const cell=add(grid,'div','');
         add(cell,'dt',label);add(cell,'dd',pounds(t[key]));
         rows.push([label,t[key]/100,'GBP']);
       }
       const stamp=new Date(t.oldest).toLocaleString('en-GB',{timeZone:'Europe/London'});
+      add(box,'p','Net Shop sales deduct refunds. Net settlement also deducts processing fees.');
       add(box,'p','Oldest snapshot · '+stamp+' UK');
       rows.push(['Oldest snapshot (UK)',stamp]);
     }else if(t.orders){
@@ -1112,6 +1114,19 @@ function renderReport(data){
         awaiting_binding:'Payment reference pending · Wait for confirmation.',
         paid:'Paid',partially_refunded:'Partially refunded',refunded:'Fully refunded'
       };
+      if(t.outstanding?.length){
+        const review=add(box,'section','');
+        review.id='outstandingShop';
+        add(review,'strong','Outstanding settlement checks');
+        add(review,'p','Original order values only. Actual payouts remain unverified.');
+        rows.push([],['Outstanding settlement checks'],['Reason','Orders','Original order value GBP (payout unverified)']);
+        for(const group of t.outstanding){
+          const reason=labels[group.status]||labels.invalid;
+          add(review,'p',reason);
+          add(review,'strong',group.count+(group.count===1?' order':' orders')+' · '+pounds(group.orderValue));
+          rows.push([reason,group.count,group.orderValue==null?'':group.orderValue/100]);
+        }
+      }
       for(const matched of [false,true]){
         const items=t.details.filter(x=>Number.isSafeInteger(x.net)===matched);
         if(!items.length)continue;

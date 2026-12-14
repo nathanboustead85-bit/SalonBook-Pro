@@ -417,8 +417,8 @@ def premium_controls(browser, width, height):
                             restockedAt=1797000600000,refundAt=1797000700000,lines=[dict(name="Care oil",quantity=1)])]),details=[
                           dict(day="2026-12-02",ref="abcdef01",status="partially_refunded",gross=2000,refunds=500,fees=40,net=1460),
                           dict(day="2026-12-01",ref="12345678",status="paid",gross=3600,refunds=0,fees=74,net=3526)],
-                        orders=2,matched=2,gross=5600,refunds=500,fees=114,net=4986,oldest=1797163200000)
-                        if statements_complete else dict(details=[
+                        orders=2,matched=2,gross=5600,refunds=500,netSales=5100,fees=114,net=4986,oldest=1797163200000)
+                        if statements_complete else dict(outstanding=[dict(status="refund_pending",count=1,orderValue=2000)],details=[
                           dict(day="2026-12-02",ref="abcdef01",status="refund_pending"),
                           dict(day="2026-12-01",ref="12345678",status="paid",gross=3600,refunds=0,fees=74,net=3526)],
                         orders=2,matched=1,gross=None,refunds=None,fees=None,net=None,oldest=None),
@@ -1059,6 +1059,7 @@ def premium_controls(browser, width, height):
     with page.expect_download() as export:
         page.click("#financeDownload")
     csv = export.value.path().read_text()
+    assert '"Net Shop sales",51,"GBP"' in csv
     assert '"Net settlement",49.86,"GBP"' in csv
     assert '"Care oil",5,15,2,6,9,60' in csv
     assert '"Reconciled refunds",5,"GBP"' in csv and '"Units restocked",1' in csv
@@ -1080,6 +1081,7 @@ def premium_controls(browser, width, height):
     page.click(".expenseRow button")
     expect(page.locator("#financeStats")).to_contain_text("£23.52")
     expect(page.locator("#settlements")).to_contain_text("Totals unavailable")
+    expect(page.locator("#outstandingShop")).to_contain_text("1 order · £20.00")
     expect(page.locator("#settlements dd")).to_have_count(0)
     expect(page.locator("#shopMargins")).to_have_count(0)
     expect(page.locator("#returnActivity")).to_have_count(0)

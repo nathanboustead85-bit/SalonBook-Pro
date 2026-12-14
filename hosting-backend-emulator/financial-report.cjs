@@ -330,12 +330,24 @@ function settlements(orders,snapshots,from,to){
     result.fees+=s.feeMinor;
     result.net+=s.netSettlementMinor;
   }
+  // Unmatched order value is a review aid. It cannot establish a provider payout.
+  const outstanding=new Map();
+  for(const {order,item} of inPeriod){
+    if('net' in item)continue;
+    const group=outstanding.get(item.status)??{status:item.status,count:0,orderValue:0};
+    group.count++;
+    group.orderValue=group.orderValue!==null&&Number.isSafeInteger(order.total)&&order.total>=0&&
+      Number.isSafeInteger(group.orderValue+order.total)?group.orderValue+order.total:null;
+    outstanding.set(item.status,group);
+  }
+  result.outstanding=Array.from(outstanding.values()).sort((a,b)=>a.status.localeCompare(b.status));
   result.returns=returnActivity(cases,byOrder);
   result.products=productMargins(inPeriod,byOrder);
   result.details.sort((a,b)=>Number('net' in a)-Number('net' in b)||b.day.localeCompare(a.day)||String(a.ref).localeCompare(String(b.ref)));
   if(!result.orders||result.matched!==result.orders){
     result.gross=result.refunds=result.fees=result.net=null;
   }
+  result.netSales=result.gross===null?null:result.gross-result.refunds;
   return result;
 }
 module.exports.settlements=settlements;
