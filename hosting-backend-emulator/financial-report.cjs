@@ -443,3 +443,17 @@ function combinedPayments(a,s){
     appointmentFees,shopFees,fees,net:fees===null?null:received-fees};
 }
 module.exports.combinedPayments=combinedPayments;
+
+function paymentChanges(current,prior){
+  const ready=x=>['complete','fees_pending'].includes(x.status);
+  if(!ready(current)||!ready(prior))return [];
+  const changes=[];
+  for(const key of ['sales','refunds','tips','fees','net']){
+    const value=current[key],before=prior[key];
+    if(!Number.isSafeInteger(value)||!Number.isSafeInteger(before))continue;
+    const difference=value-before;
+    changes.push({key,value,before,difference,percent:before>0?Number((100*difference/before).toFixed(1)):null});
+  }
+  return changes;
+}
+module.exports.paymentChanges=paymentChanges;

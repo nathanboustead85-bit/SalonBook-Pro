@@ -1735,6 +1735,19 @@ test('practice loyalty awards once per linked attended appointment and keeps VIP
   assert.equal(after.vip,true);
 });
 
+test('Payment comparisons withhold unmatched periods and changes with missing fees',()=>{
+  const {paymentChanges}=require('./financial-report.cjs');
+  const prior={status:'complete',sales:10000,tips:0,refunds:1000,fees:250,net:9750};
+  const current={status:'complete',sales:12500,tips:200,refunds:500,fees:300,net:12400};
+  const result=paymentChanges(current,prior);
+  assert.deepEqual(result.map(r=>r.difference),[2500,-500,200,50,2650]);
+  assert.deepEqual(result.map(r=>r.percent),[25,-50,null,20,27.2]);
+  assert.equal(paymentChanges(current,{...prior,net:-50}).at(-1).percent,null);
+  assert.deepEqual(paymentChanges(current,{...prior,status:'fees_pending',fees:null,net:null}),result.slice(0,3));
+  assert.deepEqual(paymentChanges({status:'review'},prior),[]);
+  assert.deepEqual(paymentChanges(current,{status:'empty'}),[]);
+});
+
 test('Combined receipts separate net tips, sales, refunds and verified fees',()=>{
   const {combinedPayments}=require('./financial-report.cjs');
   const a={bookings:1,matched:1,review:0,netService:3000,refunds:500,tips:300,fees:82};

@@ -408,6 +408,7 @@ def premium_controls(browser, width, height):
                                   "sales":5600 if i==12 else 0,"prior":4000 if i==6 else 0}
                                  for i in range(0,13,2)]},
                     "combinedPayments":dict(status="review"),
+                    "paymentComparison":dict(status="empty",changes=[],**{"from":"2026-11-01","to":"2026-11-30"}),
                     "appointmentPayments":dict(bookings=3,matched=2,review=1,feeChecks=[dict(date="2026-12-03",time="11:30",ref="fedcba9876543210")],deposit=3000,balance=5000,refunds=500,
                         exceptions=[dict(date="2026-12-02",time="09:30",ref="abcdef0123456789",reason="missing"),
                           dict(date="2026-12-03",time="11:30",ref="fedcba9876543210",reason="flagged",net=6200,refunds=500,outstanding=0)],
@@ -986,6 +987,8 @@ def premium_controls(browser, width, height):
     for item in ["Missing reviews · 1","£82.00","£75.00","Tip refunds £1.00","Deposit refunds £2.00","Balance refunds £3.00"]:
         expect(page.locator("#bookingPayments")).to_contain_text(item)
     expect(page.locator("#bookingPayments dd").last).to_have_text("£50.00")
+    page.locator("#paymentComparison summary").click()
+    expect(page.locator("#paymentComparison")).to_contain_text("Both periods need matched payments")
     fees=page.locator("#appointmentFeeChecks")
     fees.locator("summary").click()
     expect(fees).to_contain_text("03/12/2026 · 11:30 · fedcba9876543210")

@@ -1048,6 +1048,33 @@ function renderReport(data){
         'Combined totals unavailable. Check flagged appointments and unmatched statements below.';
       add(box,'strong',note);rows.push([note]);
     }
+    if(data.paymentComparison){
+      const c=data.paymentComparison;
+      const period=[c.from,c.to].map(day=>day.split('-').reverse().join('/')).join(' – ');
+      const panel=add(box,'details','');
+      panel.id='paymentComparison';
+      add(panel,'summary','Compare payments with '+period);
+      rows.push([],['Payment comparison',period]);
+      if(!c.changes.length){
+        const note='Both periods need matched payments and cleared reviews to compare.';
+        add(panel,'p',note);rows.push([note]);
+      }else{
+        const labels={sales:'Net sales',refunds:'Sales refunds',tips:'Net tips',fees:'Processing fees',net:'Net settlement'};
+        rows.push(['Measure','Current GBP','Previous GBP','Change GBP','Change %']);
+        for(const change of c.changes){
+          const {key,value,before,difference,percent}=change;
+          const card=add(panel,'article','');
+          add(card,'strong',labels[key]+' · '+pounds(value));
+          add(card,'p','Previously '+pounds(before)+' · Change '+(difference>0?'+':'')+pounds(difference)+
+            (percent==null?'':' ('+percent+'%)'));
+          rows.push([labels[key],value/100,before/100,difference/100,percent??'']);
+        }
+        if(c.status==='fees_pending'||t.status==='fees_pending'){
+          const note='Fee and settlement changes await complete fee statements.';
+          add(panel,'p',note);rows.push([note]);
+        }
+      }
+    }
     $('financeLines').append(box);
   }
   if(data.appointmentPayments){

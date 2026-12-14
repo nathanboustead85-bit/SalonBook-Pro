@@ -155,11 +155,19 @@ async function manual(db,actor,body){
       const result=finance.report(sales,receipts,body.from,body.to,costs,body.vat);
       const fulfilled=sales.filter(o=>o.status==='fulfilled');
       const checks=fulfilled.length?await tx.getAll(...fulfilled.map(o=>business.collection('practiceSettlements').doc(o.source))):[];
-      result.settlements=finance.settlements(sales,new Map(checks.map(d=>[d.id,d.data()])),body.from,body.to);
+      const statements=new Map(checks.map(d=>[d.id,d.data()]));
+      result.settlements=finance.settlements(sales,statements,body.from,body.to);
       const booked=customerVisits.map((v,i)=>({...v,version:appointments.docs[i].updateTime}));
       const snapshots=booked.length?await tx.getAll(...booked.map(v=>business.collection('practiceBookingReviews').doc(v.source))):[];
-      result.appointmentPayments=finance.appointmentPayments(booked,new Map(snapshots.map(d=>[d.id,d.data()])),body.from,body.to);
+      const reviews=new Map(snapshots.map(d=>[d.id,d.data()]));
+      result.appointmentPayments=finance.appointmentPayments(booked,reviews,body.from,body.to);
       result.combinedPayments=finance.combinedPayments(result.appointmentPayments,result.settlements);
+      if(result.comparison){
+        const {from,to}=result.comparison;
+        const prior=finance.combinedPayments(finance.appointmentPayments(booked,reviews,from,to),
+          finance.settlements(sales,statements,from,to));
+        result.paymentComparison={from,to,status:prior.status,changes:finance.paymentChanges(result.combinedPayments,prior)};
+      }
       result.customers=finance.customerInsights(customerVisits,receipts,sales,result,reportDay);
       return {status:200,body:{synthetic:true,verified:false,slug,currency:'GBP',activity,...result}};
     }
