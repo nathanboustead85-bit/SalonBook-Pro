@@ -64,6 +64,23 @@ function progress(order){
   const {preparingAt,readyAt}=order;
   return {...(preparingAt?{preparingAt}:{}),...(readyAt?{readyAt}:{})};
 }
+const periodMs=30*86400000;
+function shopComparison(fulfilled,statements,now){
+  const {settlements}=require('./financial-report.cjs');
+  function period(end){
+    const orders=fulfilled.filter(o=>o.status==='fulfilled'&&Number.isSafeInteger(o.resolvedAt)&&
+      o.resolvedAt>end-periodMs&&o.resolvedAt<=end);
+    const result=settlements(orders,statements,'','');
+    const complete=result.netSales!==null&&result.products.length>0&&
+      result.products.every(p=>Number.isSafeInteger(p.profit))&&
+      result.products.reduce((n,p)=>n+p.revenue,0)===result.netSales;
+    return {orders:orders.length,matched:result.matched,gross:orders.reduce((n,o)=>n+o.total,0),
+      refunds:result.refunds,net:result.netSales,
+      profit:complete?result.products.reduce((n,p)=>n+p.profit,0):null};
+  }
+  return {current:period(now),previous:period(now-periodMs)};
+}
+
 function shopAnalytics(orders,now){
   const products=new Map();
   let count=0,sales=0,timed=0,elapsed=0;
@@ -346,6 +363,7 @@ async function access(db,body,actor){
       }else if(order.status==='cancelled')report.cancelled++;
       else if(order.status==='pending')report.pending++;
     }
+    const statements=new Map();
     const recentOrders=[],returns=[],pending=[],reserved=new Map();
     if(owner){
       const recent=await tx.get(ledger.orderBy('revision','desc').limit(50));
@@ -358,6 +376,10 @@ async function access(db,body,actor){
       const snapshot=await tx.get(owner?orders:orders.where('status','==','pending'));
       for(const doc of snapshot.docs){
         const order=doc.data();
+        if(owner&&order.status==='fulfilled'){
+          order.source=createHash('sha256').update(slug+':order:'+doc.id).digest('hex');
+          order.orderCreated=doc.createTime.toMillis();
+        }
         count(order);
         if(owner&&['fulfilled','cancelled'].includes(order.status)){
           const {status,resolvedAt,total,method}=order;
@@ -368,6 +390,13 @@ async function access(db,body,actor){
           reserved.set(line.id,(reserved.get(line.id)||0)+line.quantity);
         if(order.status==='pending'&&pending.length<50)
           pending.push({id:doc.id,...progress(order),...(order.method?{method:order.method}:{}),total:order.total,lines:order.lines});
+      }
+    }
+    if(owner&&fulfilled.length){
+      const cutoff=Date.now()-2*periodMs;
+      const refs=fulfilled.filter(o=>o.resolvedAt>cutoff).map(o=>business.collection('practiceSettlements').doc(o.source));
+      for(let i=0;i<refs.length;i+=100){
+        for(const doc of await tx.getAll(...refs.slice(i,i+100)))if(doc.exists)statements.set(doc.id,doc.data());
       }
     }
     if(action==='read'){
@@ -483,7 +512,7 @@ async function access(db,body,actor){
       tx.update(shop,{thresholds:state.thresholds??{},delivery:state.delivery===true,photos,welcome:state.welcome??'',collectionTitle:state.collectionTitle??'',listed:state.listed,costs:state.costs??{},products:state.products,revision:state.revision});
     }
     const asOf=Date.now();
-    return {status:200,body:{...summary,...(owner?{...(returns.length?{returns}:{}),pending,report,...(recentOrders.length?{recentOrders:recentOrders.sort((a,b)=>b.resolvedAt-a.resolvedAt||a.id.localeCompare(b.id)).slice(0,20)}:{}),analytics:shopAnalytics(fulfilled,asOf),performance:stockPerformance(state,fulfilled,reserved,asOf),valuation:valuation(state,reserved),thresholds:state.thresholds??{},...(movements.length?{movements}:{}),...(state.delivery===true?{delivery:true}:{}),...(report.pending?{reserved:Object.fromEntries(reserved)}:{}),...(Object.keys(photos).length?{photos}:{}),...(state.welcome?{welcome:state.welcome}:{}),...(state.collectionTitle?{collectionTitle:state.collectionTitle}:{}),costs:state.costs??{}}:{}),owner,edit,revision:state.revision,listed:state.listed,products:state.products}};
+    return {status:200,body:{...summary,...(owner?{...(returns.length?{returns}:{}),pending,report,...(recentOrders.length?{recentOrders:recentOrders.sort((a,b)=>b.resolvedAt-a.resolvedAt||a.id.localeCompare(b.id)).slice(0,20)}:{}),comparison:shopComparison(fulfilled,statements,asOf),analytics:shopAnalytics(fulfilled,asOf),performance:stockPerformance(state,fulfilled,reserved,asOf),valuation:valuation(state,reserved),thresholds:state.thresholds??{},...(movements.length?{movements}:{}),...(state.delivery===true?{delivery:true}:{}),...(report.pending?{reserved:Object.fromEntries(reserved)}:{}),...(Object.keys(photos).length?{photos}:{}),...(state.welcome?{welcome:state.welcome}:{}),...(state.collectionTitle?{collectionTitle:state.collectionTitle}:{}),costs:state.costs??{}}:{}),owner,edit,revision:state.revision,listed:state.listed,products:state.products}};
   });
   // Return writes share an order document and restocks share the shop revision.
   // Serialise across emulator workers. The transaction still checks every replay.
@@ -496,4 +525,4 @@ async function access(db,body,actor){
   }
   return run();
 }
-module.exports={provision,access,stockPerformance,shopAnalytics};
+module.exports={provision,access,stockPerformance,shopAnalytics,shopComparison};

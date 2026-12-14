@@ -379,6 +379,7 @@ main button:disabled{color:#465f5e;background:#e2eeec}
 <p id="stockAlert" role="status"></p>
 <details id="stockTrends" hidden>
 <summary>Shop performance · Last 30 days</summary>
+<section id="shopComparison" hidden></section>
 <section id="shopInsights" hidden>
 <h4>Sales &amp; fulfilment</h4>
 <p id="salesSummary"></p>
@@ -441,6 +442,7 @@ function resetShop(){
   $('returnList').replaceChildren();$('shopReturns').hidden=true;$('shopReport').textContent='';$('orders').replaceChildren();$('pastOrders').replaceChildren();$('queueCount').textContent='';$('orderFilter').value='';$('orderArchive').open=false;$('shopProducts').replaceChildren();$('productForm').reset();$('shopStatus').textContent='';
 }
 function resetInventory(){
+  $('shopComparison').replaceChildren();$('shopComparison').hidden=true;
   $('shopInsights').hidden=true;$('salesSummary').textContent='';$('salesBreakdown').replaceChildren();
   $('stockTrends').hidden=true;$('stockTrends').open=false;$('stockRanks').replaceChildren();
   $('inventory').hidden=true;$('adjustPanel').open=$('movementPanel').open=false;
@@ -469,7 +471,28 @@ function renderInventory(shop){
       $('salesBreakdown').append(card);
     }
   }
-  if(shop.performance?.length||stats?.count){
+  const comparison=$('shopComparison');
+  comparison.replaceChildren();
+  const periods=shop.comparison;
+  comparison.hidden=!periods||!(periods.current.orders||periods.previous.orders);
+  if(!comparison.hidden){
+    const {current,previous}=periods;
+    const money=n=>(n/100).toLocaleString('en-GB',{style:'currency',currency:'GBP'});
+    const add=(tag,text)=>{const node=document.createElement(tag);node.textContent=text;comparison.append(node);};
+    add('h4','Last 30 days vs previous 30 days');
+    add('p','Matched statements · '+current.matched+' of '+current.orders+' now · '+previous.matched+' of '+previous.orders+' previously');
+    for(const [key,label] of [['gross','Gross sales'],['refunds','Refunds'],['net','Sales after refunds'],['profit','Adjusted gross profit']]){
+      const a=current[key],b=previous[key];
+      const value=(n,p)=>!p.orders?'No orders':n==null?'Unavailable':money(n);
+      const delta=a!=null&&b!=null&&current.orders&&previous.orders?
+        'Change '+(a>b?'+':'')+money(a-b):'';
+      add('strong',label);
+      add('p',value(a,current)+' now · '+value(b,previous)+' previously');
+      if(delta)add('p',delta);
+    }
+    add('p','Refunds follow the original fulfilment date. Profit credits returned stock at checkout cost and excludes fees and overheads. Unmatched statements, uncertain refund allocations or missing costs can leave figures unavailable.');
+  }
+  if(shop.performance?.length||stats?.count||!comparison.hidden){
     $('stockTrends').hidden=false;
     for(const p of shop.performance||[]){
       const card=document.createElement('article');

@@ -335,6 +335,8 @@ def premium_controls(browser, width, height):
                 collectionTitle="Salon favourites", recentOrders=[dict(id="b"*64,status="fulfilled",method="delivery",total=900,resolvedAt=1797000900000)], pending=[dict(id="c"*64,method="delivery",preparingAt=1797000300000,total=1200,lines=[dict(name="Practice shampoo",quantity=1)])], products=[dict(id="care", name="Practice shampoo", price=1200, stock=2, visible=True),
                     dict(id="oil", name="Test oil", price=900, stock=4, visible=True),
                     dict(id="tin", name="Test tin", price=600, stock=1, visible=True)],
+                comparison=dict(current=dict(orders=5,matched=5,gross=12500,refunds=1250,net=11250,profit=None),
+                                previous=dict(orders=4,matched=4,gross=10000,refunds=0,net=10000,profit=4000)),
                 analytics=dict(count=5,sales=12500,timed=4,minutes=38,rows=[
                     dict(name="Practice shampoo",sales=10000,profit=4500),dict(name="Test oil",sales=2500,profit=None)]),
                 performance=[dict(name="Practice shampoo",sold=12,available=2,held=1,suggest=4,rate=80,slow=False),
@@ -598,6 +600,10 @@ def premium_controls(browser, width, height):
     page.click("#stockTrends summary")
     for value in ["£125.00 gross sales","38 min (4 timed)","£45.00 gross profit","45.0% margin","Missing cost"]:
         expect(page.locator("#shopInsights")).to_contain_text(value)
+    for value in ["£112.50 now","Change +£12.50","Unavailable now · £40.00 previously","5 of 5"]:
+        expect(page.locator("#shopComparison")).to_contain_text(value)
+    layout(page,width)
+    page.locator("#shopComparison").screenshot(path=out / f"shop-comparison-{width}.png")
     page.locator("#stockTrends").screenshot(path=out / f"shop-analytics-{width}.png")
     for value in ["Best seller","Sell-through 80%","Suggested restock · 4 units","No net sales"]:
         expect(page.locator("#stockRanks")).to_contain_text(value)

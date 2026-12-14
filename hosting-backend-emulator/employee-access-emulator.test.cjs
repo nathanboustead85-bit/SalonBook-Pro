@@ -579,6 +579,8 @@ test('customer booking and employee calendar enforce independent identities and 
       const done=await shop(owner,200,{...cancel,revision:6,id:next.id,status:'fulfilled'});
       assert.equal(done.products[0].stock,1);
       assert.ok(done.analytics.count>0);
+      assert.equal(done.comparison.current.net,null);
+      assert.equal(done.comparison.current.orders,done.analytics.count);
 
       assert.equal(done.performance.find(p=>p.id==='care').sold,3);
       assert.equal(done.performance.find(p=>p.id==='care').rate,75);
@@ -1265,6 +1267,7 @@ test('customer booking and employee calendar enforce independent identities and 
           assert.deepEqual((await shop(owner,200)).recentOrders,closed.recentOrders);
           assert.equal(past.customer,undefined);
           assert.equal((await shop(buyer,200,history)).analytics,undefined);
+          assert.equal((await shop(buyer,200,history)).comparison,undefined);
           assert.equal((await shop(buyer,200,history)).recentOrders,undefined);
           assert.equal((await shop(other,200,{slug:second})).recentOrders,undefined);
           await shop(owner,409,{...prep,revision:closed.revision});
@@ -2052,4 +2055,27 @@ test('Shop analytics use checkout costs, fulfilled dates and valid elapsed times
   assert.equal(mixed.rows[1].profit,80);
   assert.equal(mixed.timed,1);
   assert.equal(run([]).minutes,null);
+});
+
+test('Shop comparisons reconcile refunds and recovered stock once across adjacent periods',()=>{
+  const {shopComparison}=require('./subscriber-shop.cjs');
+  const day=1800000000000,span=30*86400000,now=day+10;
+  const order={source:'a',reference:'short',status:'fulfilled',orderCreated:1,resolvedAt:day,total:3000,
+    lines:[{id:'a',name:'Oil',quantity:2,price:1000},{id:'b',name:'Care',quantity:1,price:1000}],
+    costs:{p_a:400,p_b:0}};
+  const c={kind:'return',status:'approved',requestedAt:day+1,queuedAt:day+2,restockedAt:day+3,
+    refundStatus:'confirmed',refundAt:day+4,amount:1000,quantities:[1,0]};
+  const s={source:'a',simulation:true,orderCreated:1,resolvedAt:day,orderMinor:3000,paidMinor:3000,
+    checkedAt:day+5,feeMinor:50,refundedMinor:1000,netSettlementMinor:1950,review:'partially_refunded',
+    refundHistory:[{at:day+4,amountMinor:1000}]};
+  const prior={...order,source:'b',resolvedAt:now-span};
+  const read=(patch={},statement=s)=>shopComparison([{...order,returnCase:c,...patch},prior,
+    {...prior,resolvedAt:now-2*span},{...order,status:'pending'},{...order,resolvedAt:now+1}],
+    new Map([['a',statement]]),now);
+  assert.deepEqual(read().current,{orders:1,matched:1,gross:3000,refunds:1000,net:2000,profit:1600});
+  assert.deepEqual(read().previous,{orders:1,matched:0,gross:3000,refunds:null,net:null,profit:null});
+  assert.equal(read({costs:{}}).current.profit,null);
+  assert.equal(read({},{...s,review:'refund_pending'}).current.net,null);
+  assert.equal(read({returnCase:{...c,restockedAt:undefined}}).current.profit,1200);
+  assert.equal(shopComparison([],new Map(),now).current.profit,null);
 });
