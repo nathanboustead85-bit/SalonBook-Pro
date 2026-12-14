@@ -23,6 +23,8 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
+      - name: Check expense trends and profit drivers
+        run: node --test hosting-backend-emulator/expense-trend.test.cjs
       - name: Install isolated tooling and demo fixtures
         run: |
           npm install --no-save --no-package-lock firebase-tools@14.22.0 playwright@1.56.1

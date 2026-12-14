@@ -315,3 +315,7 @@ Owners can save up to ten named templates of up to 200 service and staff matches
 ### Smart Import recovery across browser sessions
 
 After signing back into the same practice business, reselect the original staged contact or appointment file and reproduce its mappings and matching settings. Check saved batches queries the existing owner-scoped recovery index for each unconfirmed batch. Only saved approvals advance progress. A preview or missing match still requires review. Check import history before approving anything again. An interrupted check retains confirmed counts in the current session. Changing the file or mappings resets those counts. This feature stores no source rows, files or approval tokens in browser storage.
+
+### Owner reporting · expense trends and profit changes
+
+The practice report API now compares non-voided spending across the same UK calendar intervals as sales, including days without receipts. A zero previous amount has no percentage change. The profit breakdown shows the signed effect of income, cost of sales and overhead changes in pennies before VAT. Missing costs leave the cost effect and total profit change unknown. Dashboard and export presentation remain outstanding.

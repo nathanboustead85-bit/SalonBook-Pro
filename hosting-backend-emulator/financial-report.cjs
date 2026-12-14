@@ -168,7 +168,29 @@ function report(orders,entries,from,to,expenses=[],vat='unknown'){
   for(const [r,key,base] of [[current,'sales',start],[previous,'prior',start-length*day]]){
     for(const row of r.days)trend[Math.floor((Date.parse(row.day)-base)/day/step)][key]+=row.sales;
   }
-  return {...current,comparison:{from:previous.from,to:previous.to,changes,trend,previousPerformance:previous.performance}};
+  // Expenses can occur on days without sales. Keep their own series on the same dates.
+  const expenseTrend=trend.map(({from,to,priorFrom,priorTo})=>({
+    from,to,priorFrom,priorTo,amount:0,prior:0
+  }));
+  for(const [period,key,base] of [[current,'amount',start],[previous,'prior',start-length*day]]){
+    for(const row of period.overheads){
+      const bucket=Math.floor((Date.parse(row.day)-base)/day/step);
+      expenseTrend[bucket][key]+=row.amount;
+    }
+  }
+  for(const row of expenseTrend){
+    row.difference=row.amount-row.prior;
+    row.percent=row.prior>0?Number((100*row.difference/row.prior).toFixed(1)):null;
+  }
+  // Changes are signed contributions to pre-VAT profit. Missing costs stay unknown.
+  const now=current.summary,then=previous.summary;
+  const profitDrivers={
+    income:now.income-then.income,
+    cost:now.cost===null||then.cost===null?null:then.cost-now.cost,
+    expenses:then.expenses-now.expenses,
+    beforeVat:now.beforeVat===null||then.beforeVat===null?null:now.beforeVat-then.beforeVat
+  };
+  return {...current,comparison:{expenseTrend,profitDrivers,from:previous.from,to:previous.to,changes,trend,previousPerformance:previous.performance}};
 }
 // Inputs are scoped to one business. Return counts and amounts only.
 function customerInsights(visits,entries,orders,report,today){

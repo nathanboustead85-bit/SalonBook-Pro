@@ -1,0 +1,34 @@
+'use strict';
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const {report}=require('./financial-report.cjs');
+const expense=(day,amount,voided=false)=>({day,amount,voided,category:'Rent'});
+const order=(day,cost)=>({status:'fulfilled',resolvedAt:Date.parse(day+'T12:00Z'),total:800,
+  lines:[{id:'x',name:'Sample',quantity:2,price:400}],costs:{p_x:cost}});
+
+test('expense-only dates align across UK clock change and omit voids',()=>{
+  const {comparison:c}=report([],[],'2026-03-28','2026-03-30',[
+    expense('2026-03-24',999),expense('2026-03-25',60),expense('2026-03-26',30),
+    expense('2026-03-28',80),expense('2026-03-29',90,true),expense('2026-03-30',10)]);
+  assert.deepEqual(c.expenseTrend.map(r=>[r.amount,r.prior,r.difference,r.percent]),
+    [[80,60,20,33.3],[0,30,-30,-100],[10,0,10,null]]);
+  assert.deepEqual(c.profitDrivers,{income:0,cost:0,expenses:0,beforeVat:0});
+});
+
+test('short last interval includes final day and reconciles to pre-VAT change',()=>{
+  const {comparison:c}=report([order('2026-10-31',100)],[],'2026-10-23','2026-10-31',
+    [expense('2026-10-22',100),expense('2026-10-31',150)]);
+  assert.equal(c.expenseTrend.length,5);
+  assert.deepEqual(c.expenseTrend.at(-1),{from:'2026-10-31',to:'2026-10-31',
+    priorFrom:'2026-10-22',priorTo:'2026-10-22',amount:150,prior:100,difference:50,percent:50});
+  assert.deepEqual(c.profitDrivers,{income:800,cost:-200,expenses:-50,beforeVat:550});
+});
+
+test('missing cost in either period prevents a profit claim',()=>{
+  for(const day of ['2026-01-01','2026-01-02']){
+    const {profitDrivers:d}=report([order(day)],[],'2026-01-02','2026-01-02').comparison;
+    assert.equal(d.cost,null);
+    assert.equal(d.beforeVat,null);
+  }
+  assert.equal(report([],[],'','').comparison,undefined);
+});
