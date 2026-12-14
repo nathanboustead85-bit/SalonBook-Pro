@@ -93,6 +93,16 @@ function browse(products,cards,collectionTitle){
     update()
   }
   query.oninput=category.onchange=sort.onchange=available.onchange=only.onchange=featuredOnly.onchange=update
+  const open=byId('openCollection')
+  open.hidden=!featuredCount
+  open.textContent='Explore '+(collectionTitle||'featured products')+' →'
+  open.onclick=()=>{
+    reset()
+    featuredOnly.checked=true
+    update()
+    featuredOnly.focus()
+    byId('collection').scrollIntoView({block:'start'})
+  }
   byId('resetBrowse').onclick=()=>{reset();query.focus()}
   reset()
   byId('browse').hidden=!entries.length
@@ -101,6 +111,9 @@ async function load(){
   if(!slug||location.origin!=='http://127.0.0.1:5000')return
   document.querySelector('.mark').textContent='B'
   byId('welcome').textContent=''
+  delete byId('identity').dataset.style
+  byId('openCollection').hidden=true
+  byId('openCollection').onclick=null
   title.textContent='Business shop'
   status.textContent='Checking practice shop…'
   byId('browse').hidden=true
@@ -150,6 +163,11 @@ async function load(){
     })
     document.querySelector('.mark').textContent=Array.from(data.name.trim())[0]?.toUpperCase()||'B'
     byId('welcome').textContent=data.welcome||''
+    if(['lagoon','pearl'].includes(data.headerStyle)){
+      byId('identity').dataset.style=data.headerStyle
+      const initials=data.name.match(/[\p{L}\p{N}]+/gu)?.slice(0,2).map(word=>Array.from(word)[0]).join('')
+      if(initials)document.querySelector('.mark').textContent=Array.from(initials.toUpperCase()).slice(0,2).join('')
+    }
     title.textContent=data.name
     book.href='/book/'+slug
     book.hidden=false

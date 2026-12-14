@@ -174,3 +174,13 @@ h3{font-size:15px}
 #receipts section>p{overflow-wrap:anywhere}
 
 #receipts section[hidden]{display:none}
+
+#identity>div{min-width:0;overflow-wrap:anywhere}
+#identity[data-style=lagoon]{background:radial-gradient(ellipse at 90% 115%,#ffffff19 0 33%,transparent 33.4%),radial-gradient(ellipse at 90% 120%,#ffffff14 0 47%,transparent 47.4%),linear-gradient(118deg,#003f42,#007b71)}
+#identity[data-style=lagoon] .mark{background:white;color:#00635d;border-radius:32%}
+#identity[data-style=pearl]{background:linear-gradient(120deg,#fff,#d4f8f0);border:1px solid #b2dfd6;color:#003f42}
+#identity[data-style=pearl] .mark{background:#005852;color:white}
+#identity[data-style=pearl] :is(small,#welcome,h1){color:#005852}
+#openCollection{background:white;color:#005852;margin-top:14px;max-width:100%;overflow-wrap:anywhere;text-align:left}
+#identity[data-style=pearl] #openCollection{background:#006962;color:white}
+#openCollection:focus-visible{outline:3px solid currentColor;outline-offset:-5px}

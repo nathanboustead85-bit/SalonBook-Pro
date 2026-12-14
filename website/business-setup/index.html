@@ -386,10 +386,12 @@ main button:disabled{color:#465f5e;background:#e2eeec}
 <p>Practice orders default to collection. Simulated delivery has no address, shipping charge or dispatch.</p>
 <button id="deliveryToggle" type="button">Enable practice delivery</button>
 <form id="welcomeForm" autocomplete="off">
+<label>Shop header<select id="shopHeader"><option value="classic">Classic · Deep teal</option><option value="lagoon">Lagoon · Teal waves</option><option value="pearl">Pearl · Soft mint</option></select></label>
+<small>Lagoon and Pearl use your business initials. Classic keeps the original single letter.</small>
 <label>Shop welcome message <input id="welcomeText" maxlength="160" placeholder="Introduce your collection"></label>
 <label>Featured collection name <input id="collectionTitle" maxlength="48" placeholder="Winter essentials" aria-describedby="collectionHelp"></label>
 <small id="collectionHelp">Shown above your featured products. Leave blank to use “Featured products”.</small>
-<button>Save welcome message and collection</button>
+<button>Save shop header and collection</button>
 </form>
 <button id="visibility">Enable shop preview</button> <a id="shopLink" hidden>View my shop</a>
 <h4 id="shop-financials">Shop financials · All time</h4>
@@ -642,6 +644,7 @@ async function loadShop(slug,params={action:'read'}){
     $('shopReport').textContent='£'+(r.sales/100).toFixed(2)+' fulfilled sales · '+r.units+' units · '+
       r.fulfilled+' fulfilled · '+r.pending+' pending · '+r.cancelled+' cancelled';
     clearReport();activeShop=shop;renderInventory(shop);
+    $('shopHeader').value=shop.headerStyle||'classic';
     $('welcomeText').value=shop.welcome||'';
     $('collectionTitle').value=shop.collectionTitle||'';
     const categories=new Set(shop.products.map(p=>p.category).filter(Boolean));
@@ -815,7 +818,7 @@ $('removePhoto').onclick=()=>{resetPhoto();photoChange=null;$('photoStatus').tex
 $('productForm').onreset=()=>{editing=null;resetPhoto();};
 $('welcomeForm').onsubmit=e=>{
   e.preventDefault();
-  if(activeShop)loadShop(activeShop.slug,{action:'welcome',revision:activeShop.revision,welcome:$('welcomeText').value.trim(),collectionTitle:$('collectionTitle').value.trim()});
+  if(activeShop)loadShop(activeShop.slug,{action:'welcome',revision:activeShop.revision,headerStyle:$('shopHeader').value,welcome:$('welcomeText').value.trim(),collectionTitle:$('collectionTitle').value.trim()});
 };
 $('deliveryToggle').onclick=()=>{
   if(activeShop)loadShop(activeShop.slug,{action:'delivery',revision:activeShop.revision,delivery:!activeShop.delivery});

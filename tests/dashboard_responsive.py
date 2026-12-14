@@ -332,7 +332,7 @@ def premium_controls(browser, width, height):
             return route.fulfill(path=root / "shop" / "thumbnail.mjs")
         if url == base + "/api/business-shop?slug=" + slug:
             return route.fulfill(json=dict(slug=slug, synthetic=True, acceptingOrders=False, owner=True,
-                collectionTitle="Salon favourites", recentOrders=[dict(id="b"*64,status="fulfilled",method="delivery",total=900,resolvedAt=1797000900000)], pending=[dict(id="c"*64,method="delivery",preparingAt=1797000300000,total=1200,lines=[dict(name="Practice shampoo",quantity=1)])], products=[dict(id="care", name="Practice shampoo", price=1200, stock=2, visible=True),
+                headerStyle="lagoon",collectionTitle="Salon favourites", recentOrders=[dict(id="b"*64,status="fulfilled",method="delivery",total=900,resolvedAt=1797000900000)], pending=[dict(id="c"*64,method="delivery",preparingAt=1797000300000,total=1200,lines=[dict(name="Practice shampoo",quantity=1)])], products=[dict(id="care", name="Practice shampoo", price=1200, stock=2, visible=True),
                     dict(id="oil", name="Test oil", price=900, stock=4, visible=True),
                     dict(id="tin", name="Test tin", price=600, stock=1, visible=True)],
                 comparison=dict(buckets=[dict(end=1797000000000-(11-i)*432000000,gross=n*2500,orders=n)
@@ -592,6 +592,7 @@ def premium_controls(browser, width, height):
     expect(page.locator("#pastOrders")).to_contain_text("Fulfilled")
     expect(page.locator("#orders")).to_contain_text("Preparing")
     expect(page.locator("#orders")).to_contain_text("Mark ready")
+    expect(page.locator("#shopHeader")).to_have_value("lagoon")
     expect(page.locator("#collectionTitle")).to_have_value("Salon favourites")
     expect(page.locator("#collectionTitle")).to_have_attribute("maxlength","48")
     page.locator("#welcomeForm").screenshot(path=out / f"owner-collection-{width}.png")
@@ -1400,6 +1401,7 @@ def subscriber_page(browser, width, height):
     base = "http://127.0.0.1:5000"
     assets = {"/shop/" + slug: "subscriber.html", "/shop/subscriber.mjs": "subscriber.mjs",
               "/shop/shop.css": "shop.css", "/shop/thumbnail.mjs": "thumbnail.mjs"}
+    header_style="lagoon"
     with_photo = False
     attempts = []
 
@@ -1456,7 +1458,7 @@ def subscriber_page(browser, width, height):
             return route.fulfill(json={"slug": slug, "synthetic": True, "acceptingOrders": False,
                 "id": "abc12345", "method": "delivery", "status": "pending", "total": 1200})
         if url == base + "/api/shop-preview?slug=" + slug:
-            return route.fulfill(json={"slug": slug, "name": "Sample Cuts", "synthetic": True, "welcome": "Our salon favourites", "collectionTitle": "Winter essentials", "delivery": True,
+            return route.fulfill(json={"slug": slug, "name": "Sample Cuts", "headerStyle":header_style, "synthetic": True, "welcome": "Our salon favourites", "collectionTitle": "Winter essentials", "delivery": True,
                 "acceptingOrders": False, "products": [
                     {"id": "repair", "picture": "tube", "name": "Conditioner", "description": "Repair & shine", "category": "Treatments",
                      "price": 950, "inStock": False},
@@ -1481,6 +1483,17 @@ def subscriber_page(browser, width, height):
     expect(page.locator("article").first.locator(".photo b")).to_have_text("Featured")
     expect(page.locator("article").first.locator("svg text")).to_have_text("S")
     expect(page.locator("#welcome")).to_have_text("Our salon favourites")
+    expect(page.locator("#identity .mark")).to_have_text("SC")
+    expect(page.locator("#identity")).to_have_attribute("data-style","lagoon")
+    layout(page,width)
+    page.locator("#identity").screenshot(path=out / f"lagoon-{width}.png")
+    page.fill("#query","Conditioner")
+    page.locator("#openCollection").press("Enter")
+    expect(page.locator("#featuredOnly")).to_be_focused()
+    expect(page.locator("#featuredOnly")).to_be_checked()
+    expect(page.locator("#products article")).to_have_count(1)
+    expect(page.locator("#query")).to_have_value("")
+    page.click("#resetBrowse")
     opener=page.get_by_role("button",name="View details for Conditioner")
     opener.press("Enter")
     modal=page.get_by_role("dialog")
@@ -1673,14 +1686,21 @@ def subscriber_page(browser, width, height):
     expect(page.locator("#myRewards")).to_be_empty()
     expect(page.locator("#receipts")).to_be_empty()
     page.get_by_role("checkbox",name="Save Hydrating shampoo for comparison").check()
+    header_style="pearl"
     with_photo = True
     page.reload()
+    expect(page.locator("#identity")).to_have_attribute("data-style","pearl")
+    page.locator("#identity").screenshot(path=out / f"pearl-{width}.png")
     expect(page.locator("#savedCount")).to_have_text("Saved only (0)")
     expect(page.locator(".photo canvas")).to_have_count(1)
     expect(page.locator(".photo svg")).to_have_count(1)
     assert page.locator(".photo canvas").evaluate("c => [...c.getContext('2d').getImageData(64,64,1,1).data]") == [0,117,110,255]
     layout(page, width)
     page.screenshot(path=out / f"photo-shop-{width}.png", full_page=True)
+    header_style="classic"
+    page.reload()
+    expect(page.locator("#identity .mark")).to_have_text("S")
+    assert page.locator("#identity").get_attribute("data-style") is None
     page.close()
 
 
