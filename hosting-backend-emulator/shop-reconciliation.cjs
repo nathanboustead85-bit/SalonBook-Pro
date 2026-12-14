@@ -45,7 +45,7 @@ async function retryShopRefund(db,auth,simulation,token,slug,id,expected){
        result.paidMinor-result.refundedMinor<amount||
        !simulation.report(actor,'connect').history.some(e=>e.id===result.source&&e.requestKey===prior.requestKey&&
          e.status===terminal&&e.at===prior.at&&e.amountMinor===amount))throw Error('Review refund');
-    const {refundStatus,refundAt,...queued}=item;
+    const {refundStatus,refundAt,retryRequestedAt,...queued}=item;
     tx.create(audit.doc('retry-'+expected),{actor:actor.uid,at:Date.now(),amount,previous:refundStatus});
     tx.update(doc.ref,{returnCase:{...queued,refundAttempt:expected+1}});
   });
@@ -53,15 +53,19 @@ async function retryShopRefund(db,auth,simulation,token,slug,id,expected){
 
 async function processQueuedRefund(db,auth,simulation,token,slug,id){
   if(typeof id!=='string'||!/^[a-f0-9]{64}$/.test(id))throw Error('Forbidden');
-  const [actor,source,amount,attempt]=await withOwner(db,auth,token,slug,'practiceOrders',id,(tx,business,doc,actor)=>{
+  const [actor,source,amount,attempt,retryRequested]=await withOwner(db,auth,token,slug,'practiceOrders',id,(tx,business,doc,actor)=>{
     const {returnCase:item,status,total,lines}=doc.data();
     if(status!=='fulfilled'||item?.status!=='approved'||!item.queuedAt)throw Error('Not queued');
     const result=simulation.reconcileShop(actor,{businessId:slug,id,status,total,lines});
     if(result.review==='amount_mismatch')throw Error('Amount changed');
     const attempt=item.refundAttempt??1;
     if(!Number.isSafeInteger(attempt)||attempt<1)throw Error('Invalid attempt');
-    return [actor,result.source,item.amount??total,attempt];
+    return [actor,result.source,item.amount??total,attempt,!!item.retryRequestedAt];
   });
+  if(retryRequested){
+    await retryShopRefund(db,auth,simulation,token,slug,id,attempt);
+    return processQueuedRefund(db,auth,simulation,token,slug,id);
+  }
   const request=simulation.refund(actor,source,attempt===1?'shop-return':'shop-return-'+attempt,amount);
   const event=simulation.report(actor,'connect').history.find(e=>e.id===source&&e.requestKey===request.idempotencyKey&&
     ['partially_refunded','refunded','refund_failed','refund_canceled'].includes(e.status));

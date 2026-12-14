@@ -159,6 +159,13 @@ main button:disabled{color:#465f5e;background:#e2eeec}
 #smart #templateFile,#historyList button{background:#e1f4f1;color:#005550}
 #historyList time{display:block;color:#486664;font-size:14px}
 #historyList button:disabled{color:#617676;background:#eee}
+#returnList{list-style:none;padding:0;display:grid;gap:12px}
+#returnList li{background:white;border:1px solid #cce5e1;border-radius:14px;padding:16px;overflow-wrap:anywhere;line-height:1.55;min-width:0}
+#returnList .refundPanel{background:#edf9f7;color:#004f4c;border-radius:10px;padding:14px;margin-top:12px}
+.refundPanel strong,.refundPanel small{display:block}
+#returnList button{min-height:44px;max-width:100%;white-space:normal;margin:8px 6px 0 0}
+#returnList .back{background:white;color:#005550;border:1px solid #68ada7}
+@media(max-width:520px){#returnList button{width:100%;margin-right:0}}
 </style><main><h1>Test business setup</h1><p>Isolated emulator only. No live business or booking link is created.</p><label>Test email <input id="email" type="email"></label><label>Password <input id="password" type="password"></label><button id="login">Sign in</button><button id="logout" disabled>Sign out</button><label>Business name <input id="name" maxlength="80" disabled></label><section id="arrangement">
 <h2><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="3"/><path d="M2 10h20M6 15h5"/></svg>Customer payments</h2>
 <p><strong>Your business. Your money. Your choice.</strong></p>
@@ -480,7 +487,7 @@ async function loadShop(slug,params={action:'read'}){
     if(!response.ok)throw Error();
     const shop=await response.json();
     if(current!==shopGeneration||Date.now()>=expiry)return;
-    if(['reviewReturn','queueRefund','restockReturn'].includes(params.action))return loadShop(slug);
+    if(['reviewReturn','queueRefund','restockReturn','requestRefundRetry'].includes(params.action))return loadShop(slug);
     if(shop.slug!==slug||shop.synthetic!==true||shop.acceptingOrders!==false||!shop.owner)throw Error();
     const r=shop.report;
     $('shopReport').textContent='£'+(r.sales/100).toFixed(2)+' fulfilled sales · '+r.units+' units · '+
@@ -516,7 +523,43 @@ async function loadShop(slug,params={action:'read'}){
           if(item.restockedAt)row.append(' · Restocked '+date(item.restockedAt));
           else control('restockReturn','Confirm received and restock');
         }
-        if(item.queuedAt)row.append(' · Simulated refund '+(item.refundStatus||'queued'));
+        if(item.queuedAt){
+          const panel=document.createElement('div');
+          panel.className='refundPanel';
+          panel.setAttribute('aria-live','polite');
+          row.append(panel);
+          const amount='£'+((item.amount??item.total)/100).toFixed(2);
+          const attempt=item.refundAttempt??1;
+          const retryable=['failed','cancelled'].includes(item.refundStatus)&&!item.retryRequestedAt;
+          function renderRefund(confirming=false){
+            const title=document.createElement('strong'),note=document.createElement('small');
+            const status=item.retryRequestedAt?'retry requested':item.refundStatus||'queued';
+            title.textContent=confirming?'Retry '+amount+' for order '+item.id.slice(0,8)+'?':
+              'Simulated refund '+status+' · '+amount;
+            note.textContent=confirming?'This requests one more attempt. Stock stays unchanged.':
+              'Attempt '+attempt+(item.refundAt?' · '+date(item.refundAt):'')+
+              (item.retryRequestedAt?' · Awaiting verification':'')+' · No real money moves.';
+            panel.replaceChildren(title,note);
+            if(!retryable)return;
+            const button=document.createElement('button');
+            button.type='button';
+            button.textContent=confirming?'Confirm retry':'Retry simulated refund';
+            button.onclick=()=>{
+              if(!confirming){renderRefund(true);return;}
+              button.disabled=true;
+              loadShop(slug,{action:'requestRefundRetry',id:item.id,attempt});
+            };
+            panel.append(button);
+            if(confirming){
+              const back=document.createElement('button');
+              back.type='button';back.className='back';back.textContent='Go back';
+              back.onclick=()=>{renderRefund();panel.querySelector('button').focus();};
+              panel.append(back);
+              back.focus();
+            }
+          }
+          renderRefund();
+        }
         else control('queueRefund','Queue simulated refund');
       }
       $('returnList').append(row);
@@ -1112,7 +1155,7 @@ function renderReport(data){
       rows.push([],['Shop returns by fulfilment date'],['Requests',activity.details.length],['Unresolved',activity.unresolved],
         ['Requested value',activity.requested/100,'GBP'],['Reconciled refunds',activity.reconciled/100,'GBP'],['Units restocked',activity.restocked]);
       const states={requested:'Awaiting review',approved:'Approved · Refund not queued',queued:'Refund queued',
-        failed:'Refund failed',declined:'Declined',inconsistent:'Check request and statement',reconciled:'Refund reconciled'};
+        failed:'Refund failed',cancelled:'Refund cancelled',declined:'Declined',inconsistent:'Check request and statement',reconciled:'Refund reconciled'};
       const date=n=>new Date(n).toLocaleString('en-GB',{timeZone:'Europe/London'})+' UK';
       for(const entry of activity.details){
         const card=add(panel,'article','');

@@ -1136,9 +1136,19 @@ test('customer booking and employee calendar enforce independent identities and 
             assert.equal(report.restocked,1);
             await assert.rejects(retryShopRefund(db,auth,sim,other.token,slug,id,attempt),/Forbidden/);
             await assert.rejects(retryShopRefund(...args,attempt+1),/Retry unavailable/);
-            await retryShopRefund(...args,attempt);
-            await assert.rejects(retryShopRefund(...args,attempt),/Retry unavailable/);
+            const command={action:'requestRefundRetry',id,attempt};
+            await shop(other,403,command);
+            await shop(owner,400,{...command,amount:1});
+            await shop(owner,409,{...command,attempt:attempt+1});
+            if(attempt===1)await retryShopRefund(...args,attempt);
+            else {
+              assert.equal((await shop(owner,200,command)).retryRequested,true);
+              assert.equal((await shop(owner,200,command)).retryRequested,true);
+              assert.ok((await shop(owner,200)).returns.find(r=>r.id===id).retryRequestedAt);
+            }
             const next=await processQueuedRefund(...args);
+            await assert.rejects(retryShopRefund(...args,attempt),/Retry unavailable/);
+            await shop(owner,409,command);
             assert.notEqual(next.idempotencyKey,refund.idempotencyKey);
             assert.equal(next.amount,refund.amount);
             refund=next;

@@ -146,10 +146,25 @@ async function access(db,body,actor){
           edit&&(!Number.isSafeInteger(body.revision)||body.revision<0))return invalid;
       return require('./practice-loyalty.cjs').customer(tx,business,actor.uid,body,summary);
     }
-    if(action==='restockReturn'||action==='queueRefund'){
+    if(action==='restockReturn'||action==='queueRefund'||action==='requestRefundRetry'){
       if(actor.previewBusiness||actor.uid!==state.owner)return denied;
       const ref=orders.doc(body.id),doc=await tx.get(ref),order=doc.data(),item=order?.returnCase;
       if(order?.status!=='fulfilled'||item?.status!=='approved')return conflict;
+      if(action==='requestRefundRetry'){
+        if(!item.queuedAt||!['failed','cancelled'].includes(item.refundStatus)||
+           (item.refundAttempt??1)!==body.attempt)return conflict;
+        const audit=ref.collection('returnEvents');
+        const prior=(await tx.get(audit.doc(body.attempt===1?'refundResult':'refundResult-'+body.attempt))).data();
+        const amount=item.amount??order.total;
+        if(!prior?.requestKey||prior.refundStatus!==item.refundStatus||prior.amount!==amount||
+           prior.at!==item.refundAt)return conflict;
+        if(!item.retryRequestedAt){
+          const at=Date.now();
+          tx.create(audit.doc('requestRetry-'+body.attempt),{actor:actor.uid,at,amount});
+          tx.update(ref,{'returnCase.retryRequestedAt':at});
+        }
+        return {status:200,body:{...summary,retryRequested:true}};
+      }
       const restock=action==='restockReturn',field=restock?'restockedAt':'queuedAt';
       if(restock&&item.kind!=='return')return conflict;
       if(item[field])return {status:200,body:{...summary,returnCase:item}};
@@ -416,9 +431,11 @@ async function access(db,body,actor){
   });
   // Return writes share an order document and restocks share the shop revision.
   // Serialise across emulator workers. The transaction still checks every replay.
-  if(action==='restockReturn'||action==='queueRefund'){
+  if(action==='restockReturn'||action==='queueRefund'||action==='requestRefundRetry'){
     if(actor.previewBusiness||slugFor(actor.uid)!==slug)return denied;
-    if(!exact(body,['action','slug','id'])||typeof body.id!=='string'||!/^[a-f0-9]{64}$/.test(body.id))return invalid;
+    const retry=action==='requestRefundRetry';
+    if(retry&&(!Number.isSafeInteger(body.attempt)||body.attempt<1||body.attempt>=Number.MAX_SAFE_INTEGER))return invalid;
+    if(!exact(body,retry?['action','slug','id','attempt']:['action','slug','id'])||typeof body.id!=='string'||!/^[a-f0-9]{64}$/.test(body.id))return invalid;
     return withLease(db,'shop-returns-'+slug,run);
   }
   return run();
