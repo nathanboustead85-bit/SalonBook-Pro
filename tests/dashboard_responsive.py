@@ -393,6 +393,7 @@ def premium_controls(browser, width, height):
                     "professionals":[dict(name="Sam",count=1,amount=2550,average=2550,cost=550,contribution=2000,prior=2520)],
                     "performance": dict(appointmentCount=1, orderCount=2, appointmentAverage=2550, orderAverage=2800, average=2717, appointmentShare=31.29, shopShare=68.71, shopMargin=20.71, netMargin=16.59 if overheads else 28.86),
                     "summary": monthly, "monthly": [monthly], "overheads": overheads,
+                    "expenseCategories":[dict(category="Rent",count=1,amount=1200,share=100,prior=1000,change=200)] if overheads else [],
                     "comparison": {"from":"2026-11-18","to":"2026-11-30",
                         "previousPerformance":dict(appointmentCount=1,orderCount=1,appointmentAverage=2520,
                             orderAverage=4000,shopMargin=15.25,netMargin=None),
@@ -1085,10 +1086,16 @@ def premium_controls(browser, width, height):
     assert "'=Oil" in csv and "£61.50" in csv and "c224ea1b" in csv
     assert '",2,20,8.4,11.6' in csv and "13 Dec 2026" in page.locator("#financeStatus").inner_text()
     assert "Monthly comparison" in csv and "Rent" in csv and "13.52" in csv
+    assert '"Rent",1,12,100,10,2' in csv
+    expect(page.locator("#expenseCategories")).to_contain_text("Previous £10.00 · Change +£2.00")
+    expect(page.get_by_role("progressbar",name="Rent share of expenses")).to_have_count(1)
+    layout(page,width)
+    page.locator("#expenseCategories").screenshot(path=out / f"expense-categories-{width}.png")
     statements_complete = False
     page.select_option(".expenseRow select", "incorrect")
     page.click(".expenseRow button")
     expect(page.locator("#financeStats")).to_contain_text("£23.52")
+    expect(page.locator("#expenseCategories")).to_have_count(0)
     expect(page.locator("#settlements")).to_contain_text("Totals unavailable")
     expect(page.locator("#outstandingShop")).to_contain_text("1 order · £20.00")
     expect(page.locator("#settlements dd")).to_have_count(0)

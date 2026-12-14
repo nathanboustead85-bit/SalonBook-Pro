@@ -114,16 +114,36 @@ function period(orders,entries,from,to,expenses=[],vat='unknown'){
     profit,items,
     days:Object.keys(days).sort().map(day=>({day,...days[day]}))};
 }
+// Use the same filtered, non-voided expense records as the profit estimate.
+function expenseCategories(current,previous){
+  const groups=new Map();
+  for(const [period,key] of [[current,'amount'],[previous,'prior']]){
+    for(const e of period?.overheads??[]){
+      const category=e.category??'Other';
+      if(!groups.has(category))groups.set(category,{category,amount:0,prior:previous?0:null,count:0});
+      const group=groups.get(category);
+      group[key]+=e.amount;
+      if(key==='amount')group.count++;
+    }
+  }
+  return [...groups.values()].map(g=>({...g,
+    share:current.summary.expenses>0?Number((100*g.amount/current.summary.expenses).toFixed(1)):null,
+    change:previous?g.amount-g.prior:null
+  })).sort((a,b)=>b.amount-a.amount||a.category.localeCompare(b.category));
+}
+
 // UK transaction dates have already been assigned by period(). Use UTC only
 // to count calendar days so clock changes never shorten or extend a window.
 function report(orders,entries,from,to,expenses=[],vat='unknown'){
   const calculate=(start,end)=>period(orders,entries,start,end,expenses,vat);
   const current=calculate(from,to);
+  current.expenseCategories=expenseCategories(current);
   if(!from||!to)return current;
   const day=86400000,start=Date.parse(from),length=(Date.parse(to)-start)/day+1;
   if(start-length*day<Date.parse('0001-01-01'))return current;
   const iso=offset=>new Date(start+offset*day).toISOString().slice(0,10);
   const previous=calculate(iso(-length),iso(-1));
+  current.expenseCategories=expenseCategories(current,previous);
   for(const key of ['services','professionals']){
     const prior=new Map(previous[key].map(r=>[r.id,r]));
     const seen=new Set(current[key].map(r=>r.id));

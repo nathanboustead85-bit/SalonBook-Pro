@@ -109,18 +109,18 @@ main button:disabled{color:#465f5e;background:#e2eeec}
 #appointmentActivity summary{padding:12px 0;font-weight:700;color:#005550;cursor:pointer}
 #appointmentActivity select{display:block;width:100%;min-height:44px;margin:8px 0}
 #appointmentActivity details:not([open]) .month{display:none}
-:is(#settlements,#bookingPayments,#combinedPayments){margin:18px 0;padding:16px;border:1px solid #b4dfd9;border-radius:16px;color:#064f4c;background:#f5fcfa;overflow-wrap:anywhere}
-:is(#settlements,#bookingPayments,#combinedPayments) h4{font-size:19px;margin:0}
-:is(#settlements,#bookingPayments,#combinedPayments) p{margin:8px 0}
-:is(#settlements,#bookingPayments,#combinedPayments) dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,125px),1fr));gap:8px;margin:14px 0}
-:is(#settlements,#bookingPayments,#combinedPayments) dl div{background:white;padding:10px;border-radius:10px;border:1px solid #cbe7e2}
-:is(#settlements,#bookingPayments,#combinedPayments) dl div:last-child{background:#006b65;color:white}
-:is(#settlements,#bookingPayments,#combinedPayments) dt{font-size:14px}
+:is(#settlements,#bookingPayments,#combinedPayments,#expenseCategories){margin:18px 0;padding:16px;border:1px solid #b4dfd9;border-radius:16px;color:#064f4c;background:#f5fcfa;overflow-wrap:anywhere}
+:is(#settlements,#bookingPayments,#combinedPayments,#expenseCategories) h4{font-size:19px;margin:0}
+:is(#settlements,#bookingPayments,#combinedPayments,#expenseCategories) p{margin:8px 0}
+:is(#settlements,#bookingPayments,#combinedPayments,#expenseCategories) dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,125px),1fr));gap:8px;margin:14px 0}
+:is(#settlements,#bookingPayments,#combinedPayments,#expenseCategories) dl div{background:white;padding:10px;border-radius:10px;border:1px solid #cbe7e2}
+:is(#settlements,#bookingPayments,#combinedPayments,#expenseCategories) dl div:last-child{background:#006b65;color:white}
+:is(#settlements,#bookingPayments,#combinedPayments,#expenseCategories) dt{font-size:14px}
 :is(#bookingPayments,#settlements) summary{cursor:pointer;font-weight:700;padding:12px 0}
 :is(#bookingPayments,#settlements) details{border-top:1px solid #b4dfd9;margin-top:12px}
 :is(#bookingPayments,#settlements) article{background:white;border:1px solid #cbe7e2;border-radius:12px;padding:12px;margin-bottom:8px}
 #bookingPayments dl div:last-child{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap}
-:is(#settlements,#bookingPayments,#combinedPayments) dd{font-size:18px;font-weight:700;margin:4px 0 0}
+:is(#settlements,#bookingPayments,#combinedPayments,#expenseCategories) dd{font-size:18px;font-weight:700;margin:4px 0 0}
 #financeLines .month{padding:14px 0;border-bottom:1px solid #d5e7e5}
 .month progress{display:block;width:100%;height:14px;accent-color:#007e75}
 .month progress:last-of-type{accent-color:#52627d}
@@ -167,6 +167,8 @@ main button:disabled{color:#465f5e;background:#e2eeec}
 #returnList .back{background:white;color:#005550;border:1px solid #68ada7}
 @media(max-width:520px){#returnList button{width:100%;margin-right:0}}
 #outstandingShop{background:white;border:1px solid #cbe7e2;border-left:4px solid #00756e;border-radius:12px;padding:14px;margin:12px 0}
+#expenseCategories progress{display:block;width:100%;height:12px;accent-color:#00756e;margin:6px 0}
+#expenseCategories article{background:white;border:1px solid #cbe7e2;padding:12px;border-radius:10px;margin-top:10px}
 </style><main><h1>Test business setup</h1><p>Isolated emulator only. No live business or booking link is created.</p><label>Test email <input id="email" type="email"></label><label>Password <input id="password" type="password"></label><button id="login">Sign in</button><button id="logout" disabled>Sign out</button><label>Business name <input id="name" maxlength="80" disabled></label><section id="arrangement">
 <h2><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="3"/><path d="M2 10h20M6 15h5"/></svg>Customer payments</h2>
 <p><strong>Your business. Your money. Your choice.</strong></p>
@@ -1379,6 +1381,29 @@ function renderReport(data){
     rows.push([m.month,...[m.income,m.cost,m.expenses,m.balance,m.net].map(n=>n==null?'':n/100)]);
   }
   if(!data.monthly.length)line(['No activity in this period']);
+  if(data.expenseCategories?.length){
+    const box=document.createElement('section');
+    box.id='expenseCategories';
+    const add=(parent,tag,value)=>{
+      const el=document.createElement(tag);el.textContent=value;parent.append(el);return el;
+    };
+    add(box,'h4','Operating expenses by category');
+    add(box,'p','Gross expenses before VAT recovery. Voided entries are excluded.');
+    rows.push([],['Operating expenses by category'],['Category','Records','Gross GBP','Share %','Previous GBP','Change GBP']);
+    for(const item of data.expenseCategories){
+      const {category,amount,count,share,prior,change}=item;
+      const card=add(box,'article','');
+      add(card,'strong',category+' · '+pounds(amount));
+      add(card,'p',count+(count===1?' record':' records')+(share==null?'':' · '+share+'% of spending'));
+      if(share!=null){
+        const bar=add(card,'progress','');
+        bar.max=100;bar.value=share;bar.setAttribute('aria-label',category+' share of expenses');
+      }
+      if(prior!=null)add(card,'small','Previous '+pounds(prior)+' · Change '+(change>0?'+':'')+pounds(change));
+      rows.push([category,count,amount/100,share??'',prior==null?'':prior/100,change==null?'':change/100]);
+    }
+    $('financeLines').append(box);
+  }
   heading('Expense records',['Date','Category','Gross GBP','Recoverable VAT GBP']);
   for(const e of data.overheads){
     const card=document.createElement('div');card.className='expenseRow';

@@ -1561,6 +1561,26 @@ test('London dates, voids, negative margins and receipts outside the fulfilment 
   assert.equal(report([order],entries,'2026-07-03','2026-07-03').receipts,150);
 });
 
+test('Expense categories compare equal periods without voids or duplicate profit deductions',()=>{
+  const {report}=require('./financial-report.cjs');
+  const costs=[
+    {day:'2026-11-30',category:'Rent',amount:900,input:0},
+    {day:'2026-11-30',category:'Marketing',amount:500,input:0},
+    {day:'2026-12-01',category:'Rent',amount:700,input:0},
+    {day:'2026-12-01',category:'Rent',amount:300,input:0},
+    {day:'2026-12-01',category:'Fees',amount:500,input:0},
+    {day:'2026-12-01',category:'Fees',amount:999,input:0,voided:true}];
+  const read=(from,to)=>report([],[],from,to,costs,'none');
+  const r=read('2026-12-01','2026-12-01');
+  assert.deepEqual(r.expenseCategories,[
+    {category:'Rent',amount:1000,count:2,share:66.7,prior:900,change:100},
+    {category:'Fees',amount:500,count:1,share:33.3,prior:0,change:500},
+    {category:'Marketing',amount:0,count:0,share:0,prior:500,change:-500}]);
+  assert.equal(r.summary.net,-1500);
+  assert.equal(read('','').expenseCategories[0].change,null);
+  assert.equal(read('2026-12-02','2026-12-02').expenseCategories[0].share,null);
+});
+
 test('monthly expenses, VAT assumptions and net estimates keep missing data distinct from zero',()=>{
   const {report}=require('./financial-report.cjs');
   const orders=[{status:'fulfilled',resolvedAt:Date.parse('2026-12-01T12:00Z'),total:12000,source:'a',
