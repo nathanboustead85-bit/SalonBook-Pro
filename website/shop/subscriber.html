@@ -10,7 +10,7 @@
 <script type="module" src="/shop/subscriber.mjs"></script>
 </head>
 <body>
-<header><nav><a class="brand" href="/">Boustio</a><a id="book" hidden>Book a visit</a></nav></header>
+<header><nav><a class="brand" href="/">Boustio</a><a id="basketLink" href="#basket" hidden>Basket</a><a id="book" hidden>Book a visit</a></nav></header>
 <main><section id="identity"><span class="mark" aria-hidden="true">B</span><div><small>Business shop</small><h1>Business shop</h1><p id="welcome"></p></div></section>
 <p class="notice" role="status">This shop is unavailable.</p>
 <section id="browse" aria-label="Browse this shop" hidden>
@@ -25,10 +25,10 @@
 <p id="matches" aria-live="polite" aria-atomic="true"></p>
 </section>
 <div class="layout"><section id="products" aria-label="Listed products"></section>
-<aside id="basket" class="practice" hidden>
+<aside tabindex="-1" id="basket" class="practice" hidden>
 <h2>Practice basket</h2>
 <div id="lines"></div>
-<p id="total"></p>
+<p id="total" aria-live="polite" aria-atomic="true"></p>
 <form id="checkout" hidden autocomplete="off">
 <p>Test account only. No payment or dispatch.</p>
 <label>Practice order method<select id="orderMethod">
@@ -36,6 +36,7 @@
 </select></label>
 <label>Test email <input id="email" type="email" required size="16"></label>
 <label>Test password <input id="password" type="password" required size="16" autocomplete="off"></label>
+<p id="reviewBasket" aria-live="polite"></p>
 <button>Place practice order</button>
 </form>
 <p id="result" aria-live="polite"></p>

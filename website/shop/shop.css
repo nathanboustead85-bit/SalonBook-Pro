@@ -159,3 +159,13 @@ h3{font-size:15px}
 #detailBody h3{font-size:16px;margin-top:4px}
 #detailBody .relatedProduct{text-align:left}
 #productDetails button:focus-visible,#products .viewProduct:focus-visible{outline:3px solid var(--teal);outline-offset:2px}
+
+#basketLink,#reviewBasket{background:var(--mint);color:var(--deep);border-radius:10px;padding:10px;font-weight:650}
+.basketLine{padding:10px 0;overflow-wrap:anywhere}
+.basketLine+.basketLine{border-top:1px solid var(--line)}
+.basketControls{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:8px}
+.practice #lines .basketControls button{margin:0;min-width:44px;padding:8px;font-size:19px}
+.practice #lines .basketControls button:last-child{font-size:14px;background:white;border:1px solid #adcfc9;margin-left:auto}
+.practice #lines .basketControls button:disabled{opacity:.55}
+.basketControls strong{min-width:2ch;text-align:center}
+.basketControls button:focus-visible,#basketLink:focus-visible{outline:3px solid var(--teal);outline-offset:2px}

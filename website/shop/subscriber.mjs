@@ -105,6 +105,7 @@ async function load(){
   status.textContent='Checking practice shop…'
   byId('browse').hidden=true
   list.replaceChildren()
+  addButtons.clear()
   book.hidden=true
   try{
     const response=await fetch('/api/shop-preview?slug='+slug,{cache:'no-store',credentials:'omit',redirect:'error',signal:AbortSignal.timeout(10000)})
@@ -135,6 +136,7 @@ async function load(){
       card.append(element('h2',item.name),element('p',item.description),element('strong',price),
         element('small',item.inStock?'In stock':'Sold out'))
       const add=element('button','Add to basket')
+      addButtons.set(item,add)
       add.dataset.stock=String(item.inStock)
       add.disabled=!item.inStock||busy||checking
       add.onclick=()=>change(item,1)
@@ -163,7 +165,16 @@ const byId=id=>document.getElementById(id)
 const basket=byId('basket'),form=byId('checkout'),result=byId('result')
 const method=byId('orderMethod')
 const methodLabel=value=>value==='delivery'?'Simulated delivery':'Collection'
-const cart=new Map()
+const cart=new Map(),addButtons=new Map()
+function atLimit(item){
+  return (cart.get(item.id)?.quantity||0)>=99||(!cart.has(item.id)&&cart.size>=20)
+}
+method.onchange=()=>{
+  if(busy||checking)return
+  key=crypto.randomUUID()
+  result.textContent=''
+  render()
+}
 const pounds=p=>'£'+(p/100).toFixed(2)
 let key=crypto.randomUUID(),busy=false,checking=false,checkoutGeneration=0
 const details=byId('productDetails')
@@ -225,7 +236,7 @@ function showProduct(shop,item){
 function updateDetail(){
   if(!detailItem)return
   const n=cart.get(detailItem.id)?.quantity||0
-  const limit=n>=99||(!n&&cart.size>=20)
+  const limit=atLimit(detailItem)
   byId('detailAdd').disabled=!detailItem.inStock||busy||checking||limit
   byId('detailQuantity').textContent=(n?n+' in basket · '+pounds(n*detailItem.price):'Practice only · No payment collected')+
     (limit?' · Basket limit reached':'')
@@ -233,7 +244,7 @@ function updateDetail(){
 function change(item,delta){
   if(busy||checking)return
   const quantity=(cart.get(item.id)?.quantity||0)+delta
-  if(quantity>99||(!cart.has(item.id)&&cart.size>=20))return
+  if(quantity<0||quantity>99||(delta>0&&(!item.inStock||atLimit(item))))return
   if(quantity)cart.set(item.id,{item,quantity})
   else cart.delete(item.id)
   key=crypto.randomUUID()
@@ -244,19 +255,44 @@ function render(){
   updateDetail()
   const lines=byId('lines')
   lines.replaceChildren()
-  let total=0
+  let total=0,units=0
   for(const {item,quantity} of cart.values()){
     total+=item.price*quantity
-    const minus=element('button','− Remove one')
-    minus.setAttribute('aria-label','Remove one '+item.name)
-    minus.onclick=()=>change(item,-1)
-    minus.disabled=busy||checking
-    lines.append(element('p',quantity+' × '+item.name+' · '+pounds(item.price*quantity)),minus)
+    units+=quantity
+    const line=element('div','')
+    line.className='basketLine'
+    const controls=element('div','')
+    controls.className='basketControls'
+    const index=lines.childElementCount
+    function control(text,label,delta){
+      const button=element('button',text)
+      button.type='button'
+      button.setAttribute('aria-label',label+' '+item.name)
+      button.disabled=busy||checking||(delta>0&&atLimit(item))
+      button.onclick=()=>{
+        const position=Array.from(controls.children).indexOf(button)
+        change(item,delta)
+        const target=lines.children[Math.min(index,lines.childElementCount-1)]
+        if(!target){basket.focus();return}
+        const next=target.querySelector('.basketControls').children[position]
+        const focusTarget=next.disabled?target.querySelector('button'):next
+        focusTarget.focus()
+      }
+      return button
+    }
+    controls.append(control('−','Remove one',-1),element('strong',String(quantity)),
+      control('+','Add one',1),control('Remove','Remove all',-quantity))
+    line.append(element('p',item.name),element('small',pounds(item.price)+' each · '+pounds(item.price*quantity)+' subtotal'),controls)
+    if(quantity===99)line.append(element('small','Limit of 99 per product reached'))
+    lines.append(line)
   }
+  byId('basketLink').hidden=!units
+  byId('basketLink').textContent='Basket ('+units+')'
   byId('total').textContent=cart.size?'Total '+pounds(total):'Your basket is empty.'
+  byId('reviewBasket').textContent=units?units+(units===1?' item':' items')+' · '+methodLabel(method.value)+' · '+pounds(total):''
   form.hidden=!cart.size
-  for(const button of list.querySelectorAll('button[data-stock]')){
-    button.disabled=busy||checking||button.dataset.stock!=='true'
+  for(const [item,button] of addButtons){
+    button.disabled=busy||checking||!item.inStock||atLimit(item)
   }
   method.disabled=busy||checking
   byId('email').readOnly=busy||checking
