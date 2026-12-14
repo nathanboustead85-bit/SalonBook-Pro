@@ -131,6 +131,12 @@ main button:disabled{color:#465f5e;background:#e2eeec}
 #smart p{margin:8px 0}
 #mapFields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 12px}
 #mappingHelp{padding:12px;background:#edfaf7;border-left:4px solid #00877d;border-radius:8px;overflow-wrap:anywhere}
+#migration{background:#f1fbf9;border:1px solid #aeddd6;border-radius:16px;padding:16px;margin:14px 0;color:#074d49;overflow-wrap:anywhere}
+#migration h3,#migration p{margin:0 0 8px}
+#migration progress{width:100%;height:14px;accent-color:#007b74}
+#migrationBatches{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,155px),1fr));gap:8px;list-style:none;padding:0;margin:10px 0}
+#migrationBatches li{border:1px solid #bee2de;border-radius:10px;background:white;padding:10px}
+#migrationBatches li[data-saved]{background:#006963;color:white}
 #mapFields label{min-width:0}
 #smart ol{padding-left:24px;max-height:300px;overflow:auto}
 #smart li{padding:8px;border-bottom:1px solid #d5e7e5}
@@ -172,6 +178,14 @@ main button:disabled{color:#465f5e;background:#e2eeec}
 <p>Use fictional numbers 07700 900000–900999 and synthetic notes only. After an interruption, reselect the same file and mapping, then check recovery.</p>
 <label>Practice file<input id="smartFile" type="file" accept=".csv,.tsv,.xlsx"></label>
 <p id="mappingHelp" role="status" hidden></p>
+<section id="migration" hidden aria-labelledby="migrationTitle">
+<h3 id="migrationTitle">Migration progress</h3>
+<strong id="migrationCount"></strong>
+<progress id="migrationBar" aria-label="Confirmed import rows" max="1" value="0"></progress>
+<ul id="migrationBatches"></ul>
+<p id="migrationStep" role="status"></p>
+<small>Counts cover this file and mapping in this session. Use import history to verify earlier work or undo a batch.</small>
+</section>
 <div id="mapFields"></div>
 <div id="dateChoice" hidden><label>Appointment date format<select id="importDateOrder">
 <option value="iso">ISO or Excel dates only</option>
@@ -1428,6 +1442,7 @@ async function saveExpense(fields){
 }
 let importGeneration=0,table=null,previewBatch=null;
 function showCorrections(issues){
+  migrationStep('Corrections needed · '+issues.length+'. Update the file and preview it again.');
   $('readiness').hidden=false;
   $('smartStatus').textContent=issues.length+' checks need attention. Approval is unavailable.';
   for(const issue of issues.slice(0,10)){
@@ -1460,6 +1475,37 @@ function correction(issue,offset){
   ]);
   return {record,reason:advice.get(issue.issue)||'Review the highlighted record in the preview and correct the source file.'};
 }
+const confirmedBatches=new Map();
+function resetMigration(){
+  confirmedBatches.clear();
+  $('migration').hidden=true;
+  $('migrationBatches').replaceChildren();
+  $('migrationCount').textContent=$('migrationStep').textContent='';
+  $('migrationBar').value=0;
+}
+function migrationStep(message,total=table?.length-1){
+  if(!Number.isInteger(total)||total<1)return;
+  const done=[...confirmedBatches.values()].reduce((sum,n)=>sum+n,0);
+  $('migration').hidden=false;
+  $('migrationBar').max=total;
+  $('migrationBar').value=done;
+  $('migrationCount').textContent=done+' of '+total+(total===1?' source row confirmed':' source rows confirmed');
+  const list=$('migrationBatches');
+  list.replaceChildren();
+  const select=$('stageNumber');
+  for(const option of select.options){
+    const li=document.createElement('li'),saved=confirmedBatches.has(option.index);
+    li.textContent=option.text+' · '+(saved?'Confirmed':option.selected?'Selected':'Unconfirmed');
+    if(saved)li.dataset.saved='';
+    list.append(li);
+  }
+  $('migrationStep').textContent=message;
+}
+function resetMappingProgress(){
+  invalidateImport();
+  resetMigration();
+  migrationStep('Mapping changed. Preview again or check recovery for a previously saved batch.');
+}
 function clearIssues(){
   $('readiness').hidden=true;$('checkList').replaceChildren();$('checkDownload').onclick=null;
   $('fileIssues').hidden=true;
@@ -1467,6 +1513,7 @@ function clearIssues(){
   $('issueDownload').onclick=null;
 }
 function showIssues(issues){
+  migrationStep('Corrections needed · '+issues.length+'. Check the contact file before continuing.');
   $('smartStatus').textContent=issues.length+(issues.length===1?' issue':' issues')+' found. Check for duplicate emails, duplicate phones and invalid contacts. No batch sent.';
   $('fileIssues').hidden=false;
   for(const {record,reason,first} of issues.slice(0,10)){
@@ -1495,6 +1542,7 @@ function invalidateImport(){
   $('smartPreview').disabled=false;
 }
 function clearImport(keepFile=false){
+  resetMigration();
   $('dateChoice').hidden=true;$('importDateOrder').value='iso';
   invalidateImport();$('mappingHelp').hidden=true;$('mappingHelp').textContent='';table=null;$('stageBox').hidden=true;$('stageNumber').replaceChildren();if(keepFile!==true)$('smartFile').value='';$('mapFields').replaceChildren();
   $('smartRecover').hidden=true;$('smartPreview').hidden=true;$('smartClear').hidden=true;
@@ -1510,9 +1558,12 @@ function updateDateChoice(){
   const date=$('mapFields').querySelector('[data-field="date"]');
   $('dateChoice').hidden=!date||!date.value||date.value==='-1'||!$('stageBox').hidden;
 }
-$('importDateOrder').onchange=invalidateImport;
-$('mapFields').onchange=()=>{invalidateImport();updateDateChoice();};
-$('stageNumber').onchange=invalidateImport;
+$('importDateOrder').onchange=resetMappingProgress;
+$('mapFields').onchange=()=>{resetMappingProgress();updateDateChoice();};
+$('stageNumber').onchange=()=>{
+  invalidateImport();
+  migrationStep(confirmedBatches.has($('stageNumber').selectedIndex)?'Already confirmed. Check history before another import.':'Preview this batch or check recovery after an interruption.');
+};
 $('smartFile').onchange=async()=>{
   const file=$('smartFile').files[0];
   clearImport(true);
@@ -1525,7 +1576,8 @@ $('smartFile').onchange=async()=>{
     table=parsed;
     if(!catalogMode()&&table.length>401){
       for(let i=0;i<table.length-1;i+=250){
-        $('stageNumber').add(new Option('Contacts '+(i+1)+'–'+Math.min(i+250,table.length-1),String(i/250)));
+        const last=Math.min(i+250,table.length-1);
+        $('stageNumber').add(new Option(last===i+1?'Contact '+last:'Contacts '+(i+1)+'–'+last,String(i/250)));
       }
       $('stageBox').hidden=false;
     }
@@ -1539,6 +1591,7 @@ $('smartFile').onchange=async()=>{
       label.append(select);$('mapFields').append(label);
     }
     updateDateChoice();
+    migrationStep('Review the mapping, then preview the records.');
     $('smartStatus').textContent=(table.length-1)+(catalogMode()?' rows. Map service, minutes, price and staff.':' records. Map email and either full name or first name with optional surname. Map all four appointment fields together.');
     $('smartRecover').hidden=false;$('smartClear').hidden=false;$('smartPreview').hidden=false;
   }catch{if(seq===importGeneration)$('smartStatus').textContent='Unsupported file. Check format, size, headers and formulas.';}
@@ -1547,6 +1600,7 @@ async function sendImport(approve,recover=false){
   if(!table||!local||!token||!completed||!billingSlug||$('smartPreview').disabled)return;
   if(Date.now()>=expiry){clear();return;}
   const seq=++importGeneration,slug=billingSlug;
+  migrationStep(approve?'Saving this batch…':recover?'Checking recovery…':'Review the mapping and correct any issues below.');
   $('smartPreview').disabled=true;$('smartApprove').hidden=true;
   try{
     if(!approve){
@@ -1592,7 +1646,7 @@ async function sendImport(approve,recover=false){
       body:JSON.stringify({slug,action:recover?(catalogMode()?'catalogRecover':'recover'):catalogMode()?(approve?'catalogApprove':'catalogPreview'):(approve?'approve':'preview'),...previewBatch}),signal:AbortSignal.timeout(15000)});
     if(seq!==importGeneration)return;
     if(response.status===401){clear();return;}
-    if(response.status===409){invalidateImport();$('smartStatus').textContent=recover?'No matching active preview or completed import. Check history before starting again.':'Preview expired, limit reached or records changed. Review and preview again.';return;}
+    if(response.status===409){invalidateImport();migrationStep('Check history and refresh the preview before trying again.');$('smartStatus').textContent=recover?'No matching active preview or completed import. Check history before starting again.':'Preview expired, limit reached or records changed. Review and preview again.';return;}
     if(!response.ok)throw Error();
     const data=await response.json();
     if(seq!==importGeneration)return;
@@ -1602,13 +1656,20 @@ async function sendImport(approve,recover=false){
       if(data.approved!==true)throw Error();
       if(!$('stageBox').hidden){
         const select=$('stageNumber'),label=select.selectedOptions[0].text;
+        confirmedBatches.set(select.selectedIndex,previewBatch.rows.length);
         invalidateImport();hideContacts();closeHistory();
-        const more=select.selectedIndex+1<select.length;
-        if(more)select.selectedIndex++;
+        const next=Array.from(select.options).findIndex(o=>!confirmedBatches.has(o.index));
+        const more=next!==-1;
+        if(more)select.selectedIndex=next;
+        migrationStep(counts+'. '+(more?'Preview the next unconfirmed batch or check recovery.':'All batches confirmed. Check import history.'));
         $('smartStatus').textContent=label+(recover?' already imported. ':' imported. ')+(more?'Preview the next batch or check recovery.':'Check history for earlier batches before clearing.');
         return;
       }
-      clearImport();hideContacts();closeHistory();$('smartStatus').textContent=(recover?'Already imported · ':'Imported · ')+counts;refreshCalendar();return;
+      const savedRows=previewBatch.rows.length;
+      clearImport();hideContacts();closeHistory();
+      confirmedBatches.set(0,savedRows);
+      migrationStep((recover?'Recovered approval · ':'Import complete · ')+counts,savedRows);
+      $('smartStatus').textContent=(recover?'Already imported · ':'Imported · ')+counts;refreshCalendar();return;
     }
     $('smartRows').start=$('stageBox').hidden?1:1+250*Number($('stageNumber').value);
     previewBatch.rows.forEach((row,i)=>{
@@ -1620,12 +1681,14 @@ async function sendImport(approve,recover=false){
       showCorrections(data.issues.map(x=>correction(x,$('smartRows').start-1)));
       return;
     }
-    if(data.issues.length){$('smartStatus').textContent='Fix '+data.issues.length+' issues before approval. No records imported from this batch.';return;}
+    if(data.issues.length){migrationStep('Corrections needed · '+data.issues.length);$('smartStatus').textContent='Fix '+data.issues.length+' issues before approval. No records imported from this batch.';return;}
     if(!data.token)throw Error();
+    migrationStep('Ready for review · '+counts+'. Approve only after checking the preview.');
     previewBatch.token=data.token;$('smartApprove').hidden=false;
     $('smartStatus').textContent=recover?'Preview recovered · '+counts+'. Review before approving. Expires '+new Date(data.expiresAt).toLocaleTimeString('en-GB')+' local time.':counts+'. Review each record before approving. Preview expires in 10 minutes.';
   }catch(error){
     if(seq!==importGeneration)return;
+    migrationStep(approve?'Save unconfirmed. Check recovery with the same file and mapping before starting again.':recover?'Recovery unconfirmed. Check history before retrying.':'Check the file and mapping before previewing again.');
     if(!approve&&Number.isInteger(error?.record)&&['date format','date','start time'].includes(error.importField)){
       $('smartStatus').textContent=error.message+' '+(error.importField==='date format'?'Choose day first or month first before preview.':'Check the source file. Count from the first record after the header.');
       return;

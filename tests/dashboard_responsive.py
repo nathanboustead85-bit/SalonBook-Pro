@@ -474,7 +474,7 @@ def premium_controls(browser, width, height):
                     assert body["token"] == "stage0"
                 imports.append("stage-" + body["action"])
                 return route.fulfill(json=dict(synthetic=True,slug=slug,customers=len(body["rows"]),appointments=0,
-                    issues=[],token=f"stage{start}",approved=body["action"] == "approve"))
+                    issues=[],token=f"stage{start}",approved=body["action"] == "approve" or (body["action"]=="recover" and start==0)))
             if body.get("rows", [{}])[0].get("preferredName") == "Sam":
                 assert body["version"] == 2
                 assert body["rows"][0] == dict(name="Sam Test",email="sam@example.test",date="",start="",
@@ -593,6 +593,8 @@ def premium_controls(browser, width, height):
     page.locator("#smart").screenshot(path=out / f"import-{width}.png")
     page.click("#smartApprove")
     expect(page.locator("#smartStatus")).to_contain_text("Imported")
+    expect(page.locator("#migrationCount")).to_have_text("1 of 1 source row confirmed")
+    expect(page.locator("#migrationStep")).to_contain_text("Import complete")
     assert imports == ["preview", "preview", "approve"]
     page.click("#smartContacts summary")
     expect(page.locator("#contactList")).to_contain_text("client@example.test")
@@ -631,6 +633,7 @@ def premium_controls(browser, width, height):
     upload_file("incomplete.csv",header+b",bad,2030-01-15,10:05,Cut,")
     page.click("#smartPreview")
     expect(page.locator("#checkList li")).to_have_count(4)
+    expect(page.locator("#migrationStep")).to_contain_text("Corrections needed · 4")
     expect(page.locator("#smartApprove")).to_be_hidden()
     upload_file("clash.csv",header+b"Conflict Test,first@example.test,2030-01-15,10:00,Cut,Test professional\nOther Test,other@example.test,2030-01-15,10:15,Cut,Test professional")
     page.click("#smartPreview")
@@ -676,8 +679,12 @@ def premium_controls(browser, width, height):
     page.locator("#smart").screenshot(path=out / f"recovery-{width}.png")
     page.click("#smartApprove")
     expect(page.locator("#smartStatus")).to_contain_text("unconfirmed")
+    expect(page.locator("#migrationStep")).to_contain_text("Save unconfirmed")
+    expect(page.locator("#migrationBar")).to_have_attribute("value","0")
     page.click("#smartRecover")
     expect(page.locator("#smartStatus")).to_contain_text("Already imported")
+    expect(page.locator("#migrationStep")).to_contain_text("Recovered approval")
+    expect(page.locator("#migrationBar")).to_have_attribute("value","1")
     assert imports.count("saved") == 1
     staged = ("Name,Email\n" + "\n".join(f"Stage Test,s{i}@example.test" for i in range(501))).encode()
     upload_file("duplicate.csv", staged + b"\nStage Test,S0@example.test")
@@ -706,6 +713,9 @@ def premium_controls(browser, width, height):
     expect(page.locator("#smartRows li")).to_have_count(250)
     page.click("#smartApprove")
     expect(page.locator("#stageNumber")).to_have_value("1")
+    expect(page.locator("#migrationCount")).to_have_text("250 of 501 source rows confirmed")
+    expect(page.locator("#migrationBatches li[data-saved]")).to_have_count(1)
+    page.locator("#migration").screenshot(path=out / f"migration-{width}.png")
     expect(page.locator("#smartApprove")).to_be_hidden()
     page.select_option("#stageNumber", "2")
     page.click("#smartPreview")
@@ -716,7 +726,15 @@ def premium_controls(browser, width, height):
     page.select_option("#stageNumber", "0")
     expect(page.locator("#smartApprove")).to_be_hidden()
     assert [x for x in imports if x.startswith("stage-")] == ["stage-preview","stage-approve","stage-preview"]
+    for _ in range(2):
+        page.select_option("#stageNumber", "0")
+        page.click("#smartRecover")
+        expect(page.locator("#smartStatus")).to_contain_text("already imported")
+        expect(page.locator("#migrationCount")).to_have_text("250 of 501 source rows confirmed")
+    page.locator("#mapFields select").first.select_option("-1")
+    expect(page.locator("#migrationBar")).to_have_attribute("value","0")
     page.click("#smartClear")
+    expect(page.locator("#migration")).to_be_hidden()
     expect(page.locator("#stageBox")).to_be_hidden()
     page.select_option("#smartType", "catalogue")
     with page.expect_download() as template:
