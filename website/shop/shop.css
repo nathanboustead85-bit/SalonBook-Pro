@@ -134,3 +134,9 @@ h3{font-size:15px}
 .refundProgress li{position:relative;padding:0 0 14px 16px;color:#254b49;font-size:14px}
 .refundProgress li:last-child{padding-bottom:0}
 .refundProgress li::before{content:"";position:absolute;left:-6px;top:5px;width:10px;height:10px;border-radius:50%;background:var(--teal)}
+
+#browse .shortlist{grid-column:1/-1;display:flex;align-items:center;gap:6px 16px;flex-wrap:wrap;border-top:1px solid var(--line);padding-top:6px}
+.saveProduct{display:flex;align-items:center;justify-content:center;gap:8px;min-height:44px;border:1px solid #89b8b3;border-radius:12px;cursor:pointer;color:var(--deep);font-weight:650}
+.saveProduct input{margin:0;width:17px;height:17px;accent-color:var(--teal)}
+.saveProduct:has(:checked){background:var(--mint);border-color:var(--teal)}
+.saveProduct:focus-within{outline:3px solid var(--teal);outline-offset:2px}

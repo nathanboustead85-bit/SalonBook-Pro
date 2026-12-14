@@ -35,14 +35,39 @@ function illustration(shape,index,name){
 }
 function browse(products,cards){
   const query=byId('query'),sort=byId('sort'),available=byId('available')
-  const category=byId('category')
+  const category=byId('category'),only=byId('shortlisted')
+  const saved=new Set()
   const names=[...new Set(products.map(p=>p.category).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'en-GB'))
   category.replaceChildren(new Option('All categories',''),...names.map(n=>new Option(n,n)))
   byId('categoryLabel').hidden=!names.length
   const entries=products.map((p,i)=>({p,card:cards[i],text:(p.name+' '+p.description).toLowerCase()}))
+  function count(){
+    byId('savedCount').textContent='Saved only ('+saved.size+')'
+  }
+  for(const {p,card} of entries){
+    const label=element('label','')
+    label.className='saveProduct'
+    const toggle=document.createElement('input')
+    toggle.type='checkbox'
+    toggle.setAttribute('aria-label','Save '+p.name+' for comparison')
+    const caption=element('span','Save')
+    label.append(toggle,caption)
+    card.insertBefore(label,card.querySelector('button'))
+    toggle.onchange=()=>{
+      if(toggle.checked)saved.add(p)
+      else saved.delete(p)
+      caption.textContent=toggle.checked?'Saved':'Save'
+      count()
+      if(only.checked){
+        update()
+        only.focus()
+      }
+    }
+  }
+  count()
   function update(){
     const words=query.value.trim().toLowerCase().split(/\s+/)
-    const visible=entries.filter(e=>(!category.value||e.p.category===category.value)&&(!available.checked||e.p.inStock)&&words.every(word=>e.text.includes(word)))
+    const visible=entries.filter(e=>(!only.checked||saved.has(e.p))&&(!category.value||e.p.category===category.value)&&(!available.checked||e.p.inStock)&&words.every(word=>e.text.includes(word)))
     if(sort.value==='default')visible.sort((a,b)=>Number(!!b.p.featured)-Number(!!a.p.featured))
     if(sort.value==='name')visible.sort((a,b)=>a.p.name.localeCompare(b.p.name,'en-GB'))
     if(sort.value==='low'||sort.value==='high'){
@@ -51,16 +76,17 @@ function browse(products,cards){
     }
     list.replaceChildren(...visible.map(e=>e.card))
     byId('matches').textContent=visible.length+' of '+entries.length+' products'
-    if(!visible.length)list.append(element('p',entries.length?'No matches. Try clearing the filters.':'No products listed yet.'))
+    if(!visible.length)list.append(element('p',only.checked&&!saved.size?'No saved products. Clear filters to browse this shop.':entries.length?'No matches. Try clearing the filters.':'No products listed yet.'))
   }
   function reset(){
     query.value=''
     category.value=''
     sort.value='default'
+    only.checked=false
     available.checked=false
     update()
   }
-  query.oninput=category.onchange=sort.onchange=available.onchange=update
+  query.oninput=category.onchange=sort.onchange=available.onchange=only.onchange=update
   byId('resetBrowse').onclick=()=>{reset();query.focus()}
   reset()
   byId('browse').hidden=!entries.length
