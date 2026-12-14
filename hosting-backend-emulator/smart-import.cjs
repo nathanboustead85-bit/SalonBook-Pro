@@ -86,19 +86,51 @@ async function processImport(db,uid,body){
   if(['history','undo','catalogPreview','catalogApprove','catalogRecover'].includes(action)){
     return require('./import-management.cjs').manage(db,business,uid,body);
   }
-  if(action==='contacts'||action==='appointmentDurations'||action==='appointmentChoices'){
-    if(Object.keys(body).length!==2)return invalid;
+  const template=['saveMatches','loadMatches','deleteMatches'].includes(action);
+  if(action==='contacts'||action==='appointmentDurations'||action==='appointmentChoices'||template){
+    if(Object.keys(body).length!==(template?action==='saveMatches'?4:3:2))return invalid;
     return db.runTransaction(async tx=>{
       const [profile,plan]=await tx.getAll(business,business.collection('privatePreview').doc('subscription'));
       const c=profile.data();
       if(c?.syntheticOwner!==uid||c.business?.slug!==slug||c.business.acceptingBookings!==false||
         plan.data()?.businessId!==slug||!entitlement(plan.data(),slug,Date.now()).commercialAccess)return denied;
-      if(action==='appointmentChoices'){
+      if(action==='appointmentChoices'||template){
         const unique=list=>list.filter(x=>x.active===true&&match(list,x.name).length===1);
         const services=unique(c.services);
         const staff=unique(c.staff).map(m=>({name:m.name.trim(),
           services:services.filter(s=>m.serviceIds.includes(s.id)).map(s=>s.name.trim())}));
-        return {status:200,body:{slug,synthetic:true,staff,services:services.map(s=>s.name.trim())}};
+        const ref=business.collection('privatePreview').doc('appointmentTemplates');
+        const templates=(await tx.get(ref)).data()?.templates??[];
+        const reply=(entries=[])=>({status:200,body:{slug,synthetic:true,staff,services:services.map(s=>s.name.trim()),
+          templates:templates.map(t=>({id:t.id,name:t.name})),entries}});
+        if(!template)return reply();
+        const targets={service:services,staff:unique(c.staff)};
+        const key=x=>hash(JSON.stringify([x.id,x.name.trim()]));
+        if(action==='saveMatches'){
+          const {name,entries}=body;
+          if(typeof name!=='string'||!/^\p{L}[\p{L}\p{M}\d _-]{0,39}$/u.test(name)||name!==name.trim()||
+             !Array.isArray(entries)||!entries.length||entries.length>200)return invalid;
+          if(templates.length>=10||templates.some(t=>t.name.toLowerCase()===name.toLowerCase()))return conflict;
+          const saved=[],seen=new Set();
+          for(const entry of entries){
+            if(!entry||Object.keys(entry).length!==3||!['service','staff'].includes(entry.kind)||
+               typeof entry.source!=='string'||!/^[a-f0-9]{64}$/.test(entry.source)||seen.has(entry.source))return invalid;
+            const target=targets[entry.kind].find(x=>x.name.trim()===entry.target);
+            if(!target)return conflict;
+            seen.add(entry.source);
+            saved.push({kind:entry.kind,source:entry.source,target:key(target)});
+          }
+          templates.push({id:randomUUID(),name,entries:saved});
+        }else{
+          const index=templates.findIndex(t=>t.id===body.id);
+          if(index<0)return conflict;
+          if(action==='loadMatches')return reply(templates[index].entries.map(e=>({
+            kind:e.kind,source:e.source,target:targets[e.kind].find(x=>key(x)===e.target)?.name.trim()??''
+          })));
+          templates.splice(index,1);
+        }
+        tx.set(ref,{templates});
+        return reply();
       }
       if(action==='appointmentDurations'){
         const services=c.services.filter(s=>s.active===true).map(({name,durationMinutes})=>({name,durationMinutes}));

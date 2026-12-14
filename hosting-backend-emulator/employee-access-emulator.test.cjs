@@ -136,6 +136,26 @@ test('customer booking and employee calendar enforce independent identities and 
         assert.ok(options.services.includes('Haircut'));
         assert.ok(options.staff.some(s=>s.name==='Test professional'&&s.services.includes('Haircut')));
         assert.ok(options.staff.every(s=>Object.keys(s).sort().join(',')==='name,services'));
+        {
+          const entries=[{kind:'service',source:'a'.repeat(64),target:'Haircut'},
+            {kind:'staff',source:'b'.repeat(64),target:'Test professional'}];
+          const save={slug,action:'saveMatches',name:'Practice salon',entries};
+          await send(save,403,other);
+          await send({...save,entries:[{...entries[0],source:'Client name'}]},400);
+          await send({...save,entries:[entries[0],entries[0]]},400);
+          await send({...save,entries:[{...entries[0],target:'Inactive'}]},409);
+          const saved=await send(save);
+          const id=saved.templates[0].id;
+          await send(save,409);
+          const load={slug,action:'loadMatches',id};
+          assert.deepEqual((await send(load)).entries,entries);
+          await send({...load,slug:second},409,other);
+          assert.deepEqual((await send({...choices,slug:second},200,other)).templates,[]);
+          const stored=(await ref.collection('privatePreview').doc('appointmentTemplates').get()).data();
+          assert.ok(!JSON.stringify(stored).includes('Test professional'));
+          await send({...load,action:'deleteMatches'});
+          await send(load,409);
+        }
         const available=(await send(durations)).services;
         assert.ok(available.some(s=>s.name==='Haircut'&&s.durationMinutes>15));
         assert.ok(available.every(s=>Object.keys(s).sort().join(',')==='durationMinutes,name'));

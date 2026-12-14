@@ -142,6 +142,9 @@ main button:disabled{color:#465f5e;background:#e2eeec}
 #smartRows li[data-skipped]{border-left:3px solid #00877d;padding-left:8px}
 #matchNames{background:#f1fbf9;padding:14px;border:1px solid #b7ded9;border-radius:14px;margin:12px 0;overflow-wrap:anywhere}
 #matchFields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:10px}
+#matchTemplates{margin-top:14px;border-top:1px solid #b7ded9;padding:10px 0}
+#matchTemplates summary{cursor:pointer;font-weight:700}
+#matchTemplates input,#matchTemplates select{width:100%;max-width:100%;box-sizing:border-box}
 #matchFields label{min-width:0}
 #matchFields select{width:100%;min-width:0}
 #mapFields label{min-width:0}
@@ -204,6 +207,16 @@ main button:disabled{color:#465f5e;background:#e2eeec}
 <button type="button" id="getMatches">Match services and staff</button>
 <p id="matchHint">Optional · Translate names from your file to active Boustio names. Each choice applies throughout this file.</p>
 <div id="matchFields"></div>
+<details id="matchTemplates" hidden>
+<summary>Reusable matching templates</summary>
+<p>Save up to 10 templates for this practice business. Only the template name and matching references are stored. Review each match before approval.</p>
+<label>New template name<input id="matchTitle" maxlength="40" placeholder="Salon export"></label>
+<button type="button" id="saveMatches" aria-label="Save current matches">Save current matches</button>
+<label>Saved templates<select id="savedMatches"></select></label>
+<button type="button" id="loadMatches" aria-label="Apply template">Apply template</button>
+<button type="button" id="deleteMatches" aria-label="Delete template">Delete template</button>
+<p id="matchMessage" role="status"></p>
+</details>
 </section>
 <div id="duplicateChoice" hidden>
 <label><input type="checkbox" id="skipExact"> Skip exact contact duplicates</label>
@@ -1571,6 +1584,9 @@ $('smartClear').onclick=clearImport;
 const appointmentMode=()=>$('smartType').value==='appointments';
 let appointmentChoices=null;
 function clearMatches(){
+  $('matchTemplates').hidden=true;$('matchTemplates').open=false;
+  $('matchMessage').textContent=$('matchTitle').value='';
+  $('savedMatches').replaceChildren();
   appointmentChoices=null;
   $('matchNames').hidden=true;
   $('matchFields').replaceChildren();
@@ -1613,10 +1629,70 @@ $('getMatches').onclick=async()=>{
     }
     $('matchFields').replaceChildren(fragment);
     appointmentChoices=data;
+    $('matchTemplates').hidden=!$('matchFields').childElementCount;
+    $('matchTitle').value='';$('matchMessage').textContent='';
+    listTemplates(data);
     $('smartStatus').textContent='Review matches before preview. Ambiguous or inactive names are excluded. Repeat the same choices for recovery.';
   }catch{if(seq===importGeneration)$('smartStatus').textContent='Unable to load active names. Check your sign-in and retry.';}
   finally{if(seq===importGeneration)$('getMatches').disabled=false;}
 };
+function listTemplates(data,id){
+  const select=$('savedMatches');
+  select.replaceChildren(new Option('Choose a template',''));
+  for(const t of data.templates||[])select.add(new Option(t.name,t.id));
+  select.value=id||'';
+}
+async function templateAction(action){
+  if(!appointmentChoices||!table||!local||!token||!completed||Date.now()>=expiry)return;
+  const slug=billingSlug,id=$('savedMatches').value,name=$('matchTitle').value.trim();
+  const message=$('matchMessage'),save=action==='saveMatches';
+  if(!save&&!id){message.textContent='Choose a template first.';return;}
+  if(action==='deleteMatches'&&!confirm('Delete the selected matching template?'))return;
+  const selects=Array.from($('matchFields').querySelectorAll('select'));
+  if(save&&(!/^\p{L}[\p{L}\p{M}\d _-]{0,39}$/u.test(name)||selects.length>200||selects.some(s=>!s.value))){
+    message.textContent='Choose every match (up to 200) and enter a name starting with a letter. Use letters, numbers, spaces, dashes or underscores.';return;
+  }
+  if(action==='loadMatches')resetMappingProgress();
+  const seq=importGeneration;
+  const buttons=$('matchTemplates').querySelectorAll('button');
+  buttons.forEach(b=>b.disabled=true);
+  message.textContent='Checking template…';
+  try{
+    const entries=await Promise.all(selects.map(async s=>{
+      const {kind,source}=s.dataset,target=s.value;
+      const bytes=new TextEncoder().encode(JSON.stringify([slug,kind,source]));
+      const digest=await crypto.subtle.digest('SHA-256',bytes);
+      return {kind,source:Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,'0')).join(''),target};
+    }));
+    if(seq!==importGeneration)return;
+    const response=await fetch('/api/smart-import',{method:'POST',cache:'no-store',redirect:'error',
+      headers:{Authorization:'Bearer '+token,'X-Boustio-Synthetic':'emulator-test','Content-Type':'application/json'},
+      body:JSON.stringify({slug,action,...(save?{name,entries}:{id})}),signal:AbortSignal.timeout(15000)});
+    if(seq!==importGeneration)return;
+    if(response.status===401){clear();return;}
+    if(!response.ok)throw Error();
+    const data=await response.json();
+    if(seq!==importGeneration||Date.now()>=expiry)return;
+    if(data.slug!==slug||data.synthetic!==true)throw Error();
+    listTemplates(data,save?data.templates.find(t=>t.name===name)?.id:id);
+    if(action==='loadMatches'){
+      appointmentChoices=data;
+      let applied=0;
+      selects.forEach((select,i)=>{
+        const options=entries[i].kind==='staff'?data.staff.map(m=>m.name):data.services;
+        select.replaceChildren(new Option('Choose a match',''),...options.map(v=>new Option(v,v)));
+        select.value=data.entries.find(e=>e.source===entries[i].source&&e.kind===entries[i].kind)?.target||'';
+        if(select.value)applied++;
+      });
+      message.textContent=applied+' of '+selects.length+' matches applied. Check missing or changed names and preview again.';
+    }else{
+      $('matchTitle').value='';
+      message.textContent=save?'Template saved.':'Template deleted.';
+    }
+  }catch{if(seq===importGeneration)message.textContent='Template unconfirmed. Reload matches and check the catalogue, template name and limits.';}
+  finally{buttons.forEach(b=>b.disabled=false);}
+}
+for(const action of ['saveMatches','loadMatches','deleteMatches'])$(action).onclick=()=>templateAction(action);
 $('matchFields').onchange=resetMappingProgress;
 function applyMatches(rows){
   const lookup={service:new Map(),staff:new Map()};

@@ -303,3 +303,7 @@ The Appointments option accepts 151–500 synthetic appointment rows in batches 
 ### Service and staff matching for appointment imports
 
 Owners can load unique active names from their own practice catalogue and map each source label across the selected file. Matching ignores case and surrounding spaces. Unrecognised names need manual selection. The preview checks staff eligibility and uses mapped names for scheduling. The server independently validates the current catalogue, diary and approval. Choices stay in memory. Repeat mappings when recovering a preview. No services or employee profiles are created by matching.
+
+### Reusable appointment matching templates
+
+Owners can save up to ten named templates of up to 200 service and staff matches per practice business. Source labels are hashed with the business slug and field type in the browser. The server stores references derived from catalogue IDs and names. It omits inactive, renamed, replaced and ambiguous matches on reuse. Applying a template resets preview and local progress. Preview and approval still verify eligibility and scheduling. Templates do not contain uploaded files or customer rows. Use a non-sensitive template name.

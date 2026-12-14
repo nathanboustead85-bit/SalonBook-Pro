@@ -310,6 +310,7 @@ def premium_controls(browser, width, height):
                           dict(cycle=1, periodStart=1796321600000, at=1796321600000, amountMinor=2499, status="pending", reference="ab12ab12ab12")])
     state["invoices"] = state["history"][:2]
     imports = []
+    templates = []
     batches = []
 
     def fixture(route):
@@ -462,9 +463,23 @@ def premium_controls(browser, width, height):
             if body["action"] == "contacts":
                 return route.fulfill(json=dict(slug=slug, synthetic=True,
                     contacts=[dict(name="Test Client",email="client@example.test")]))
-            if body["action"]=="appointmentChoices":
-                assert set(body)=={"slug","action"}
-                return route.fulfill(json=dict(slug=slug,synthetic=True,services=["Cut","Colour"],
+            if body["action"] in ("appointmentChoices","saveMatches","loadMatches","deleteMatches"):
+                entries=[]
+                if body["action"]=="appointmentChoices":
+                    assert set(body)=={"slug","action"}
+                elif body["action"]=="saveMatches":
+                    assert set(body)=={"slug","action","name","entries"}
+                    assert len(body["entries"])==2 and all(len(e["source"])==64 for e in body["entries"])
+                    assert all(x not in str(body) for x in ["Alex","Trim","client@example.test"])
+                    templates.append(dict(id="sample",name=body["name"],entries=body["entries"]))
+                else:
+                    assert body["id"]=="sample"
+                    if body["action"]=="deleteMatches":
+                        templates.clear()
+                    else:
+                        entries=templates[0]["entries"]
+                return route.fulfill(json=dict(slug=slug,synthetic=True,services=["Cut","Colour"],entries=entries,
+                    templates=[dict(id=t["id"],name=t["name"]) for t in templates],
                     staff=[dict(name="Test professional",services=["Cut"]),dict(name="Other",services=["Colour"])]))
             if body["action"]=="appointmentDurations":
                 assert set(body)=={"slug","action"}
@@ -705,7 +720,21 @@ def premium_controls(browser, width, height):
     expect(page.locator("#smartRows")).to_contain_text("Cut · Test professional")
     layout(page,width)
     page.locator("#matchNames").screenshot(path=out / f"matching-{width}.png")
+    page.click("#matchTemplates summary")
+    page.fill("#matchTitle","Practice salon")
+    page.click("#saveMatches")
+    expect(page.locator("#matchMessage")).to_have_text("Template saved.")
     services.select_option("Colour")
+    team.select_option("Other")
+    page.click("#loadMatches")
+    expect(page.locator("#matchMessage")).to_contain_text("2 of 2 matches applied")
+    expect(services).to_have_value("Cut")
+    expect(team).to_have_value("Test professional")
+    layout(page,width)
+    page.locator("#matchNames").screenshot(path=out / f"templates-{width}.png")
+    page.once("dialog",lambda dialog: dialog.accept())
+    page.click("#deleteMatches")
+    expect(page.locator("#matchMessage")).to_have_text("Template deleted.")
     expect(page.locator("#smartApprove")).to_be_hidden()
     page.click("#smartClear")
     expect(page.locator("#matchFields")).to_be_empty()
