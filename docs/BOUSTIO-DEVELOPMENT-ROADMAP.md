@@ -271,3 +271,7 @@ The owner dashboard and CSV show product revenue after matched refunds and gross
 ### Shop performance and stock planning
 
 The owner inventory panel ranks current products by fulfilled units in the last 30 days, less confirmed restocks from those orders. Estimated sell-through uses net units divided by net units plus available and reserved units. Under 20% flags visible stocked products for review. Recommendations use 14 days of net sales rounded up or one above the configured alert, capped by inventory capacity. Hidden products and products without net sales receive no suggested purchase. No automatic ordering occurs.
+
+### Appointment date and time migration
+
+Practice CSV, TSV and values-only XLSX imports accept explicit day-first or month-first dates using slash, dot or hyphen separators with four-digit years. The default accepts ISO calendar dates and Excel serials. Local 12-hour and 24-hour times are normalised before preview, with optional zero seconds. Changing the format invalidates approval. Recovery requires the same mapping and date order. Use one date order per file. Time zone conversions and live provider connections remain outside this workflow.

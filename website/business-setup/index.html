@@ -164,13 +164,19 @@ main button:disabled{color:#465f5e;background:#e2eeec}
 </section><button id="save" disabled>Save test setup</button><button id="resume" disabled>Check saved setup</button><section id="details" hidden><h2>Complete test setup</h2><label>Service <input id="service" maxlength="80"></label><label>Duration in minutes <input id="duration" type="number" min="15" max="480" value="30"></label><label>Opening time <input id="open" type="time" value="09:00"></label><label>Closing time <input id="close" type="time" value="17:00"></label><button id="complete">Complete setup</button></section><section id="dashboard" hidden><h2>Test business dashboard</h2><p id="summary"></p><a id="bookingLink" hidden>Open test booking page</a><p>Live bookings disabled</p><section id="smart">
 <h3>Boustio Smart Import</h3>
 <p>Use synthetic records with @example.test emails only. Choose a UTF-8 CSV (comma or semicolon), TSV or a single-sheet, values-only Excel workbook. Up to 1 MB. Use up to 1,000 contacts per practice business, 400 mixed rows including at most 150 appointments, or 100 catalogue rows. Split large mixed batches if prompted.</p>
-<p>For appointments, include a future date (YYYY-MM-DD), start (HH:MM), service and professional matching this business.</p>
+<p>For appointments, include a future date, start time (14:30 or 2:30 PM), service and professional matching this business. Check the converted dates and times before approval.</p>
 <label>Import type<select id="smartType"><option value="diary">Customers and appointments</option><option value="catalogue">Services, prices and staff</option></select></label>
 <small id="catalogInfo" hidden>One service and professional per row. Use minutes and GBP prices. New staff inherit business hours. No login or permissions are created.</small>
 <button id="templateFile">Download CSV template</button>
 <p>Use fictional numbers 07700 900000–900999 and synthetic notes only. After an interruption, reselect the same file and mapping, then check recovery.</p>
 <label>Practice file<input id="smartFile" type="file" accept=".csv,.tsv,.xlsx"></label>
 <div id="mapFields"></div>
+<div id="dateChoice" hidden><label>Appointment date format<select id="importDateOrder">
+<option value="iso">ISO or Excel dates only</option>
+<option value="dmy">Day first · 15/01/2030</option>
+<option value="mdy">Month first · 01/15/2030</option>
+</select></label>
+<small>Use one date order per file. YYYY-MM-DD and Excel serial dates work with every choice. Times stay local to the business.</small></div>
 <div id="stageBox" hidden>
 <p>Contacts only. Review and approve each batch separately. Earlier approvals stay saved if you stop. To resume, select a batch and check recovery.</p>
 <label>Customer batch<select id="stageNumber"></select></label>
@@ -1447,11 +1453,17 @@ function invalidateImport(){
   $('smartPreview').disabled=false;
 }
 function clearImport(keepFile=false){
+  $('dateChoice').hidden=true;$('importDateOrder').value='iso';
   invalidateImport();table=null;$('stageBox').hidden=true;$('stageNumber').replaceChildren();if(keepFile!==true)$('smartFile').value='';$('mapFields').replaceChildren();
   $('smartRecover').hidden=true;$('smartPreview').hidden=true;$('smartClear').hidden=true;
 }
 $('smartClear').onclick=clearImport;
-$('mapFields').onchange=invalidateImport;
+function updateDateChoice(){
+  const date=$('mapFields').querySelector('[data-field="date"]');
+  $('dateChoice').hidden=!date||date.value==='-1'||!$('stageBox').hidden;
+}
+$('importDateOrder').onchange=invalidateImport;
+$('mapFields').onchange=()=>{invalidateImport();updateDateChoice();};
 $('stageNumber').onchange=invalidateImport;
 $('smartFile').onchange=async()=>{
   const file=$('smartFile').files[0];
@@ -1472,7 +1484,7 @@ $('smartFile').onchange=async()=>{
     const names=catalogMode()?{service:['Service','Treatment'],duration:['Duration','Minutes','Duration minutes'],price:['Price','Price GBP'],staff:['Staff','Professional','Employee']}:{name:['Name','Full name','Customer','Client name'],email:['Email','Email address','E-mail','Client email'],
       first:['First name','Given name','First name (required)'],last:['Surname','Last name','Family name'],preferredName:['Preferred name','Nickname'],
       phone:['Phone','Mobile','Telephone','Phone number','Mobile number','Mobile phone','Client phone'],notes:['Notes','Customer notes','Client notes','Note'],
-      date:['Date','Appointment date'],start:['Start','Start time','Time'],service:['Service','Treatment'],
+      date:['Date','Appointment date','Booking date','Visit date'],start:['Start','Start time','Time','Appointment time','Booking time'],service:['Service','Treatment'],
       staff:['Staff','Professional','Employee']};
     for(const [key,aliases] of Object.entries(names)){
       const label=document.createElement('label'),select=document.createElement('select');
@@ -1486,6 +1498,7 @@ $('smartFile').onchange=async()=>{
       if(matches.length===1)select.value=String(matches[0]);
       label.append(select);$('mapFields').append(label);
     }
+    updateDateChoice();
     $('smartStatus').textContent=(table.length-1)+(catalogMode()?' rows. Map service, minutes, price and staff.':' records. Map email and either full name or first name with optional surname. Map all four appointment fields together.');
     $('smartRecover').hidden=false;$('smartClear').hidden=false;$('smartPreview').hidden=false;
   }catch{if(seq===importGeneration)$('smartStatus').textContent='Unsupported file. Check format, size, headers and formulas.';}
@@ -1503,7 +1516,7 @@ async function sendImport(approve,recover=false){
       if(seq!==importGeneration)return;
       const scan=$('stageBox').hidden?null:parser.inspectContacts(table,columns);
       if(scan?.issues.length){showIssues(scan.issues);return;}
-      let rows=scan?scan.rows:catalogMode()?parser.catalogue(table,columns):parser.mapped(table,columns);
+      let rows=scan?scan.rows:catalogMode()?parser.catalogue(table,columns):parser.mapped(table,columns,$('importDateOrder').value);
       if(!catalogMode()&&rows.some(r=>!/@example\.test$/i.test(r.email)))throw Error();
       if(!catalogMode()&&rows.filter(r=>r.date||r.start||r.service||r.staff).length>150){
         $('smartStatus').textContent='Split appointments into batches of 150 or fewer.';return;
@@ -1549,8 +1562,12 @@ async function sendImport(approve,recover=false){
     if(!data.token)throw Error();
     previewBatch.token=data.token;$('smartApprove').hidden=false;
     $('smartStatus').textContent=recover?'Preview recovered · '+counts+'. Review before approving. Expires '+new Date(data.expiresAt).toLocaleTimeString('en-GB')+' local time.':counts+'. Review each record before approving. Preview expires in 10 minutes.';
-  }catch{
+  }catch(error){
     if(seq!==importGeneration)return;
+    if(!approve&&Number.isInteger(error?.record)&&['date format','date','start time'].includes(error.importField)){
+      $('smartStatus').textContent=error.message+' '+(error.importField==='date format'?'Choose day first or month first before preview.':'Check the source file. Count from the first record after the header.');
+      return;
+    }
     $('smartStatus').textContent=approve?'Import unconfirmed. Retry the same approval.':'Check mappings, limits, test emails, fictional phone numbers and connection.';
     $('smartApprove').hidden=!approve||!previewBatch?.token;
   }finally{if(seq===importGeneration)$('smartPreview').disabled=false;}

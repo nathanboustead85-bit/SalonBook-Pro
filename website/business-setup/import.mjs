@@ -106,17 +106,58 @@ export async function parse(file){
     table.every(row=>row.length<=table[0].length&&row.every(value=>value.length<=300&&(!/^[=+@-]/.test(value)||/^\+44 *7700 *900\d{3}$/.test(value)))))
   return table
 }
-export function mapped(table,columns){
-  return mapRows(table,columns,false)
+// Treat export values as local calendar fields. Never guess the order of day and month.
+function appointmentFields(row,format,number){
+  const invalid=field=>{
+    const error=new Error('Check '+field+' in record '+number+'.')
+    error.importField=field
+    error.record=number
+    throw error
+  }
+  if(row.date){
+    let value=row.date
+    if(/^\d{5}$/.test(value))value=new Date((Number(value)-25569)*86400000).toISOString().slice(0,10)
+    const parts=/^(\d{1,2})([./-])(\d{1,2})\2(\d{4})$/.exec(value)
+    if(parts){
+      if(!['dmy','mdy'].includes(format))invalid('date format')
+      const [day,month]=format==='dmy'?[parts[1],parts[3]]:[parts[3],parts[1]]
+      value=parts[4]+'-'+month.padStart(2,'0')+'-'+day.padStart(2,'0')
+    }
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(value)||!Number.isFinite(Date.parse(value))||
+       new Date(value).toISOString().slice(0,10)!==value)invalid('date')
+    row.date=value
+  }
+  if(row.start){
+    let mins
+    if(/^0\.\d+$/.test(row.start)){
+      const raw=Number(row.start)*1440
+      mins=Math.round(raw)
+      if(Math.abs(raw-mins)>=0.00001||mins>=1440)invalid('start time')
+    }else{
+      const parts=/^(\d{1,2}):([0-5]\d)(?::00)?\s*(am|pm)?$/i.exec(row.start)
+      if(!parts)invalid('start time')
+      let hour=Number(parts[1])
+      if(parts[3]){
+        if(hour<1||hour>12)invalid('start time')
+        hour=hour%12+(parts[3].toLowerCase()==='pm'?12:0)
+      }else if(hour>23)invalid('start time')
+      mins=hour*60+Number(parts[2])
+    }
+    row.start=String(Math.floor(mins/60)).padStart(2,'0')+':'+String(mins%60).padStart(2,'0')
+  }
 }
 
-function mapRows(table,columns,staged){
+export function mapped(table,columns,format='iso'){
+  return mapRows(table,columns,false,format)
+}
+
+function mapRows(table,columns,staged,format){
   const indexes=Object.values(columns).filter(i=>i>=0)
   const split=columns.first>=0||columns.last>=0
   check((split?columns.name<0&&columns.first>=0:columns.name>=0)&&columns.email>=0&&new Set(indexes).size===indexes.length)
   const count=['date','start','service','staff'].filter(k=>columns[k]>=0).length
   check(count===0||count===4)
-  return table.slice(1).map(row=>{
+  return table.slice(1).map((row,index)=>{
     const r=Object.fromEntries(Object.entries(columns).map(([k,i])=>[k,row[i]??'']))
     if(split)r.name=[r.first,r.last].filter(Boolean).join(' ')
     delete r.first;delete r.last
@@ -126,12 +167,7 @@ function mapRows(table,columns,staged){
       if(/^7700900\d{3}$/.test(r.phone))r.phone='0'+r.phone
       if(!staged)check(/^07700900\d{3}$/.test(r.phone))
     }
-    if(/^\d{5}$/.test(r.date))r.date=new Date((Number(r.date)-25569)*86400000).toISOString().slice(0,10)
-    if(/^0\.\d+$/.test(r.start)){
-      const mins=Number(r.start)*1440
-      check(Math.abs(mins-Math.round(mins))<0.00001)
-      r.start=new Date(Math.round(mins)*60000).toISOString().slice(11,16)
-    }
+    appointmentFields(r,format,index+1)
     return r
   })
 }
