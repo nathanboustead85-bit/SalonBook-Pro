@@ -578,6 +578,8 @@ test('customer booking and employee calendar enforce independent identities and 
       const next=await shop(buyer,200,{...basket,key:require('node:crypto').randomUUID()});
       const done=await shop(owner,200,{...cancel,revision:6,id:next.id,status:'fulfilled'});
       assert.equal(done.products[0].stock,1);
+      assert.ok(done.analytics.count>0);
+
       assert.equal(done.performance.find(p=>p.id==='care').sold,3);
       assert.equal(done.performance.find(p=>p.id==='care').rate,75);
       assert.deepEqual((await shop(other,200,{slug:second})).performance,[]);
@@ -1262,6 +1264,7 @@ test('customer booking and employee calendar enforce independent identities and 
           assert.ok(past.resolvedAt>=row.readyAt);
           assert.deepEqual((await shop(owner,200)).recentOrders,closed.recentOrders);
           assert.equal(past.customer,undefined);
+          assert.equal((await shop(buyer,200,history)).analytics,undefined);
           assert.equal((await shop(buyer,200,history)).recentOrders,undefined);
           assert.equal((await shop(other,200,{slug:second})).recentOrders,undefined);
           await shop(owner,409,{...prep,revision:closed.revision});
@@ -2033,4 +2036,20 @@ test('Shop performance ranks net sales and respects reservations, thresholds and
   delete orders[0].returnCase.restockedAt;
   assert.equal(run()[0].sold,14);
   assert.equal(stockPerformance(state,[],new Map(),now).every(p=>!p.suggest),true);
+});
+
+test('Shop analytics use checkout costs, fulfilled dates and valid elapsed times',()=>{
+  const {shopAnalytics}=require('./subscriber-shop.cjs');
+  const now=1800000000000;
+  const sale={status:'fulfilled',resolvedAt:now,createdAt:now-600000,
+    costs:{p_a:125,p_b:0},lines:[{id:'a',name:'Oil',quantity:2,price:100},{id:'b',name:'Gel',quantity:1,price:50}]};
+  const run=orders=>shopAnalytics(orders,now);
+  assert.deepEqual(run([sale,{...sale,status:'cancelled'},{...sale,status:'pending'},
+    {...sale,resolvedAt:now-30*86400000},{...sale,resolvedAt:now+1}]),
+    {count:1,sales:250,timed:1,minutes:10,rows:[{id:'a',name:'Oil',sales:200,profit:-50},{id:'b',name:'Gel',sales:50,profit:50}]});
+  const mixed=run([sale,{...sale,costs:{p_b:20},createdAt:now+1}]);
+  assert.equal(mixed.rows[0].profit,null);
+  assert.equal(mixed.rows[1].profit,80);
+  assert.equal(mixed.timed,1);
+  assert.equal(run([]).minutes,null);
 });

@@ -335,6 +335,8 @@ def premium_controls(browser, width, height):
                 collectionTitle="Salon favourites", recentOrders=[dict(id="b"*64,status="fulfilled",method="delivery",total=900,resolvedAt=1797000900000)], pending=[dict(id="c"*64,method="delivery",preparingAt=1797000300000,total=1200,lines=[dict(name="Practice shampoo",quantity=1)])], products=[dict(id="care", name="Practice shampoo", price=1200, stock=2, visible=True),
                     dict(id="oil", name="Test oil", price=900, stock=4, visible=True),
                     dict(id="tin", name="Test tin", price=600, stock=1, visible=True)],
+                analytics=dict(count=5,sales=12500,timed=4,minutes=38,rows=[
+                    dict(name="Practice shampoo",sales=10000,profit=4500),dict(name="Test oil",sales=2500,profit=None)]),
                 performance=[dict(name="Practice shampoo",sold=12,available=2,held=1,suggest=4,rate=80,slow=False),
                              dict(name="Test oil",sold=0,available=4,held=0,suggest=0,rate=0,slow=True)],
                 thresholds=dict(p_oil=4,p_tin=0), reserved=dict(care=1),
@@ -594,6 +596,9 @@ def premium_controls(browser, width, height):
     expect(page.locator("#stockHistory")).to_contain_text("3 → 2")
     layout(page, width)
     page.click("#stockTrends summary")
+    for value in ["£125.00 gross sales","38 min (4 timed)","£45.00 gross profit","45.0% margin","Missing cost"]:
+        expect(page.locator("#shopInsights")).to_contain_text(value)
+    page.locator("#stockTrends").screenshot(path=out / f"shop-analytics-{width}.png")
     for value in ["Best seller","Sell-through 80%","Suggested restock · 4 units","No net sales"]:
         expect(page.locator("#stockRanks")).to_contain_text(value)
     layout(page,width)

@@ -4,9 +4,9 @@
 #adjustPanel:not([open]) #adjustForm{display:none}
 #inventory select,#inventory input{box-sizing:border-box;display:block;width:100%;min-width:0;padding:10px;font:inherit;border:1px solid #87aaa7;border-radius:9px}
 #inventory summary{cursor:pointer;font-weight:700;color:#005a55;padding:12px 0}
-#stockRanks{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:10px}
-#stockRanks article{padding:12px;border:1px solid #b7dbd6;background:#f4fcfa;border-radius:12px;color:#064f4c}
-#stockRanks p{margin:6px 0}
+#salesBreakdown,#stockRanks{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:10px}
+#salesBreakdown article,#stockRanks article{padding:12px;border:1px solid #b7dbd6;background:#f4fcfa;border-radius:12px;color:#064f4c}
+#salesBreakdown p,#stockRanks p{margin:6px 0}
 #inventory li{margin:8px 0}
 #stockAlert{background:#e3f7f2;color:#004f50;padding:10px;border-radius:8px}
 #shopTools label{display:block;margin:10px 0}
@@ -379,6 +379,12 @@ main button:disabled{color:#465f5e;background:#e2eeec}
 <p id="stockAlert" role="status"></p>
 <details id="stockTrends" hidden>
 <summary>Shop performance · Last 30 days</summary>
+<section id="shopInsights" hidden>
+<h4>Sales &amp; fulfilment</h4>
+<p id="salesSummary"></p>
+<div id="salesBreakdown"></div>
+<p>Gross profit uses unit costs saved at checkout. Figures are before returns, refunds, fees and overheads. Fulfilment time runs from order placement to completion.</p>
+</section>
 <p>Ranked by units fulfilled less those returned to stock. Estimated sell-through divides those units by the same units plus available and reserved stock.</p>
 <div id="stockRanks"></div>
 <p>Slow moving means under 20% sell-through. Check listing age and time out of stock. Suggested quantities aim for 14 days of sales or one above your alert level, whichever is higher. No orders are placed.</p>
@@ -435,6 +441,7 @@ function resetShop(){
   $('returnList').replaceChildren();$('shopReturns').hidden=true;$('shopReport').textContent='';$('orders').replaceChildren();$('pastOrders').replaceChildren();$('queueCount').textContent='';$('orderFilter').value='';$('orderArchive').open=false;$('shopProducts').replaceChildren();$('productForm').reset();$('shopStatus').textContent='';
 }
 function resetInventory(){
+  $('shopInsights').hidden=true;$('salesSummary').textContent='';$('salesBreakdown').replaceChildren();
   $('stockTrends').hidden=true;$('stockTrends').open=false;$('stockRanks').replaceChildren();
   $('inventory').hidden=true;$('adjustPanel').open=$('movementPanel').open=false;
   $('adjustForm').reset();$('adjustItem').replaceChildren();$('stockHistory').replaceChildren();
@@ -444,9 +451,27 @@ function renderInventory(shop){
   resetInventory();
   if(!shop.products.length)return;
   $('inventory').hidden=false;
-  if(shop.performance?.length){
+  const stats=shop.analytics;
+  $('salesBreakdown').replaceChildren();
+  $('shopInsights').hidden=!stats?.count;
+  if(stats?.count){
+    const cash=n=>(n/100).toLocaleString('en-GB',{style:'currency',currency:'GBP'});
+    $('salesSummary').textContent=cash(stats.sales)+' gross sales · '+stats.count+' fulfilled · '+
+      (stats.timed?'Average fulfilment '+stats.minutes+' min ('+stats.timed+' timed)':'Fulfilment time unavailable');
+    for(const item of stats.rows){
+      const card=document.createElement('article');
+      const title=document.createElement('strong'),sales=document.createElement('p'),profit=document.createElement('p');
+      title.textContent=item.name;
+      sales.textContent=cash(item.sales)+' gross sales';
+      profit.textContent=item.profit==null?'Gross profit unavailable · Missing cost':
+        cash(item.profit)+' gross profit'+(item.sales?' · '+(100*item.profit/item.sales).toFixed(1)+'% margin':'');
+      card.append(title,sales,profit);
+      $('salesBreakdown').append(card);
+    }
+  }
+  if(shop.performance?.length||stats?.count){
     $('stockTrends').hidden=false;
-    for(const p of shop.performance){
+    for(const p of shop.performance||[]){
       const card=document.createElement('article');
       const add=(tag,text)=>{const el=document.createElement(tag);el.textContent=text;card.append(el);};
       add('strong',p.name);
