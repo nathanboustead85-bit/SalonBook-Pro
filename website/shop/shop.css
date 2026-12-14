@@ -187,3 +187,6 @@ h3{font-size:15px}
 
 #identity .mark canvas{display:block;width:100%;height:100%;border-radius:18%;background:white}
 #identity .mark:has(canvas){background:transparent;border-radius:18%}
+
+#detailBody .copyProduct{background:#e1f6f1;color:#00584f}
+#detailBody textarea[readonly]{field-sizing:content;min-height:46px;word-break:break-all;font:14px/1.4 monospace;overflow-wrap:anywhere;padding:8px;border:1px solid #94beb9;border-radius:10px;resize:vertical;display:block;width:100%;min-width:0;box-sizing:border-box;margin-top:6px}

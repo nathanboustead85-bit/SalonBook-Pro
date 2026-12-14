@@ -12,6 +12,10 @@
 #shopTools label{display:block;margin:10px 0}
 #shopTools input:not([type=checkbox]){display:block;box-sizing:border-box;width:100%;border:1px solid #70938c;border-radius:8px;padding:10px;font:inherit}
 #welcomeForm>small{display:block;margin-bottom:10px}
+#shopLinks{padding:16px;margin:12px 0;border:1px solid #addcd6;border-radius:14px;background:#effaf8;color:#064f4c}
+#linkAddress{field-sizing:content;min-height:46px;word-break:break-all;display:block;font:14px/1.4 monospace;overflow-wrap:anywhere;border:1px solid #94beb9;border-radius:10px;padding:9px;resize:vertical;background:white;color:#064f4c}
+#shopLinks :is(textarea,select){min-width:0;width:100%;max-width:100%;box-sizing:border-box}
+#shopLinks p{margin:6px 0}
 #brandPreview{display:flex;align-items:center;gap:14px;background:linear-gradient(120deg,#003f42,#00736b);color:white;padding:18px;border-radius:18px;margin:14px 0;overflow-wrap:anywhere}
 #brandPreview>div{min-width:0}
 #brandPreview strong{font-size:21px}
@@ -410,6 +414,15 @@ main button:disabled{color:#465f5e;background:#e2eeec}
 <button id="brandSave">Save shop header and collection</button>
 </form>
 <button id="visibility">Enable shop preview</button> <a id="shopLink" hidden>View my shop</a>
+<section id="shopLinks" hidden>
+<h4>Shop preview links</h4>
+<p>These links work only on this device while the local emulator is running.</p>
+<label>Link destination<select id="linkTarget"></select></label>
+<label>Preview address<textarea id="linkAddress" rows="3" readonly spellcheck="false"></textarea></label>
+<button type="button" id="copyShop">Copy preview link</button>
+<a id="openPreview" target="_blank" rel="noopener noreferrer">Open preview</a>
+<p role="status" id="copyStatus"></p>
+</section>
 <h4 id="shop-financials">Shop financials · All time</h4>
 <p>Practice figures only. No payments collected.</p><p id="shopReport"></p>
 <h4>Pending practice orders</h4><button id="reloadOrders">Refresh orders and products</button>
@@ -484,6 +497,7 @@ let activeShop=null,editing=null,shopGeneration=0;
 function resetShop(){
   resetInventory();
   shopGeneration++;resetLogo();$('welcomeForm').reset();$('shopCategories').replaceChildren();activeShop=null;editing=null;
+  previewLinks(null);
   $('shopTools').hidden=true;$('shopLink').hidden=true;$('shopLink').removeAttribute('href');
   $('returnList').replaceChildren();$('shopReturns').hidden=true;$('shopReport').textContent='';$('orders').replaceChildren();$('pastOrders').replaceChildren();$('queueCount').textContent='';$('orderFilter').value='';$('orderArchive').open=false;$('shopProducts').replaceChildren();$('productForm').reset();$('shopStatus').textContent='';
 }
@@ -640,6 +654,33 @@ $('adjustForm').onsubmit=e=>{
   loadShop(activeShop.slug,{action:'adjust',revision:activeShop.revision,id:$('adjustItem').value,
     delta:$('stockDelta').valueAsNumber,reason:$('adjustReason').value});
 };
+function previewLinks(shop){
+  const target=$('linkTarget'),address=$('linkAddress'),notice=$('copyStatus'),open=$('openPreview');
+  $('shopLinks').hidden=true;target.replaceChildren();address.value='';notice.textContent='';
+  open.removeAttribute('href');$('copyShop').onclick=target.onchange=null;
+  if(!local||!shop?.listed||!shop.owner||!/^test-[a-f0-9]{32}$/.test(shop.slug))return;
+  const generation=shopGeneration;
+  const root=location.origin+'/shop/'+shop.slug;
+  target.add(new Option('Entire shop',''));
+  for(const p of shop.products)if(p.visible&&/^[a-z0-9-]{1,40}$/.test(p.id))target.add(new Option(p.name,p.id));
+  const update=()=>{
+    address.value=root+(target.value?'#product='+target.value:'');
+    open.href=address.value;notice.textContent='';
+  };
+  target.onchange=update;update();
+  $('copyShop').onclick=async()=>{
+    const link=address.value;
+    const current=()=>generation===shopGeneration&&link===address.value;
+    if(!current())return;
+    try{
+      await navigator.clipboard.writeText(link);
+      if(current())notice.textContent='Preview link copied.';
+    }catch{
+      if(current()){address.select();notice.textContent='Copy the selected address manually.';}
+    }
+  };
+  $('shopLinks').hidden=false;
+}
 async function loadShop(slug,params={action:'read'}){
   if(!local||!token||!completed||Date.now()>=expiry)return;
   const current=++shopGeneration;
@@ -781,7 +822,10 @@ async function loadShop(slug,params={action:'read'}){
     }
     $('deliveryToggle').textContent=shop.delivery?'Disable practice delivery':'Enable practice delivery';
     $('visibility').textContent=shop.listed?'Hide shop preview':'Enable shop preview';
-    $('shopLink').hidden=!shop.listed;$('shopLink').href='/shop/'+slug;
+    $('shopLink').hidden=!shop.listed;
+    if(shop.listed)$('shopLink').href='/shop/'+slug;
+    else $('shopLink').removeAttribute('href');
+    previewLinks(shop);
     $('productForm').reset();
     $('shopProducts').replaceChildren();
     for(const item of shop.products){

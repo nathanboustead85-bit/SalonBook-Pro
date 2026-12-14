@@ -299,6 +299,7 @@ def premium_controls(browser, width, height):
     page = browser.new_page(viewport={"width": width, "height": height})
     base = "http://127.0.0.1:5000"
     slug = "test-" + "b"*32
+    listed_preview=True
     actions = []
     overheads = []
     statements_complete = True
@@ -345,7 +346,7 @@ def premium_controls(browser, width, height):
                 thresholds=dict(p_oil=4,p_tin=0), reserved=dict(care=1),
                 valuation=dict(available=7,reserved=1,availableCost=1000,reservedCost=500,missing=5),
                 movements=[dict(at=1797000000000,reason="Damaged",changes=[dict(name="Practice shampoo",before=3,after=2,quantity=1)])],
-                revision=0, listed=False,
+                revision=0, listed=listed_preview,
                 report=dict(sales=0, units=0, fulfilled=0, pending=0, cancelled=0)))
         if url == base + "/api/manual-payments":
             body = route.request.post_data_json
@@ -595,6 +596,19 @@ def premium_controls(browser, width, height):
     expect(page.locator("#shopHeader")).to_have_value("lagoon")
     expect(page.locator("#collectionTitle")).to_have_value("Salon favourites")
     expect(page.locator("#collectionTitle")).to_have_attribute("maxlength","48")
+    links=page.locator("#shopLinks")
+    expect(links).to_be_visible()
+    expect(page.locator("#linkAddress")).to_have_value(base+"/shop/"+slug)
+    page.select_option("#linkTarget","care")
+    preview_url=base+"/shop/"+slug+"#product=care"
+    expect(page.locator("#openPreview")).to_have_attribute("href",preview_url)
+    page.evaluate("Object.defineProperty(navigator,'clipboard',{value:{writeText:async t=>{window.copied=t}}})")
+    page.click("#copyShop")
+    expect(page.locator("#copyStatus")).to_have_text("Preview link copied.")
+    assert page.evaluate("window.copied")==preview_url
+    layout(page,width)
+    assert page.locator("#linkAddress").evaluate("e=>e.scrollHeight<=e.clientHeight+1")
+    links.screenshot(path=out / f"shop-links-{width}.png")
     page.locator("#welcomeForm").screenshot(path=out / f"owner-collection-{width}.png")
     page.locator("#shopProducts button").last.click()
     expect(page.locator("#productThreshold")).to_have_value("0")
@@ -1344,11 +1358,15 @@ def premium_controls(browser, width, height):
     expect(page.locator("#billHistory")).to_be_empty()
     page.close()
 
+    listed_preview=False
     # A fresh browser context has no file, local counters or previous approval tokens.
     page=browser.new_page(viewport={"width":width,"height":height})
     page.route("**/*",fixture)
     page.goto(base+"/business-setup/")
     page.click("#login")
+    expect(page.locator("#shopTools")).to_be_visible()
+    expect(page.locator("#shopLinks")).to_be_hidden()
+    assert page.locator("#shopLink").get_attribute("href") is None
     upload=page.locator("#smartFile")
     expect(upload).to_be_visible()
     expect(upload).to_be_enabled()
@@ -1729,9 +1747,28 @@ def subscriber_page(browser, width, height):
     layout(page, width)
     page.screenshot(path=out / f"photo-shop-{width}.png", full_page=True)
     header_style="classic"
+    with_photo=False
     page.reload()
     expect(page.locator("#identity .mark")).to_have_text("S")
     assert page.locator("#identity").get_attribute("data-style") is None
+    product_url=base+"/shop/"+slug+"#product=care"
+    page.goto(product_url)
+    expect(modal).to_have_accessible_name("Hydrating shampoo")
+    page.go_back()
+    expect(modal).to_be_hidden()
+    page.goto(product_url)
+    page.reload()
+    page.evaluate("Object.defineProperty(navigator,'clipboard',{value:{writeText:async()=>{throw Error()}}})")
+    expect(modal).to_have_accessible_name("Hydrating shampoo")
+    page.locator(".copyProduct").press("Enter")
+    expect(page.get_by_label("Product preview address")).to_have_value(product_url)
+    layout(page,width)
+    assert page.get_by_label("Product preview address").evaluate("e=>e.scrollHeight<=e.clientHeight+1")
+    modal.screenshot(path=out / f"linked-product-{width}.png")
+    page.goto(base+"/shop/"+slug+"#product=missing")
+    expect(modal).to_be_hidden()
+    expect(page.locator(".notice")).to_contain_text("product is unavailable")
+    expect(page.locator("#products article")).to_have_count(2)
     page.close()
 
 

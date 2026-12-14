@@ -107,7 +107,29 @@ function browse(products,cards,collectionTitle){
   reset()
   byId('browse').hidden=!entries.length
 }
+let linkedShop=null
+function openLinkedProduct(){
+  if(!linkedShop||!location.hash.startsWith('#product='))return
+  const id=location.hash.slice(9)
+  const item=/^[a-z0-9-]{1,40}$/.test(id)&&linkedShop.products.find(p=>p.id===id)
+  if(item){
+    status.textContent='Isolated catalogue preview · Live orders and payments disabled'
+    showProduct(linkedShop,item)
+  }
+  else{
+    if(details.open)details.close()
+    status.textContent='This product is unavailable. Browse this practice shop below. Live orders and payments disabled.'
+  }
+}
+window.addEventListener('hashchange',event=>{
+  if(new URL(event.oldURL).hash.startsWith('#product=')&&!location.hash.startsWith('#product=')){
+    if(details.open)details.close()
+    if(linkedShop)status.textContent='Isolated catalogue preview · Live orders and payments disabled'
+  }
+  openLinkedProduct()
+})
 async function load(){
+  linkedShop=null
   if(!slug||location.origin!=='http://127.0.0.1:5000')return
   document.querySelector('.mark').textContent='B'
   byId('welcome').textContent=''
@@ -186,6 +208,8 @@ async function load(){
     basket.hidden=false
     render()
     browse(data.products,cards,data.collectionTitle)
+    linkedShop=data
+    openLinkedProduct()
   }catch{status.textContent='This shop is unavailable.'}
 }
 const byId=id=>document.getElementById(id)
@@ -209,6 +233,7 @@ const detailBody=byId('detailBody')
 let detailItem=null
 byId('closeDetails').onclick=()=>details.close()
 details.onclose=()=>{
+  if(details.open)return
   detailItem=null
   detailBody.replaceChildren()
   byId('detailShop').textContent=''
@@ -243,6 +268,26 @@ function showProduct(shop,item){
   detailBody.append(heading,element('p',item.description),
     element('strong',pounds(item.price)+(item.inStock?' · In stock':' · Sold out')),
     element('small',shop.delivery?'Collection or practice delivery':'Collection only'),add,quantity)
+  const copy=element('button','Copy product preview link')
+  copy.type='button'
+  copy.className='copyProduct'
+  const notice=element('small','Local emulator only')
+  notice.setAttribute('role','status')
+  copy.onclick=async()=>{
+    const url=location.origin+'/shop/'+slug+'#product='+item.id
+    try{
+      await navigator.clipboard.writeText(url)
+      notice.textContent='Preview link copied · Local emulator only'
+    }catch{
+      if(!copy.isConnected)return
+      const input=element('textarea','')
+      input.rows=3;input.spellcheck=false;input.readOnly=true;input.value=url
+      input.setAttribute('aria-label','Product preview address')
+      notice.replaceChildren('Copy this local address manually',input)
+      input.select()
+    }
+  }
+  detailBody.append(copy,notice)
   const same=p=>Boolean(item.category&&p.category===item.category)
   const more=shop.products.filter(p=>p!==item&&p.inStock)
     .sort((a,b)=>Number(same(b))-Number(same(a))||Number(!!b.featured)-Number(!!a.featured)).slice(0,3)
@@ -587,5 +632,5 @@ lookup.onsubmit=async event=>{
   }catch{if(current===generation)receipts.textContent='Unable to load orders. Check your test sign-in.'}
   finally{if(current===generation)lookup.querySelector('button').disabled=false}
 }
-window.addEventListener('pagehide',()=>{details.close();checkoutGeneration++;busy=false;checking=false;key=crypto.randomUUID();clearHistory();tracking.open=false;form.reset();cart.clear();render();basket.hidden=true;result.textContent=''})
+window.addEventListener('pagehide',()=>{linkedShop=null;details.close();checkoutGeneration++;busy=false;checking=false;key=crypto.randomUUID();clearHistory();tracking.open=false;form.reset();cart.clear();render();basket.hidden=true;result.textContent=''})
 window.addEventListener('pageshow',load)
