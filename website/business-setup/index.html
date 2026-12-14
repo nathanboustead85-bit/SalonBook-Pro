@@ -140,6 +140,8 @@ main button:disabled{color:#465f5e;background:#e2eeec}
 #migration progress{width:100%;height:14px;accent-color:#007b74}
 #migrationBatches{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,155px),1fr));gap:8px;list-style:none;padding:0;margin:10px 0}
 #migrationBatches li{border:1px solid #bee2de;border-radius:10px;background:white;padding:10px}
+#migrationBatches li[data-uncertain]{border-left:4px solid #b67813;background:#fff9ea;color:#67410b}
+#migrationBatches button{display:block;margin:8px 0 0;min-height:44px}
 #migrationBatches li[data-saved]{background:#006963;color:white}
 #duplicateChoice{background:#f1fbf9;padding:12px;border-radius:12px;margin:10px 0}
 #issueSummary{background:#effaf8;border:1px solid #b4dfd9;border-radius:12px;padding:14px;color:#064f4c;overflow-wrap:anywhere}
@@ -1928,8 +1930,10 @@ function correction(issue,offset){
   return {record,reason:advice.get(issue.issue)||'Review the highlighted record in the preview and correct the source file.'};
 }
 const confirmedBatches=new Map();
+// Session-only batch indices. An interrupted request does not confirm a save.
+const uncertainBatches=new Set();
 function resetMigration(){
-  confirmedBatches.clear();
+  confirmedBatches.clear();uncertainBatches.clear();
   $('migrationReport').hidden=true;
   $('migrationDownload').onclick=null;
   $('migrationOutcome').textContent=$('migrationTotals').textContent='';
@@ -1983,6 +1987,23 @@ function migrationStep(message,total=table?.length-1){
     const li=document.createElement('li'),saved=confirmedBatches.has(option.index);
     li.textContent=option.text+' · '+(saved?confirmedBatches.get(option.index).status:option.selected?'Selected':'Unconfirmed');
     if(saved)li.dataset.saved='';
+    else if(uncertainBatches.has(option.index)){
+      li.dataset.uncertain='';
+      li.textContent=option.text+' · Save unconfirmed';
+      const jump=document.createElement('button');
+      jump.type='button';
+      jump.textContent='Review batch '+(option.index+1);
+      jump.onclick=()=>{
+        if($('smartPreview').disabled)return;
+        if(!option.selected){
+          select.selectedIndex=option.index;
+          invalidateImport();
+        }
+        migrationStep('Use Check recovery to verify this batch before retrying. No approval has been sent by this shortcut.');
+        $('smartRecover').focus();
+      };
+      li.append(jump);
+    }
     list.append(li);
   }
   $('migrationStep').textContent=message;
@@ -2329,6 +2350,7 @@ async function sendImport(approve,recover=false){
       previewBatch=catalogMode()?{rows}:{rows,version:2,...(appointmentMode()?{appointmentBatch:Number($('stageNumber').value)}:stagedExact?{skipExact:true,stage:Number($('stageNumber').value)}:$('skipExact').checked?{skipExact:true}:{})};
     }
     if(approve&&!previewBatch?.token)throw Error();
+    if(approve&&!$('stageBox').hidden)uncertainBatches.add($('stageNumber').selectedIndex);
     $('smartStatus').textContent=approve?'Saving practice records…':'Checking records…';
     const response=await fetch('/api/smart-import',{method:'POST',cache:'no-store',redirect:'error',
       headers:{Authorization:'Bearer '+token,'X-Boustio-Synthetic':'emulator-test','Content-Type':'application/json'},
@@ -2349,6 +2371,7 @@ async function sendImport(approve,recover=false){
       if(data.approved!==true)throw Error();
       if(!$('stageBox').hidden){
         const select=$('stageNumber'),label=select.selectedOptions[0].text;
+        uncertainBatches.delete(select.selectedIndex);
         confirmedBatches.set(select.selectedIndex,importOutcome(previewBatch.rows.length,data,recover?'Recovered':'Confirmed',skipped.size));
         invalidateImport();hideContacts();closeHistory();
         const next=Array.from(select.options).findIndex(o=>!confirmedBatches.has(o.index));
@@ -2381,13 +2404,16 @@ async function sendImport(approve,recover=false){
     if(data.issues.length){migrationStep('Corrections needed · '+data.issues.length);$('smartStatus').textContent='Fix '+data.issues.length+' issues before approval. No records imported from this batch.';return;}
     if(skipped.size===previewBatch.rows.length){
       $('smartStatus').textContent='All contacts already match. No changes to approve.';
+      uncertainBatches.delete(batchIndex);
       confirmedBatches.set(batchIndex,importOutcome(previewBatch.rows.length,data,'Already matched',skipped.size));
       migrationStep(counts+'. No new records.'+($('stageBox').hidden?'':confirmedBatches.size===$('stageNumber').length?' All batches checked.':' Select another unconfirmed batch.'));
       return;
     }
     if(!data.token)throw Error();
+    if(recover)uncertainBatches.delete(batchIndex);
     migrationStep('Ready for review · '+counts+'. Approve only after checking the preview.');
-    previewBatch.token=data.token;$('smartApprove').hidden=false;
+    previewBatch.token=data.token;
+    $('smartApprove').hidden=false;
     $('smartStatus').textContent=recover?'Preview recovered · '+counts+'. Review before approving. Expires '+new Date(data.expiresAt).toLocaleTimeString('en-GB')+' local time.':counts+'. Review each record before approving. Preview expires in 10 minutes.';
   }catch(error){
     if(seq!==importGeneration)return;

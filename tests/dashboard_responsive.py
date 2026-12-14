@@ -524,10 +524,14 @@ def premium_controls(browser, width, height):
                 assert start in (0, 500)
                 assert [r["email"] for r in body["rows"]] == [f"s{i}@example.test" for i in range(start,min(501,start+250))]
                 if body["action"] == "approve":
+                    if start==500:
+                        assert body["token"]=="stage500"
+                        imports.append("last-save")
+                        return route.abort()
                     assert body["token"] == "stage0"
                 imports.append("stage-" + body["action"])
                 return route.fulfill(json=dict(synthetic=True,slug=slug,customers=len(body["rows"]),appointments=0,
-                    issues=[],token=f"stage{start}",approved=body["action"] == "approve" or (body["action"]=="recover" and start==0)))
+                    issues=[],token=f"stage{start}",approved=body["action"] == "approve" or (body["action"]=="recover" and (start==0 or "last-save" in imports))))
             if body.get("rows", [{}])[0].get("preferredName") == "Sam":
                 assert body["version"] == 2
                 assert body["rows"][0] == dict(name="Sam Test",email="sam@example.test",date="",start="",
@@ -921,6 +925,26 @@ def premium_controls(browser, width, height):
         page.click("#smartRecover")
         expect(page.locator("#smartStatus")).to_contain_text("already imported")
         expect(page.locator("#migrationCount")).to_have_text("250 of 501 source rows confirmed")
+    page.select_option("#stageNumber","2")
+    page.click("#smartPreview")
+    page.click("#smartApprove")
+    warning=page.locator("#migrationBatches li[data-uncertain]")
+    expect(warning).to_contain_text("Save unconfirmed")
+    expect(page.locator("#migrationCount")).to_have_text("250 of 501 source rows confirmed")
+    page.select_option("#stageNumber","1")
+    expect(warning).to_be_visible()
+    layout(page,width)
+    page.locator("#migration").screenshot(path=out / f"batch-recovery-{width}.png")
+    before_jump=list(imports)
+    warning.get_by_role("button",name="Review batch 3").press("Enter")
+    expect(page.locator("#stageNumber")).to_have_value("2")
+    expect(page.locator("#smartRecover")).to_be_focused()
+    assert imports==before_jump
+    page.keyboard.press("Enter")
+    expect(warning).to_have_count(0)
+    expect(page.locator("#migrationCount")).to_have_text("251 of 501 source rows confirmed")
+    expect(page.locator("#stageNumber")).to_have_value("1")
+    assert imports.count("last-save")==1
     page.locator("#mapFields select").first.select_option("-1")
     expect(page.locator("#migrationBar")).to_have_attribute("value","0")
     page.click("#smartClear")
