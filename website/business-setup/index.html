@@ -1716,6 +1716,36 @@ function renderReport(data){
       }
       rows.push([t.from,t.to,gbp(t.sales),t.priorFrom,t.priorTo,gbp(t.prior)]);
     }
+    if(c.profitDrivers){
+      add(section,'h4','What changed profit before VAT?');
+      add(section,'small','Lower costs increase profit. Higher costs reduce it. Missing product costs leave the total change unavailable.');
+      rows.push([],['Profit before VAT','Effect on profit GBP']);
+      for(const [key,label] of [['income','Income change'],['cost','Cost of sales effect'],['expenses','Operating expense effect'],['beforeVat','Total profit change']]){
+        const value=c.profitDrivers[key];
+        const item=add(section,'div','','change');
+        add(item,'b',label);
+        add(item,'strong',signed(value)+pounds(value));
+        rows.push([label,gbp(value)]);
+      }
+    }
+    if(c.expenseTrend?.length){
+      add(section,'h4','Operating expense trend');
+      add(section,'small','Teal shows this period. Grey shows the previous period. Changes refer to spending.');
+      rows.push([],['Expenses from','To','Expenses GBP','Previous from','Previous to','Previous GBP','Spending change GBP','Change %']);
+      const ceiling=Math.max(1,...c.expenseTrend.flatMap(t=>[t.amount,t.prior]));
+      for(const t of c.expenseTrend){
+        const group=add(section,'div','','trend');
+        for(const [start,end,value,cls] of [[t.from,t.to,t.amount,'current'],[t.priorFrom,t.priorTo,t.prior,'prior']]){
+          const label=range(start,end)+' · '+pounds(value);
+          add(group,'small',label);
+          const bar=add(group,'meter','',cls);
+          bar.max=ceiling;bar.value=value;bar.setAttribute('aria-label',label);
+        }
+        add(group,'small','Spending change '+signed(t.difference)+pounds(t.difference)+
+          (t.percent==null?'':' ('+signed(t.percent)+t.percent+'%)'));
+        rows.push([t.from,t.to,gbp(t.amount),t.priorFrom,t.priorTo,gbp(t.prior),gbp(t.difference),t.percent??'']);
+      }
+    }
   }
   heading('Practice VAT estimate',['Sales assumption','Output VAT','Recoverable VAT','Balance']);
   const assumption=$('vatRate').selectedOptions[0].text;

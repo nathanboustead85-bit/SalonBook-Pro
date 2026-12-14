@@ -318,4 +318,4 @@ After signing back into the same practice business, reselect the original staged
 
 ### Owner reporting · expense trends and profit changes
 
-The practice report API now compares non-voided spending across the same UK calendar intervals as sales, including days without receipts. A zero previous amount has no percentage change. The profit breakdown shows the signed effect of income, cost of sales and overhead changes in pennies before VAT. Missing costs leave the cost effect and total profit change unknown. Dashboard and export presentation remain outstanding.
+The practice report API now compares non-voided spending across the same UK calendar intervals as sales, including days without receipts. A zero previous amount has no percentage change. The profit breakdown shows the signed effect of income, cost of sales and overhead changes in pennies before VAT. Missing costs leave the cost effect and total profit change unknown. The owner dashboard and CSV include these comparisons. Blank CSV changes correspond to unavailable values.

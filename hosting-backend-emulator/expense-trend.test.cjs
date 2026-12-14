@@ -32,3 +32,23 @@ test('missing cost in either period prevents a profit claim',()=>{
   }
   assert.equal(report([],[],'','').comparison,undefined);
 });
+
+test('owner comparison emits signed CSV amounts and accessible spending meters',()=>{
+  const html=require('node:fs').readFileSync(__dirname+'/../website/business-setup/index.html','utf8');
+  const source=html.slice(html.indexOf('  if(data.comparison){'),html.indexOf("  heading('Practice VAT estimate'"));
+  const nodes=[];
+  function element(tag){
+    const node={tag,append(){},setAttribute(k,v){this[k]=v;}};
+    nodes.push(node);
+    return node;
+  }
+  const rows=[];
+  const data=report([order('2026-01-02')],[],'2026-01-02','2026-01-02',[expense('2026-01-02',555)]);
+  require('node:vm').runInNewContext(source,{data,rows,document:{createElement:element},
+    $:()=>element('div'),pounds:n=>n==null?'Unavailable':String(n/100)});
+  assert.equal(rows.find(row=>row[0]==='Total profit change')[1],'');
+  assert.equal(rows.find(row=>row[0]==='Operating expense effect')[1],-5.55);
+  assert.equal(rows.at(-1)[6],5.55);
+  assert.equal(rows.at(-1)[7],'');
+  assert.ok(nodes.some(n=>n.tag==='meter'&&n.value===555&&n['aria-label'].includes('5.55')));
+});
