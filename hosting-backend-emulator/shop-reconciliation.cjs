@@ -34,30 +34,37 @@ async function processQueuedRefund(db,auth,simulation,token,slug,id){
   const request=simulation.refund(actor,source,'shop-return',amount);
   const event=simulation.report(actor,'connect').history.find(e=>e.id===source&&e.requestKey===request.idempotencyKey&&
     ['partially_refunded','refunded','refund_failed','refund_canceled'].includes(e.status));
-  if(event)await withOwner(db,auth,token,slug,'practiceOrders',id,(tx,business,doc,who)=>{
-    const item=doc.data().returnCase;
-    if(item.refundStatus)return;
+  await withOwner(db,auth,token,slug,'practiceOrders',id,(tx,business,doc,who)=>{
+    // Commit the settlement, return outcome and audit together, including on recovery.
+    const order=doc.data(),item=order.returnCase;
+    if(item?.status!=='approved'||!item.queuedAt||(item.amount??order.total)!==amount)
+      throw Error('Return changed');
+    const result=reconcileOrder(tx,business,doc,who,simulation,slug,true);
+    if(result.source!==source||result.review==='amount_mismatch')throw Error('Order changed');
+    if(!event||item.refundStatus)return;
     const refundStatus=event.status.startsWith('refund_')?'failed':'confirmed';
     tx.create(doc.ref.collection('returnEvents').doc('refundResult'),{actor:who.uid,at:event.at,refundStatus,amount});
     tx.update(doc.ref,{returnCase:{...item,refundStatus,refundAt:event.at}});
   });
-  await reviewOrder(db,auth,simulation,token,slug,id,{saveSnapshot:true});
   return request;
 }
 async function reviewOrder(db,auth,simulation,token,slug,id,{saveSnapshot=false}={}){
   if(typeof id!=='string'||!/^[a-f0-9]{64}$/.test(id))throw Error('Forbidden');
   return withOwner(db,auth,token,slug,'practiceOrders',id,(tx,business,order,actor)=>{
-    const {status,total,lines}=order.data();
-    const result=simulation.reconcileShop(actor,
-      {businessId:slug,id:order.id,status,total,lines});
-    if(saveSnapshot){
-      if(status!=='fulfilled')throw Error('Fulfilled orders only');
-      tx.set(business.collection('practiceSettlements').doc(result.source),{
-        ...result,orderCreated:order.createTime.toMillis(),resolvedAt:order.data().resolvedAt,checkedAt:Date.now()
-      });
-    }
-    return result;
+    return reconcileOrder(tx,business,order,actor,simulation,slug,saveSnapshot);
   });
+}
+function reconcileOrder(tx,business,order,actor,simulation,slug,saveSnapshot){
+  const {status,total,lines}=order.data();
+  const result=simulation.reconcileShop(actor,
+    {businessId:slug,id:order.id,status,total,lines});
+  if(saveSnapshot){
+    if(status!=='fulfilled')throw Error('Fulfilled orders only');
+    tx.set(business.collection('practiceSettlements').doc(result.source),{
+      ...result,orderCreated:order.createTime.toMillis(),resolvedAt:order.data().resolvedAt,checkedAt:Date.now()
+    });
+  }
+  return result;
 }
 
 // Test terms are provisioned separately by the server fixture. Never use a manual receipt as a price.

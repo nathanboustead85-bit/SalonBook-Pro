@@ -1129,8 +1129,25 @@ test('customer booking and employee calendar enforce independent identities and 
           deliver('evt_return_refund','refund.updated',{id:'re_item',payment_intent:'pi_returns',amount:1000,
             status:'succeeded',metadata:refund.metadata});
           deliver('evt_return_final','fixture.shop_statement',{id:'txn_after',payment_intent:'pi_returns',refunded:1000,fee:50,net:950});
+          const outcome=business.collection('practiceOrders').doc(id).collection('returnEvents').doc('refundResult');
+          const interrupted={
+            collection:name=>db.collection(name),
+            runTransaction:callback=>db.runTransaction(tx=>callback({
+              getAll:(...refs)=>tx.getAll(...refs),
+              create:(...values)=>tx.create(...values),
+              update:(...values)=>tx.update(...values),
+              set:()=>{throw Error('Interrupted settlement write');}
+            }))
+          };
+          await assert.rejects(processQueuedRefund(interrupted,...args.slice(1)),/Interrupted settlement write/);
+          assert.equal((await outcome.get()).exists,false);
+          assert.equal((await receiptFor()).returnCase.refundStatus,undefined);
+          assert.deepEqual(await processQueuedRefund(...args),refund);
+          const recorded=await outcome.get();
+          assert.equal(recorded.data().amount,1000);
           await processQueuedRefund(...args);
-          await processQueuedRefund(...args);
+          assert.ok(recorded.updateTime.isEqual((await outcome.get()).updateTime));
+          assert.equal(sim.report(actor,'connect').history.filter(e=>e.id===source&&e.status==='refund_requested').length,1);
           const final=await receiptFor();
           assert.equal(final.returnCase.refundStatus,'confirmed');
           assert.equal(final.payment.refunded,1000);
