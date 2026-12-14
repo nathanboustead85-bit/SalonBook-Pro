@@ -331,3 +331,7 @@ Customers can set an inclusive per-product maximum in GBP on each practice shop.
 ### Smart Import · Unicode text exports
 
 The practice website accepts UTF-8 CSV and TSV, plus UTF-16 little-endian and big-endian text with a byte order mark. The existing byte limit applies before decoding. Reject malformed sequences and embedded nulls. Apply the same column, row and formula checks after decoding. Workbook and Android readers are unchanged.
+
+### Smart Import · Excel shared text safeguards
+
+The practice website rejects missing, malformed or out-of-range shared text references and conflicting cell values before preview. Formatted text uses the displayed runs and excludes phonetic annotations. Only the supported 1900 date system is accepted, including workbooks that use Excel's default by omitting the setting. The file stays local during parsing.

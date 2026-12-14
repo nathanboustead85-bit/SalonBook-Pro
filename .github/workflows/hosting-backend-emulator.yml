@@ -2,7 +2,7 @@ name: Hosting backend emulator verification
 on:
   push:
     branches: [boustio-release-integration]
-    paths: ['tests/import-encoding.test.mjs','tests/subscriber-budget.cjs','firebase.backend-emulator.json','hosting-backend-emulator/**','website/**','.github/workflows/hosting-backend-emulator.yml']
+    paths: ['tests/import-workbook.cjs','tests/import-encoding.test.mjs','tests/subscriber-budget.cjs','firebase.backend-emulator.json','hosting-backend-emulator/**','website/**','.github/workflows/hosting-backend-emulator.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -33,6 +33,8 @@ jobs:
           npm install --prefix hosting-backend-emulator --no-package-lock
           npx playwright --version
           test -d /ms-playwright
+      - name: Check isolated Smart Import workbook parsing
+        run: node tests/import-workbook.cjs
       - name: Check subscriber shop price filtering
         run: node tests/subscriber-budget.cjs
       - name: Verify isolated customer and employee access

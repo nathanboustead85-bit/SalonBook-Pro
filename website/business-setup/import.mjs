@@ -85,8 +85,17 @@ async function workbook(bytes){
   }
   const tags=(el,tag)=>Array.from(el.getElementsByTagNameNS('*',tag))
   const book=await xml('xl/workbook.xml')
-  check(tags(book,'sheet').length===1&&!['1','true'].includes(tags(book,'workbookPr')[0]?.getAttribute('date1904')))
-  const shared=parts.has('xl/sharedStrings.xml')?tags(await xml('xl/sharedStrings.xml'),'si').map(el=>el.textContent):[]
+  const settings=tags(book,'workbookPr')
+  check(tags(book,'sheet').length===1&&settings.length<=1)
+  const epoch=settings[0]?.getAttribute('date1904')
+  check(epoch==null||['0','false'].includes(epoch.trim()))
+  // Read displayed text without copying phonetic guides or formatting whitespace.
+  function displayed(node){
+    return tags(node,'t').filter(t=>t.parentElement===node||
+      (t.parentElement.localName==='r'&&t.parentElement.parentElement===node))
+      .map(t=>t.textContent).join('')
+  }
+  const shared=parts.has('xl/sharedStrings.xml')?tags(await xml('xl/sharedStrings.xml'),'si').map(displayed):[]
   const sheet=await xml('xl/worksheets/sheet1.xml')
   check(!tags(sheet,'f').length)
   return tags(sheet,'row').map(row=>{
@@ -97,8 +106,20 @@ async function workbook(bytes){
       check(i<32&&values[i]===undefined)
       const type=cell.getAttribute('t')||'n'
       check(['s','inlineStr','str','n'].includes(type))
-      const v=tags(cell,'v')[0]?.textContent||''
-      values[i]=(type==='s'?shared[Number(v)]:type==='inlineStr'?cell.textContent:v).trim()
+      const data=tags(cell,'v'),inline=tags(cell,'is')
+      check(data.length<=1&&inline.length<=1)
+      const v=data[0]?.textContent.trim()??''
+      if(type==='s'){
+        // Number('') would silently substitute the first shared string.
+        check(!inline.length&&/^\d+$/.test(v)&&Number(v)<shared.length)
+        values[i]=shared[Number(v)].trim()
+      }else if(type==='inlineStr'){
+        check(!data.length)
+        values[i]=inline.length?displayed(inline[0]).trim():''
+      }else{
+        check(!inline.length)
+        values[i]=v
+      }
     }
     return Array.from(values,v=>v??'')
   }).filter(row=>row.some(Boolean))
