@@ -86,7 +86,8 @@ function shopComparison(fulfilled,statements,now){
     const bucket=buckets[11-Math.floor((now-o.resolvedAt)/step)];
     if(bucket){bucket.gross+=o.total;bucket.orders++;}
   }
-  return {current:period(now),previous:period(now-periodMs),buckets};
+  const current=period(now),previous=period(now-periodMs);
+  return {current,previous,buckets:current.orders||previous.orders?buckets:[]};
 }
 
 function shopAnalytics(orders,now){

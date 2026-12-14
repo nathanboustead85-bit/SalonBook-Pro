@@ -2091,5 +2091,10 @@ test('Shop trend buckets include each fulfilled order once and agree with both t
   assert.equal(current.gross,21);
   assert.equal(previous.gross,57);
   assert.ok(buckets.every(b=>b.orders===1));
-  assert.ok(shopComparison([],new Map(),now).buckets.every(b=>!b.orders&&!b.gross));
+  const empty=shopComparison([],new Map(),now);
+  assert.deepEqual(empty.buckets,[]);
+  assert.deepEqual(shopComparison([],new Map(),now+27),empty);
+  const sparse=shopComparison([orders[0]],new Map(),now);
+  assert.equal(sparse.buckets.length,12);
+  assert.ok(sparse.buckets.slice(0,11).every(b=>!b.orders&&!b.gross));
 });
