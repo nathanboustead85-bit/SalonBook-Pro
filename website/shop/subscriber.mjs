@@ -328,7 +328,7 @@ function receiptCard(order,name,idToken,current){
       panel.classList.add('refundProgress')
       panel.replaceChildren(element('strong',heading),element('b',state),timeline)
       if(item.selected)panel.append(element('p',item.reason+' · '+item.selected.map(l=>l.quantity+' × '+l.name).join(', ')+' · '+pounds(item.amount)))
-      panel.append(element('small','Practice only · No real money moves.'))
+      panel.append(element('small','Practice review only. No refund issued here.'))
       progress=[heading,state,...Array.from(timeline.children,li=>li.textContent)]
     }
     if(order.returnCase)show(order.returnCase)
