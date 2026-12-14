@@ -146,7 +146,9 @@ async function processImport(db,uid,body){
   const skipExact=extended&&body.skipExact===true;
   const diaryStage=extended&&!skipExact&&Object.hasOwn(body,'appointmentBatch');
   const staged=skipExact&&Object.hasOwn(body,'stage');
-  if(!['preview','approve','recover'].includes(action)||Object.keys(body).length!==3+Number(commit)+Number(extended)+Number(skipExact)+Number(staged)+Number(diaryStage)||
+  const availability=action==='checkAvailability';
+  if(availability&&!diaryStage)return invalid;
+  if(!['preview','approve','recover','checkAvailability'].includes(action)||Object.keys(body).length!==3+Number(commit)+Number(extended)+Number(skipExact)+Number(staged)+Number(diaryStage)||
     (diaryStage&&(!Number.isInteger(body.appointmentBatch)||body.appointmentBatch<0||body.appointmentBatch>3))||
     (staged&&(!Number.isInteger(body.stage)||body.stage<0||body.stage>3))||
     (commit&&(typeof token!=='string'||!/^[0-9a-f-]{36}$/.test(token)))||
@@ -181,6 +183,8 @@ async function processImport(db,uid,body){
     }
     const [people,bookings]=await Promise.all([tx.get(contacts.limit(1001)),tx.get(appointments.limit(501))]);
     const result=inspect(slug,normalized,c,new Map(people.docs.map(d=>[d.id,d.data()])),bookings.docs.map(d=>({...d.data(),id:d.id})),skipExact);
+    // Later batches are advisory only. Never mint an approval token or write recovery state.
+    if(availability)return {status:200,body:{slug,synthetic:true,issues:result.issues}};
     const summary={slug,synthetic:true,customers:result.contacts.size,appointments:result.visits.size,issues:result.issues,...(skipExact?{skipped:result.skipped}:{})};
     // Keep approval and rollback within 500 Firestore writes, including day locks.
     if(result.contacts.size+result.visits.size+result.days.size>490)return invalid;

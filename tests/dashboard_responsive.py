@@ -488,6 +488,11 @@ def premium_controls(browser, width, height):
             if body["action"]=="appointmentDurations":
                 assert set(body)=={"slug","action"}
                 return route.fulfill(json=dict(slug=slug,synthetic=True,services=[dict(name="Cut",durationMinutes=45)]))
+            if body["action"]=="checkAvailability":
+                assert body["appointmentBatch"]==1 and len(body["rows"])==1
+                blocked=body["rows"][0]["start"]=="11:15"
+                return route.fulfill(json=dict(slug=slug,synthetic=True,
+                    issues=[dict(row=2,issue="Appointment or break conflict")] if blocked else []))
             if "appointmentBatch" in body:
                 index=body["appointmentBatch"]
                 assert len(body["rows"])==[150,1][index]
@@ -874,6 +879,13 @@ def premium_controls(browser, width, height):
     assert "example.test" not in correction_text and "Different Client" not in correction_text
     layout(page,width)
     page.locator("#readiness").screenshot(path=out / f"import-identity-{width}.png")
+    blocked_rows=visits[:-1]+[visits[-1].replace("10:00","11:15")]
+    upload_file("busy.csv","\n".join(blocked_rows).encode())
+    page.click("#smartPreview")
+    expect(page.locator("#checkList")).to_contain_text("Record 151 · Check the diary, staff breaks and time off")
+    expect(page.locator("#smartApprove")).to_be_hidden()
+    layout(page,width)
+    page.locator("#readiness").screenshot(path=out / f"import-availability-{width}.png")
     upload_file("appointments.csv","\n".join(visits).encode())
     page.click("#smartPreview")
     expect(page.locator("#smartRows li")).to_have_count(150)

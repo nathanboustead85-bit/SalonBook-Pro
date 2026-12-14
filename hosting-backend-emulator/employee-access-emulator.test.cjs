@@ -163,6 +163,12 @@ test('customer booking and employee calendar enforce independent identities and 
         await send({...batch,rows:[person]},400);
         await send({...batch,rows:Array(151).fill(visit)},400);
         await send({...batch,appointmentBatch:4},400);
+        const checkLater={...batch,appointmentBatch:1,action:'checkAvailability'};
+        await send(checkLater,403,other);
+        await send({...checkLater,token:'forged'},400);
+        await send({...checkLater,rows:Array(151).fill(visit)},400);
+        assert.deepEqual(await send(checkLater),{slug,synthetic:true,issues:[]});
+        await send({...checkLater,action:'recover'},409);
         const firstBatch=await send(batch);
         await send({...batch,appointmentBatch:1,action:'recover'},409);
         await send({...batch,appointmentBatch:1,action:'approve',token:firstBatch.token},409);
@@ -197,6 +203,8 @@ test('customer booking and employee calendar enforce independent identities and 
         const later=await send({...batch,appointmentBatch:1,rows:[{...visit,start:'10:15',email:'later@example.test'}]});
         assert.equal(later.issues[0].issue,'Appointment or break conflict');
         assert.equal(later.token,undefined);
+        const blocked=await send({...checkLater,rows:[{...visit,start:'10:15',email:'later@example.test'}]});
+        assert.deepEqual(blocked,{slug,synthetic:true,issues:[{row:2,issue:'Appointment or break conflict'}]});
         const query={action:'contacts',slug};
         {
           const fresh={...person,name:'Fresh Client',email:'fresh@example.test'};

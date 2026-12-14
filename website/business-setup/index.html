@@ -2030,6 +2030,26 @@ async function sendImport(approve,recover=false){
           if(catalog.slug!==slug||catalog.synthetic!==true)throw Error();
           const issues=parser.scheduleIssues(rows,catalog.services);
           if(issues.length){showCorrections(issues);return;}
+          // Preserve the full file's row numbers. The selected batch has its own normal preview.
+          for(let batch=Number($('stageNumber').value)+1;batch*150<rows.length;batch++){
+            if(confirmedBatches.has(batch))continue;
+            const offset=batch*150,part=rows.slice(offset,offset+150);
+            const response=await fetch('/api/smart-import',{method:'POST',cache:'no-store',redirect:'error',
+              headers:{Authorization:'Bearer '+token,'X-Boustio-Synthetic':'emulator-test','Content-Type':'application/json'},
+              body:JSON.stringify({slug,action:'checkAvailability',version:2,appointmentBatch:batch,rows:part}),
+              signal:AbortSignal.timeout(15000)});
+            if(seq!==importGeneration)return;
+            if(response.status===401){clear();return;}
+            if(!response.ok)throw Error();
+            const check=await response.json();
+            if(seq!==importGeneration)return;
+            if(check.slug!==slug||check.synthetic!==true||!Array.isArray(check.issues))throw Error();
+            for(const issue of check.issues){
+              if(!Number.isInteger(issue.row)||issue.row<2||issue.row>part.length+1)throw Error();
+              issues.push(correction(issue,offset));
+            }
+          }
+          if(issues.length){showCorrections(issues);return;}
         }
         const start=150*Number($('stageNumber').value);
         rows=rows.slice(start,start+150);
