@@ -171,6 +171,13 @@ main button:disabled{color:#465f5e;background:#e2eeec}
 #expenseCategories article{background:white;border:1px solid #cbe7e2;padding:12px;border-radius:10px;margin-top:10px}
 #expenseCategories meter::-webkit-meter-optimum-value{background:#00756e}
 #expenseCategories meter::-moz-meter-bar{background:#00756e}
+#paymentChecks{padding:16px;border:1px solid #b4dfd9;border-radius:16px;background:#f5fcfa;color:#064f4c;margin:14px 0;overflow-wrap:anywhere}
+#paymentChecks summary{cursor:pointer;font-weight:700;font-size:18px}
+#paymentChecks select,#paymentChecks button{box-sizing:border-box;width:100%;min-height:44px;border-radius:10px;color:#005550;background:white;border:1px solid #9ccfc9;padding:12px;text-align:left;font:inherit}
+#paymentChecks button{margin:6px 0;white-space:normal;cursor:pointer}
+#paymentChecks span{display:block;font-size:14px;margin-top:4px}
+#paymentChecks button:hover{background:#def6f2}
+#financeLines [tabindex="-1"]:focus,#paymentChecks :focus-visible{outline:3px solid #00756e;outline-offset:2px}
 </style><main><h1>Test business setup</h1><p>Isolated emulator only. No live business or booking link is created.</p><label>Test email <input id="email" type="email"></label><label>Password <input id="password" type="password"></label><button id="login">Sign in</button><button id="logout" disabled>Sign out</button><label>Business name <input id="name" maxlength="80" disabled></label><section id="arrangement">
 <h2><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="3"/><path d="M2 10h20M6 15h5"/></svg>Customer payments</h2>
 <p><strong>Your business. Your money. Your choice.</strong></p>
@@ -1024,6 +1031,7 @@ function renderReport(data){
   metric('Sales matched to receipts',data.matched);metric('Shop gross profit',data.profit);
   const s=data.summary;
   metric('Operating expenses',s.expenses);metric('Estimated net profit',s.net);
+  const checks=[];
   if(data.combinedPayments){
     const t=data.combinedPayments,box=document.createElement('section');
     box.id='combinedPayments';
@@ -1111,7 +1119,8 @@ function renderReport(data){
         add(panel,'p','Check the latest statement for each payment and refund. Missing fees stay pending.');
         rows.push([],['Appointment fee statements to check'],['Appointment date','UK time','Reference']);
         for(const item of t.feeChecks){
-          add(panel,'p',item.date.split('-').reverse().join('/')+' · '+(item.time??'Time unavailable')+' · '+item.ref);
+          const target=add(panel,'p',item.date.split('-').reverse().join('/')+' · '+(item.time??'Time unavailable')+' · '+item.ref);
+          checks.push({group:'Appointment fees',day:item.date,ref:item.ref,reason:'Check fee statement',target});
           rows.push([item.date,item.time??'',item.ref]);
         }
       }else if(Number.isSafeInteger(t.fees)){
@@ -1145,6 +1154,7 @@ function renderReport(data){
         const card=add(panel,'article','');
         add(card,'strong',[item.date.split('-').reverse().join('/'),item.time,item.ref].filter(Boolean).join(' · '));
         add(card,'p',guidance[item.reason]);
+        checks.push({group:'Appointments',day:item.date,ref:item.ref,reason:guidance[item.reason].split(' · ')[0],target:card});
         if(['flagged','cancelled'].includes(item.reason)){
           add(card,'p','Included in totals · Net received '+pounds(item.net)+' · Service refunds '+pounds(item.refunds)+' · Outstanding '+pounds(item.outstanding));
         }else add(card,'small','Excluded from totals');
@@ -1211,6 +1221,8 @@ function renderReport(data){
           const card=add(panel,'article','');
           add(card,'strong','Order '+item.ref+' · '+item.day.split('-').reverse().join('/'));
           add(card,'p',labels[item.status]||labels.invalid);
+          if(!matched)checks.push({group:'Shop orders',day:item.day,ref:item.ref,
+            reason:(labels[item.status]||labels.invalid).split(' · ')[0],target:card});
           if(matched){
             add(card,'p','Gross '+pounds(item.gross)+' · Refunds '+pounds(item.refunds)+' · Fees '+pounds(item.fees));
             add(card,'strong','Net settlement '+pounds(item.net));
@@ -1250,15 +1262,56 @@ function renderReport(data){
       for(const entry of activity.details){
         const card=add(panel,'article','');
         add(card,'strong','Order '+entry.ref+' · '+states[entry.status]);
+        if(!['declined','reconciled'].includes(entry.status))checks.push({group:'Returns',day:entry.day,
+          ref:entry.ref,reason:states[entry.status]||states.inconsistent,target:card});
         if(!entry.lines)continue;
         add(card,'p',(entry.kind==='return'?'Return':'Refund')+' requested '+date(entry.requestedAt)+' · '+pounds(entry.amount));
         add(card,'p',entry.lines.map(l=>l.quantity+' × '+l.name).join(', '));
         if(entry.restockedAt)add(card,'p','Restocked '+date(entry.restockedAt));
-        if(entry.refundAt)add(card,'p','Refund confirmed '+date(entry.refundAt));
+        if(entry.refundAt)add(card,'p',(entry.status==='reconciled'?'Refund confirmed':'Refund update')+' '+date(entry.refundAt));
       }
     }
     add(box,'p','Practice snapshots only. No bank payout verified. These sales are already included in income.');
     $('financeLines').append(box);
+  }
+  if(checks.length){
+    const panel=document.createElement('details');
+    panel.id='paymentChecks';
+    const add=(parent,tag,value)=>{
+      const el=document.createElement(tag);el.textContent=value;parent.append(el);return el;
+    };
+    add(panel,'summary','Payment checks ('+checks.length+')');
+    add(panel,'p','One payment can need several checks. Opening a record leaves payment status unchanged.');
+    const filter=add(panel,'select','');
+    filter.setAttribute('aria-label','Filter payment checks');
+    filter.add(new Option('All checks',''));
+    for(const group of new Set(checks.map(c=>c.group)))filter.add(new Option(group,group));
+    const count=add(panel,'p','');
+    count.setAttribute('role','status');
+    const list=add(panel,'div','');
+    checks.sort((a,b)=>(a.day||'').localeCompare(b.day||''));
+    rows.push([],['Payment checks'],['Type','Date','Reference','Reason']);
+    for(const c of checks)rows.push([c.group,c.day||'',c.ref,c.reason]);
+    function renderChecks(){
+      list.replaceChildren();
+      for(const c of checks){
+        if(filter.value&&filter.value!==c.group)continue;
+        const button=add(list,'button','');
+        button.type='button';
+        add(button,'strong',c.group+' · '+c.ref);
+        add(button,'span',[c.day?.split('-').reverse().join('/'),c.reason].filter(Boolean).join(' · '));
+        button.onclick=()=>{
+          c.target.closest('details').open=true;
+          c.target.tabIndex=-1;
+          c.target.focus({preventScroll:true});
+          c.target.scrollIntoView({block:'center'});
+        };
+      }
+      count.textContent='Showing '+list.childElementCount+' of '+checks.length+' checks · Oldest first';
+    }
+    filter.onchange=renderChecks;
+    renderChecks();
+    $('financeLines').prepend(panel);
   }
   if(data.performance){
     const p=data.performance,box=document.createElement('section');
