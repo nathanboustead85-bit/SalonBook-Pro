@@ -20,3 +20,7 @@ Status: BLOCKED pending independent effective IAM evidence. This document grants
 - Keep all seven launch gates open and production, payments, messaging and DEV migration disabled.
 
 No cloud permissions or deployment changes are authorized by this checklist. Emulator success is not proof of effective cloud IAM.
+
+## Firebase Support case 10480510
+
+See the [read-only decision matrix and evidence register](firebase-case-10480510.md). The database introspection fallback is retired. Launch remains blocked pending independent verification.

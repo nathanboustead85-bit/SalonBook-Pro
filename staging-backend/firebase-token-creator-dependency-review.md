@@ -12,3 +12,7 @@ Cloud Shell `gcloud functions list --project=boustio-staging` returned Listed 0 
 2. If signing is required, evaluate a narrowly scoped grant on the actual signing service account rather than a project-wide grant; if unnecessary, evaluate removal. Retain existing policy until dependencies and rollback are approved. Do not grant writer impersonation to additional principals.
 3. Before any separately approved change, capture authoritative policy and rollback details, establish baseline authentication and token-signing behavior, and validate isolated emulator regressions for booking, duplicate protection, cancellation, calendar visibility and revoked sessions. Emulator tests cannot prove cloud IAM enforcement.
 4. After separately approved remediation, independently verify effective impersonation and database permissions, including default database write denial, using supported non-mutating analysis where possible. HTTP 501 is not a pass. Require explicit approval before any synthetic cloud transaction. Keep activation disabled and all seven launch gates open.
+
+## Firebase Support case 10480510
+
+See the [audit procedure, dependency assessment and conditional rollback plan](../docs/firebase-case-10480510.md). Resource-level scoping is recommended. No target account has been established by observed signing evidence and no IAM change is approved.
