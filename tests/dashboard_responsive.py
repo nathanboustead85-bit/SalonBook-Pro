@@ -1982,6 +1982,20 @@ def booking_checkout(browser, width, height):
     assert page.evaluate("key=>sessionStorage.getItem(key)",key)==saved
     buyer = 'buyer'
     page.fill("#testEmail","buyer@example.test")
+    # Even a self-consistent fingerprint cannot add arbitrary booking fields.
+    page.evaluate("""key=>{
+        const row=JSON.parse(sessionStorage.getItem(key))
+        row.selection.extra='unexpected'
+        row.fingerprint=JSON.stringify(row.selection)
+        sessionStorage.setItem(key,JSON.stringify(row))
+    }""",key)
+    page.fill("#testPassword","practice")
+    page.click("#testLogin")
+    expect(page.locator("#testResult")).to_contain_text("Unable to verify the pending booking")
+    expect(page.locator("#testConfirm")).to_be_disabled()
+    assert len(pending)==1
+    page.locator("#testBooking").screenshot(path=out/f"invalid-pending-{width}.png")
+    page.evaluate("([key,saved])=>sessionStorage.setItem(key,saved)",[key,saved])
     page.fill("#testPassword","practice")
     page.click("#testLogin")
     expect(page.locator("#testResult")).to_contain_text("Pending booking recovered")

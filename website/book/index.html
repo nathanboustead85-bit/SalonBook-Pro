@@ -225,7 +225,22 @@ window.addEventListener("online",()=>catalogue?updateTimes():loadCatalogue());
 const localTest=location.origin==="http://127.0.0.1:5000";
 let testToken="",testExpiry=0,testBusy=false,testSession=0,testAttempt=null,testUid="";
 const storageKey="boustio-emulator-pending:"+slug;
-function restoreAttempt(){const raw=sessionStorage.getItem(storageKey);if(!raw)return null;const a=JSON.parse(raw);if(a.uid!==testUid)throw Error("Different account");if(a.sent!==true||typeof a.key!=="string"||a.selection?.slug!==slug||!["service","staff","date","start"].every(k=>typeof a.selection[k]==="string"))throw Error("Invalid pending booking");return a;}
+function restoreAttempt(){
+ const raw=sessionStorage.getItem(storageKey);
+ if(!raw)return null;
+ const a=JSON.parse(raw);
+ if(a?.uid!==testUid)throw Error("Different account");
+ const s=a.selection,id=value=>typeof value==="string"&&/^[a-zA-Z0-9-]{1,80}$/.test(value);
+ const fields=["slug","service","staff","date","start","checkout"];
+ if(a.sent!==true||!id(a.key)||!s||s.slug!==slug||!id(s.service)||!id(s.staff)||
+    Object.keys(s).some(k=>!fields.includes(k))||a.fingerprint!==JSON.stringify(s)||
+    typeof s.date!=="string"||!/^\d{4}-\d{2}-\d{2}$/.test(s.date)||
+    typeof s.start!=="string"||!/^([01]\d|2[0-3]):[0-5]\d$/.test(s.start)||
+    (Object.hasOwn(s,"checkout")&&(typeof s.checkout!=="string"||!/^(required|full):\d+:\d+:\d+$/.test(s.checkout)))){
+   throw Error("Invalid pending booking");
+ }
+ return {selection:s,uid:a.uid,key:a.key,sent:true,fingerprint:a.fingerprint};
+}
 const result=$("testResult"),confirm=$("testConfirm");
 const priced=localTest&&/^test-[a-f0-9]{32}$/.test(slug);
 if(priced)$("testBooking").querySelector("a").href="/manage/?slug="+slug;
@@ -272,7 +287,15 @@ $("testLogin").onclick=async()=>{
     !["number","string"].includes(typeof a.expiresIn)||!/^\d+$/.test(String(a.expiresIn)))throw Error();
  const seconds=Number(a.expiresIn);
  if(!Number.isSafeInteger(seconds)||seconds<1||seconds>3600)throw Error();
- testUid=a.localId;testAttempt=restoreAttempt();testToken=a.idToken;testExpiry=Date.now()+seconds*1000;
+ testUid=a.localId;
+ try{testAttempt=restoreAttempt();}
+ catch(error){
+   testUid="";
+   result.textContent=error.message==="Different account"?"Sign-in unavailable":
+     "Unable to verify the pending booking. Check My appointments before trying again.";
+   return;
+ }
+ testToken=a.idToken;testExpiry=Date.now()+seconds*1000;
  result.textContent=testAttempt?"Pending booking recovered — retry to confirm.":"Test account signed in";}catch{if(session===testSession)result.textContent="Sign-in unavailable";}finally{if(session===testSession&&priced)quoteBooking();ready();}
 };
 confirm.onclick=async()=>{
