@@ -226,7 +226,9 @@ exports.previewApi=onRequest({region:'us-central1'},async (req,res)=>{
       keys.push('checkout');
     }
     if(!req.body||Object.keys(req.body).length!==keys.length||keys.some(k=>typeof req.body[k]!=='string'))return fail(400);
-    try{const result=await require('./transactions.cjs').book(req.body,uid);if(result.status>=400&&req.body.checkout!==undefined)return fail(result.status);if(result.quote)return res.json({synthetic:true,acceptingBookings:false,quote:result.quote});return res.status(result.status).json({synthetic:true,acceptingBookings:false,...(result.id?{id:result.id}:{})});}catch{return fail(503);}
+    try{const result=await require('./transactions.cjs').book(req.body,uid);
+      if(result.status===410)return res.status(410).json({synthetic:true,acceptingBookings:false,status:'cancelled'});
+      if(result.status>=400&&req.body.checkout!==undefined)return fail(result.status);if(result.quote)return res.json({synthetic:true,acceptingBookings:false,quote:result.quote});return res.status(result.status).json({synthetic:true,acceptingBookings:false,...(result.id?{id:result.id}:{})});}catch{return fail(503);}
   }
   if(req.method!=='GET')return fail(405);
   const route=req.path;

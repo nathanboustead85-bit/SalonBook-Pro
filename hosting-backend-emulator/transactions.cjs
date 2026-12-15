@@ -42,7 +42,14 @@ async function book(input,uid,actor=null){
  if(checkout!==undefined&&(actor!==null||fixed(slug)||typeof checkout!=='string'))return {status:400};
  // Older clients can recover a matching booking without supplying checkout terms.
  // A supplied choice must match. This path never changes the stored booking.
- if(existing.exists){const a=existing.data();return (checkout===undefined||a.checkout?.choice===checkout)&&a.synthetic===true&&a.owner===uid&&a.serviceId===service&&a.staffId===staff&&a.date===date&&a.start===start?{status:200,id:id.id}:{status:409};}
+ if(existing.exists){
+   const a=existing.data();
+   if(a.synthetic!==true||a.owner!==uid||a.serviceId!==service||a.staffId!==staff||
+      a.date!==date||a.start!==start||(checkout!==undefined&&a.checkout?.choice!==checkout))return {status:409};
+   // Never acknowledge a cancelled appointment as a successful active booking.
+   if(a.status==='cancelled')return {status:410};
+   return a.status==='confirmed'?{status:200,id:id.id}:{status:409};
+ }
  const s=c.services.find(x=>x.id===service&&x.active===true),m=c.staff.find(x=>x.id===staff&&x.active===true&&x.serviceIds.includes(service));
  if(!s||!m||!Number.isInteger(s.durationMinutes)||s.durationMinutes<=0)return {status:400};
  const day=['sunday','monday','tuesday','wednesday','thursday','friday','saturday'][d.getUTCDay()],h=(m.weeklySchedule||c.workingHours)[day],a=minutes(start),end=a+s.durationMinutes;

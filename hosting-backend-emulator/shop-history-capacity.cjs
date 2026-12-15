@@ -67,7 +67,33 @@ async function mixedTraffic(sessions,history){
         actor===winner?[[id,'confirmed',0]]:[]);
     }
   }
-  return {elapsedMs,attempts:10,shopReads:10,confirmed:5,conflicts:5,replays:5,foreignRetries:5};
+  // Separate from the timed workload. The same key can have only one creator.
+  const {slug,idToken:token}=sessions[15];
+  const input={slug,service:'cut',staff:'stylist',date,start:'13:00',key:'retry-one'};
+  const repeat=()=>book({token,input});
+  const pair=await Promise.all([repeat(),repeat()]);
+  assert.deepEqual(pair.map(r=>r.status).sort(),[200,201]);
+  const id='synthetic-'+input.key;
+  assert.ok(pair.every(r=>r.data.id===id));
+  const changed=await book({token,input:{...input,start:'14:00'}});
+  assert.equal(changed.status,409);
+  const manage=()=>request(token,'synthetic-manage',{slug,id,action:'cancel',revision:0});
+  const cancellations=await Promise.all([manage(),manage()]);
+  assert.ok(cancellations.every(r=>r.status===200&&r.data.revision===1));
+  const stale=await repeat();
+  assert.equal(stale.status,410);
+  assert.deepEqual(stale.data,{synthetic:true,acceptingBookings:false,status:'cancelled'});
+  const other=await book({token:sessions[16].idToken,input});
+  assert.equal(other.status,409);
+  assert.equal(other.data.status,undefined);
+  const replacement=await book({token,input:{...input,key:'retry-two'}});
+  assert.equal(replacement.status,201);
+  assert.equal((await repeat()).status,410);
+  const current=await request(token,'customer-history?slug='+slug);
+  assert.equal(current.status,200);
+  assert.deepEqual(current.data.appointments.map(a=>[a.id,a.status,a.revision]).sort(),
+    [[id,'cancelled',1],['synthetic-retry-two','confirmed',0]]);
+  return {sameKeyRace:true,cancelledReplayBlocked:true,elapsedMs,attempts:10,shopReads:10,confirmed:5,conflicts:5,replays:5,foreignRetries:5};
 }
 // One emulator password identity per shop. No tokens, URLs or response bodies in test output.
 async function measureRoutes(auth,shoppers){

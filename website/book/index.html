@@ -325,6 +325,14 @@ confirm.onclick=async()=>{
  const persisted={...testAttempt,sent:true};sessionStorage.setItem(storageKey,JSON.stringify(persisted));testAttempt=persisted;
  const r=await fetch("/api/synthetic-booking",{method:"POST",cache:"no-store",redirect:"error",credentials:"omit",headers:{"Content-Type":"application/json","X-Boustio-Synthetic":"emulator-test",Authorization:"Bearer "+testToken},body:JSON.stringify({...selection,key:testAttempt.key}),signal:AbortSignal.timeout(10000)});
  if(session!==testSession)return;
+ if(r.status===410){
+   const data=await r.json();
+   if(session!==testSession)return;
+   if(data.synthetic!==true||data.acceptingBookings!==false||data.status!=="cancelled")throw Error();
+   sessionStorage.removeItem(storageKey);testAttempt=null;resetQuote();
+   result.textContent="This appointment was already cancelled. Check My appointments before booking again.";
+   await updateTimes();return;
+ }
  if(priced&&r.status===412){
    sessionStorage.removeItem(storageKey);testAttempt=null;resetQuote();result.textContent="Booking terms changed. Select a time again to review the new amounts.";return;
  }
