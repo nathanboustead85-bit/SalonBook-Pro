@@ -810,7 +810,7 @@ def premium_controls(browser, width, height):
         page.click("#templateFile")
     assert "Name,Email,Date,Start,Service,Staff" in customers.value.path().read_text()
     assert "Phone,Preferred name,Notes" in customers.value.path().read_text()
-    for fmt, date in [("dmy","15/01/2030"),("mdy","01/15/2030")]:
+    for fmt, date in [("dmy","15/01/2030"),("mdy","01/15/2030"),("dmy","15 Jan 2030"),("mdy",'"January 15, 2030"')]:
         upload_file(fmt+".csv",("Customer,Email,Visit date,Appointment time,Treatment,Staff\nTest Client,client@example.test,"+date+",10:00 AM,Cut,Test professional").encode())
         expect(page.locator("#importDateOrder")).to_have_value("iso")
         page.click("#smartPreview")
@@ -821,6 +821,8 @@ def premium_controls(browser, width, height):
         expect(page.locator("#smartApprove")).to_be_visible()
         expect(page.locator("#smartRows")).to_contain_text("2030-01-15 · 10:00")
         layout(page,width)
+        if date=="15 Jan 2030":
+            page.locator("#dateChoice").screenshot(path=out / f"written-dates-{width}.png")
         page.select_option("#importDateOrder","iso")
         expect(page.locator("#smartApprove")).to_be_hidden()
         expect(page.locator("#smartRows")).to_be_empty()

@@ -161,6 +161,13 @@ export async function parse(file){
   return table
 }
 // Treat export values as local calendar fields. Never guess the order of day and month.
+const englishMonths=new Map()
+for(const [index,name] of ['january','february','march','april','may','june','july','august','september','october','november','december'].entries()){
+  englishMonths.set(name,index+1)
+  englishMonths.set(name.slice(0,3),index+1)
+}
+englishMonths.set('sept',9)
+
 function appointmentFields(row,format,number){
   const invalid=field=>{
     const error=new Error('Check '+field+' in record '+number+'.')
@@ -173,6 +180,16 @@ function appointmentFields(row,format,number){
     // Check the text before conversion so a tiny time fraction cannot round to zero.
     const serial=/^(\d{5})(?:[.,]0+)?$/.exec(value)
     if(serial)value=new Date((Number(serial[1])-25569)*86400000).toISOString().slice(0,10)
+    // Never let Date.parse guess the order or the language of a written date.
+    const dayFirst=/^(\d{1,2}) +([a-z]{3,9}) +(\d{4})$/i.exec(value)
+    const monthFirst=/^([a-z]{3,9}) +(\d{1,2}),? +(\d{4})$/i.exec(value)
+    if(dayFirst||monthFirst){
+      const match=dayFirst??monthFirst
+      const month=englishMonths.get(match[dayFirst?2:1].toLowerCase())
+      if(!month)invalid('date')
+      if(format!==(dayFirst?'dmy':'mdy'))invalid('date format')
+      value=match[3]+'-'+String(month).padStart(2,'0')+'-'+match[dayFirst?1:2].padStart(2,'0')
+    }
     const parts=/^(\d{1,2})([./-])(\d{1,2})\2(\d{4})$/.exec(value)
     if(parts){
       if(!['dmy','mdy'].includes(format))invalid('date format')

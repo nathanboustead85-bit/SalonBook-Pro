@@ -119,3 +119,20 @@ test('catalogue leaves ambiguous formats for server validation',()=>{
       [{service:'Cut',duration,price,staff:'Pat'}])
   }
 })
+
+test('written English month names require a matching day or month first choice',async()=>{
+  async function read(value,format){
+    const csv='Name,Email,Date,Start,Service,Staff\nPractice,practice@example.test,"'+value+'",10:15,Cut,Alex'
+    return mapped(await parse(new File([csv],'practice.csv')),columns,format)[0].date
+  }
+  for(const [name,number] of ['Jan','February','Mar','April','May','Jun','July','August','Sept','October','Nov','December'].map((month,i)=>[month,String(i+1).padStart(2,'0')])){
+    const iso='2030-'+number+'-05'
+    assert.equal(await read('5 '+name+' 2030','dmy'),iso)
+    assert.equal(await read(name.toUpperCase()+' 05, 2030','mdy'),iso)
+  }
+  assert.equal(await read('29 Feb 2032','dmy'),'2032-02-29')
+  for(const [value,format] of [['5 Jan 2030','iso'],['Jan 5 2030','dmy'],['5 January 2030','mdy']])
+    await assert.rejects(read(value,format),{importField:'date format',record:1})
+  for(const value of ['29 Feb 2030','31 Apr 2030','10 Xyz 2030','1 Jan 30','3 Jan 2030 12:34'])
+    await assert.rejects(read(value,'dmy'),{importField:'date',record:1})
+})
