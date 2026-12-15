@@ -350,24 +350,39 @@ function engine({businessId,owner,account,customer,billingSecret,connectSecret,c
     authorise(actor,lane==='billing'?'billing':'PAYMENTS_READ');
     const history=audit.filter(entry=>entry.lane===lane);
     const shop={paidOrders:0,missingStatements:0,feeMinor:0,netSettlementMinor:0};
+    const sources=new Set();
+    const appointments={paidVisits:0,paidParts:0,serviceNetMinor:0,tipNetMinor:0,
+      missingStatements:0,feeMinor:0,netSettlementMinor:0};
     let paidMinor=0,refundedMinor=0,pendingRefundMinor=0,awaitingBinding=0;
     for(const [key,job] of jobs)if(key.startsWith(lane+':')){
-      if(['paid','partially_refunded','refunded'].includes(job.status))paidMinor+=job.amountMinor;
-      if(job.kind==='shop'&&['paid','partially_refunded','refunded'].includes(job.status)){
-        shop.paidOrders++;
+      const paid=['paid','partially_refunded','refunded'].includes(job.status);
+      if(paid)paidMinor+=job.amountMinor;
+      if(paid&&(job.kind==='shop'||job.visit)){
+        const group=job.visit?appointments:shop;
+        if(job.visit){
+          sources.add(job.visit.source);
+          appointments.paidParts++;
+          const field=job.kind==='tip'?'tipNetMinor':'serviceNetMinor';
+          appointments[field]+=job.amountMinor-(job.refunded??0);
+          check(Number.isSafeInteger(appointments[field]));
+        }else shop.paidOrders++;
         const posted=settlement(job);
         if(posted){
-          shop.feeMinor+=posted.fee;
-          shop.netSettlementMinor+=posted.net;
-          check(Number.isSafeInteger(shop.feeMinor)&&Number.isSafeInteger(shop.netSettlementMinor));
-        }else shop.missingStatements++;
+          group.feeMinor+=posted.fee;
+          group.netSettlementMinor+=posted.net;
+          check(Number.isSafeInteger(group.feeMinor)&&Number.isSafeInteger(group.netSettlementMinor));
+        }else group.missingStatements++;
       }
       refundedMinor+=job.refunded??0;
       pendingRefundMinor+=job.pendingRefund?.amount??0;
       awaitingBinding+=job.inbox?.length??0;
     }
-    if(shop.missingStatements)shop.feeMinor=shop.netSettlementMinor=null;
-    return {history,paidMinor,refundedMinor,...(lane==='connect'?{shop,awaitingBinding,pendingRefundMinor,refundableMinor:paidMinor-refundedMinor-pendingRefundMinor}:{}),netBeforeFeesMinor:paidMinor-refundedMinor};
+    check([paidMinor,refundedMinor,pendingRefundMinor].every(Number.isSafeInteger));
+    appointments.paidVisits=sources.size;
+    for(const group of [shop,appointments]){
+      if(group.missingStatements)group.feeMinor=group.netSettlementMinor=null;
+    }
+    return {history,paidMinor,refundedMinor,...(lane==='connect'?{shop,appointments,awaitingBinding,pendingRefundMinor,refundableMinor:paidMinor-refundedMinor-pendingRefundMinor}:{}),netBeforeFeesMinor:paidMinor-refundedMinor};
   }
   return {billing,prepare,prepareAppointment,reconcileAppointment,prepareShop,reconcileShop,bind,receive,refund,report};
 }

@@ -610,3 +610,62 @@ test('Shop totals require independent statements for every paid order across res
     payment_intent:'pi_second',metadata:pending.metadata,amount:500,status:'failed'}}});
   assert.deepEqual(report(),{paidOrders:2,missingStatements:0,feeMinor:114,netSettlementMinor:4884});
 });
+
+test('Appointment settlement totals isolate visits, tips, shop and billing across retries',t=>{
+  const {open,deliver}=diskFixture(t);
+  const app=open(true);
+  const report=()=>open().report(owner,'connect').appointments;
+  assert.equal(app.report(owner,'billing').appointments,undefined);
+  assert.throws(()=>app.report(staff,'connect'));
+  const charge=(key,terms,part,tip)=>{
+    const {reference,request}=app.prepareAppointment(owner,terms,part,tip);
+    app.bind(owner,reference,'pi_'+key);
+    const event=appointmentEvent(key,reference,request.amountMinor);
+    assert.equal(deliver(app,event),'paid');
+    assert.equal(deliver(open(),event),'duplicate');
+    return (fee,refunded=0)=>{
+      const amount=request.amountMinor;
+      const suffix=key+'_'+refunded;
+      const statement={id:'evt_post_'+suffix,type:'fixture.appointment_statement',data:{object:{
+        id:'txn_'+suffix,currency:'gbp',payment_intent:'pi_'+key,amount,refunded,fee,
+        net:amount-refunded-fee,metadata:{reference}}}};
+      assert.equal(deliver(app,statement),'matched');
+      assert.equal(deliver(open(),statement),'duplicate');
+    };
+  };
+  const deposit=charge('deposit',visit,'deposit');
+  const balance=charge('balance',visit,'balance');
+  const tip=charge('tip',visit,'tip',500);
+  const second=charge('another',{...visit,id:'another'},'balance');
+  app.prepare(owner,snapshot);
+  app.bind(owner,snapshot.id,'pi_shop');
+  deliver(app,appointmentEvent('shop',snapshot.id,snapshot.amountMinor));
+  deposit(45);balance(95);tip(15);
+  const gross={paidVisits:2,paidParts:4,serviceNetMinor:13000,tipNetMinor:500};
+  assert.deepEqual(report(),{...gross,missingStatements:1,feeMinor:null,netSettlementMinor:null});
+  second(120);
+  assert.deepEqual(report(),{...gross,missingStatements:0,feeMinor:275,netSettlementMinor:13225});
+  assert.equal(app.report(owner,'connect').shop.missingStatements,1);
+  const ref=app.reconcileAppointment(owner,visit).parts.tip.reference;
+  const request=app.refund(owner,ref,'part',200);
+  assert.equal(report().netSettlementMinor,null);
+  const refund={id:'evt_refund_tip',type:'refund.updated',data:{object:{id:'re_1',currency:'gbp',
+    payment_intent:'pi_tip',metadata:request.metadata,amount:200,status:'succeeded'}}};
+  assert.equal(deliver(open(),refund),'partially_refunded');
+  assert.equal(deliver(app,refund),'duplicate');
+  assert.equal(report().missingStatements,1);
+  tip(15,200);
+  assert.deepEqual(report(),{...gross,tipNetMinor:300,missingStatements:0,feeMinor:275,netSettlementMinor:13025});
+});
+
+test('Aggregated payment reports reject totals beyond exact penny precision',()=>{
+  const {app,send}=fixture();
+  for(const [id,amountMinor] of [['largest',Number.MAX_SAFE_INTEGER],['extra',2]]){
+    app.prepare(owner,{...snapshot,id,amountMinor});
+    app.bind(owner,id,'pi_'+id);
+    assert.equal(send('connect',{...appointmentEvent(id,id,amountMinor),account:'acct_A'}),'paid');
+    if(id==='largest')assert.equal(app.report(owner,'connect').paidMinor,amountMinor);
+  }
+  assert.throws(()=>app.report(owner,'connect'));
+  assert.equal(app.report(owner,'billing').paidMinor,0);
+});
