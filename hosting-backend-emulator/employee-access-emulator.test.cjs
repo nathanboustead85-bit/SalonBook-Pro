@@ -2134,6 +2134,16 @@ test('isolated history reads for 1000 synthetic shoppers across 20 businesses',a
     env:{...process.env,FUNCTIONS_EMULATOR:'true'},timeout:180000
   });
   assert.match(stdout,/SHOP_HISTORY_EMULATOR/);
+  const line=stdout.split('\n').find(s=>s.startsWith('SHOP_HISTORY_EMULATOR '));
+  const metrics=JSON.parse(line.slice('SHOP_HISTORY_EMULATOR '.length));
+  assert.equal(metrics.repeats.length,2);
+  for(const pass of [metrics,...metrics.repeats]){
+    assert.equal(pass.users,1000);
+    assert.equal(pass.peak,20);
+    assert.ok(Number.isFinite(pass.initialWaveP95Ms)&&pass.initialWaveP95Ms>=0);
+    assert.ok(pass.p50Ms>=0&&pass.p50Ms<=pass.p95Ms&&pass.p95Ms<=pass.p99Ms);
+    assert.ok(pass.elapsedMs>0&&pass.readsPerSecond>0);
+  }
   console.log(stdout.trim());
 });
 

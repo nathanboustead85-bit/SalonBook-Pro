@@ -145,35 +145,49 @@ async function measure(db,auth){
     }
     await batch.commit();
   }
-  const times=[];
-  let cursor=0,active=0,peak=0;
-  async function worker(){
-    while(cursor<users){
-      const user=shoppers[cursor++];
-      const actor={uid:user.uid,firebase:{sign_in_provider:'password'}};
-      const started=performance.now();
-      peak=Math.max(peak,++active);
-      const {status,body}=await access(db,{slug:user.shop.slug,action:'history'},actor);
-      times.push(performance.now()-started);
-      active--;
-      assert.equal(status,200);
-      assert.equal(body.slug,user.shop.slug);
-      assert.equal(body.synthetic,true);
-      assert.equal(body.acceptingOrders,false);
-      assert.equal(body.history.length,1);
-      const [order]=body.history;
-      assert.equal(order.id,user.id);
-      assert.equal(order.total,user.total);
-      assert.ok(!Object.hasOwn(order,'customer')&&!Object.hasOwn(order,'costs'));
+  // Same users and concurrency in each pass. Fixture writes have already warmed
+  // Firestore, so the first wave is not a measurement of a production cold start.
+  async function sample(){
+    const times=[],initial=[];
+    let cursor=0,active=0,peak=0;
+    async function worker(){
+      while(cursor<users){
+        const index=cursor++,user=shoppers[index];
+        const actor={uid:user.uid,firebase:{sign_in_provider:'password'}};
+        const started=performance.now();
+        peak=Math.max(peak,++active);
+        const {status,body}=await access(db,{slug:user.shop.slug,action:'history'},actor);
+        const duration=performance.now()-started;
+        times.push(duration);
+        if(index<limit)initial.push(duration);
+        active--;
+        assert.equal(status,200);
+        assert.equal(body.slug,user.shop.slug);
+        assert.equal(body.synthetic,true);
+        assert.equal(body.acceptingOrders,false);
+        assert.equal(body.history.length,1);
+        const [order]=body.history;
+        assert.equal(order.id,user.id);
+        assert.equal(order.total,user.total);
+        assert.ok(!Object.hasOwn(order,'customer')&&!Object.hasOwn(order,'costs'));
+      }
     }
+    const start=performance.now();
+    const results=await Promise.allSettled(Array.from({length:limit},worker));
+    const elapsed=performance.now()-start;
+    const failed=results.find(r=>r.status==='rejected');
+    if(failed)throw failed.reason;
+    assert.equal(times.length,users);
+    assert.equal(peak,limit);
+    assert.equal(initial.length,limit);
+    initial.sort((a,b)=>a-b);
+    times.sort((a,b)=>a-b);
+    const quantile=q=>Number(times[Math.ceil(q*times.length)-1].toFixed(2));
+    return {users,peak,initialWaveP95Ms:Number(initial[Math.ceil(limit*.95)-1].toFixed(2)),elapsedMs:Math.round(elapsed),
+      readsPerSecond:Math.round(users*1000/elapsed),p50Ms:quantile(.5),p95Ms:quantile(.95),p99Ms:quantile(.99)};
   }
-  const start=performance.now();
-  const results=await Promise.allSettled(Array.from({length:limit},worker));
-  const elapsed=performance.now()-start;
-  const failed=results.find(r=>r.status==='rejected');
-  if(failed)throw failed.reason;
-  assert.equal(times.length,users);
-  assert.equal(peak,limit);
+  const first=await sample();
+  const repeats=[await sample(),await sample()];
   for(let i=0;i<stores;i++){
     const other=shops[(i+1)%stores];
     const response=await access(db,{slug:other.slug,action:'history'},
@@ -181,11 +195,8 @@ async function measure(db,auth){
     assert.equal(response.status,200);
     assert.deepEqual(response.body.history,[]);
   }
-  times.sort((a,b)=>a-b);
-  const quantile=q=>Number(times[Math.ceil(q*times.length)-1].toFixed(2));
   const routes=auth?await measureRoutes(auth,shoppers):undefined;
-  return {routes,users,stores,peak,crossShopChecks:stores,elapsedMs:Math.round(elapsed),
-    readsPerSecond:Math.round(users*1000/elapsed),p50Ms:quantile(.5),p95Ms:quantile(.95),p99Ms:quantile(.99)};
+  return {routes,stores,crossShopChecks:stores,...first,repeats};
 }
 module.exports={measure};
 
