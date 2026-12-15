@@ -390,6 +390,8 @@ export function scheduleIssues(rows,services){
       return issue('Match one active service with a valid duration')
     const [h,m]=r.start.split(':').map(Number)
     const start=h*60+m,end=start+matches[0].durationMinutes
+    // The server accepts only same-day closing times through 23:59.
+    if(end>=1440)return issue('Choose a start time that finishes before midnight')
     const staff=r.staff.trim().toLowerCase(),email=r.email.trim().toLowerCase()
     // Check identities across all batches without copying contact data into corrections.
     const priorContact=contacts.get(email)

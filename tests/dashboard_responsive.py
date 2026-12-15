@@ -1083,6 +1083,13 @@ def premium_controls(browser, width, height):
     from datetime import date, timedelta
     visits=["Name,Email,Date,Start,Service,Staff"]+[
         f"Test Client,visit{i}@example.test,{date(2030,1,1)+timedelta(days=i)},10:00,Cut,Alex" for i in range(151)]
+    overnight=visits[:-1]+[visits[-1].replace("10:00","23:15")]
+    upload_file("midnight.csv","\n".join(overnight).encode())
+    expect(page.locator("#stageNumber option")).to_have_count(2)
+    page.click("#smartPreview")
+    expect(page.locator("#checkList")).to_contain_text("Record 151 · Choose a start time that finishes before midnight")
+    expect(page.locator("#smartApprove")).to_be_hidden()
+    page.locator("#checkList").screenshot(path=out/f"import-midnight-{width}.png")
     upload_file("overlap.csv",("\n".join(visits[:-1]+["Other Client,other@example.test,2030-01-01,10:30,Cut,Alex"])).encode())
     expect(page.locator("#stageNumber option")).to_have_count(2)
     page.click("#smartPreview")

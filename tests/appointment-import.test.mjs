@@ -15,6 +15,16 @@ test('Repeat appointments permit matching identities and omitted optional detail
   assert.deepEqual(check({...first,start:'10:30'}),[{record:2,reason:'Reschedule the staff overlap with record 1'}])
 })
 
+test('A service must finish on the appointment date even in a later batch',()=>{
+  const reason='Choose a start time that finishes before midnight'
+  assert.deepEqual(check({...later,start:'23:00'}),[])
+  for(const start of ['23:15','23:45']){
+    const rows=Array.from({length:150},(_,i)=>({...first,date:new Date(Date.UTC(2030,0,i+1)).toISOString().slice(0,10)}))
+    rows.push({...later,date:'2031-01-01',start})
+    assert.deepEqual(scheduleIssues(rows,services),[{record:151,reason}])
+  }
+})
+
 test('Contact contradictions use fixed guidance and exclude private values',()=>{
   const issues=check({...later,name:'Another',phone:'07700900001',preferredName:'A',notes:'Changed'})
   assert.deepEqual(issues,['name','phone','preferred name','notes'].map(field=>({
