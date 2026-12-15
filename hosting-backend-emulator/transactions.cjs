@@ -89,19 +89,21 @@ async function manage(input,uid,businessScope=null){
  if(process.env.FIRESTORE_EMULATOR_HOST!=='127.0.0.1:8080')throw Error('Emulator required');
  const {slug,id,action,date,start,revision}=input;
  const owner=uid;
- if(!valid(slug)||!/^synthetic-[a-zA-Z0-9-]{1,80}$/.test(id)||typeof owner!=='string'||!owner||!['cancel','reschedule'].includes(action)||!Number.isInteger(revision)||revision<0)return {status:400};
+ if(!valid(slug)||!/^synthetic-[a-zA-Z0-9-]{1,80}$/.test(id)||typeof owner!=='string'||!owner||!['cancel','reschedule'].includes(action)||!Number.isSafeInteger(revision)||revision<0)return {status:400};
  const db=getFirestore(),ref=db.collection('previewBusinesses').doc(slug),doc=ref.collection('appointments').doc(id);
  return serialise(db,slug,async (tx,checking)=>{
  const [business,snap]=await Promise.all([tx.get(ref),tx.get(doc)]);
  if(businessScope!==null&&!(await allowed(tx,ref,businessScope,action==='cancel'?'CANCEL':'AMEND')))return {status:403};
  const c=business.data(),a=snap.data();
  if(!c||!scoped(c,slug)||c.business.slug!==slug||c.business.acceptingBookings!==false||!a||a.synthetic!==true||(businessScope!==null?false:a.owner!==owner))return {status:404};
- const rev=a.revision||0;
+ // Only legacy records without a revision start at zero.
+ const rev=Object.hasOwn(a,'revision')?a.revision:0;
+ if(!Number.isSafeInteger(rev)||rev<0)return {status:409};
  if(action==='cancel'&&a.status==='cancelled')return {status:200,revision:rev};
  // A matching move may have committed before the transport failed.
  if(checking&&action==='reschedule'&&rev!==revision&&a.date===date&&a.start===start)
    return {status:503};
- if(a.status!=='confirmed'||rev!==revision)return {status:409};
+ if(a.status!=='confirmed'||rev!==revision||rev===Number.MAX_SAFE_INTEGER)return {status:409};
  const oldLock=ref.collection('bookingLocks').doc(a.staffId+'_'+a.date);
  if(action==='cancel'){
  const guard=await tx.get(oldLock);

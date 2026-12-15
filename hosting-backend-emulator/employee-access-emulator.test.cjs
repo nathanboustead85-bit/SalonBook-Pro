@@ -1637,6 +1637,32 @@ test('customer booking and employee calendar enforce independent identities and 
     const appointment = business.collection('appointments').doc(booking.id);
     const original = (await appointment.get()).data();
     assert.equal(original.owner, customer.uid);
+    // Use a separate synthetic appointment so damaged counters never touch the original.
+    {
+      const damaged=business.collection('appointments').doc('synthetic-revision-check');
+      const lock=business.collection('bookingLocks').doc(input.staff+'_'+date);
+      const before=await lock.get();
+      const change=(action,revision)=>require('./transactions.cjs').manage({
+        slug,id:damaged.id,action,revision,date,start:'11:00'
+      },customer.uid);
+      try{
+        for(const revision of [null,false,'',-1,0.5,Number.MAX_SAFE_INTEGER]){
+          await damaged.set({...original,revision});
+          const saved=await damaged.get();
+          for(const action of ['reschedule','cancel']){
+            assert.equal((await change(action,revision===Number.MAX_SAFE_INTEGER?revision:0)).status,409);
+            assert.ok(saved.updateTime.isEqual((await damaged.get()).updateTime));
+          }
+        }
+        assert.equal((await change('cancel',Number.MAX_SAFE_INTEGER+1)).status,400);
+        const {revision:unused,...legacy}=original;
+        await damaged.set({...legacy,status:'cancelled'});
+        assert.deepEqual(await change('cancel',0),{status:200,revision:0});
+        await damaged.set({...legacy,status:'cancelled',revision:Number.MAX_SAFE_INTEGER});
+        assert.deepEqual(await change('cancel',0),{status:200,revision:Number.MAX_SAFE_INTEGER});
+        assert.ok(before.updateTime.isEqual((await lock.get()).updateTime));
+      }finally{await damaged.delete();}
+    }
 
     const calendar = 'business-calendar?slug=' + slug + '&date=' + date;
     const history = 'customer-history?slug=' + slug;
