@@ -73,4 +73,18 @@ class SharedBookingPreviewTest {
             assertEquals(revision,manage("cancel",revision).getInt("revision"))
         }
     }
+    @Test fun incompleteOrMalformedReceiptsAreRejectedBeforeParsing() {
+        val http = SharedBookingHttp()
+        val receipt = """{"name":"Zoë"}""".toByteArray()
+        fun read(bytes: ByteArray, size: String?) = http.readReceipt(bytes.inputStream(),size)
+        for (size in listOf(null,receipt.size.toString()))
+            assertEquals("Zoë",JSONObject(read(receipt,size)).getString("name"))
+        // The prefix is itself valid JSON, even if the promised bytes never arrive.
+        for (length in listOf(receipt.size+1,receipt.size-1,-1,1048577))
+            assertTrue(runCatching { read(receipt,length.toString()) }.isFailure)
+        assertTrue(runCatching { read(receipt,"invalid") }.isFailure)
+        val broken = receipt.copyOf().apply { this[indexOf(0xc3.toByte())] = 0xff.toByte() }
+        assertTrue(runCatching { read(broken,null) }.isFailure)
+        assertTrue(runCatching { read(ByteArray(1048577),null) }.isFailure)
+    }
 }

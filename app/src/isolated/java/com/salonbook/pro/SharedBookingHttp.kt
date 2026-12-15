@@ -26,18 +26,26 @@ internal class SharedBookingHttp {
             }
             val status = c.responseCode
             if (status !in 200..299) return status to ""
-            val output = java.io.ByteArrayOutputStream()
-            c.inputStream.use { stream ->
-                val buffer = ByteArray(4096)
-                while (true) {
-                    val n = stream.read(buffer)
-                    if (n < 0) break
-                    check(output.size() + n <= 1048576)
-                    output.write(buffer,0,n)
-                }
-            }
-            return status to output.toString("UTF-8")
+            return status to readReceipt(c.inputStream,c.getHeaderField("Content-Length"))
         } finally { c.disconnect() }
+    }
+    internal fun readReceipt(input: java.io.InputStream, length: String?): String {
+        val output = java.io.ByteArrayOutputStream()
+        input.use { stream ->
+            val expected = length?.let {
+                require(it.matches(Regex("[0-9]+")))
+                it.toInt().also { size -> require(size <= 1048576) }
+            }
+            val buffer = ByteArray(4096)
+            while (true) {
+                val n = stream.read(buffer)
+                if (n < 0) break
+                check(output.size() + n <= 1048576)
+                output.write(buffer,0,n)
+            }
+            check(expected == null || output.size() == expected)
+        }
+        return output.toByteArray().decodeToString(throwOnInvalidSequence = true)
     }
     fun submit(route: String, token: String, body: String): Pair<Int,String> {
         require(route in setOf("business-booking","business-manage"))
