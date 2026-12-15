@@ -457,6 +457,9 @@ function render(){
   form.querySelector('button').textContent=checking?'Check order status':'Place practice order'
   form.querySelector('button').disabled=busy
 }
+function validCredential(value){
+  return typeof value==='string'&&value.length>0&&!/\s/.test(value)
+}
 async function post(url,body,headers={}){
   return fetch(url,{method:'POST',headers:{'Content-Type':'application/json',...headers},
     body:JSON.stringify(body),credentials:'omit',redirect:'error',cache:'no-store',signal:AbortSignal.timeout(12000)})
@@ -485,7 +488,7 @@ form.onsubmit=async event=>{
     if(!auth.ok){result.textContent='Check your test sign-in details.';return}
     const {idToken,localId}=await auth.json()
     if(attempt!==checkoutGeneration)return
-    if(!idToken||typeof localId!=='string'||!localId)throw Error()
+    if(!validCredential(idToken)||!validCredential(localId))throw Error()
     const expected=await receiptId(localId,key)
     if(attempt!==checkoutGeneration)return
     if(lookupOnly&&pendingReceipt!==expected)throw Error()
@@ -704,7 +707,7 @@ lookup.onsubmit=async event=>{
     const auth=await post('http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=demo-key',credentials)
     if(!auth.ok)throw Error()
     const {idToken}=await auth.json()
-    if(!idToken||current!==generation)throw Error()
+    if(!validCredential(idToken)||current!==generation)throw Error()
     const more=element('button','Show older orders')
     const toggle=element('button','')
     const note=element('p','')

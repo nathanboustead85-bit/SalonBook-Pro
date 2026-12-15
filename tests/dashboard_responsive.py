@@ -1515,13 +1515,14 @@ def subscriber_page(browser, width, height):
     header_style="lagoon"
     with_photo = False
     attempts = []
+    identity = dict(idToken="practice",localId="buyer")
 
     def fixture(route):
         url = route.request.url
         if url == "http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=demo-key":
             return route.fulfill(headers={"Access-Control-Allow-Origin": base,
                 "Access-Control-Allow-Methods": "POST", "Access-Control-Allow-Headers": "content-type"},
-                json={"idToken": "practice", "localId": "buyer"})
+                json=identity)
         if url == base + "/api/business-shop":
             payload = route.request.post_data_json
             if payload["action"] in ("myRewards", "joinRewards", "leaveRewards"):
@@ -1739,6 +1740,17 @@ def subscriber_page(browser, width, height):
     page.click("#closeDetails")
     layout(page,width)
     page.locator("#basket").screenshot(path=out / f"order-recovery-{width}.png")
+    for wrong in [dict(localId="rival",idToken="other"),dict(localId="buyer",idToken=True)]:
+        identity.update(wrong)
+        page.fill("#password","practice")
+        with page.expect_response("**/accounts:signInWithPassword?key=demo-key"):
+            page.click("#checkout button")
+        expect(page.locator("#checkout button")).to_be_enabled()
+        expect(page.locator("#result")).to_contain_text("Order unconfirmed",timeout=2500)
+        expect(page.locator("#email")).not_to_be_editable()
+        assert len(attempts)==1
+    page.locator("#basket").screenshot(path=out/f"shop-account-{width}.png")
+    identity.update(localId="buyer",idToken="practice")
     page.fill("#password", "practice")
     page.get_by_text("Check order status", exact=True).click()
     expect(page.locator("#result")).to_contain_text(order_id(attempts[0]["key"])[:8])
@@ -1768,6 +1780,13 @@ def subscriber_page(browser, width, height):
     assert len(attempts)==7 and attempts[-1]==attempts[2]
     expect(page.locator("#checkout")).to_be_hidden()
     page.click("#tracking summary")
+    identity.update(idToken=" ")
+    page.fill("#lookup input[type=email]", "buyer@example.test")
+    page.fill("#lookup input[type=password]", "practice")
+    page.click("#lookup button")
+    expect(page.locator("#receipts")).to_contain_text("Unable to load orders")
+    expect(page.locator("#lookup input[type=password]")).to_have_value("")
+    identity.update(idToken="practice")
     page.fill("#lookup input[type=email]", "buyer@example.test")
     page.fill("#lookup input[type=password]", "practice")
     page.click("#lookup button")

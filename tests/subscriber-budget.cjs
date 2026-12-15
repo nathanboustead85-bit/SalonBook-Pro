@@ -44,7 +44,8 @@ async function check(){
         }
         calls.push(request)
         const id=require('node:crypto').createHash('sha256').update(JSON.stringify(['practice-user',request.key])).digest('hex')
-        if(reply==='absent')return route.fulfill({json:{slug,synthetic:true,acceptingOrders:false,found:false}})
+        if(reply==='absent'||reply==='unverified')return route.fulfill({json:{slug,synthetic:true,acceptingOrders:false,found:false,
+          ...(reply==='absent'?{lookupId:id}:{})}})
         return reply===null?route.abort():route.fulfill({json:{slug,synthetic:true,acceptingOrders:false,
           id,status:'pending',method:'collection',total:1250,...reply}})
       }
@@ -210,6 +211,10 @@ async function check(){
       await cards.first().getByText('Add to basket').click()
       await page.fill('#email','shopper@example.test')
       await submit(null)
+      await submit('unverified')
+      assert.match(await page.textContent('#result'),/Order unconfirmed/)
+      assert.equal(await page.textContent('#checkout button'),'Check order status')
+      assert.equal(calls.at(-1).action,'checkOrder')
       await submit('absent')
       assert.match(await page.textContent('#result'),/No matching order found/)
       assert.equal(await page.textContent('#checkout button'),'Place practice order')
