@@ -91,7 +91,7 @@ async function manual(db,actor,body){
       const services=(p.services??[]).filter(s=>s.active===true).map(({id,name})=>({id,name}));
       let policy=await require('./shop-reconciliation.cjs').depositPolicy(tx,business);
       if(action==='setDeposit'){
-        if(policy.version!==version)return conflict;
+        if(policy.version!==version||version===Number.MAX_SAFE_INTEGER)return conflict;
         const rules=body.rules??policy.rules;
         if(rules.some(r=>r.scope.startsWith('service:')&&!services.some(s=>'service:'+s.id===r.scope)))return invalid;
         policy={percent:body.percent,version:version+1,rules};
@@ -155,7 +155,8 @@ async function manual(db,actor,body){
       if(action==='attendance'){
         if(!past.some(a=>a.key===body.key))return conflict;
         const ref=register.doc(body.key),old=(await tx.get(ref)).data();
-        if((old?.version??0)!==version)return conflict;
+        if(old===undefined?version!==0:
+           !old||old.version!==version||version<1||version===Number.MAX_SAFE_INTEGER)return conflict;
         const value={outcome:body.outcome,version:version+1,actor:actor.uid,at:Date.now()};
         tx.create(ref.collection('audit').doc(String(value.version)),value);
         tx.set(ref,value);

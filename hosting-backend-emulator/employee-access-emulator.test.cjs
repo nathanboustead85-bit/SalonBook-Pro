@@ -3234,3 +3234,55 @@ test('Refund approval and queue must follow the original request even when both 
     await assert.rejects(read(...times),ReturnEvidenceError);
   }
 });
+
+test('attendance and deposit revisions stop before unsafe audit writes',async t=>{
+  // Exercise the actual transaction callback with private synthetic snapshots only.
+  assert.equal(process.env.GCLOUD_PROJECT,'demo-boustio-backend');
+  assert.equal(process.env.FIRESTORE_EMULATOR_HOST,'127.0.0.1:8080');
+  const previous=process.env.FUNCTIONS_EMULATOR;
+  process.env.FUNCTIONS_EMULATOR='true';
+  t.after(()=>{if(previous===undefined)delete process.env.FUNCTIONS_EMULATOR;else process.env.FUNCTIONS_EMULATOR=previous;});
+  const {manual}=require('./manual-payments.cjs');
+  const {startTrial}=require('../commercial/subscription-lifecycle.cjs');
+  const hash=s=>require('node:crypto').createHash('sha256').update(s).digest('hex');
+  const uid='receipt-owner',slug='test-'+hash(uid).slice(0,32);
+  const actor={uid,firebase:{sign_in_provider:'password'}};
+  const {attendanceKey}=require('./manual-payments.cjs');
+  const visit={id:'past',createTime:{toMillis:()=>1000},data:()=>({
+    date:'2020-01-02',start:'10:00',end:'10:30',status:'confirmed',synthetic:true
+  })};
+  const key=attendanceKey(slug,visit);
+  const writes=[];
+  let stored;
+  const ref=id=>({id,doc:ref,collection:ref,limit:()=>id});
+  const db={collection:ref,runTransaction:fn=>fn({
+    getAll:()=>[{data:()=>({syntheticOwner:uid,business:{slug,acceptingBookings:false}})},
+      {data:()=>startTrial(null,slug,Date.now()-1000)}],
+    get:r=>typeof r==='string'?(r==='appointments'?{size:1,docs:[visit]}:{size:0,docs:[]}):
+      {exists:stored!==undefined,data:()=>stored},
+    create:(r,row)=>writes.push(['audit',r.id,row.version]),
+    set:(r,row)=>writes.push(['current',r.id,row.version])
+  })};
+  const limit=Number.MAX_SAFE_INTEGER;
+  for(const change of [{action:'setDeposit',percent:30},{action:'attendance',key,outcome:'missed'}]){
+    const send=version=>manual(db,actor,{slug,...change,version});
+    const row=change.key?{outcome:'attended'}:{percent:25};
+    writes.length=0;
+    stored={...row,version:limit};
+    assert.equal((await send(limit)).status,409);
+    if(change.key){
+      for(const version of [null,undefined,0]){
+        stored={...row,version};
+        assert.equal((await send(0)).status,409);
+      }
+    }
+    assert.equal(writes.length,0);
+    for(const version of [0,limit-1]){
+      writes.length=0;
+      stored=version?{...row,version}:undefined;
+      assert.equal((await send(version)).status,200);
+      assert.deepEqual(writes.sort(),[['audit',String(version+1),version+1],
+        ['current',change.key??'deposit',version+1]]);
+    }
+  }
+});
