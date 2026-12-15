@@ -173,7 +173,7 @@ class EmployeeReadPreviewTest {
         var online = true
         var shown: OwnerStock? = null
         fun item() = JSONObject().put("id","care").put("name","Conditioner").put("price",1200)
-            .put("salePrice",975).put("stock",4).put("visible",true)
+            .put("threshold",3).put("salePrice",975).put("stock",4).put("visible",true)
         fun response() = JSONObject().put("slug",slug).put("owner",true).put("synthetic",true)
             .put("acceptingOrders",false).put("revision",5).put("listed",false)
             .put("products",org.json.JSONArray().put(item())).put("reserved",JSONObject().put("care",2))
@@ -189,7 +189,7 @@ class EmployeeReadPreviewTest {
         fun refresh() = reader.refresh({shown=null},{shown=it})
         refresh()
         val stock = shown!!
-        assertEquals(OwnerStock(slug,5,false,listOf(StockItem("care","Conditioner",1200,975,4,2,true))),stock)
+        assertEquals(OwnerStock(slug,5,false,listOf(StockItem("care","Conditioner",1200,975,4,2,true,3))),stock)
         assertEquals(975,stock.items.single().sellingPence)
         assertFalse(stock.toString().contains("private"))
         assertFalse(stock.toString().contains("420"))
@@ -201,7 +201,7 @@ class EmployeeReadPreviewTest {
             refresh()
             assertNull(shown)
         }
-        for ((field,value) in listOf("salePrice" to 1200,"price" to "1200","visible" to "true","stock" to 9999)) {
+        for ((field,value) in listOf("threshold" to -1,"threshold" to 10000,"threshold" to "3","salePrice" to 1200,"price" to "1200","visible" to "true","stock" to 9999)) {
             data = response()
             data.getJSONArray("products").getJSONObject(0).put(field,value)
             refresh()
@@ -220,6 +220,29 @@ class EmployeeReadPreviewTest {
         assertNull(shown)
         session = null
         refresh()
+        assertNull(shown)
+    }
+
+    @Test fun lowStockMatchesWebsiteThresholdAndOrderingWithoutSubtractingReservationsAgain() {
+        val slug = "test-"+"b".repeat(32)
+        val products = org.json.JSONArray()
+        fun add(id:String, available:Int, threshold:Int) {
+            products.put(JSONObject().put("id",id).put("name",id).put("stock",available)
+                .put("threshold",threshold).put("price",500).put("visible",false))
+        }
+        add("at-limit",4,4)
+        add("held",4,3)
+        add("zero-only",1,0)
+        add("sold-out",0,0)
+        val data = JSONObject().put("slug",slug).put("owner",true).put("synthetic",true)
+            .put("acceptingOrders",false).put("listed",true).put("revision",6)
+            .put("products",products).put("reserved",JSONObject().put("held",2))
+        var shown: OwnerStock? = null
+        val reader = OwnerStockPreview({slug to "owner"},{true}) { _,_ -> data }
+        reader.refresh({shown=null},{shown=it})
+        assertEquals(listOf("sold-out","at-limit"),shown!!.lowStock.map { it.id })
+        products.getJSONObject(0).remove("threshold")
+        reader.refresh({shown=null},{shown=it})
         assertNull(shown)
     }
 }

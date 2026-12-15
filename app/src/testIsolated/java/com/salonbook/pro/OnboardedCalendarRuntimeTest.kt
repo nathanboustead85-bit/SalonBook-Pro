@@ -120,7 +120,7 @@ class OnboardedCalendarRuntimeTest {
         assertEquals(0,initial.revision)
         val product = JSONObject().put("id","care").put("name","Conditioner").put("description","Shampoo")
             .put("price",1200).put("salePrice",975).put("visible",true).put("stock",4)
-        manage(action("product").put("revision",0).put("product",product))
+        manage(action("product").put("threshold",2).put("revision",0).put("product",product))
         manage(action("visibility").put("revision",1).put("listed",true))
         fun verifyStock(revision:Int, available:Int, reserved:Int) {
             val current = requireNotNull(inventory())
@@ -129,6 +129,8 @@ class OnboardedCalendarRuntimeTest {
             assertEquals(revision,current.revision)
             val item = current.items.single()
             assertEquals("care",item.id)
+            assertEquals(2,item.threshold)
+            assertEquals(available <= 2,current.lowStock.contains(item))
             assertEquals(975,item.sellingPence)
             assertEquals(available,item.available)
             assertEquals(reserved,item.reserved)

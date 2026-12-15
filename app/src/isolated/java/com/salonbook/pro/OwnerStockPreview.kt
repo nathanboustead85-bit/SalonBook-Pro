@@ -5,12 +5,14 @@ import org.json.JSONObject
 // Isolated owner projection. Never pass the full shop response to a view.
 internal data class StockItem(
     val id: String, val name: String, val pricePence: Int, val salePence: Int?,
-    val available: Int, val reserved: Int, val visible: Boolean
+    val available: Int, val reserved: Int, val visible: Boolean, val threshold: Int
 ) {
     val sellingPence get() = salePence ?: pricePence
 }
 
-internal data class OwnerStock(val slug: String, val revision: Int, val listed: Boolean, val items: List<StockItem>)
+internal data class OwnerStock(val slug: String, val revision: Int, val listed: Boolean, val items: List<StockItem>) {
+    val lowStock get() = items.filter { it.available <= it.threshold }.sortedBy { it.available }
+}
 
 internal class OwnerStockPreview(
     session: () -> Pair<String,String>?,
@@ -45,7 +47,9 @@ internal class OwnerStockPreview(
                 val available = product.get("stock") as Int
                 val reserved = if (held.has(id)) held.get(id) as Int else 0
                 check(available in 0..9999 && reserved in 0..(9999-available))
-                StockItem(id,name,price,sale,available,reserved,product.get("visible") as Boolean)
+                val threshold = product.get("threshold") as Int
+                check(threshold in 0..9999)
+                StockItem(id,name,price,sale,available,reserved,product.get("visible") as Boolean,threshold)
             }
             check(held.keys().asSequence().all { it in ids })
             OwnerStock(slug,revision,data.get("listed") as Boolean,items)

@@ -420,7 +420,9 @@ async function access(db,body,actor){
       if(!exact(body,['slug','action']))return invalid;
       // Never send photos, costs, customer orders or financial reports to the stock reader.
       const products=state.products.map(({id,name,price,salePrice,stock,visible})=>
-        ({id,name,price,...(salePrice===undefined?{}:{salePrice}),stock,visible}));
+        ({id,name,price,...(salePrice===undefined?{}:{salePrice}),stock,visible,
+          threshold:state.thresholds?.['p_'+id]??3}));
+      if(products.some(p=>!units(p.threshold)))return conflict;
       const available=new Map(products.map(p=>[p.id,p.stock]));
       const held=new Map();
       const open=await tx.get(orders.where('status','==','pending'));
