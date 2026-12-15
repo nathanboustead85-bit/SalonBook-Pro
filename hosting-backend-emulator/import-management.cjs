@@ -106,6 +106,11 @@ async function undo(tx,business,profile,session,prior,uid){
   return ok({slug,undone:true});
 }
 // No unapproved import may outlive its ten-minute review window.
+// Fingerprints cover the proposed writes. Also bind approval to the displayed
+// totals and skipped row numbers, independent of Firestore map key order.
+function matchesPreview(prior,fingerprint,summary){
+  return prior.fingerprint===fingerprint&&digest(prior.summary)===digest(summary);
+}
 function activePreview(expiresAt,now){
   return Number.isSafeInteger(expiresAt)&&expiresAt>now&&expiresAt<=now+600000;
 }
@@ -200,7 +205,7 @@ async function manage(db,business,uid,body){
       tx.create(session,{uid,digest:signature,fingerprint:digest(manifest),summary,expiresAt:now+600000});
       return ok({...summary,token:session.id});
     }
-    if(digest(manifest)!==prior.fingerprint)return conflict;
+    if(!matchesPreview(prior,digest(manifest),summary))return conflict;
     tx.update(business,{services:p.services.concat(services),staff:p.staff.concat(staff)});
     const result={...summary,approved:true};
     // Another tab may have previewed the same file. Recover the committed receipt.
@@ -210,4 +215,4 @@ async function manage(db,business,uid,body){
   });
   return mutate?withLease(db,slug,run):run();
 }
-module.exports={manage,historyEntry,snapshot,restore,activePreview,replayApproval};
+module.exports={manage,historyEntry,snapshot,restore,activePreview,replayApproval,matchesPreview};

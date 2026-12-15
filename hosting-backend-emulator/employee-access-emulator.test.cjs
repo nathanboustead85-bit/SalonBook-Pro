@@ -195,6 +195,14 @@ test('customer booking and employee calendar enforce independent identities and 
         assert.equal((await contacts.get()).size,0);
         await clash.update({status:'cancelled'});
         // A partial receipt must neither confirm a save nor allow a second write.
+        const changedDiary=await send(preview);
+        const diarySession=ref.collection('practiceImports').doc(changedDiary.token);
+        await diarySession.update({'summary.appointments':changedDiary.appointments+1});
+        const beforeVisits=(await calendar.get()).size;
+        await send({...preview,action:'approve',token:changedDiary.token},409);
+        assert.equal((await diarySession.get()).data().approvedAt,undefined);
+        assert.equal((await contacts.get()).size,0);
+        assert.equal((await calendar.get()).size,beforeVisits);
         const partialDiary=await send(preview);
         await ref.collection('practiceImports').doc(partialDiary.token).update({result:{approved:true,slug}});
         await send({...preview,action:'recover'},409);
@@ -274,6 +282,12 @@ test('customer booking and employee calendar enforce independent identities and 
           assert.equal(check.token,undefined);
         }
         // A partial receipt must neither confirm a save nor allow a second write.
+        const changedCatalogue=await send(preview);
+        const catalogueSession=ref.collection('practiceImports').doc(changedCatalogue.token);
+        await catalogueSession.update({'summary.staff':changedCatalogue.staff+1});
+        await send({...preview,action:'catalogApprove',token:changedCatalogue.token},409);
+        assert.equal((await catalogueSession.get()).data().approvedAt,undefined);
+        assert.deepEqual((await ref.get()).data(),original);
         const partialCatalogue=await send(preview);
         await ref.collection('practiceImports').doc(partialCatalogue.token).update({result:{approved:true,slug}});
         await send({...preview,action:'catalogRecover'},409);
@@ -2460,5 +2474,16 @@ test('neither preview nor approval can replay incomplete undo evidence or future
         assert.deepEqual(replayApproval(broken,'test',false,now),{status:409});
       }
     }
+  }
+});
+
+test('approval binds exact reviewed skips and counts independently of map ordering',()=>{
+  const {matchesPreview}=require('./import-management.cjs');
+  const summary={slug:'test',customers:1,appointments:0,issues:[],skipped:[2,4]};
+  const prior={summary,fingerprint:'same'};
+  assert.equal(matchesPreview(prior,'same',Object.fromEntries(Object.entries(summary).reverse())),true);
+  assert.equal(matchesPreview(prior,'changed',summary),false);
+  for(const patch of [{skipped:[2,3]},{customers:2},{appointments:1},{slug:'other'}]){
+    assert.equal(matchesPreview(prior,'same',{...summary,...patch}),false);
   }
 });

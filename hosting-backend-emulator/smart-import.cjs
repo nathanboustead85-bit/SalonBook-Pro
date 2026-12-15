@@ -198,7 +198,7 @@ async function processImport(db,uid,body){
       tx.create(session,{uid,digest,fingerprint,summary,expiresAt:now+600000});
       return {status:200,body:{...summary,token:session.id}};
     }
-    if(prior.fingerprint!==fingerprint)return conflict;
+    if(!require('./import-management.cjs').matchesPreview(prior,fingerprint,summary))return conflict;
     const locks=[...result.days].sort().map(id=>business.collection('bookingLocks').doc(id));
     const guards=locks.length?await tx.getAll(...locks):[];
     guards.forEach(g=>tx.set(g.ref,{revision:(g.data()?.revision||0)+1}));
