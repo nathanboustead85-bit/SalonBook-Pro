@@ -2114,3 +2114,14 @@ test('Shop trend buckets include each fulfilled order once and agree with both t
   assert.equal(sparse.buckets.length,12);
   assert.ok(sparse.buckets.slice(0,11).every(b=>!b.orders&&!b.gross));
 });
+
+test('isolated history reads for 1000 synthetic shoppers across 20 businesses',async()=>{
+  // Separate process keeps the Functions emulator marker out of other suites.
+  const {execFile}=require('node:child_process');
+  const {promisify}=require('node:util');
+  const {stdout}=await promisify(execFile)(process.execPath,[require.resolve('./shop-history-capacity.cjs')],{
+    env:{...process.env,FUNCTIONS_EMULATOR:'true'},timeout:180000
+  });
+  assert.match(stdout,/SHOP_HISTORY_EMULATOR/);
+  console.log(stdout.trim());
+});
