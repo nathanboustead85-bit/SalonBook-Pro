@@ -679,3 +679,11 @@ The Firestore fixture rejected a second failure on an unpaid invoice. It now ret
 The fourth-cycle regression failed on the previous ledger and passed with the change in a local in-memory transaction harness. Two failures, one replay and one success leave four settled £24.99 invoices worth £99.96. All 23 local payment contract tests passed. Provider test-clock and hosted sandbox evidence remain outstanding.
 
 [Contention 620f4de](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/620f4de6735ce1c8e1745fe5fbe96eefbcc490d2) passed the isolated access step. Track [backend](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49545279660), [Android](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49545279650) and [readiness](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49545279540). Next inspect the capacity metrics and the full ledger emulator run. All seven launch gates remain OPEN.
+
+### Premium invoice activity on phones and tablets
+
+Show provider attempt numbers and UK dates within one invoice. An unnumbered event keeps its original label. The new assertion failed on the old page. The isolated Chromium Premium checks passed at 320, 390, 768 and 1280 px with two failures, one invoice amount and an older unnumbered event. Screenshots use synthetic records.
+
+[Ledger d28ae79](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/d28ae7942e49d0d416dfd6c2fd13ed2a6526997c) passed [readiness](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49545803381). Track [backend](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49545803285) and [Android](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49545803307). The [contention regression](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49545279660/job/152544797951) passed. A 1,000-handler history burst took 1,965 ms with p95 of 1,958.86 ms. The following 1,000 reads at concurrency 20 had p95 of 39 ms. Separate HTTP coverage used 20 authenticated emulator sessions. Full 1,000-session capacity remains unverified.
+
+Next check expired trial retries and recovery. All seven launch gates remain OPEN.

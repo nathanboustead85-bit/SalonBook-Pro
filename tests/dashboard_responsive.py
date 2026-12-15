@@ -309,7 +309,9 @@ def premium_controls(browser, width, height):
                  history=[dict(cycle=2, periodStart=1799000000000, at=1799000000000, amountMinor=2499, status="failed", reference="ab13ab13ab13"),
                           dict(cycle=1, periodStart=1796321600000, at=1796321700000, amountMinor=2499, status="paid", reference="ab12ab12ab12"),
                           dict(cycle=1, periodStart=1796321600000, at=1796321600000, amountMinor=2499, status="pending", reference="ab12ab12ab12")])
+    state["history"][0].update(attemptCount=2,at=1799003600000)
     state["invoices"] = state["history"][:2]
+    state["history"].insert(1,dict(state["history"][0],at=1799000000000,attemptCount=1))
     imports = []
     templates = []
     batches = []
@@ -1108,6 +1110,15 @@ def premium_controls(browser, width, height):
     layout(page, width)
     expect(page.locator("#billHistory li")).to_have_count(2)
     expect(page.locator("#billHistory li").first).to_contain_text("Cycle 2")
+    page.locator("#billHistory summary").first.click()
+    current=page.locator("#billHistory li").first
+    expect(current.locator("p")).to_have_count(2)
+    expect(current.locator("p").first).to_contain_text("Attempt 2 · failed",timeout=2000)
+    expect(current.locator("p").last).to_contain_text("Attempt 1 · failed")
+    assert current.inner_text().count("£24.99")==1
+    expect(page.locator("#billHistory li").last).not_to_contain_text("Attempt")
+    layout(page,width)
+    page.locator("#premium").screenshot(path=out/f"premium-retries-{width}.png")
     page.locator("#billHistory summary").last.click()
     expect(page.locator("#billHistory details").last).to_contain_text("pending")
     expect(page.locator("#billHistory details").last).to_contain_text("paid")

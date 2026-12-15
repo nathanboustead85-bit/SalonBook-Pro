@@ -997,7 +997,9 @@ function showBilling(data){
     timeline.append(caption);
     for(const entry of attempts.get(row.cycle)||[]){
       const line=document.createElement('p');
-      line.textContent=new Date(entry.at).toLocaleString('en-GB',{timeZone:'Europe/London'})+' · '+entry.status;
+      const attempt=Number.isSafeInteger(entry.attemptCount)&&entry.attemptCount>0?'Attempt '+entry.attemptCount+' · ':'';
+      line.textContent=attempt+entry.status+' · '+new Date(entry.at).toLocaleString('en-GB',{
+        timeZone:'Europe/London',dateStyle:'medium',timeStyle:'short'})+' UK';
       timeline.append(line);
     }
     li.append(label,value,timeline);$('billHistory').append(li);
