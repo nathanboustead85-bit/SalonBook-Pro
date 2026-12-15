@@ -46,4 +46,31 @@ class SharedBookingPreviewTest {
         status = 200
         assertEquals("synthetic-fixture-1",client.submit("business-booking",payload).getString("id"))
     }
+
+    private fun manage(action: String, reply: Any?, status: Int = 200): JSONObject {
+        val client = SharedBookingPreview({"kody-blends" to "test"}, {true}) { _,_,_ ->
+            status to JSONObject().put("synthetic",true).put("acceptingBookings",false)
+                .put("revision",reply).toString()
+        }
+        val request = body().put("action",action).put("id","synthetic-test").put("revision",2)
+        if (action == "reschedule") request.put("date","2027-01-12").put("start","15:00")
+        return client.submit("business-manage",request)
+    }
+
+    @Test fun rejectsInvalidOrStaleManagementReceipts() {
+        for (action in listOf("reschedule","cancel")) {
+            for (reply in listOf(null, -1, 0, 1, "3", 3.5, true)) {
+                assertThrows(IllegalStateException::class.java) { manage(action,reply) }
+            }
+            assertThrows(IllegalStateException::class.java) { manage(action,3,201) }
+            assertEquals(3,manage(action,3).getInt("revision"))
+        }
+    }
+
+    @Test fun onlyRepeatedCancellationCanReturnCurrentOrLaterRevision() {
+        for (revision in listOf(2,4)) {
+            assertThrows(IllegalStateException::class.java) { manage("reschedule",revision) }
+            assertEquals(revision,manage("cancel",revision).getInt("revision"))
+        }
+    }
 }

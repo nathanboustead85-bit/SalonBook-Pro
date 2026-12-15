@@ -85,12 +85,15 @@ class SharedBookingRuntimeTest {
         assertThrows(IllegalStateException::class.java){native.submit("business-manage",move)}
         assertEquals("14:00",record().getString("start"))
         online=true
-        native.submit("business-manage",move)
+        assertEquals(1,native.submit("business-manage",move).getInt("revision"))
         assertEquals("15:00",record().getString("start"))
         assertEquals(200,web("synthetic-manage",JSONObject().put("slug",slug).put("id",id).put("action","cancel").put("revision",1)).first)
         assertEquals("cancelled",record().getString("status"))
         assertEquals(2,record().getInt("revision"))
         assertEquals(409,http.submit("business-manage",business,move.toString()).first)
+        assertEquals(2,record().getInt("revision"))
+        val repeatCancel = JSONObject().put("slug",slug).put("id",id).put("action","cancel").put("revision",2)
+        assertEquals(2,native.submit("business-manage",repeatCancel).getInt("revision"))
         assertEquals(2,record().getInt("revision"))
         // A matching retry must never describe a cancelled record as active.
         val cancelledRetry=payload("15:00","native-create").put("customer",uid)
