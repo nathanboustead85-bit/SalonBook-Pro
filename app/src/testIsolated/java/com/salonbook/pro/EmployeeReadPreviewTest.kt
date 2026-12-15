@@ -165,4 +165,61 @@ class EmployeeReadPreviewTest {
         refresh()
         assertNotNull(shown)
     }
+
+    @Test fun shopStockIsScopedToCurrentOwnerAndExcludesOrderAndCostData() {
+        val slug = "test-"+"a".repeat(32)
+        val other = "test-"+"b".repeat(32)
+        var session: Pair<String,String>? = slug to "owner"
+        var online = true
+        var shown: OwnerStock? = null
+        fun item() = JSONObject().put("id","care").put("name","Conditioner").put("price",1200)
+            .put("salePrice",975).put("stock",4).put("visible",true)
+        fun response() = JSONObject().put("slug",slug).put("owner",true).put("synthetic",true)
+            .put("acceptingOrders",false).put("revision",5).put("listed",false)
+            .put("products",org.json.JSONArray().put(item())).put("reserved",JSONObject().put("care",2))
+            .put("costs",JSONObject().put("p_care",420)).put("pending","private")
+        var data = response()
+        var switch = false
+        val reader = OwnerStockPreview({session},{online}) { business, token ->
+            assertEquals(slug,business)
+            assertEquals("owner",token)
+            if (switch) session = other to "second"
+            data
+        }
+        fun refresh() = reader.refresh({shown=null},{shown=it})
+        refresh()
+        val stock = shown!!
+        assertEquals(OwnerStock(slug,5,false,listOf(StockItem("care","Conditioner",1200,975,4,2,true))),stock)
+        assertEquals(975,stock.items.single().sellingPence)
+        assertFalse(stock.toString().contains("private"))
+        assertFalse(stock.toString().contains("420"))
+        for (bad in listOf(response().put("slug",other),response().put("owner",false),
+            response().put("synthetic",false),response().put("acceptingOrders",true),
+            response().put("reserved",JSONObject().put("other",1)),response().put("revision",-1),
+            response().apply { getJSONArray("products").put(item()) })) {
+            data = bad
+            refresh()
+            assertNull(shown)
+        }
+        for ((field,value) in listOf("salePrice" to 1200,"price" to "1200","visible" to "true","stock" to 9999)) {
+            data = response()
+            data.getJSONArray("products").getJSONObject(0).put(field,value)
+            refresh()
+            assertNull(shown)
+        }
+        data = response()
+        data.getJSONArray("products").getJSONObject(0).remove("salePrice")
+        refresh()
+        assertEquals(1200,shown!!.items.single().sellingPence)
+        online = false
+        refresh()
+        assertNull(shown)
+        online = true
+        switch = true
+        refresh()
+        assertNull(shown)
+        session = null
+        refresh()
+        assertNull(shown)
+    }
 }

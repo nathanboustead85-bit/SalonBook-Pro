@@ -57,6 +57,13 @@ internal class SharedBookingHttp {
         require(route in setOf("business-booking","business-manage"))
         return request(route,token,body)
     }
+    internal fun ownerShop(slug: String, token: String): JSONObject {
+        require(slug.matches(Regex("test-[a-f0-9]{32}")))
+        val (status,raw) = request("business-shop?slug="+slug,token)
+        check(status == 200)
+        return JSONObject(raw)
+    }
+
     fun ownerCalendar(token: String): JSONObject {
         val (status,raw) = request("business-setup?calendar=1",token)
         check(status == 200)
