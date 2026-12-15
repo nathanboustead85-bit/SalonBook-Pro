@@ -280,6 +280,21 @@ function engine({businessId,owner,account,customer,billingSecret,connectSecret,c
     }
     delete job.inbox;
   }
+  function checkLatestCharge(intent,paid){
+    const charge=intent.latest_charge;
+    if(charge==null)return;
+    const chargeId=id=>valid(id)&&/^ch_.+/.test(id);
+    if(typeof charge==='string')return check(chargeId(charge));
+    // An expanded charge is additional evidence about the same direct charge.
+    // Validate before queueing an early notification or consuming its event ID.
+    check(charge.object==='charge'&&chargeId(charge.id)&&charge.livemode===false);
+    check(charge.payment_intent===intent.id&&charge.currency===intent.currency&&charge.amount===intent.amount);
+    check(charge.application_fee==null&&(charge.application_fee_amount==null||charge.application_fee_amount===0));
+    check(charge.transfer==null&&charge.transfer_data==null&&charge.on_behalf_of==null);
+    check(charge.status===(paid?'succeeded':'failed')&&charge.paid===paid);
+    check(charge.amount_captured===intent.amount_received);
+    if(paid)check(charge.captured===true&&charge.failure_code==null&&charge.failure_message==null);
+  }
   function receive(lane,raw,header){
     check(['billing','connect'].includes(lane));
     const billing=lane==='billing';
@@ -379,6 +394,7 @@ function engine({businessId,owner,account,customer,billingSecret,connectSecret,c
       if(status==='paid')check(obj.status==='succeeded'&&obj.amount_received===job.amountMinor&&
         obj.last_payment_error==null);
       else check(obj.status==='requires_payment_method'&&obj.amount_received===0);
+      checkLatestCharge(obj,status==='paid');
       if(!job.intent){
         // Verify at receipt time. Persist only the decision inputs alongside the digest.
         const inbox=job.inbox??=[];

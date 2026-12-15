@@ -1169,3 +1169,46 @@ test('Premium recovery rejects contradictory payment timelines without consuming
   }
   assert.equal(app.report(owner,'billing').collections.recoveredMinor,2499);
 });
+
+test('Connect checks expanded charge routing and settlement before and after binding',()=>{
+  for(const early of [true,false]){
+    const {app,send}=fixture();
+    app.prepare(owner,snapshot);
+    if(!early)app.bind(owner,snapshot.id,'pi_A');
+    const charge={object:'charge',id:'ch_A',payment_intent:'pi_A',livemode:false,
+      currency:'gbp',amount:2499,amount_captured:2499,paid:true,captured:true,status:'succeeded'};
+    const post=latest_charge=>send('connect',{id:'evt_charge',account:'acct_A',
+      type:'payment_intent.succeeded',data:{object:{id:'pi_A',currency:'gbp',metadata:{reference:snapshot.id},
+        amount:2499,status:'succeeded',amount_received:2499,latest_charge}}});
+    const before=app.report(owner,'connect');
+    for(const patch of [{application_fee_amount:1},{application_fee:'fee_A'},
+      {transfer:'tr_A'},{transfer_data:{destination:'acct_B'}},{on_behalf_of:'acct_B'},
+      {payment_intent:'pi_B'},{currency:'usd'},{livemode:true},{amount:2498},{amount_captured:0},
+      {paid:false},{captured:false},{status:'failed'},{failure_code:'declined'},{object:'refund'},{id:'re_A'}]){
+      assert.throws(()=>post({...charge,...patch}),/Rejected simulation/);
+      assert.deepEqual(app.report(owner,'connect'),before);
+    }
+    assert.equal(post(charge),early?'queued':'paid');
+    if(early)app.bind(owner,snapshot.id,'pi_A');
+    assert.equal(post(charge),'duplicate');
+    assert.equal(app.report(owner,'connect').paidMinor,2499);
+    assert.equal(app.report(owner,'billing').paidMinor,0);
+  }
+});
+
+test('Connect supports charge references and consistent failed charge evidence',()=>{
+  const {app,send}=fixture();
+  app.prepare(owner,snapshot);
+  app.bind(owner,snapshot.id,'pi_A');
+  const post=(latest_charge,paid=false)=>send('connect',{id:paid?'evt_ok':'evt_declined',account:'acct_A',
+    type:paid?'payment_intent.succeeded':'payment_intent.payment_failed',
+    data:{object:{id:'pi_A',currency:'gbp',metadata:{reference:snapshot.id},amount:2499,
+      status:paid?'succeeded':'requires_payment_method',amount_received:paid?2499:0,latest_charge}}});
+  const failed={object:'charge',id:'ch_failed',payment_intent:'pi_A',livemode:false,
+    currency:'gbp',amount:2499,amount_captured:0,paid:false,status:'failed'};
+  assert.throws(()=>post({...failed,paid:true}));
+  assert.equal(post(failed),'failed');
+  assert.throws(()=>post('re_invalid',true));
+  assert.equal(post('ch_retry',true),'paid');
+  assert.equal(app.report(owner,'connect').paidMinor,2499);
+});
