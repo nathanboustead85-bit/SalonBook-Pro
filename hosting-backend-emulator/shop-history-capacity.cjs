@@ -243,6 +243,23 @@ function dispatchPhases(sent,dispatch,entered){
   assert.ok(sent<=dispatch&&dispatch<=entered+0.5);
   return {clientDispatch:dispatch-sent,dispatchToHandler:Math.max(0,entered-dispatch)};
 }
+// Rank by observed elapsed time once. Independent percentiles can describe
+// different requests. Shop time is nested within handler time, so omit it here.
+function slowestFivePercent(samples){
+  const elapsed=s=>s.handler+s.outside;
+  const tail=[...samples].sort((a,b)=>elapsed(b)-elapsed(a)).slice(0,Math.ceil(samples.length/20));
+  const result={count:tail.length};
+  let total=0;
+  for(const field of ['clientDispatch','dispatchToHandler','handler','afterHandlerToHeaders','body']){
+    const mean=tail.reduce((sum,s)=>sum+s[field],0)/tail.length;
+    assert.ok(Number.isFinite(mean)&&mean>=0);
+    result[field]=Number(mean.toFixed(2));
+    total+=mean;
+  }
+  // Same-host phase boundaries can be clamped by sub-millisecond clock rounding.
+  result.meanMs=Number(total.toFixed(2));
+  return result;
+}
 async function historyRamp(sessions,history,measureTiming=false,repeat=false){
   assert.equal(sessions.length,users);
   const steps=[];
@@ -254,7 +271,7 @@ async function historyRamp(sessions,history,measureTiming=false,repeat=false){
     const step=await historySurge(sessions.slice(0,size),read);
     if(measureTiming){
       assert.equal(samples.length,size);
-      step.timing={count:size};
+      step.timing={count:size,slowestFivePercent:slowestFivePercent(samples)};
       for(const field of ['handler','shop','outside','beforeHandler','clientDispatch','dispatchToHandler','afterHandlerToHeaders','body']){
         step.timing[field]=latencySummary(samples.map(s=>s[field]).sort((a,b)=>a-b));
       }

@@ -1483,3 +1483,9 @@ A signed simulation event could credit a voided invoice. Validate supplied final
 A simulated signed payment could carry a conflicting fee inside latest_charge. Before queueing or posting, check expanded charge identity, amount, currency, test mode, routing, capture and outcome against the payment intent. Reject commission and transfer evidence without consuming the event ID. An unexpanded charge ID alone supplies no additional routing evidence. Tests cover early and bound events, duplicate replay, a failed attempt and recovery with a new charge reference. Local payment suite passed 38/38.
 
 [Premium timeline correction](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/e7764131f92eaee78bd17edb0b2c67c5a8b16021) passed [payment contracts](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49622375513). Next verify hosted payment results and outstanding emulator checks. These fixtures do not contact Stripe. Provider sandbox evidence remains outstanding and all seven gates OPEN.
+
+### Isolated Shop capacity · slowest request breakdown
+
+Measure the same slowest 5% of each 200, 500 and 1,000-client history wave. Rank by end-to-end elapsed time, then average the five non-overlapping phases. The handler includes Shop processing. No extra requests or per-user identifiers. Five local synthetic timing tests passed including a 1,000-client fixture where the slowest handler and slowest overall requests differ. Next compare hosted emulator samples before drawing conclusions about delays. No production capacity claim.
+
+[Direct charge checks](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49622644029) and [Smart Import browser](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49622021129) passed. All seven launch gates OPEN.

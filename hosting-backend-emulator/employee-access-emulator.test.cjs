@@ -2616,6 +2616,12 @@ test('isolated history reads for 1000 synthetic shoppers across 20 businesses',a
     for(const step of ramp.steps){
       assert.equal(step.sessions,step.clientPeak);
       assert.equal(step.timing.count,step.sessions);
+      const tail=step.timing.slowestFivePercent;
+      assert.equal(tail.count,step.sessions/20);
+      assert.ok(tail.meanMs>0&&Number.isFinite(tail.meanMs));
+      const phases=[tail.clientDispatch,tail.dispatchToHandler,tail.handler,tail.afterHandlerToHeaders,tail.body];
+      assert.ok(phases.every(n=>Number.isFinite(n)&&n>=0));
+      assert.ok(Math.abs(phases.reduce((sum,n)=>sum+n,0)-tail.meanMs)<0.04);
       for(const field of ['handler','shop','outside','beforeHandler','clientDispatch','dispatchToHandler','afterHandlerToHeaders','body']){
         const times=step.timing[field];
         assert.ok(times.p50Ms>=0&&times.p50Ms<=times.p95Ms&&times.p95Ms<=times.p99Ms&&times.p99Ms<=times.maxMs);
@@ -2979,6 +2985,28 @@ test('sustained Shop traffic uses 1000 distinct sessions and stops after an inco
   }),/History surge failures/);
   assert.equal(active,0);
   assert.equal(calls.size,200);
+});
+
+test('history tail measures the same slow requests across phases without leaking samples',async()=>{
+  const {historyRamp}=require('./shop-history-capacity.cjs');
+  const sessions=Array.from({length:1000},(_,i)=>({uid:'user-'+i,idToken:'private-'+i,
+    id:'row-'+i,slug:'tenant-'+i%20,total:2000+i}));
+  const read=async(token,slug,status,capture)=>{
+    const i=Number(token.slice(8)),{id,total}=sessions[i];
+    // The largest handler times belong to quicker requests outside the tail.
+    const slow=i%20===0,handler=slow?10:80,dispatchToHandler=slow?85:5;
+    capture({handler,shop:handler/2,clientDispatch:2,dispatchToHandler,
+      beforeHandler:2+dispatchToHandler,afterHandlerToHeaders:2,body:1,
+      outside:dispatchToHandler+5,privateLabel:token});
+    return {slug,history:[{id,total,status:'pending'}]};
+  };
+  const ramp=await historyRamp(sessions,read,true);
+  for(const step of ramp.steps){
+    assert.deepEqual(step.timing.slowestFivePercent,{count:step.sessions/20,meanMs:100,
+      clientDispatch:2,dispatchToHandler:85,handler:10,afterHandlerToHeaders:2,body:1});
+    assert.equal(step.timing.handler.p95Ms,80);
+  }
+  assert.ok(!JSON.stringify(ramp).includes('private-'));
 });
 
 test('authenticated history ramp stops at the first failed step and drains in-flight reads',async()=>{
