@@ -179,12 +179,25 @@ function approvalReceipt(row,slug,recovered=false){
      digest(result)!==digest({...summary,approved:true})||!consistentManifest(row))return conflict;
   return ok(recovered?{...result,recovered:true}:result);
 }
-async function restore(tx,business,uid,signature,now){
+// Compare saved counts with the submitted rows, without consulting a changed live diary.
+function matchesSource(summary,{rows,catalogue=false,skipExact=false}){
+  if(!summary)return false;
+  if(catalogue)return summary.staff===new Set(rows.map(r=>fold(r.staff))).size&&
+    summary.services<=new Set(rows.map(r=>fold(r.service))).size;
+  if(Object.hasOwn(summary,'skipped')!==skipExact)return false;
+  const skipped=summary.skipped??[];
+  if(!Array.isArray(skipped)||skipped.some(n=>!Number.isSafeInteger(n)||!rows[n-2]||rows[n-2].date))return false;
+  const visits=rows.filter(r=>r.date).length;
+  const contacts=rows.length-visits-skipped.length;
+  return (summary.appointments??0)===visits&&summary.customers>=contacts&&
+    summary.customers<=Math.min(rows.length-skipped.length,new Set(rows.map(r=>r.email)).size);
+}
+async function restore(tx,business,uid,signature,now,source){
   const pointer=(await tx.get(business.collection('importRecovery').doc(signature))).data();
   if(typeof pointer?.session!=='string'||!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(pointer.session))return conflict;
   const session=business.collection('practiceImports').doc(pointer.session);
   const row=(await tx.get(session)).data();
-  if(!row||row.uid!==uid||row.digest!==signature||row.undoneAt)return conflict;
+  if(!row||row.uid!==uid||row.digest!==signature||row.undoneAt||(source&&!matchesSource(row.summary,source)))return conflict;
   const receipt=replayApproval(row,business.id,true,now);
   if(receipt)return receipt;
   if(!row.summary||!activePreview(row.expiresAt,now))return conflict;
@@ -216,9 +229,9 @@ async function manage(db,business,uid,body){
     }
     if(action==='undo')return undo(tx,business,p,session,prior,uid);
     const signature=digest([slug,uid,rows]);
-    if(action==='catalogRecover')return restore(tx,business,uid,signature,now);
+    if(action==='catalogRecover')return restore(tx,business,uid,signature,now,{rows,catalogue:true});
     if(approve){
-      if(!prior||prior.uid!==uid||prior.digest!==signature||prior.undoneAt)return conflict;
+      if(!prior||prior.uid!==uid||prior.digest!==signature||prior.undoneAt||!matchesSource(prior.summary,{rows,catalogue:true}))return conflict;
       const receipt=replayApproval(prior,slug,false,now);
       if(receipt)return receipt;
       if(!activePreview(prior.expiresAt,now))return conflict;
@@ -243,4 +256,4 @@ async function manage(db,business,uid,body){
   });
   return mutate?withLease(db,slug,run):run();
 }
-module.exports={manage,historyEntry,snapshot,restore,activePreview,replayApproval,matchesPreview};
+module.exports={matchesSource,manage,historyEntry,snapshot,restore,activePreview,replayApproval,matchesPreview};

@@ -2565,6 +2565,21 @@ test('approval recovery rejects changed counts, foreign receipts and incomplete 
   }
 });
 
+test('import receipts match submitted rows even after the live catalogue changes',()=>{
+  const {matchesSource}=require('./import-management.cjs');
+  const rows=[{email:'one'},{email:'one',date:'2027-01-01'},{email:'two'}];
+  const source={rows,skipExact:true},summary={customers:1,appointments:1,skipped:[4]};
+  assert.ok(matchesSource(summary,source));
+  for(const patch of [{customers:0},{appointments:2},{skipped:[3]},{skipped:[5]},{customers:3}])
+    assert.equal(matchesSource({...summary,...patch},source),false);
+  assert.equal(matchesSource(summary,{rows}),false);
+  const catalogue={catalogue:true,rows:[{staff:'Ali',service:'Cut'},{staff:'Ali',service:'Colour'}]};
+  assert.ok(matchesSource({staff:1,services:0},catalogue));
+  assert.ok(matchesSource({staff:1,services:2},catalogue));
+  assert.equal(matchesSource({staff:2,services:2},catalogue),false);
+  assert.equal(matchesSource({staff:1,services:3},catalogue),false);
+});
+
 test('import previews cannot impersonate receipts or return unexpected fields',async()=>{
   const {restore}=require('./import-management.cjs');
   const session='01234567-89ab-4def-abcd-123456789012',now=1800000000000;
