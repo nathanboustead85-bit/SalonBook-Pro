@@ -1709,6 +1709,11 @@ test('customer booking and employee calendar enforce independent identities and 
     // Use a separate synthetic appointment so damaged counters never touch the original.
     {
       const damaged=business.collection('appointments').doc('synthetic-revision-check');
+      const replayBooking=async expected=>{
+        const result=await require('./transactions.cjs').book({...input,key:'revision-check'},customer.uid);
+        assert.equal(result.status,expected);
+        return result;
+      };
       const lock=business.collection('bookingLocks').doc(input.staff+'_'+date);
       const before=await lock.get();
       const change=(action,revision)=>require('./transactions.cjs').manage({
@@ -1718,6 +1723,9 @@ test('customer booking and employee calendar enforce independent identities and 
         for(const revision of [null,false,'',-1,0.5,Number.MAX_SAFE_INTEGER]){
           await damaged.set({...original,revision});
           const saved=await damaged.get();
+          // A read-only replay is valid at the last safe revision, even though a move is not.
+          await replayBooking(revision===Number.MAX_SAFE_INTEGER?200:409);
+          assert.ok(saved.updateTime.isEqual((await damaged.get()).updateTime));
           for(const action of ['reschedule','cancel']){
             assert.equal((await change(action,revision===Number.MAX_SAFE_INTEGER?revision:0)).status,409);
             assert.ok(saved.updateTime.isEqual((await damaged.get()).updateTime));
@@ -1728,8 +1736,13 @@ test('customer booking and employee calendar enforce independent identities and 
         const customerHistory='customer-history?slug='+slug;
         await damaged.set({...legacy,revision:null});
         await request(customerHistory,customer.token,503);
+        await damaged.set({...legacy,status:'cancelled',revision:null});
+        await replayBooking(409);
+        await damaged.set(legacy);
+        assert.equal((await replayBooking(200)).id,damaged.id);
         await damaged.set({...legacy,status:'cancelled'});
         const savedLegacy=await damaged.get();
+        await replayBooking(410);
         const records=(await request(customerHistory,customer.token,200)).appointments;
         assert.equal(records.find(row=>row.id===damaged.id).revision,0);
         const permission=business.collection('memberships').doc(employee.uid);

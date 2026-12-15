@@ -1493,3 +1493,9 @@ Measure the same slowest 5% of each 200, 500 and 1,000-client history wave. Rank
 ### Subscriber Shop · paginated history capacity
 
 The storefront sends cursor=null for the first page. Preserve both earlier route comparisons and run a separate 1,000-client wave using that request on isolated Hosting. Verify one exact synthetic receipt per shopper, line quantity and price, absence of private fields and no continuation for these single-order accounts. Local in-memory handler checks passed for 1,000 shoppers across 20 businesses and six focused Node tests passed. Local timing excludes Firebase transport. [Prior phase timing run](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49623312000) and new hosted results require review. [Smart Import backend passed](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49622020958). All seven gates OPEN.
+
+### Booking recovery · consistent revision validation
+
+A replay returned success for an appointment with a malformed revision even though customer history rejected it. Use the existing appointment revision validator before acknowledging a confirmed or cancelled replay. Preserve legacy rows with no field and allow read-only recovery at the highest safe integer. Local synthetic checks passed 28 replay cases and 7 lease tests. Hosted transaction checks pending.
+
+[Slowest request analysis](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49623312000) and [subscriber page backend](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49623869496) passed. Next verify Android and hosted replay checks. All seven gates OPEN.

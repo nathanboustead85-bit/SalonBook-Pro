@@ -49,6 +49,7 @@ async function book(input,uid,actor=null){
    const a=existing.data();
    if(a.synthetic!==true||a.owner!==uid||a.serviceId!==service||a.staffId!==staff||
       a.date!==date||a.start!==start||(checkout!==undefined&&a.checkout?.choice!==checkout))return {status:409};
+   if(appointmentRevision(a)===null)return {status:409};
    // Never acknowledge a cancelled appointment as a successful active booking.
    if(a.status==='cancelled')return {status:410};
    return a.status==='confirmed'?{status:200,id:id.id}:{status:409};
