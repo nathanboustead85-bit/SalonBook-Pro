@@ -1383,6 +1383,14 @@ test('customer booking and employee calendar enforce independent identities and 
           const returnRef=ref.collection('practiceOrders').doc(id);
           const approved=(await returnRef.get()).data().returnCase;
           const {selected,...incomplete}=approved;
+          for(const bad of [incomplete,{...approved,amount:1},{...approved,quantities:[2]},
+            {...approved,selected:[{...selected[0],name:'Other product'}]}]){
+            await returnRef.update({returnCase:bad});
+            await shop(buyer,409,{action:'history',cursor:null});
+            await shop(buyer,409,ask);
+            await shop(owner,409,{action:'reviewReturn',decision:'approved',id});
+            assert.deepEqual((await returnRef.get()).data().returnCase,bad);
+          }
           await returnRef.update({returnCase:incomplete});
           await shop(owner,409,stock);
           assert.equal((await returnRef.collection('returnEvents').doc('restockReturn').get()).exists,false);

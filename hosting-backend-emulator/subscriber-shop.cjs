@@ -70,6 +70,13 @@ function validReceiptLine(line){
   return line&&(line.id===undefined||productId(line.id))&&clean(line.name,70)&&line.name.trim().length>0&&
     Number.isSafeInteger(line.quantity)&&line.quantity>0&&line.quantity<=99&&productPrice(line.price);
 }
+function returnSelection(lines,quantities,reason){
+  if(!['Changed mind','Damaged','Wrong item','Other'].includes(reason)||!Array.isArray(quantities)||
+     quantities.length!==lines.length||quantities.some((q,i)=>!units(q)||q>lines[i].quantity))return null;
+  const selected=lines.map((line,i)=>({...line,quantity:quantities[i]})).filter(l=>l.quantity);
+  const amount=selected.reduce((sum,l)=>sum+l.price*l.quantity,0);
+  return Number.isSafeInteger(amount)&&amount>0?{selected,amount,reason,quantities}:null;
+}
 function validReceipt(order){
   const {lines,method,status,total,createdAt,preparingAt,readyAt,resolvedAt,returnCase}=order;
   const time=n=>Number.isSafeInteger(n)&&n>0&&n<=8640000000000000;
@@ -81,8 +88,18 @@ function validReceipt(order){
      (readyAt!=null&&(!time(readyAt)||preparingAt==null||readyAt<preparingAt)))return false;
   // Historical completed orders can lack a resolution timestamp.
   if(resolvedAt!=null&&(status==='pending'||!time(resolvedAt)||resolvedAt<(readyAt??preparingAt??createdAt)))return false;
-  const selected=returnCase?.selected;
-  return selected===undefined||(Array.isArray(selected)&&selected.length<=lines.length&&selected.every(validReceiptLine));
+  if(returnCase==null)return true;
+  if(status!=='fulfilled'||!['return','refund'].includes(returnCase.kind)||
+     !['requested','approved','declined'].includes(returnCase.status)||!time(returnCase.requestedAt))return false;
+  if(!['selected','amount','reason','quantities'].some(key=>Object.hasOwn(returnCase,key)))return true;
+  const expected=returnSelection(lines,returnCase.quantities,returnCase.reason);
+  const selected=returnCase.selected;
+  return expected!==null&&expected.amount===returnCase.amount&&Array.isArray(selected)&&
+    selected.length===expected.selected.length&&selected.every((line,i)=>{
+      const original=expected.selected[i];
+      return validReceiptLine(line)&&line.id===original.id&&line.name===original.name&&
+        line.price===original.price&&line.quantity===original.quantity;
+    });
 }
 function receiptLine({id,name,quantity,price}){
   return {...(id!==undefined?{id}:{}),name,quantity,price};
@@ -322,18 +339,14 @@ async function access(db,body,actor){
          (request?!['return','refund'].includes(body.kind):!['approved','declined'].includes(body.decision)))return invalid;
       const ref=orders.doc(body.id),order=(await tx.get(ref)).data();
       if(!order||(request&&order.customer!==actor.uid))return denied;
-      if(order.status!=='fulfilled')return conflict;
+      if(order.status!=='fulfilled'||!validReceipt(order))return conflict;
       const prior=order.returnCase;
       const respond=returnCase=>({status:200,body:{...summary,returnCase:receiptReturn(returnCase)}});
       let detail={};
       if(specific){
         const {quantities,reason}=body;
-        if(!['Changed mind','Damaged','Wrong item','Other'].includes(reason)||!Array.isArray(quantities)||
-           quantities.length!==order.lines.length||quantities.some((q,i)=>!units(q)||q>order.lines[i].quantity))return invalid;
-        const selected=order.lines.map((line,i)=>({...line,quantity:quantities[i]})).filter(l=>l.quantity);
-        const amount=selected.reduce((sum,l)=>sum+l.price*l.quantity,0);
-        if(!Number.isSafeInteger(amount)||amount<=0||amount>order.total)return invalid;
-        detail={selected,amount,reason,quantities};
+        detail=returnSelection(order.lines,quantities,reason);
+        if(!detail||detail.amount>order.total)return invalid;
       }
       if(request&&prior)return prior.kind===body.kind&&prior.reason===detail.reason&&
         JSON.stringify(prior.quantities)===JSON.stringify(detail.quantities)?respond(prior):conflict;
