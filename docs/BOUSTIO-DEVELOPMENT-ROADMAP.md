@@ -1327,3 +1327,9 @@ The loopback HTTP check confirmed encoded cursors, a second-page 403 and a compl
 [Directory projection](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/0d45af431add3adc012195c181d713b98908aa6c) · [Staging checks passed](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49610035955) · [Pre-projection backend baseline](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49608668379)
 
 Before projection the emulator traversed 1,000 distinct customers across 10 pages in 1,362 ms. The isolated JVM client now carries encoded name filters across pages, checks normalized labels and accepts only zero or one matching ID for exact lookup. Employee runtime tests exercise both requests with each permission mode. All 35 local tests passed including timeout, session change, recovery, Unicode and unrelated results. Local HTTP fixtures also passed search, lookup, second-page denial and restart. Hosted runtime checks pending. Next compare projection timings and check the operating limits of filtered searches. All seven gates OPEN.
+
+### Smart Import staged availability at capacity
+
+[Employee lookup](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/e128d5b74655896864b607614d5243fd109f5404) · [Android verification](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49610713449)
+
+A local reproduction returned HTTP 200 for a later batch adding one appointment to 500 existing visits, while preview would reject it. Apply the existing 500-appointment and 1,000-contact ceilings before returning advisory results. Local synthetic checks passed just below, at and above each ceiling, with no advisory writes. Diary and catalogue recovery passed. A hosted emulator regression checks the last free slot, rejection at capacity and recovery after fixture cleanup. Next verify hosted results and check how the website handles an interrupted staged review. All seven gates OPEN.

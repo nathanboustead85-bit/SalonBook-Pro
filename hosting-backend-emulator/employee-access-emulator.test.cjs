@@ -169,6 +169,25 @@ test('customer booking and employee calendar enforce independent identities and 
         await send({...checkLater,token:'forged'},400);
         await send({...checkLater,rows:Array(151).fill(visit)},400);
         assert.deepEqual(await send(checkLater),{slug,synthetic:true,issues:[]});
+        // Check the last free slot and the first over-capacity request in the emulator.
+        {
+          const fixtures=Array.from({length:500},()=>calendar.doc());
+          const seed=db.batch();
+          for(const fixture of fixtures.slice(0,-1))seed.create(fixture,{synthetic:true,status:'cancelled'});
+          await seed.commit();
+          try{
+            assert.deepEqual(await send(checkLater),{slug,synthetic:true,issues:[]});
+            await fixtures.at(-1).create({synthetic:true,status:'cancelled'});
+            await send(checkLater,409);
+            await send(batch,409);
+            await send({...checkLater,action:'recover'},409);
+          }finally{
+            const cleanup=db.batch();
+            for(const fixture of fixtures)cleanup.delete(fixture);
+            await cleanup.commit();
+          }
+          assert.deepEqual(await send(checkLater),{slug,synthetic:true,issues:[]});
+        }
         await send({...checkLater,action:'recover'},409);
         const firstBatch=await send(batch);
         await send({...batch,appointmentBatch:1,action:'recover'},409);
