@@ -66,6 +66,24 @@ function valuation(state,reserved){
 }
 // Only timestamps belong in customer history. Actor IDs remain in the private audit.
 // Project only customer-facing values. Future internal fields stay private by default.
+function validReceiptLine(line){
+  return line&&(line.id===undefined||productId(line.id))&&clean(line.name,70)&&line.name.trim().length>0&&
+    Number.isSafeInteger(line.quantity)&&line.quantity>0&&line.quantity<=99&&productPrice(line.price);
+}
+function validReceipt(order){
+  const {lines,method,status,total,createdAt,preparingAt,readyAt,resolvedAt,returnCase}=order;
+  const time=n=>Number.isSafeInteger(n)&&n>0&&n<=8640000000000000;
+  if(!Array.isArray(lines)||!lines.length||lines.length>20||!lines.every(validReceiptLine)||
+     total!==lines.reduce((n,line)=>n+line.quantity*line.price,0)||
+     !['pending','fulfilled','cancelled'].includes(status)||
+     (method!==undefined&&!['collection','delivery'].includes(method)))return false;
+  if(!time(createdAt)||(preparingAt!=null&&(!time(preparingAt)||preparingAt<createdAt))||
+     (readyAt!=null&&(!time(readyAt)||preparingAt==null||readyAt<preparingAt)))return false;
+  // Historical completed orders can lack a resolution timestamp.
+  if(resolvedAt!=null&&(status==='pending'||!time(resolvedAt)||resolvedAt<(readyAt??preparingAt??createdAt)))return false;
+  const selected=returnCase?.selected;
+  return selected===undefined||(Array.isArray(selected)&&selected.length<=lines.length&&selected.every(validReceiptLine));
+}
 function receiptLine({id,name,quantity,price}){
   return {...(id!==undefined?{id}:{}),name,quantity,price};
 }
@@ -346,6 +364,7 @@ async function access(db,body,actor){
       }
       const rows=await tx.get(query);
       const page=paged?rows.docs.slice(0,limit):rows.docs;
+      if(page.some(doc=>!validReceipt(doc.data())))return conflict;
       const sourceFor=doc=>createHash('sha256').update(slug+':order:'+doc.id).digest('hex');
       const refs=page.filter(doc=>doc.data().status==='fulfilled')
         .map(doc=>business.collection('practiceSettlements').doc(sourceFor(doc)));

@@ -759,6 +759,23 @@ test('customer booking and employee calendar enforce independent identities and 
       await shop(winner,400,{...history,customer:rival.uid});
       await shop(winner,400,{...history,cursor:'bad/path'});
       await shop(winner,400,{...history,cursor:null,limit:500});
+      {
+        const saved=ref.collection('practiceOrders').doc(receipt.id);
+        const original=(await saved.get()).data();
+        const [line]=original.lines;
+        try{
+          for(const patch of [{total:1},{status:'other'},{method:'unsupported'},{lines:[]},
+            {lines:[{...line,name:{internal:'private'}}]},{lines:[{...line,price:0}]},
+            {preparingAt:original.createdAt-1},{readyAt:original.createdAt},{resolvedAt:original.createdAt},
+            {status:'fulfilled',resolvedAt:9000000000000000},
+            {returnCase:{selected:[{...line,id:{internal:1}}]}}]){
+            await saved.set({...original,...patch});
+            await shop(winner,409,{...history,cursor:null});
+            await shop(winner,409,history);
+            assert.deepEqual((await saved.get()).data(),{...original,...patch});
+          }
+        }finally{await saved.set(original);}
+      }
       const firstPage=await shop(winner,200,{...history,cursor:null});
       assert.equal(firstPage.nextCursor,null);
       const mine=await shop(winner,200,history);
