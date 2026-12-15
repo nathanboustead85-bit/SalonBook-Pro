@@ -10,4 +10,14 @@ function advanceDays(tx,guards){
   guards.forEach((guard,i)=>tx.set(guard.ref,{revision:revisions[i]+1},{merge:true}));
   return true;
 }
-module.exports={advanceDays};
+// Readers and writers must agree on the starting revision of legacy visits.
+function appointmentRevision(row){
+  const revision=Object.hasOwn(row,'revision')?row.revision:0;
+  return Number.isSafeInteger(revision)&&revision>=0?revision:null;
+}
+function readableRevision(row){
+  const revision=appointmentRevision(row);
+  if(revision===null)throw Error('Invalid appointment revision');
+  return revision;
+}
+module.exports={advanceDays,appointmentRevision,readableRevision};

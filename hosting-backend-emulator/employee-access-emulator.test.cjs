@@ -1656,7 +1656,14 @@ test('customer booking and employee calendar enforce independent identities and 
         }
         assert.equal((await change('cancel',Number.MAX_SAFE_INTEGER+1)).status,400);
         const {revision:unused,...legacy}=original;
+        const customerHistory='customer-history?slug='+slug;
+        await damaged.set({...legacy,revision:null});
+        await request(customerHistory,customer.token,503);
         await damaged.set({...legacy,status:'cancelled'});
+        const savedLegacy=await damaged.get();
+        const records=(await request(customerHistory,customer.token,200)).appointments;
+        assert.equal(records.find(row=>row.id===damaged.id).revision,0);
+        assert.ok(savedLegacy.updateTime.isEqual((await damaged.get()).updateTime));
         assert.deepEqual(await change('cancel',0),{status:200,revision:0});
         await damaged.set({...legacy,status:'cancelled',revision:Number.MAX_SAFE_INTEGER});
         assert.deepEqual(await change('cancel',0),{status:200,revision:Number.MAX_SAFE_INTEGER});
@@ -2547,7 +2554,11 @@ test('isolated history reads for 1000 synthetic shoppers across 20 businesses',a
 });
 
 test('calendar day revisions reject a damaged move before either day is written',()=>{
-  const {advanceDays}=require('./booking-revisions.cjs');
+  const {advanceDays,readableRevision}=require('./booking-revisions.cjs');
+  assert.equal(readableRevision({}),0);
+  assert.equal(readableRevision({revision:4}),4);
+  for(const revision of [null,undefined,'0',false,-1,1.25,Number.MAX_SAFE_INTEGER+1])
+    assert.throws(()=>readableRevision({revision}),/Invalid appointment revision/);
   const writes=[],tx={set:(...args)=>writes.push(args)};
   const day=(ref,data)=>({ref,data:()=>data});
   const start=day('old',{revision:9});

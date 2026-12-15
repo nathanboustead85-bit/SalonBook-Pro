@@ -1,3 +1,4 @@
+const {readableRevision}=require('./booking-revisions.cjs');
 const {onRequest}=require('firebase-functions/v2/https');
 const {initializeApp}=require('firebase-admin/app');
 const {getAuth}=require('firebase-admin/auth');
@@ -89,7 +90,7 @@ exports.previewApi=onRequest({region:'us-central1'},async (req,res)=>{
           if(!setup?.details||c?.syntheticOwner!==uid||c.business?.slug!==slug||c.business.acceptingBookings!==false)return null;
           const rows=await tx.get(business.collection('appointments').limit(501));
           if(rows.size>500)return null;
-          return rows.docs.filter(d=>d.data().synthetic===true).map(d=>{const a=d.data();return {id:d.id,date:a.date,start:a.start,end:a.end,status:a.status,revision:a.revision,service:c.services.find(s=>s.id===a.serviceId)?.name||'Service',staff:c.staff.find(s=>s.id===a.staffId)?.name||'Professional'};}).sort((a,b)=>(a.date+a.start).localeCompare(b.date+b.start));
+          return rows.docs.filter(d=>d.data().synthetic===true).map(d=>{const a=d.data();return {id:d.id,date:a.date,start:a.start,end:a.end,status:a.status,revision:readableRevision(a),service:c.services.find(s=>s.id===a.serviceId)?.name||'Service',staff:c.staff.find(s=>s.id===a.staffId)?.name||'Professional'};}).sort((a,b)=>(a.date+a.start).localeCompare(b.date+b.start));
         });
         return result===null?fail(404):res.json({synthetic:true,acceptingBookings:false,slug,appointments:result});
       }
@@ -200,7 +201,7 @@ exports.previewApi=onRequest({region:'us-central1'},async (req,res)=>{
       if(!c||c.business.slug!==slug||c.business.acceptingBookings!==false)return {status:404};
       const rows=await tx.get(ref.collection('appointments').where('date','==',date).limit(501));
       if(rows.size>500)return {status:503};
-      const appointments=rows.docs.filter(d=>d.data().synthetic===true).map(d=>{const a=d.data();return {id:d.id,date:a.date,start:a.start,end:a.end,status:a.status,revision:a.revision,serviceId:a.serviceId,staffId:a.staffId,service:c.services.find(s=>s.id===a.serviceId)?.name||'Service',staff:c.staff.find(s=>s.id===a.staffId)?.name||'Professional'};}).sort((a,b)=>a.start.localeCompare(b.start));
+      const appointments=rows.docs.filter(d=>d.data().synthetic===true).map(d=>{const a=d.data();return {id:d.id,date:a.date,start:a.start,end:a.end,status:a.status,revision:readableRevision(a),serviceId:a.serviceId,staffId:a.staffId,service:c.services.find(s=>s.id===a.serviceId)?.name||'Service',staff:c.staff.find(s=>s.id===a.staffId)?.name||'Professional'};}).sort((a,b)=>a.start.localeCompare(b.start));
       return {status:200,body:{slug,date,previewOnly:true,acceptingBookings:false,appointments}};
       });
       return result.status===200?res.json(result.body):fail(result.status);
@@ -215,7 +216,7 @@ exports.previewApi=onRequest({region:'us-central1'},async (req,res)=>{
       const rows=await ref.collection('appointments').where('owner','==',uid).limit(101).get();
       if(rows.size>100)return fail(503);
       const appointments=rows.docs.filter(d=>d.data().synthetic===true).map(d=>{
-        const a=d.data();return {id:d.id,date:a.date,start:a.start,end:a.end,status:a.status,revision:a.revision,serviceId:a.serviceId,staffId:a.staffId,service:c.services.find(s=>s.id===a.serviceId)?.name||'Service',staff:c.staff.find(s=>s.id===a.staffId)?.name||'Professional'};
+        const a=d.data();return {id:d.id,date:a.date,start:a.start,end:a.end,status:a.status,revision:readableRevision(a),serviceId:a.serviceId,staffId:a.staffId,service:c.services.find(s=>s.id===a.serviceId)?.name||'Service',staff:c.staff.find(s=>s.id===a.staffId)?.name||'Professional'};
       }).sort((a,b)=>(a.date+a.start).localeCompare(b.date+b.start));
       return res.json({previewOnly:true,acceptingBookings:false,appointments});
     }catch{return fail(503);}

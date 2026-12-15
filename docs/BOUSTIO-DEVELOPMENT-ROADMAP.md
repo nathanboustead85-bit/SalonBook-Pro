@@ -1275,3 +1275,9 @@ The local fixture reproduced a cancellation accepting a null revision as zero. R
 [Appointment counters](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/251cbc4e27396e5de65734b8c7a911f01a6b6309) · [backend workflow](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49606249413)
 
 Before submitting a calendar change, require a recognised action and an integer revision that can advance without exceeding the Android calendar range. The new test initially counted 16 invalid submissions reaching a fake transport. All 13 local JVM tests now pass, including malformed actions, a valid server conflict and interrupted submission recovery. Next verify hosted Android tests and calendar read consistency. All seven gates OPEN.
+
+### Consistent calendar and customer history reads
+
+[Android request validation](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/2c0d4ddd47427f54aa3df83a346dd4f13422d29e) · [Android tests](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49606524339)
+
+The owner calendar, employee calendar and customer history now use the same revision validation as appointment changes. Legacy records without a counter read as zero without a write. An explicit invalid value leaves the response unavailable so clients cannot act on a fabricated revision. Five isolated history route checks passed locally along with booking change and import undo checks. Next verify the emulator read regression and pending Android runs. All seven gates OPEN.

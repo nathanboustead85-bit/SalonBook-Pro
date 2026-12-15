@@ -1,4 +1,4 @@
-const {advanceDays}=require('./booking-revisions.cjs');
+const {advanceDays,appointmentRevision}=require('./booking-revisions.cjs');
 const {forBusiness}=require('./business-queue.cjs');
 const {withLease}=require('./booking-lease.cjs');
 function serialise(db,slug,work){
@@ -96,9 +96,8 @@ async function manage(input,uid,businessScope=null){
  if(businessScope!==null&&!(await allowed(tx,ref,businessScope,action==='cancel'?'CANCEL':'AMEND')))return {status:403};
  const c=business.data(),a=snap.data();
  if(!c||!scoped(c,slug)||c.business.slug!==slug||c.business.acceptingBookings!==false||!a||a.synthetic!==true||(businessScope!==null?false:a.owner!==owner))return {status:404};
- // Only legacy records without a revision start at zero.
- const rev=Object.hasOwn(a,'revision')?a.revision:0;
- if(!Number.isSafeInteger(rev)||rev<0)return {status:409};
+ const rev=appointmentRevision(a);
+ if(rev===null)return {status:409};
  if(action==='cancel'&&a.status==='cancelled')return {status:200,revision:rev};
  // A matching move may have committed before the transport failed.
  if(checking&&action==='reschedule'&&rev!==revision&&a.date===date&&a.start===start)
