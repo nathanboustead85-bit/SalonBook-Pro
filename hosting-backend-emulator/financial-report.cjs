@@ -375,9 +375,10 @@ function refundAttemptsMatch(statement,allowPending=false){
   if(!Object.hasOwn(statement,'refundAttempts'))return true;
   const {refundAttempts,refundHistory,refundedMinor,paidMinor}=statement;
   if(!Array.isArray(refundAttempts)||!Array.isArray(refundHistory))return false;
-  let index=0,total=0;
+  // A payment component has only one pending refund. Separate components may overlap.
+  let index=0,total=0,lastResolved=0;
   for(const [position,attempt] of refundAttempts.entries()){
-    if(!attempt||!timestamp(attempt.requestedAt)||
+    if(!attempt||!timestamp(attempt.requestedAt)||attempt.requestedAt<lastResolved||
        !Number.isSafeInteger(attempt.amountMinor)||attempt.amountMinor<=0||attempt.amountMinor>paidMinor-total)return false;
     if(attempt.status==='pending'){
       return allowPending&&position===refundAttempts.length-1&&attempt.resolvedAt===null&&
@@ -385,6 +386,7 @@ function refundAttemptsMatch(statement,allowPending=false){
     }
     if(!['succeeded','failed','canceled'].includes(attempt.status)||
        !timestamp(attempt.resolvedAt)||attempt.requestedAt>attempt.resolvedAt)return false;
+    lastResolved=attempt.resolvedAt;
     if(attempt.status!=='succeeded')continue;
     const event=refundHistory[index++];
     if(!event||event.at!==attempt.resolvedAt||event.amountMinor!==attempt.amountMinor)return false;

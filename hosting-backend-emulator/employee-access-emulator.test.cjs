@@ -2323,6 +2323,8 @@ test('Shop return history reconciles only matching confirmed refunds and separat
   const attempt={requestedAt:stamp-500,resolvedAt:stamp,amountMinor:1000,status:'succeeded'};
   const failed={...attempt,status:'failed',requestedAt:stamp-900,resolvedAt:stamp-750};
   assert.equal(report({},{refundAttempts:[failed,attempt]}).net,950);
+  assert.equal(report({},{refundAttempts:[failed,{...attempt,requestedAt:failed.resolvedAt}]}).net,950);
+  assert.equal(report({},{refundAttempts:[failed,{...attempt,requestedAt:failed.resolvedAt-1}]}).net,null);
   for(const checkedAt of [0,1.5,8640000000000001,Number.MAX_SAFE_INTEGER]){
     const invalid=report({},{checkedAt});
     assert.equal(invalid.matched,0);
@@ -2404,6 +2406,9 @@ test('Appointment reviews exclude changed bookings and separate tips, refunds an
   const trace=(refundAttempts,review=true)=>read({transactions:history,refundAttempts,review});
   // Independent components may complete in a different order.
   assert.equal(trace([tip,retry,balance]).matched,1);
+  assert.equal(trace([tip,retry,{...balance,requestedAt:retry.resolvedAt}]).matched,1);
+  assert.equal(trace([tip,retry,{...balance,requestedAt:retry.resolvedAt-1}]).matched,0);
+  assert.equal(trace([tip,balance,{...pending,requestedAt:balance.resolvedAt-1}]).matched,0);
   assert.equal(trace([tip,balance,pending]).matched,1);
   assert.equal(trace([tip,balance,pending],false).matched,0);
   for(const attempts of [null,[],[tip],[tip,tip],[tip,retry],[tip,balance,pending,pending],

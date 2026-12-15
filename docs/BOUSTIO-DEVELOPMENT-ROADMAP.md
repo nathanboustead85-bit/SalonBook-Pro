@@ -1381,3 +1381,9 @@ Four synthetic cases previously accepted reversed or unrepresentable evidence ti
 [Approval timing](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/73c9bcb082a0599431675888b05abd1e31ade3db) · [Approval workflow](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49614063429)
 
 Three additional negative fixtures initially accepted an earlier retry, an out-of-range retry or a failed event predating its queue entry. Verify the recorded failure against the queue and simulated outcome, require valid retry request and execution times, and check the new outcome against its attempt before recording a settlement. The local owner request harness passed 10 cases, the worker passed 21, the outcome replay passed 10, approval timing passed one and the payment suite passed 35. Basket and history tests also passed. Next verify these hosted workflows, then review the analogous appointment refund evidence path. Seven gates OPEN.
+
+### Overlapping payment refund attempts
+
+[Retry chronology](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/c2954c968d026ac8b9743938aa83ffacff5ab7de) · [Retry workflow](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49614412074) · [Partial return backend passed](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49613137290)
+
+Shop and appointment reconciliation fixtures accepted a second request before the first attempt resolved. Match the simulator's one-pending-refund rule for each payment component. Requests may start at the same millisecond as a prior resolution, and independent balance and tip activity can still overlap. The two failing cases now pass. Local checks passed across three financial tests, 42 approval and retry tests and 35 payment architecture tests, plus the synthetic Shop fixtures. Next verify hosted worker and reporting runs and review independent integration priorities. All seven gates OPEN.
