@@ -207,4 +207,22 @@ const {getAuth}=require('firebase-admin/auth');
  assert.equal(inventory.products[0].id,'care');
  assert.equal(inventory.products[0].stock,4);
  console.log('Verified Android stock after website sale price, reservation, retry and cancellation');
+ const policyRef=imported.collection('practiceSettings').doc('deposit');
+ const savedPolicy=(await policyRef.get()).data();
+ assert.equal(savedPolicy.version,2);
+ assert.equal(savedPolicy.percent,35);
+ assert.deepEqual(savedPolicy.rules,[
+  {scope:'new',mode:'percent',value:50},
+  {scope:'returning',mode:'percent',value:0},
+  {scope:'service:initial-service',mode:'fixed',value:700}
+ ]);
+ const changes=await policyRef.collection('audit').get();
+ assert.equal(changes.size,2);
+ for(const record of changes.docs){
+  const revision=record.data();
+  assert.equal(revision.actor,alternate.localId);
+  assert.equal(record.id,String(revision.version));
+  assert.deepEqual(revision.rules,savedPolicy.rules.slice(0,revision.version+1));
+ }
+ console.log('Verified isolated Android deposit policy recovery, owner separation and audit history');
 })().catch(e=>{console.error(e.message);process.exitCode=1;});

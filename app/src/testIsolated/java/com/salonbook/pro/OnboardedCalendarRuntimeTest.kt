@@ -199,6 +199,52 @@ class OnboardedCalendarRuntimeTest {
         assertTrue(requireNotNull(inventory()).items.isEmpty())
         shopSession = null
         assertNull(inventory())
+        var policySession: Pair<String,String>? = separate to alternate
+        var policy: OwnerDepositPolicy? = null
+        val deposits = OwnerDepositPreview({policySession},{online})
+        fun terms(): OwnerDepositPolicy? {
+            deposits.refresh({policy=null},{policy=it})
+            return policy
+        }
+        val initialTerms = requireNotNull(terms())
+        assertEquals(0L,initialTerms.version)
+        assertEquals(25,initialTerms.percent)
+        val serviceId = "initial-service"
+        assertEquals(625,initialTerms.estimatePence(serviceId,2500,null))
+        fun rule(scope:String,mode:String,value:Int) =
+            JSONObject().put("scope",scope).put("mode",mode).put("value",value)
+        val overrides = org.json.JSONArray().put(rule("new","percent",50))
+            .put(rule("returning","percent",0))
+        val settings = JSONObject().put("slug",separate).put("action","setDeposit")
+            .put("version",0).put("percent",35).put("rules",overrides)
+        post("manual-payments",settings,403,owner)
+        post("manual-payments",settings,403,buyer)
+        post("manual-payments",settings,200,alternate,discard=true)
+        online = false
+        assertNull(terms())
+        online = true
+        val recoveredTerms = requireNotNull(terms())
+        assertEquals(1L,recoveredTerms.version)
+        assertEquals(35,recoveredTerms.percent)
+        assertEquals(1250,recoveredTerms.estimatePence(serviceId,2500,false))
+        assertEquals(0,recoveredTerms.estimatePence(serviceId,2500,true))
+        assertNull(recoveredTerms.estimatePence(serviceId,2500,null))
+        post("manual-payments",settings,409,alternate)
+        overrides.put(rule("service:"+serviceId,"fixed",700))
+        post("manual-payments",settings.put("version",1),200,alternate)
+        val custom = requireNotNull(terms())
+        assertEquals(2L,custom.version)
+        for (returning in listOf(true,false,null)) {
+            assertEquals(700,custom.estimatePence(serviceId,2500,returning))
+        }
+        policySession = separate to owner
+        assertNull(terms())
+        policySession = separate to buyer
+        assertNull(terms())
+        policySession = slug to owner
+        assertEquals(25,requireNotNull(terms()).percent)
+        policySession = null
+        assertNull(terms())
         token=customer;refresh();assertNull(snapshot)
         token=null;refresh();assertNull(snapshot)
     }
