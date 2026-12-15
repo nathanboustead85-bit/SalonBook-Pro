@@ -33,6 +33,8 @@ const label=(v,max)=>clean(v,max)&&v===v.trim()&&!/[<>\u007f-\u009f\u202a-\u202e
 // 128 x 128 RGB pixels. Eight thumbnails leave room for the existing 200 products.
 const pixels=value=>typeof value==='string'&&value.length===65536&&!/[^A-Za-z0-9+/]/.test(value);
 const sellingPrice=p=>p.salePrice??p.price;
+const productId=id=>typeof id==='string'&&/^[a-z0-9-]{1,40}$/.test(id);
+const productPrice=price=>Number.isSafeInteger(price)&&price>0&&price<=99999999;
 function product(p){
   const sale=p!=null&&Object.hasOwn(p,'salePrice');
   if(sale&&(!Number.isSafeInteger(p.salePrice)||p.salePrice<=0||p.salePrice>=p.price))return false;
@@ -43,8 +45,8 @@ function product(p){
   const categorized=p!=null&&Object.hasOwn(p,'category');
   if(categorized&&(!label(p.category,32)||!p.category))return false;
   return exact(p,['id','name','description','price','stock','visible',...(sale?['salePrice']:[]),...(categorized?['category']:[]),...(picture?['picture']:[]),...(featured?['featured']:[])]) &&
-    typeof p.id==='string' && /^[a-z0-9-]{1,40}$/.test(p.id) && clean(p.name,70) && p.name.trim().length>0 &&
-    clean(p.description,250) && Number.isSafeInteger(p.price) && p.price>0 && p.price<=99999999 &&
+    productId(p.id) && clean(p.name,70) && p.name.trim().length>0 &&
+    clean(p.description,250) && productPrice(p.price) &&
     units(p.stock) && typeof p.visible==='boolean';
 }
 const denied={status:403}, absent={status:404}, invalid={status:400};
@@ -379,9 +381,9 @@ async function access(db,body,actor){
          !/^[a-f0-9-]{36}$/.test(key)||!Array.isArray(items)||!items.length||items.length>20)return invalid;
       const seen=new Set();
       for(const line of items){
-        if(!exact(line,['id','quantity','price'])||typeof line.id!=='string'||seen.has(line.id)||
+        if(!exact(line,['id','quantity','price'])||!productId(line.id)||seen.has(line.id)||
            !Number.isSafeInteger(line.quantity)||line.quantity<1||line.quantity>99||
-           !Number.isSafeInteger(line.price))return invalid;
+           !productPrice(line.price))return invalid;
         seen.add(line.id);
       }
       const id=createHash('sha256').update(JSON.stringify([actor.uid,key])).digest('hex');
@@ -397,7 +399,7 @@ async function access(db,body,actor){
            !Array.isArray(prior.lines)||prior.lines.length!==items.length||
            !items.every(({id,quantity,price},i)=>{
              const line=prior.lines[i];
-             return line?.id===id&&line.quantity===quantity&&line.price===price&&price>0&&price<=99999999;
+             return line?.id===id&&line.quantity===quantity&&line.price===price;
            })||prior.total!==items.reduce((sum,line)=>sum+line.quantity*line.price,0))return conflict;
         return receipt(prior);
       }

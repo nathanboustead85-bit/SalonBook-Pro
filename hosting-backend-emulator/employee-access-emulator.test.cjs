@@ -664,6 +664,13 @@ test('customer booking and employee calendar enforce independent identities and 
       await shop(buyer,409,{...basket,items:[item,{...item,id:'hidden'}]});
       await shop(buyer,404,{...basket,slug:second});
       const checkOrder={...basket,action:'checkOrder'};
+      for(const patch of [{id:''},{id:'x/y'},{id:'x'.repeat(41)},{price:0},{price:-1},{price:100000000}]){
+        const items=[{...item,...patch}];
+        await shop(buyer,400,{...checkOrder,items});
+        await shop(buyer,400,{...basket,items});
+      }
+      const boundary={id:'a'.repeat(40),price:99999999,quantity:99};
+      assert.equal((await shop(buyer,200,{...checkOrder,items:[boundary]})).found,false);
       const missingOrder=await shop(buyer,200,checkOrder);
       assert.equal(missingOrder.found,false);
       assert.equal(missingOrder.lookupId,require('node:crypto').createHash('sha256')
