@@ -956,6 +956,7 @@ test('customer booking and employee calendar enforce independent identities and 
           const savedReview=ref.collection('practiceBookingReviews').doc(paidSource);
           const beforeRetry=await savedReview.get();
           assert.equal(beforeRetry.data().deposit,1500);
+          assert.deepEqual(beforeRetry.data().refundAttempts,[]);
           assert.deepEqual(beforeRetry.data().transactions.map(t=>t.amountMinor),[1500]);
           assert.equal(await sendVisit(deposit.reference),'duplicate');
           assert.ok(beforeRetry.updateTime.isEqual((await savedReview.get()).updateTime));
@@ -2228,6 +2229,20 @@ test('Appointment reviews exclude changed bookings and separate tips, refunds an
   const event=(kind,amountMinor)=>({kind,amountMinor,at:1000});
   const history=[event('deposit',1500),event('balance',5000),event('balance',-500),event('tip',300),event('tip',-100)];
   assert.equal(read({transactions:history}).matched,1);
+  const completed=(kind,amountMinor)=>({kind,amountMinor,status:'succeeded',requestedAt:999,resolvedAt:1000});
+  const tip=completed('tip',100),balance=completed('balance',500);
+  const retry={...balance,status:'failed',requestedAt:990,resolvedAt:995};
+  const pending={...balance,status:'pending',resolvedAt:null,requestedAt:1001};
+  const trace=(refundAttempts,review=true)=>read({transactions:history,refundAttempts,review});
+  // Independent components may complete in a different order.
+  assert.equal(trace([tip,retry,balance]).matched,1);
+  assert.equal(trace([tip,balance,pending]).matched,1);
+  assert.equal(trace([tip,balance,pending],false).matched,0);
+  for(const attempts of [null,[],[tip],[tip,tip],[tip,retry],[tip,balance,pending,pending],
+    [tip,{...balance,kind:'deposit'}],[tip,{...balance,resolvedAt:1001}],
+    [tip,balance,{...retry,amountMinor:4600}],[tip,balance,{...pending,resolvedAt:1002}]]){
+    assert.equal(trace(attempts).invalid,1);
+  }
   const detail=read({transactions:history});
   assert.deepEqual([detail.depositRefunds,detail.balanceRefunds,detail.tipRefunds],[0,500,100]);
   assert.equal(detail.netService,6000);

@@ -371,16 +371,21 @@ function productMargins(inPeriod,byOrder){
 
 // Legacy statements may predate attempt tracking. When supplied, each successful
 // attempt must account for exactly one refund and no failed attempt can add cash.
-function refundAttemptsMatch(statement){
+function refundAttemptsMatch(statement,allowPending=false){
   if(!Object.hasOwn(statement,'refundAttempts'))return true;
   const {refundAttempts,refundHistory,refundedMinor,paidMinor}=statement;
   if(!Array.isArray(refundAttempts)||!Array.isArray(refundHistory))return false;
   const timestamp=n=>Number.isSafeInteger(n)&&n>0&&n<=8640000000000000;
   let index=0,total=0;
-  for(const attempt of refundAttempts){
-    if(!attempt||!['succeeded','failed','canceled'].includes(attempt.status)||
-       !timestamp(attempt.requestedAt)||!timestamp(attempt.resolvedAt)||attempt.requestedAt>attempt.resolvedAt||
+  for(const [position,attempt] of refundAttempts.entries()){
+    if(!attempt||!timestamp(attempt.requestedAt)||
        !Number.isSafeInteger(attempt.amountMinor)||attempt.amountMinor<=0||attempt.amountMinor>paidMinor-total)return false;
+    if(attempt.status==='pending'){
+      return allowPending&&position===refundAttempts.length-1&&attempt.resolvedAt===null&&
+        index===refundHistory.length&&total===refundedMinor;
+    }
+    if(!['succeeded','failed','canceled'].includes(attempt.status)||
+       !timestamp(attempt.resolvedAt)||attempt.requestedAt>attempt.resolvedAt)return false;
     if(attempt.status!=='succeeded')continue;
     const event=refundHistory[index++];
     if(!event||event.at!==attempt.resolvedAt||event.amountMinor!==attempt.amountMinor)return false;
@@ -499,7 +504,7 @@ module.exports.appointmentPayments=appointmentPayments;
 
  // Older snapshots have no history field. An explicit history must reconcile by component.
 function historyMatches(r){
-  if(r.transactions===undefined)return true;
+  if(r.transactions===undefined)return !Object.hasOwn(r,'refundAttempts');
   if(!Array.isArray(r.transactions))return false;
   const paid={deposit:0,balance:0,tip:0};
   const refunded={deposit:0,balance:0,tip:0};
@@ -513,6 +518,15 @@ function historyMatches(r){
     }else{
       refunded[kind]-=amountMinor;
       if(refunded[kind]>paid[kind])return false;
+    }
+  }
+  if(Object.hasOwn(r,'refundAttempts')){
+    if(!Array.isArray(r.refundAttempts)||r.refundAttempts.some(a=>!a||typeof a.kind!=='string'||!Object.hasOwn(paid,a.kind)))return false;
+    for(const kind of Object.keys(paid)){
+      const refundAttempts=r.refundAttempts.filter(a=>a.kind===kind);
+      const refundHistory=r.transactions.filter(t=>t.kind===kind&&t.amountMinor<0)
+        .map(t=>({at:t.at,amountMinor:-t.amountMinor}));
+      if(!refundAttemptsMatch({paidMinor:paid[kind],refundedMinor:refunded[kind],refundAttempts,refundHistory},r.review===true))return false;
     }
   }
   return paid.deposit===r.deposit&&paid.balance===r.balance&&

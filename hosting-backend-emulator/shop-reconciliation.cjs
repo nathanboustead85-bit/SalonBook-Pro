@@ -122,15 +122,18 @@ async function reviewAppointment(db,auth,simulation,token,slug,id,inspectOnly=fa
     const previous=(await tx.get(ref)).data();
     const snapshot={
       source:result.source,version:doc.updateTime,checkedAt:Date.now(),simulation:true,
-      transactions:result.transactions,appointmentFeeMinor:result.appointmentFeeMinor,
+      transactions:result.transactions,refundAttempts:result.refundAttempts,appointmentFeeMinor:result.appointmentFeeMinor,
       total:result.totalMinor,deposit:deposit.paidMinor,balance:balance.paidMinor,
       refunds:result.serviceRefundMinor,tips:result.tipNetMinor,tipStatus:tip.status,outstanding:result.outstandingMinor,
       review:result.reviewRequired||[deposit,balance,tip].some(p=>p.pendingRefundMinor>0||['failed','pending'].includes(p.status))
     };
     // Firestore can return map keys in a different order on replay.
     const historyKey=list=>JSON.stringify((list??[]).map(t=>[t.kind,t.amountMinor,t.at]));
+    const attemptKey=list=>Array.isArray(list)?JSON.stringify(list.map(a=>
+      [a?.kind,a?.amountMinor,a?.status,a?.requestedAt,a?.resolvedAt])):null;
     if(!previous||!doc.updateTime.isEqual(previous.version)||
-       Object.keys(snapshot).some(k=>!['checkedAt','version'].includes(k)&&(k==='transactions'?historyKey(snapshot[k])!==historyKey(previous[k]):snapshot[k]!==previous[k])))
+       Object.keys(snapshot).some(k=>!['checkedAt','version'].includes(k)&&(k==='transactions'?historyKey(snapshot[k])!==historyKey(previous[k]):
+         k==='refundAttempts'?attemptKey(snapshot[k])!==attemptKey(previous[k]):snapshot[k]!==previous[k])))
       tx.set(ref,snapshot);
     return result;
   });
