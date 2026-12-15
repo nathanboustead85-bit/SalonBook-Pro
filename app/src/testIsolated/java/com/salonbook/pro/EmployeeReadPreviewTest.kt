@@ -90,6 +90,11 @@ class EmployeeReadPreviewTest {
         assertEquals(5,reads)
     }
 
+    private fun appointment(id: String) = JSONObject().put("id",id)
+        .put("date","2032-02-29").put("start","09:00").put("end","09:45")
+        .put("service","Styling").put("staff","Practice professional")
+        .put("revision",0).put("status","confirmed")
+
     @Test fun onboardedCalendarRejectsOtherBusinessesAndOverlappingResponses() {
         val slug = "test-"+"a".repeat(32)
         val other = "test-"+"b".repeat(32)
@@ -98,7 +103,7 @@ class EmployeeReadPreviewTest {
         var mode = "older"
         fun response(business: String, id: String) = JSONObject()
             .put("slug",business).put("synthetic",true).put("acceptingBookings",false)
-            .put("appointments",org.json.JSONArray().put(JSONObject().put("id",id)))
+            .put("appointments",org.json.JSONArray().put(appointment(id)))
         lateinit var reader: OnboardedCalendarReader
         fun refresh() = reader.refresh({shown=null},{shown=it})
         reader = OnboardedCalendarReader(slug,{token},{true}) {
@@ -112,7 +117,7 @@ class EmployeeReadPreviewTest {
                 }
                 "foreign" -> response(other,"synthetic-other")
                 "duplicate" -> response(slug,"synthetic-one").apply {
-                    getJSONArray("appointments").put(JSONObject().put("id","synthetic-one"))
+                    getJSONArray("appointments").put(appointment("synthetic-one"))
                 }
                 "switch" -> { token = "second"; response(slug,"synthetic-first") }
                 else -> response(slug,"synthetic-new")
@@ -128,5 +133,36 @@ class EmployeeReadPreviewTest {
             refresh()
             assertNull(shown)
         }
+    }
+
+    @Test fun onboardedCalendarRejectsPartialAndPrivateRowsBeforeRendering() {
+        val slug = "test-"+"a".repeat(32)
+        var payload = JSONObject()
+        var shown: JSONObject? = null
+        val reader = OnboardedCalendarReader(slug,{"owner"},{true}) { payload }
+        fun response() = JSONObject().put("slug",slug).put("synthetic",true).put("acceptingBookings",false)
+            .put("appointments",org.json.JSONArray().put(appointment("synthetic-first")))
+        fun refresh() = reader.refresh({shown=null},{shown=it})
+        for ((key,value) in listOf("status" to "pending","revision" to -1,"revision" to "0",
+                "date" to "2031-02-29","start" to "9:00","end" to "09:00","end" to "24:01",
+                "staff" to " ","service" to JSONObject.NULL,"email" to "private@example.test",
+                "owner" to "other","notes" to "private","batch" to "internal")) {
+            payload = response()
+            refresh()
+            assertNotNull(shown)
+            payload.getJSONArray("appointments").put(appointment("synthetic-second").put(key,value))
+            refresh()
+            assertNull(key,shown)
+        }
+        payload = response().put("customers",org.json.JSONArray())
+        refresh()
+        assertNull(shown)
+        payload = response()
+        payload.getJSONArray("appointments").getJSONObject(0).apply {
+            put("status","cancelled")
+            put("revision",2)
+        }
+        refresh()
+        assertNotNull(shown)
     }
 }
