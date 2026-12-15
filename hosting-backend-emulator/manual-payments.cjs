@@ -1,6 +1,7 @@
 'use strict';
 const {createHash}=require('node:crypto');
 const {entitlement}=require('../commercial/subscription-entitlements.cjs');
+const ledgerReadLimit=500;
 const expenseCategories=['Rent','Utilities','Payroll','Marketing','Software','Fees','Other'];
 const methods=['existing','stripe','square','sumup','paypal','worldpay','other','cash','bank'];
 const hash=value=>createHash('sha256').update(value).digest('hex');
@@ -144,8 +145,8 @@ async function manual(db,actor,body){
     const compact=action==='reconciliationSummary';
     const collections=['appointments','practiceOrders'];
     if(!compact)collections.push('manualReceipts');
-    const snapshotsRead=await Promise.all(collections.map(name=>tx.get(business.collection(name).limit(501))));
-    if(snapshotsRead.some(s=>s.size>500))return {status:503};
+    const snapshotsRead=await Promise.all(collections.map(name=>tx.get(business.collection(name).limit(ledgerReadLimit+1))));
+    if(snapshotsRead.some(s=>s.size>ledgerReadLimit))return {status:503};
     const [appointments,orders,entries]=snapshotsRead;
     let activity,customerVisits,reportDay;
     if(['attendance','report','loyalty','redeem','setRewards'].includes(action)){
@@ -230,6 +231,11 @@ async function manual(db,actor,body){
     const rows=new Map(entries.docs.map(doc=>[doc.id,doc.data()]));
     if(action!=='read'){
       const old=rows.get(source),sale=available.get(source);
+      // Never write a 501st source that would make subsequent reads unavailable.
+      // An existing source can still be voided or corrected at capacity.
+      if(!old&&rows.size>=ledgerReadLimit)return conflict;
+      if(old&&(old.source!==source||typeof old.active!=='boolean'||!Number.isSafeInteger(old.version)||
+        old.version<1||old.version>=Number.MAX_SAFE_INTEGER))return conflict;
       if((old?.version??0)!==version)return conflict;
       if(action==='record'&&(!sale||old?.active||sale.amount!==null&&amount!==sale.amount))return conflict;
       if(action==='void'&&!old?.active)return conflict;

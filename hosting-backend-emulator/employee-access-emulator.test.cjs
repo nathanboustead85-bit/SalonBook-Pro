@@ -2093,6 +2093,61 @@ test('Expense categories compare equal periods without voids or duplicate profit
   assert.equal(read('2026-12-02','2026-12-02').expenseCategories[0].share,null);
 });
 
+test('manual receipt capacity preserves corrections and rejects damaged versions',async t=>{
+  // Exercise the actual transaction callback with private synthetic snapshots only.
+  assert.equal(process.env.GCLOUD_PROJECT,'demo-boustio-backend');
+  assert.equal(process.env.FIRESTORE_EMULATOR_HOST,'127.0.0.1:8080');
+  const previous=process.env.FUNCTIONS_EMULATOR;
+  process.env.FUNCTIONS_EMULATOR='true';
+  t.after(()=>{if(previous===undefined)delete process.env.FUNCTIONS_EMULATOR;else process.env.FUNCTIONS_EMULATOR=previous;});
+  const {manual}=require('./manual-payments.cjs');
+  const {startTrial}=require('../commercial/subscription-lifecycle.cjs');
+  const hash=s=>require('node:crypto').createHash('sha256').update(s).digest('hex');
+  const uid='receipt-owner',slug='test-'+hash(uid).slice(0,32);
+  const actor={uid,firebase:{sign_in_provider:'password'}};
+  const source=hash(slug+':order:first'),other=hash(slug+':order:second');
+  const receipts=new Map(Array.from({length:499},(_,i)=>{
+    const source=hash('receipt-'+i);
+    return [source,{source,version:2,active:false}];
+  }));
+  const orders=new Map(['first','second'].map(id=>[id,{status:'fulfilled',total:2500}]));
+  const audit=[];
+  const ref=id=>({id,doc:ref,collection:ref,limit:()=>id});
+  const db={collection:ref,runTransaction:fn=>fn({
+    getAll:()=>[{data:()=>({syntheticOwner:uid,business:{slug,acceptingBookings:false}})},
+      {data:()=>startTrial(null,slug,Date.now()-1000)}],
+    get:name=>{
+      const rows={manualReceipts:receipts,practiceOrders:orders,appointments:new Map()}[name];
+      return {size:rows.size,docs:[...rows].map(([id,row])=>({id,data:()=>row}))};
+    },
+    create:(ref,row)=>audit.push(row),set:(ref,row)=>receipts.set(ref.id,row)
+  })};
+  const record={slug,action:'record',source,version:0,method:'cash',amount:2500};
+  const send=patch=>manual(db,actor,{...record,...patch});
+  assert.equal((await send({})).status,200);
+  assert.equal((await send({source:other})).status,409);
+  assert.equal(receipts.size,500);
+  const undo=version=>manual(db,actor,{slug,action:'void',source,version,reason:'wrong_method'});
+  const original=receipts.get(source);
+  for(const version of [null,0,Number.MAX_SAFE_INTEGER]){
+    receipts.set(source,{...original,version});
+    assert.equal((await undo(version??0)).status,409);
+  }
+  for(const patch of [{source:other},{active:'yes'}]){
+    receipts.set(source,{...original,...patch});
+    assert.equal((await undo(1)).status,409);
+  }
+  assert.equal(audit.length,1);
+  receipts.set(source,original);
+  assert.equal((await undo(1)).status,200);
+  assert.equal((await undo(1)).status,409);
+  const corrected=await send({version:2,method:'bank'});
+  assert.equal(corrected.body.total,2500);
+  assert.deepEqual(corrected.body.byMethod,{bank:2500});
+  assert.deepEqual(audit.map(x=>x.version),[1,2,3]);
+  assert.equal(receipts.has(other),false);
+});
+
 test('monthly expenses, VAT assumptions and net estimates keep missing data distinct from zero',()=>{
   const {report}=require('./financial-report.cjs');
   const orders=[{status:'fulfilled',resolvedAt:Date.parse('2026-12-01T12:00Z'),total:12000,source:'a',
