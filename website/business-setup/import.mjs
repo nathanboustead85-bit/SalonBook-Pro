@@ -418,3 +418,20 @@ export function scheduleIssues(rows,services){
   })
   return issues
 }
+
+// A later appointment batch is advisory only. It cannot carry approval or recovery state.
+export function availabilityIssues(reply,slug,count){
+  check(Number.isInteger(count)&&count>=1&&count<=150)
+  check(reply&&Object.keys(reply).length===3&&reply.slug===slug&&reply.synthetic===true&&
+    Array.isArray(reply.issues)&&reply.issues.length<=count)
+  const seen=new Set()
+  for(const entry of reply.issues){
+    check(entry&&Object.keys(entry).every(key=>['row','issue','related'].includes(key)))
+    const {row,issue,related}=entry
+    check(Number.isInteger(row)&&row>=2&&row<=count+1&&!seen.has(row))
+    check(typeof issue==='string'&&issue.trim().length>0)
+    if(Object.hasOwn(entry,'related'))check(Number.isInteger(related)&&related>=2&&related<row)
+    seen.add(row)
+  }
+  return reply.issues
+}

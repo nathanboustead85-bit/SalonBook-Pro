@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {catalogue,scheduleIssues,mapped,parse,readiness,inspectContacts,contactStage} from '../website/business-setup/import.mjs'
+import {availabilityIssues,catalogue,scheduleIssues,mapped,parse,readiness,inspectContacts,contactStage} from '../website/business-setup/import.mjs'
 
 const services=[{name:'Cut',durationMinutes:45}]
 const first={name:'Practice Client',email:'test@example.test',phone:'07700900000',
@@ -135,4 +135,20 @@ test('written English month names require a matching day or month first choice',
     await assert.rejects(read(value,format),{importField:'date format',record:1})
   for(const value of ['29 Feb 2030','31 Apr 2030','10 Xyz 2030','1 Jan 30','3 Jan 2030 12:34'])
     await assert.rejects(read(value,'dmy'),{importField:'date',record:1})
+})
+
+test('later appointment batches cannot supply approval state or unverifiable corrections',()=>{
+  const slug='synthetic-business'
+  const reply={slug,synthetic:true,issues:[]}
+  const issue={row:3,related:2,issue:'Duplicate appointment'}
+  const read=(data,count=2)=>availabilityIssues(data,slug,count)
+  assert.deepEqual(read(reply),[])
+  assert.deepEqual(read({...reply,issues:[issue]}),[issue])
+  for(const data of [null,{...reply,token:'unexpected'},{...reply,approved:true},
+    {...reply,slug:'other'},{...reply,synthetic:'true'},{...reply,issues:null},
+    {...reply,issues:[issue,issue]}])assert.throws(()=>read(data))
+  for(const value of [null,{...issue,row:4},{...issue,row:'3'},{...issue,related:1},
+    {...issue,related:3},{...issue,issue:' '},{...issue,notes:'private'}])
+    assert.throws(()=>read({...reply,issues:[value]}))
+  for(const size of [0,151,2.5])assert.throws(()=>read(reply,size))
 })

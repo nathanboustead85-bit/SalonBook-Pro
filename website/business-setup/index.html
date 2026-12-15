@@ -2679,9 +2679,7 @@ async function sendImport(approve,recover=false,all=false){
             if(!response.ok)throw Error();
             const check=await response.json();
             if(seq!==importGeneration)return;
-            if(check.slug!==slug||check.synthetic!==true||!Array.isArray(check.issues))throw Error();
-            for(const issue of check.issues){
-              if(!Number.isInteger(issue.row)||issue.row<2||issue.row>part.length+1)throw Error();
+            for(const issue of parser.availabilityIssues(check,slug,part.length)){
               issues.push(correction(issue,offset));
             }
           }
