@@ -87,11 +87,32 @@ function activePreview(expiresAt,now){
 }
 // No file content is stored in the recovery index. Require an exact mapped batch match.
 // A completed import writes the approval time and the exact reviewed totals atomically.
+function validSummary(summary,slug){
+  if(!summary||summary.slug!==slug)return false;
+  const has=key=>Object.hasOwn(summary,key);
+  if(has('issues')&&(!Array.isArray(summary.issues)||summary.issues.length))return false;
+  const count=(n,max)=>Number.isSafeInteger(n)&&n>=0&&n<=max;
+  const only=keys=>Object.keys(summary).every(key=>keys.includes(key));
+  if(has('staff')||has('services')){
+    return only(['slug','issues','services','staff'])&&count(summary.staff,100)&&summary.staff>0&&
+      count(summary.services,100);
+  }
+  if(!only(['slug','issues','synthetic','customers','appointments','skipped'])||
+     (has('synthetic')&&summary.synthetic!==true)||!count(summary.customers,400)||
+     (has('appointments')&&!count(summary.appointments,150))||
+     !(summary.customers>0||summary.appointments>0))return false;
+  if(!has('skipped'))return true;
+  const skipped=summary.skipped;
+  return Array.isArray(skipped)&&skipped.length<400&&new Set(skipped).size===skipped.length&&
+    skipped.every(n=>Number.isSafeInteger(n)&&n>=2&&n<=401);
+}
 function replayApproval(row,slug,recovered=false){
+  // The preview is returned to the browser even when there is no approval record.
+  if(!validSummary(row.summary,slug))return conflict;
   if(!Object.hasOwn(row,'approvedAt')&&!Object.hasOwn(row,'result'))return null;
   const {summary,result,approvedAt}=row;
-  if(!Number.isSafeInteger(approvedAt)||approvedAt<=0||!summary||!result||
-     result.approved!==true||summary.slug!==slug||Object.hasOwn(summary,'approved')||
+  if(!Number.isSafeInteger(approvedAt)||approvedAt<=0||!result||
+     result.approved!==true||
      digest(result)!==digest({...summary,approved:true}))return conflict;
   return ok(recovered?{...result,recovered:true}:result);
 }

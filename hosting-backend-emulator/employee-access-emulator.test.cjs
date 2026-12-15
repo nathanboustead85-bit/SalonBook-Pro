@@ -2322,3 +2322,25 @@ test('approval recovery rejects changed counts, foreign receipts and incomplete 
     assert.deepEqual((await check({})).body,{synthetic:true,...result,recovered:true});
   }
 });
+
+test('import previews cannot impersonate receipts or return unexpected fields',async()=>{
+  const {restore}=require('./import-management.cjs');
+  const session='01234567-89ab-4def-abcd-123456789012',now=1800000000000;
+  const business={id:'test',collection:name=>({doc:id=>({name,id})})};
+  async function read(summary,approved){
+    const row={uid:'owner',digest:'batch',summary,expiresAt:now+60000};
+    if(approved)Object.assign(row,{approvedAt:now-1,result:{...summary,approved:true}});
+    return restore({get:async ref=>({data:()=>ref.name==='importRecovery'?{session}:row})},
+      business,'owner','batch',now);
+  }
+  for(const counts of [{services:0,staff:1},{customers:0,appointments:1,synthetic:true,skipped:[2]}]){
+    const summary={slug:'test',issues:[],...counts};
+    for(const approved of [false,true]){
+      assert.equal((await read(summary,approved)).status,200);
+      for(const patch of [{approved:true},{slug:'other'},{synthetic:false},{token:'other'},
+        {rows:['private']},{issues:[{row:2}]},{staff:0},{customers:-1},{skipped:[2,2]}]){
+        assert.deepEqual(await read({...summary,...patch},approved),{status:409});
+      }
+    }
+  }
+});
