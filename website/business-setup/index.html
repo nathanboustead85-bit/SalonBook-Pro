@@ -114,6 +114,14 @@ main button:disabled{color:#465f5e;background:#e2eeec}
 #comparison{margin:16px 0;padding:16px;background:#f4faf9;border:1px solid #cbe4e1;border-radius:14px}
 #comparison .change{display:grid;grid-template-columns:1fr auto;gap:3px 12px;border-bottom:1px solid #d5e7e5;padding:10px 0}
 #comparison small{grid-column:1/-1;font-size:14px;color:#395b60}
+#profitTrend{margin:20px 0;padding:14px;background:white;border:1px solid #cbe4e1;border-radius:12px;overflow-wrap:anywhere}
+#profitTrend h4{margin:0 0 6px;color:#075b56}
+#profitTrend .profitPair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 12px;padding:14px 0;border-top:1px solid #d5e7e5;margin-top:12px}
+#profitTrend .profitPair:last-child{padding-bottom:0}
+#profitTrend strong{display:block;font-size:18px;font-variant-numeric:tabular-nums;color:#006c65}
+#profitTrend .prior strong{color:#485f70}
+#profitTrend .delta{grid-column:1/-1;color:#075b56;font-weight:600}
+@media(max-width:420px){#profitTrend .profitPair{grid-template-columns:1fr}#profitTrend strong{font-size:16px}}
 #comparison .trend{margin-top:14px}
 #shopTrend{background:#f3fbfa;border:1px solid #cbe4e1;border-radius:14px;padding:14px;margin:12px 0}
 #shopTrend .series{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:12px}
@@ -1803,6 +1811,23 @@ function renderReport(data){
         add(item,'b',label);
         add(item,'strong',signed(value)+pounds(value));
         rows.push([label,gbp(value)]);
+      }
+    }
+    if(c.profitTrend?.length){
+      const panel=add(section,'div','');
+      panel.id='profitTrend';
+      add(panel,'h4','Profit before VAT');
+      add(panel,'small','Income less product costs and operating expenses. Missing product costs leave that period unavailable.');
+      rows.push([],['Profit from','To','Before VAT GBP','Previous from','Previous to','Previous before VAT GBP','Profit change GBP']);
+      for(const t of c.profitTrend){
+        const pair=add(panel,'div','','profitPair');
+        for(const [start,end,value,cls] of [[t.from,t.to,t.amount,'current'],[t.priorFrom,t.priorTo,t.prior,'prior']]){
+          const block=add(pair,'div','',cls);
+          add(block,'small',(cls==='current'?'Current · ':'Previous · ')+range(start,end));
+          add(block,'strong',pounds(value));
+        }
+        add(pair,'small',t.difference==null?'Change unavailable':'Change '+signed(t.difference)+pounds(t.difference),'delta');
+        rows.push([t.from,t.to,gbp(t.amount),t.priorFrom,t.priorTo,gbp(t.prior),gbp(t.difference)]);
       }
     }
     if(c.expenseTrend?.length){

@@ -2519,3 +2519,29 @@ test('simultaneous history requests require distinct users and scoped private re
     }));
   }
 });
+
+test('profit trends reconcile UK days, prior losses, missing costs and overhead-only dates',()=>{
+  const {report}=require('./financial-report.cjs');
+  const order={source:'one',total:1500,status:'fulfilled',resolvedAt:Date.parse('2026-03-29T23:30Z'),
+    lines:[{id:'care',price:750,quantity:2}],costs:{p_care:200}};
+  const entries=[{source:'one',active:true,kind:'shop',at:order.resolvedAt,amount:1500},
+    {source:'visit',active:true,kind:'appointment',at:order.resolvedAt,amount:1000,attribution:{cost:200}}];
+  const expenses=[{day:'2026-03-28',amount:600},{day:'2026-03-31',amount:300},
+    {day:'2026-03-30',amount:1234,voided:true}];
+  const run=()=>report([order],entries,'2026-03-30','2026-03-31',expenses);
+  const current=run(),series=current.comparison.profitTrend;
+  assert.deepEqual(series.map(r=>[r.from,r.priorFrom,r.amount,r.prior,r.difference]),[
+    ['2026-03-30','2026-03-28',2100,-600,2700],['2026-03-31','2026-03-29',-300,0,-300]]);
+  assert.equal(series.reduce((n,r)=>n+r.amount,0),current.summary.beforeVat);
+  assert.equal(series.reduce((n,r)=>n+r.difference,0),current.comparison.profitDrivers.beforeVat);
+  delete order.costs;
+  const incomplete=run().comparison.profitTrend;
+  assert.equal(incomplete[0].amount,null);
+  assert.equal(incomplete[0].difference,null);
+  assert.equal(incomplete[1].amount,-300);
+  const grouped=report([order],entries,'2026-03-30','2026-04-14',expenses).comparison.profitTrend;
+  assert.equal(grouped.length,8);
+  assert.equal(grouped[0].amount,null);
+  assert.equal(grouped[1].amount,0);
+  assert.equal(grouped.at(-1).to,'2026-04-14');
+});

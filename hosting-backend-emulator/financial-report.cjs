@@ -18,7 +18,11 @@ function validRange(from,to){
   return (from===''||date(from))&&(to===''||date(to))&&(!from||!to||from<=to);
 }
 // Sales follow fulfilment, cash records follow entry. Never add shop receipts to order sales.
-function period(orders,entries,from,to,expenses=[],vat='unknown'){
+function period(orders,entries,from,to,expenses=[],vat='unknown',dailyProfit){
+  function contribute(day,value){
+    if(!dailyProfit||dailyProfit.get(day)===null)return;
+    dailyProfit.set(day,value===null?null:(dailyProfit.get(day)??0)+value);
+  }
   if(!['unknown','none','0','5','20'].includes(vat))throw Error('Invalid VAT assumption');
   const months=new Map();
   function month(day){
@@ -30,6 +34,7 @@ function period(orders,entries,from,to,expenses=[],vat='unknown'){
   function income(day,n){
     const m=month(day);
     m.income+=n;
+    contribute(day,n);
     if(vat==='unknown')m.output=null;
     else if(vat!=='none')m.output+=Math.round(n*Number(vat)/(100+Number(vat)));
   }
@@ -80,9 +85,10 @@ function period(orders,entries,from,to,expenses=[],vat='unknown'){
       p.sales+=line.price*line.quantity;
       const cost=order.costs?.['p_'+line.id];
       if(Number.isSafeInteger(cost)&&cost>=0){
+        contribute(day,-cost*line.quantity);
         p.cost+=cost*line.quantity;
         if(month(day).cost!==null)month(day).cost+=cost*line.quantity;
-      }else{p.missing+=line.quantity;month(day).cost=null;}
+      }else{contribute(day,null);p.missing+=line.quantity;month(day).cost=null;}
       products.set(line.id,p);
     }
   }
@@ -90,6 +96,7 @@ function period(orders,entries,from,to,expenses=[],vat='unknown'){
   const overheads=expenses.filter(e=>!e.voided&&inside(e.day)).sort((a,b)=>b.day.localeCompare(a.day));
   for(const e of overheads){
     const m=month(e.day);
+    contribute(e.day,-e.amount);
     m.expenses+=e.amount;
     if(vat==='none')continue;
     if(e.input===null||vat==='unknown')m.input=null;
@@ -145,7 +152,8 @@ function expenseCategories(current,previous){
 // UK transaction dates have already been assigned by period(). Use UTC only
 // to count calendar days so clock changes never shorten or extend a window.
 function report(orders,entries,from,to,expenses=[],vat='unknown'){
-  const calculate=(start,end)=>period(orders,entries,start,end,expenses,vat);
+  const dailyProfit=from&&to?new Map():null;
+  const calculate=(start,end)=>period(orders,entries,start,end,expenses,vat,dailyProfit);
   const current=calculate(from,to);
   current.expenseCategories=expenseCategories(current);
   if(!from||!to)return current;
@@ -192,6 +200,19 @@ function report(orders,entries,from,to,expenses=[],vat='unknown'){
     row.difference=row.amount-row.prior;
     row.percent=roundedPercent(row.difference,row.prior);
   }
+  // The two periods are disjoint. Keep missing costs local to the affected bucket.
+  const profitTrend=trend.map(({from,to,priorFrom,priorTo})=>({
+    from,to,priorFrom,priorTo,amount:0,prior:0
+  }));
+  for(const [date,value] of dailyProfit){
+    const offset=(Date.parse(date)-start)/day;
+    const key=offset<0?'prior':'amount';
+    const bucket=profitTrend[Math.floor((offset<0?offset+length:offset)/step)];
+    if(bucket[key]!==null)bucket[key]=value===null?null:bucket[key]+value;
+  }
+  for(const row of profitTrend){
+    row.difference=row.amount===null||row.prior===null?null:row.amount-row.prior;
+  }
   // Changes are signed contributions to pre-VAT profit. Missing costs stay unknown.
   const now=current.summary,then=previous.summary;
   const profitDrivers={
@@ -200,7 +221,7 @@ function report(orders,entries,from,to,expenses=[],vat='unknown'){
     expenses:then.expenses-now.expenses,
     beforeVat:now.beforeVat===null||then.beforeVat===null?null:now.beforeVat-then.beforeVat
   };
-  return {...current,comparison:{expenseTrend,profitDrivers,from:previous.from,to:previous.to,changes,trend,previousPerformance:previous.performance}};
+  return {...current,comparison:{expenseTrend,profitTrend,profitDrivers,from:previous.from,to:previous.to,changes,trend,previousPerformance:previous.performance}};
 }
 // Inputs are scoped to one business. Return counts and amounts only.
 function customerInsights(visits,entries,orders,report,today){
