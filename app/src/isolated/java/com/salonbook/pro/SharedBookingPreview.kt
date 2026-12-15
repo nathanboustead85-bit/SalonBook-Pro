@@ -38,14 +38,22 @@ internal class SharedBookingPreview(
         }
         val (status, raw) = try {
             transport(route, before.second, payload)
-        } catch (_: java.io.IOException) {
-            // The server may have committed before the transport failed.
+        } catch (failure: Exception) {
+            // A malformed length or broken stream can follow a successful server commit.
+            if (failure !is java.io.IOException && failure !is IllegalStateException &&
+                failure !is IllegalArgumentException) throw failure
             error("Change unconfirmed. Refresh the calendar before retrying.")
         }
         check(connected() && currentSession() == before) { "Session or connection changed; reconcile before retrying" }
         check(status == 200 || status == 201) { "Change not confirmed; refresh calendar" }
-        val receipt = JSONObject(raw)
-        check(receipt.get("synthetic") == true && receipt.get("acceptingBookings") == false)
+        val receipt = try {
+            singleReply(raw)
+        } catch (_: Exception) {
+            error("Change unconfirmed. Refresh the calendar before retrying.")
+        }
+        check(receipt.opt("synthetic") == true && receipt.opt("acceptingBookings") == false) {
+            "Change unconfirmed. Refresh the calendar before retrying."
+        }
         if (route == "business-booking") {
             check(receipt.length() == 3) { "Unexpected booking fields. Refresh the calendar." }
             val id = receipt.opt("id")

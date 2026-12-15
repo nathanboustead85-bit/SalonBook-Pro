@@ -275,6 +275,40 @@ class SharedBookingPreviewTest {
         }
     }
 
+    @Test fun truncatedTransportRequiresRefreshEvenWithACompleteJsonPrefix() {
+        val http=SharedBookingHttp()
+        val bytes="""{"synthetic":true,"acceptingBookings":false,"id":"synthetic-test"}""".toByteArray()
+        for (length in listOf("invalid",(bytes.size+2).toString())) {
+            var sent=0
+            val client=SharedBookingPreview({"kody-blends" to "test"},{true}) { _,_,_ ->
+                sent++
+                201 to http.readReceipt(bytes.inputStream(),length)
+            }
+            val failure=assertThrows(IllegalStateException::class.java) { client.submit("business-booking",body()) }
+            assertTrue(failure.message.orEmpty().contains("Refresh the calendar"))
+            assertEquals(1,sent)
+        }
+    }
+
+    @Test fun malformedSuccessRequiresReconciliationAndNeverResubmits() {
+        val valid="""{"synthetic":true,"acceptingBookings":false,"id":"synthetic-test"}"""
+        for (reply in listOf(valid+valid,valid+" private",valid+"\u0000private","{","[]","{}","private","")) {
+            var sent=0
+            val client=SharedBookingPreview({"kody-blends" to "test"},{true}) { _,_,_ ->
+                sent++
+                200 to reply
+            }
+            val error=assertThrows(IllegalStateException::class.java) {
+                client.submit("business-booking",body().put("key","test"))
+            }
+            assertEquals(1,sent)
+            assertTrue(error.message.orEmpty().contains("Refresh the calendar"))
+            assertFalse(error.message.orEmpty().contains("private"))
+        }
+        val client=SharedBookingPreview({"kody-blends" to "test"},{true}) { _,_,_ -> 201 to " \n"+valid+"\r\n" }
+        assertEquals("synthetic-test",client.submit("business-booking",body()).getString("id"))
+    }
+
     @Test fun interruptedSubmissionRequiresReconciliationWithoutReplaying() {
         for (route in listOf("business-booking","business-manage")) {
             var sent = 0

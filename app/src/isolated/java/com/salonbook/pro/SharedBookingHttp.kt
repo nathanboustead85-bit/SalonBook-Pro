@@ -5,6 +5,15 @@ import java.net.URL
 import java.net.URLEncoder
 import org.json.JSONObject
 
+// A valid JSON prefix followed by another payload is not a confirmed response.
+internal fun singleReply(raw: String): JSONObject {
+    check(raw.none { it < ' ' && it !in "\r\n\t" })
+    val input = org.json.JSONTokener(raw)
+    val result = input.nextValue()
+    check(result is JSONObject && input.nextClean() == '\u0000')
+    return result
+}
+
 // JVM integration harness only; no production host or Android permission changes.
 internal class SharedBookingHttp {
     private fun request(path: String, token: String, body: String? = null): Pair<Int,String> {
@@ -62,7 +71,7 @@ internal class SharedBookingHttp {
         val query = JSONObject().put("slug",slug).put("action","reconciliationSummary").put("from",from).put("to",to)
         val (status,raw) = request("manual-payments",token,query.toString())
         check(status==200)
-        return JSONObject(raw)
+        return singleReply(raw)
     }
 
     internal fun expenseSummary(slug:String, token:String, from:String, to:String): JSONObject {
@@ -70,7 +79,7 @@ internal class SharedBookingHttp {
         val query = JSONObject().put("slug",slug).put("action","expenseSummary").put("from",from).put("to",to)
         val (status,raw) = request("manual-payments",token,query.toString())
         check(status==200)
-        return JSONObject(raw)
+        return singleReply(raw)
     }
 
     internal fun manualRecords(slug: String, token: String): JSONObject {
@@ -78,7 +87,7 @@ internal class SharedBookingHttp {
         val query = JSONObject().put("slug",slug).put("action","read")
         val (status,raw) = request("manual-payments",token,query.toString())
         check(status == 200)
-        return JSONObject(raw)
+        return singleReply(raw)
     }
 
     internal fun ownerDeposits(slug: String, token: String): JSONObject {
@@ -86,7 +95,7 @@ internal class SharedBookingHttp {
         val query = JSONObject().put("slug",slug).put("action","depositPolicy")
         val (status,raw) = request("manual-payments",token,query.toString())
         check(status == 200)
-        return JSONObject(raw)
+        return singleReply(raw)
     }
 
     internal fun ownerShop(slug: String, token: String): JSONObject {
@@ -94,20 +103,20 @@ internal class SharedBookingHttp {
         val (status,raw) = request("business-shop",token,
             JSONObject().put("slug",slug).put("action","inventory").toString())
         check(status == 200)
-        return JSONObject(raw)
+        return singleReply(raw)
     }
 
     fun ownerCalendar(token: String): JSONObject {
         val (status,raw) = request("business-setup?calendar=1",token)
         check(status == 200)
-        return JSONObject(raw)
+        return singleReply(raw)
     }
     fun calendar(slug: String, date: String, token: String): JSONObject {
         require(slug in setOf("kody-blends","demo-boustio"))
         require(java.time.LocalDate.parse(date).toString() == date)
         val (status,raw) = request("business-calendar?slug="+URLEncoder.encode(slug,"UTF-8")+"&date="+date,token)
         check(status == 200)
-        return parseCalendar(JSONObject(raw),slug,date)
+        return parseCalendar(singleReply(raw),slug,date)
     }
 
     internal fun parseCalendar(data: JSONObject, slug: String, date: String): JSONObject {
@@ -125,7 +134,7 @@ internal class SharedBookingHttp {
     private fun directoryRead(path: String, token: String): JSONObject {
         val (status,raw) = request(path,token)
         check(status == 200)
-        return JSONObject(raw)
+        return singleReply(raw)
     }
 
     internal fun customerPages(slug: String, search: String?, active: () -> Boolean,
@@ -218,7 +227,7 @@ internal class SharedBookingHttp {
     fun paymentPreference(token: String): String? {
         val (status,raw) = request("business-setup",token)
         check(status == 200)
-        return parsePreference(JSONObject(raw))
+        return parsePreference(singleReply(raw))
     }
 
     internal fun parsePreference(response: JSONObject): String? {
