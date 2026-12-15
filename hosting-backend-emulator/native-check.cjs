@@ -171,7 +171,8 @@ const {getAuth}=require('firebase-admin/auth');
  const separate=await setup({action:'complete',service:'Styling',duration:45,hours:['09:00','17:00']},alternate);
  assert.match(separate.setup.slug,/^test-[a-f0-9]{32}$/);
  assert.notEqual(completed.setup.slug,separate.setup.slug);
- const native=spawnSync('gradle',['--no-daemon',':app:testIsolatedDebugUnitTest','--tests','com.salonbook.pro.OnboardedCalendarRuntimeTest','--rerun-tasks'],{stdio:'inherit',env:{...process.env,BOUSTIO_ONBOARD_OWNER:ownerLogin.idToken,BOUSTIO_ALTERNATE_OWNER:alternate.idToken,BOUSTIO_ALTERNATE_SLUG:separate.setup.slug,BOUSTIO_ONBOARD_CUSTOMER:c.idToken,BOUSTIO_ONBOARD_SLUG:completed.setup.slug,BOUSTIO_TEST_DATE:date}});
+ const shopBuyer=await setupSession('native-shop-buyer@example.test');
+ const native=spawnSync('gradle',['--no-daemon',':app:testIsolatedDebugUnitTest','--tests','com.salonbook.pro.OnboardedCalendarRuntimeTest','--rerun-tasks'],{stdio:'inherit',env:{...process.env,BOUSTIO_SHOP_BUYER:shopBuyer.idToken,BOUSTIO_ONBOARD_OWNER:ownerLogin.idToken,BOUSTIO_ALTERNATE_OWNER:alternate.idToken,BOUSTIO_ALTERNATE_SLUG:separate.setup.slug,BOUSTIO_ONBOARD_CUSTOMER:c.idToken,BOUSTIO_ONBOARD_SLUG:completed.setup.slug,BOUSTIO_TEST_DATE:date}});
  assert.equal(native.status,0);
  // Verify the Android scenario ran even if the Gradle task skipped its test.
  const imported=db.collection('previewBusinesses').doc(separate.setup.slug);
@@ -188,4 +189,16 @@ const {getAuth}=require('firebase-admin/auth');
   assert.equal((await imported.collection(collection).limit(1).get()).empty,true);
  }
  console.log('Verified isolated website import, Android calendar recovery and guarded undo');
+ const orders=await imported.collection('practiceOrders').get();
+ assert.equal(orders.size,1);
+ const order=orders.docs[0].data();
+ assert.equal(order.customer,shopBuyer.localId);
+ assert.equal(order.total,1950);
+ assert.equal(order.status,'cancelled');
+ const inventory=(await imported.collection('privatePreview').doc('shop').get()).data();
+ assert.equal(inventory.revision,4);
+ assert.equal(inventory.products.length,1);
+ assert.equal(inventory.products[0].id,'care');
+ assert.equal(inventory.products[0].stock,4);
+ console.log('Verified Android stock after website sale price, reservation, retry and cancellation');
 })().catch(e=>{console.error(e.message);process.exitCode=1;});

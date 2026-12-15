@@ -103,6 +103,56 @@ class OnboardedCalendarRuntimeTest {
         assertEquals(1,restored.length())
         assertEquals(id,restored.getJSONObject(0).getString("id"))
         assertEquals(2,restored.getJSONObject(0).getInt("revision"))
+        val buyer = requireNotNull(System.getenv("BOUSTIO_SHOP_BUYER"))
+        var shopSession: Pair<String,String>? = separate to alternate
+        var stock: OwnerStock? = null
+        val stockReader = OwnerStockPreview({shopSession},{online})
+        fun inventory(): OwnerStock? {
+            stockReader.refresh({stock=null},{stock=it})
+            return stock
+        }
+        fun action(name:String) = JSONObject().put("slug",separate).put("action",name)
+        fun manage(body:JSONObject) = post("business-shop",body,200,alternate)
+        val initial = requireNotNull(inventory())
+        assertFalse(initial.listed)
+        assertTrue(initial.items.isEmpty())
+        assertEquals(0,initial.revision)
+        val product = JSONObject().put("id","care").put("name","Conditioner").put("description","Shampoo")
+            .put("price",1200).put("salePrice",975).put("visible",true).put("stock",4)
+        manage(action("product").put("revision",0).put("product",product))
+        manage(action("visibility").put("revision",1).put("listed",true))
+        fun verifyStock(revision:Int, available:Int, reserved:Int) {
+            val current = requireNotNull(inventory())
+            assertEquals(separate,current.slug)
+            assertTrue(current.listed)
+            assertEquals(revision,current.revision)
+            val item = current.items.single()
+            assertEquals("care",item.id)
+            assertEquals(975,item.sellingPence)
+            assertEquals(available,item.available)
+            assertEquals(reserved,item.reserved)
+        }
+        verifyStock(2,4,0)
+        val line = JSONObject().put("id","care").put("quantity",2).put("price",975)
+        val cart = action("checkout").put("method","collection").put("key",java.util.UUID.randomUUID().toString())
+            .put("items",org.json.JSONArray().put(line))
+        fun reserve() = post("business-shop",cart,200,buyer)
+        val order = reserve()
+        assertEquals(1950,order.getInt("total"))
+        assertEquals("pending",order.getString("status"))
+        verifyStock(3,2,2)
+        assertEquals(order.getString("id"),reserve().getString("id"))
+        verifyStock(3,2,2)
+        manage(action("resolve").put("revision",stock!!.revision).put("status","cancelled").put("id",order.getString("id")))
+        verifyStock(4,4,0)
+        shopSession = separate to requireNotNull(owner)
+        assertNull(inventory())
+        shopSession = separate to buyer
+        assertNull(inventory())
+        shopSession = slug to owner
+        assertTrue(requireNotNull(inventory()).items.isEmpty())
+        shopSession = null
+        assertNull(inventory())
         token=customer;refresh();assertNull(snapshot)
         token=null;refresh();assertNull(snapshot)
     }
