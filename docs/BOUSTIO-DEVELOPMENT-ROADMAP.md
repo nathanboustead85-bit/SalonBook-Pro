@@ -1057,3 +1057,9 @@ The [sustained job](https://github.com/nathanboustead85-bit/SalonBook-Pro/action
 Opt in to Server-Timing only for successful authenticated history responses in the emulator. Per request, distinguish the complete handler, its Shop work and the remaining elapsed time. The remainder includes client scheduling, queueing, transport and parsing. Do not subtract percentiles. Five focused local tests and the in-memory route exercise passed with fixture timing headers. Next verify emulator header delivery and compare steps. No production capacity claim.
 
 [Offline signing summary 90ed0e8](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/90ed0e82df10c0bd41ae7da8935cb13db7a4a4c3) passed [21 tests](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49580005270/job/152668479594). The protected job was skipped. Dependencies remain unverified and all gates OPEN.
+
+### Android owner deposit estimates in the isolated build
+
+[Shop timing 4de2a76](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/4de2a76ad588d8f89badea43cd77d4ff32304261) passed [backend verification](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49580566779) with 78 backend cases. For 1,000 concurrent synthetic history reads across 20 shops the client p95 was 4,714.53 ms, handler p95 184.48 ms and paired outside-handler p95 4,674.03 ms. Investigate emulator routing separately before drawing capacity conclusions.
+
+Android can now read the authenticated owner's manual deposit settings over loopback. Estimate in pence with service and customer precedence, a fixed cap and half-up rounding. Clear stale data and withhold ambiguous estimates. The booking server still determines the actual deposit. Local JVM suite passed 21 tests. Next verify lost website responses, conflicts, owner isolation and audit records against the emulator. All seven gates remain OPEN.

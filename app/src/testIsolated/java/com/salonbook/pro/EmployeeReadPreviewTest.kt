@@ -270,4 +270,61 @@ class EmployeeReadPreviewTest {
         refresh()
         assertEquals(0,stock!!.items.single().reserved)
     }
+
+    @Test fun ownerDepositEstimatesRespectWebsiteRulesAndClearAmbiguousSessions() {
+        val slug = "test-"+"f".repeat(32)
+        var session: Pair<String,String>? = slug to "owner"
+        var online = true
+        var switched = false
+        val rules = org.json.JSONArray()
+        val data = JSONObject().put("slug",slug).put("synthetic",true).put("percent",25)
+            .put("version",0).put("rules",rules).put("services",org.json.JSONArray()
+                .put(JSONObject().put("id","cut")).put(JSONObject().put("id","colour")))
+        val reader = OwnerDepositPreview({session},{online}) { _,_ ->
+            if (switched) session = slug to "replacement"
+            data
+        }
+        var policy: OwnerDepositPolicy? = null
+        fun refresh() = reader.refresh({policy=null},{policy=it})
+        fun rule(scope:String,mode:String,value:Int) = JSONObject().put("scope",scope)
+            .put("mode",mode).put("value",value)
+        refresh()
+        assertEquals(501,policy!!.estimatePence("cut",2002,null))
+        assertEquals(25000000,policy!!.estimatePence("cut",99999999,true))
+        assertNull(policy!!.estimatePence("missing",2500,true))
+        assertNull(policy!!.estimatePence("cut",0,false))
+        rules.put(rule("default","fixed",700)).put(rule("new","percent",50))
+            .put(rule("service:colour","fixed",3000))
+        refresh()
+        assertEquals(700,policy!!.estimatePence("cut",2500,true))
+        assertEquals(1250,policy!!.estimatePence("cut",2500,false))
+        assertNull(policy!!.estimatePence("cut",2500,null))
+        assertEquals(2500,policy!!.estimatePence("colour",2500,null))
+        rules.put(rule("returning","percent",0))
+        refresh()
+        assertEquals(0,policy!!.estimatePence("cut",2500,true))
+        for (invalid in listOf(rule("new","fixed",200),rule("service:unknown","fixed",10),
+                rule("service:cut","fixed",0),rule("service:cut","percent",101))) {
+            rules.put(4,invalid)
+            refresh()
+            assertNull(policy)
+        }
+        data.put("rules",org.json.JSONArray())
+        for ((key,value) in listOf("percent" to "25","version" to -1,"synthetic" to false,"slug" to "other")) {
+            val old = data.get(key)
+            data.put(key,value)
+            refresh()
+            assertNull(policy)
+            data.put(key,old)
+        }
+        refresh()
+        assertNotNull(policy)
+        online=false
+        refresh()
+        assertNull(policy)
+        online=true
+        switched=true
+        refresh()
+        assertNull(policy)
+    }
 }

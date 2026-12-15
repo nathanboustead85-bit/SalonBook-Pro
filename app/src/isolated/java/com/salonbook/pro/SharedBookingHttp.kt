@@ -57,6 +57,14 @@ internal class SharedBookingHttp {
         require(route in setOf("business-booking","business-manage"))
         return request(route,token,body)
     }
+    internal fun ownerDeposits(slug: String, token: String): JSONObject {
+        require(slug.matches(Regex("test-[a-f0-9]{32}")))
+        val query = JSONObject().put("slug",slug).put("action","depositPolicy")
+        val (status,raw) = request("manual-payments",token,query.toString())
+        check(status == 200)
+        return JSONObject(raw)
+    }
+
     internal fun ownerShop(slug: String, token: String): JSONObject {
         require(slug.matches(Regex("test-[a-f0-9]{32}")))
         val (status,raw) = request("business-shop",token,
