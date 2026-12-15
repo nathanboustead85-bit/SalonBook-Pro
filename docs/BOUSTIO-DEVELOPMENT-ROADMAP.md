@@ -1287,3 +1287,9 @@ The owner calendar, employee calendar and customer history now use the same revi
 [Calendar read alignment](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/6cac637ec3a95fad62c817f43856c7281e405db1) · [backend checks](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49606830540)
 
 An already cancelled visit without a stored counter can legitimately return zero. The Android client previously rejected this reply. Require a successful cancellation acknowledgement with the same business, appointment and zero request revision. A zero reschedule response, missing confirmation or mismatched identifiers remain invalid. The isolated management route rejects a stale nonzero request for that legacy visit. Local results include 14 JVM tests, five history cases and authorised, denied and stale route replays with no stored changes. Next verify hosted recovery and access checks. All seven gates OPEN.
+
+### Android calendar response checks
+
+[Legacy acknowledgement](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/198fcf4ba69a4455de84d3f15f2433c396a2b34d) · [hosted verification](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49607370264). [Appointment counter verification](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49606249413) passed 86 cases including 1,000 synthetic shoppers.
+
+Owner and employee previews share checks for appointment fields, identity, timing, status, revision and duplicate IDs. The staff calendar additionally verifies the requested day and the two catalogue references, and rejects customer data in the calendar response. Owner responses retain the existing narrower field set. All 27 local JVM tests passed. Next verify both Android runtime paths and the pending backend reads. All seven gates OPEN.

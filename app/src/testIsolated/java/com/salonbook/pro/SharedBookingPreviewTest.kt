@@ -134,6 +134,30 @@ class SharedBookingPreviewTest {
         assertTrue(runCatching { read(ByteArray(1048577),null) }.isFailure)
     }
 
+    @Test fun staffCalendarRejectsMixedDatesPrivateFieldsAndInvalidRevisions() {
+        val http=SharedBookingHttp()
+        val date="2027-01-12"
+        val visit=JSONObject().put("id","synthetic-test").put("date",date)
+            .put("start","09:00").put("end","10:00").put("revision",0).put("status","confirmed")
+            .put("staffId","kb-staff-001").put("staff","Test professional")
+            .put("serviceId","kb-service-001").put("service","Styling")
+        val data=body().put("date",date).put("previewOnly",true).put("acceptingBookings",false)
+        fun read(vararg visits:JSONObject):JSONObject {
+            val rows=org.json.JSONArray()
+            visits.forEach { rows.put(it) }
+            return http.parseCalendar(data.put("appointments",rows),"kody-blends",date)
+        }
+        assertEquals(1,read(visit).getJSONArray("appointments").length())
+        assertEquals(0,read().getJSONArray("appointments").length())
+        assertThrows(IllegalStateException::class.java) { read(visit,visit) }
+        for ((field,value) in listOf("email" to "private","owner" to "other","date" to "2027-01-13",
+                "revision" to -1,"revision" to "0","end" to "09:00","serviceId" to "other/path")) {
+            assertTrue(runCatching { read(JSONObject(visit.toString()).put(field,value)) }.isFailure)
+        }
+        data.put("customers",org.json.JSONArray())
+        assertThrows(IllegalStateException::class.java) { read(visit) }
+    }
+
     @Test fun paymentChoicesStaySeparateFromActivationAndMissingSetup() {
         val http = SharedBookingHttp()
         val setup = JSONObject().put("name","Demo Salon")

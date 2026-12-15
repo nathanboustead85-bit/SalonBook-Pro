@@ -107,11 +107,14 @@ internal class SharedBookingHttp {
         require(java.time.LocalDate.parse(date).toString() == date)
         val (status,raw) = request("business-calendar?slug="+URLEncoder.encode(slug,"UTF-8")+"&date="+date,token)
         check(status == 200)
-        return JSONObject(raw).also {
-            check(it.getString("slug")==slug && it.getString("date")==date)
-            check(it.get("previewOnly")==true && it.get("acceptingBookings")==false)
-            it.getJSONArray("appointments")
-        }
+        return parseCalendar(JSONObject(raw),slug,date)
+    }
+
+    internal fun parseCalendar(data: JSONObject, slug: String, date: String): JSONObject {
+        check(data.length()==5 && data.get("slug")==slug && data.get("date")==date)
+        check(data.get("previewOnly")==true && data.get("acceptingBookings")==false)
+        CalendarRows.validate(data,date)
+        return data
     }
     fun customers(slug: String, token: String): JSONObject {
         require(slug in setOf("kody-blends","demo-boustio"))
@@ -144,5 +147,47 @@ internal class SharedBookingHttp {
             "later","existing","stripe","square","sumup","paypal","worldpay","other","cash","bank"
         ))
         return preference
+    }
+}
+
+internal object CalendarRows {
+    private val time = Regex("(?:[01][0-9]|2[0-3]):[0-5][0-9]")
+    private val identifier = Regex("synthetic-[a-zA-Z0-9-]{1,80}")
+
+    // The calendar contract excludes contact details, notes and import metadata.
+    private fun checkedId(row: JSONObject, expectedDate: String?): String {
+        if (expectedDate == null) {
+            check(row.length() == 8)
+        } else {
+            check(row.length() == 10 && row.get("date") == expectedDate)
+            for (field in listOf("staffId","serviceId")) {
+                val ref = row.get(field)
+                check(ref is String && ref.matches(Regex("[a-zA-Z0-9-]{1,80}")))
+            }
+        }
+        val id = row.get("id")
+        val date = row.get("date")
+        val start = row.get("start")
+        val end = row.get("end")
+        val revision = row.get("revision")
+        check(id is String && identifier.matches(id))
+        check(date is String && date.length == 10 && java.time.LocalDate.parse(date).toString() == date)
+        check(start is String && end is String && time.matches(start) && time.matches(end) && start < end)
+        check(revision is Int && revision >= 0)
+        check(row.get("status") == "confirmed" || row.get("status") == "cancelled")
+        for (key in listOf("staff","service")) {
+            val label = row.get(key)
+            check(label is String && label.isNotBlank() && label.length <= 80)
+        }
+        return id
+    }
+
+    fun validate(data: JSONObject, expectedDate: String?) {
+        val rows = data.getJSONArray("appointments")
+        check(rows.length() <= 500)
+        val ids = mutableSetOf<String>()
+        for (i in 0 until rows.length()) {
+            check(ids.add(checkedId(rows.getJSONObject(i),expectedDate)))
+        }
     }
 }
