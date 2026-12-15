@@ -205,11 +205,18 @@ function engine({businessId,owner,account,customer,billingSecret,connectSecret,c
     check(sum===order.total);
     return hash(businessId+':order:'+order.id);
   }
+  // Return quantities are indexed by line. Preserve order, excluding display labels.
+  const basketDigest=order=>hash(JSON.stringify(order.lines.map(({id,quantity,price})=>[id,quantity,price])));
   function prepareShop(actor,order){
     authorise(actor,'PAYMENTS_CREATE');
     const id=shopSource(order);
     check(order.status==='pending');
-    return prepare(actor,{businessId,id,kind:'shop',amountMinor:order.total});
+    const digest=basketDigest(order);
+    const previous=jobs.get('connect:'+id);
+    check(!previous||previous.basketDigest===digest);
+    const request=prepare(actor,{businessId,id,kind:'shop',amountMinor:order.total});
+    if(!previous)jobs.get('connect:'+id).basketDigest=digest;
+    return request;
   }
   function settlement(job){
     const value=job?.settlement;
@@ -221,6 +228,8 @@ function engine({businessId,owner,account,customer,billingSecret,connectSecret,c
     const source=shopSource(order);
     const job=jobs.get('connect:'+source);
     check(!job||job.kind==='shop');
+    // Legacy amount-only fixtures have no line evidence. Keep amount exceptions visible.
+    if(job?.basketDigest&&job.amountMinor===order.total)check(job.basketDigest===basketDigest(order));
     const paid=job&&['paid','refunded','partially_refunded'].includes(job.status)?job.amountMinor:0;
     const refunded=job?.refunded??0;
     const review=job&&job.amountMinor!==order.total?'amount_mismatch':

@@ -791,3 +791,31 @@ test('Premium checkout cannot replay an expired trial or falsely confirm cancell
   }
   app.prepare(owner,{...snapshot,id:'renewal',kind:'invoice'});
 });
+
+test('Shop retries and reconciliation reject substituted lines at the same total after restart',t=>{
+  const {open,deliver}=diskFixture(t);
+  const app=open(true);
+  const order={id:'7'.repeat(64),businessId:'A',status:'pending',total:2499,
+    lines:[{id:'care',price:833,quantity:2},{id:'mask',price:833,quantity:1}]};
+  const request=app.prepareShop(owner,order);
+  const {source}=app.reconcileShop(owner,order);
+  const recovered=open();
+  const changed=[
+    [{id:'other',price:833,quantity:2},order.lines[1]],
+    [{id:'care',price:1666,quantity:1},order.lines[1]],
+    order.lines.slice().reverse()
+  ];
+  for(const lines of changed)assert.throws(()=>recovered.prepareShop(owner,{...order,lines}));
+  const renamed=order.lines.map(line=>({...line,name:'Display label'}));
+  assert.deepEqual(recovered.prepareShop(owner,{...order,lines:renamed}),request);
+  assert.equal(recovered.report(owner,'connect').history.length,1);
+  recovered.bind(owner,source,'pi_shop');
+  const event=notification('evt_line_check');
+  event.data.object.metadata.reference=source;
+  assert.equal(deliver(recovered,event),'paid');
+  const reader=open();
+  for(const lines of changed)assert.throws(()=>reader.reconcileShop(owner,{...order,lines}));
+  assert.equal(reader.reconcileShop(owner,{...order,status:'fulfilled'}).review,'paid');
+  assert.equal(reader.report(owner,'connect').paidMinor,2499);
+  assert.equal(JSON.stringify(reader.report(owner,'connect')).includes('mask'),false);
+});

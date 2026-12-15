@@ -592,7 +592,9 @@ test('customer booking and employee calendar enforce independent identities and 
         assert.equal(initial.review,'unmatched');
         assert.equal(initial.orderMinor,3600);
         const actor={uid:owner.uid,businessId:slug,active:true};
-        sim.prepare(actor,{businessId:slug,id:initial.source,kind:'shop',amountMinor:initial.orderMinor});
+        const orderRef=ref.collection('practiceOrders').doc(receipt.id);
+        const {lines,total,status}= (await orderRef.get()).data();
+        sim.prepareShop(actor,{businessId:slug,id:receipt.id,status,total,lines});
         sim.bind(actor,initial.source,'pi_order');
         function signed(id,type,patch){
           const t=Math.floor(Date.now()/1000);
@@ -607,6 +609,10 @@ test('customer booking and employee calendar enforce independent identities and 
         const matched=await read();
         assert.equal(matched.feeMinor,74);
         assert.equal(matched.netSettlementMinor,3526);
+        await orderRef.update({lines:lines.map(line=>({...line,id:'substituted'}))});
+        await assert.rejects(read(),/Rejected simulation/);
+        await orderRef.update({lines});
+        assert.deepEqual(await read(),matched);
         assert.equal(JSON.stringify(matched).includes(winner.uid),false);
         assert.equal((await ref.collection('practiceOrders').doc(receipt.id).get()).data().status,'pending');
       }
