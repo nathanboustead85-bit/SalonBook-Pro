@@ -1140,3 +1140,32 @@ test('Premium automatic renewal rejects incompatible collection evidence before 
   }
   assert.equal(app.report(owner,'billing').collections.recoveredMinor,2499);
 });
+
+test('Premium recovery rejects contradictory payment timelines without consuming the event',()=>{
+  const {app,send}=fixture();
+  app.billing(owner,'subscribe');
+  app.prepare(owner,{...snapshot,kind:'invoice'});
+  const separate=app.report(owner,'connect');
+  for(const paid of [false,true]){
+    const transitions={finalized_at:1799999800,paid_at:paid?1799999900:null,voided_at:null};
+    const invoice={id:snapshot.id,customer:'cus_A',currency:'gbp',amount_due:2499,
+      amount_paid:paid?2499:0,paid,status_transitions:transitions,
+      next_payment_attempt:paid?null:1800001000};
+    const post=patch=>send('billing',{id:paid?'evt_paid':'evt_failed',
+      type:paid?'invoice.paid':'invoice.payment_failed',data:{object:{...invoice,...patch}}});
+    const before=app.report(owner,'billing');
+    for(const patch of [{status_transitions:{...transitions,voided_at:1799999850}},
+      {status_transitions:{...transitions,paid_at:paid?null:1799999900}},
+      {status_transitions:{...transitions,paid_at:1799999700}},
+      {status_transitions:{...transitions,finalized_at:'1799999800'}},
+      {status_transitions:[]},{status_transitions:null},
+      {next_payment_attempt:1799999700},{next_payment_attempt:paid?1800001000:-1}]){
+      assert.throws(()=>post(patch),/Rejected simulation/);
+      assert.deepEqual(app.report(owner,'billing'),before);
+    }
+    assert.equal(post({}),paid?'paid':'failed');
+    assert.equal(post({}),'duplicate');
+    assert.deepEqual(app.report(owner,'connect'),separate);
+  }
+  assert.equal(app.report(owner,'billing').collections.recoveredMinor,2499);
+});

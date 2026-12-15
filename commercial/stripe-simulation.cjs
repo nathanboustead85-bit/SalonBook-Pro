@@ -351,6 +351,18 @@ function engine({businessId,owner,account,customer,billingSecret,connectSecret,c
       if(Object.hasOwn(obj,'attempted'))check(obj.attempted===true);
       if(Object.hasOwn(obj,'amount_overpaid'))check(obj.amount_overpaid===0);
       if(Object.hasOwn(obj,'attempt_count'))check(Number.isSafeInteger(obj.attempt_count)&&obj.attempt_count>0);
+      // Older fixtures omit transition details. If supplied, they must agree
+      // with an open retry or a completed collection before consuming the event.
+      const timestamp=value=>Number.isSafeInteger(value)&&value>0;
+      if(obj.next_payment_attempt!=null)check(status==='failed'&&timestamp(obj.next_payment_attempt));
+      if(Object.hasOwn(obj,'status_transitions')){
+        const times=obj.status_transitions;
+        check(times&&typeof times==='object'&&!Array.isArray(times));
+        check(times.voided_at==null&&timestamp(times.finalized_at));
+        if(status==='paid')check(timestamp(times.paid_at)&&times.paid_at>=times.finalized_at);
+        else check(times.paid_at==null);
+        if(obj.next_payment_attempt!=null)check(obj.next_payment_attempt>=times.finalized_at);
+      }
       if(status==='paid')check(obj.paid===true&&obj.amount_paid===job.amountMinor);
       // Partial invoice receipts need separate reconciliation outside this fixture.
       else check(obj.paid===false&&(!Object.hasOwn(obj,'amount_paid')||obj.amount_paid===0));
