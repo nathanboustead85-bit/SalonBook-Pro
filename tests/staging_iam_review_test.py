@@ -1,4 +1,5 @@
 import copy
+import io
 import json
 from pathlib import Path
 import unittest
@@ -458,3 +459,42 @@ class Review(unittest.TestCase):
             with self.subTest(stamp=stamp):
                 self.assertFalse(observed({}, stamp))
         self.assertTrue(observed({}, "2026-12-15T08:50:00.321+01:00"))
+
+    def test_private_window_is_aggregate_only_and_never_proves_absence(self):
+        start, end = "2026-12-15T07:40:33Z", "2026-12-17T07:40:33Z"
+        target = "projects/-/serviceAccounts/" + review.WRITER
+        event = [start, review.ADMIN, target, 0]
+        def run(rows, until=end):
+            args = ["review", "--summarise-window", start, until]
+            with patch("sys.argv", args), patch("sys.stdin", io.StringIO(json.dumps(rows))), \
+                    patch("builtins.print") as output, patch.object(review, "client") as client, \
+                    patch.object(review.subprocess, "check_output") as cli:
+                code = review.main()
+                client.assert_not_called()
+                cli.assert_not_called()
+                raw = output.call_args.args[0]
+                self.assertNotIn("@", raw)
+                self.assertNotIn("private", raw)
+                result = json.loads(raw)
+                self.assertEqual(result["dependencies"], "UNVERIFIED")
+                self.assertFalse(result["activationApproved"])
+                return code, result
+
+        code, summary = run([event, event, [end, review.ADMIN, target, 7],
+                             [start, review.WRITER, target, 0]])
+        self.assertEqual(code, 0)
+        self.assertEqual(summary["successfulPairs"], 2)
+        self.assertEqual(summary["adminCallerPairs"], 1)
+        self.assertEqual(summary["failedRows"], 1)
+        self.assertEqual(run([])[1]["coverage"], "NO_VISIBLE_EVENTS")
+        self.assertEqual(run([event] * 1001)[1]["coverage"], "TRUNCATED")
+        for rows in [[["private"]], [[start, "private@example.test", target, 0]],
+                     [[start, review.ADMIN, target, False]], {}, [[end.replace("17T","18T"), review.ADMIN, target, 0]]]:
+            self.assertEqual(run(rows)[0], 1)
+        self.assertEqual(run([event], "2026-12-18T07:40:34Z")[0], 1)
+        self.assertEqual(run([event], start)[0], 1)
+        self.assertEqual(run([event], "2026-12-18T07:40:33Z")[0], 0)
+        self.assertEqual(run([[end[:-1]+".000000001Z", review.ADMIN, target, 0]])[0], 1)
+        self.assertEqual(run([[start, review.ADMIN, target, 7]])[0], 1)
+        self.assertEqual(run([event]*1001)[0], 1)
+        self.assertEqual(run([])[0], 1)

@@ -402,11 +402,67 @@ def signing_observed(report):
         return False
 
 
+def summarise_window(start, end):
+    # Input is one private boustio72.py snapshot, never a union of overlapping reports.
+    # It lacks delegation and original authorisation detail, so is only a count.
+    result = {"case": "10480510", "coverage": "UNVERIFIED", "dependencies": "UNVERIFIED",
+              "activationApproved": False}
+    try:
+        def parse(value):
+            if not isinstance(value, str) or not LOG_TIMESTAMP.fullmatch(value):
+                raise ValueError
+            return dt.datetime.fromisoformat(value.replace("Z", "+00:00"))
+
+        lower, upper = parse(start), parse(end)
+        if not all(len(s) == 20 and s.endswith("Z") for s in (start, end)):
+            raise ValueError
+        if not dt.timedelta(0) < upper - lower <= dt.timedelta(hours=72):
+            raise ValueError
+        raw = sys.stdin.read(2097153)
+        if len(raw) > 2097152:
+            raise ValueError
+        rows = json.loads(raw)
+        if not isinstance(rows, list) or len(rows) > 1001:
+            raise ValueError
+        pairs, failed = set(), 0
+        for row in rows:
+            if not isinstance(row, list) or len(row) != 4:
+                raise ValueError
+            stamp, caller, target, code = row
+            at = parse(stamp)
+            # The Cloud Shell helper uses an inclusive end. Python truncates
+            # fractional seconds beyond six digits, so check the last digits too.
+            if not lower <= at <= upper or (at == upper and re.search(r"\.[0-9]*[1-9]", stamp)):
+                raise ValueError
+            pair = (identity(caller), identity(target))
+            if "UNRESOLVED" in pair or type(code) is not int or not 0 <= code <= 16:
+                raise ValueError
+            if code:
+                failed += 1
+            else:
+                pairs.add(pair)
+        coverage = "TRUNCATED" if len(rows) == 1001 else "VISIBLE_ROWS_ONLY" if rows else "NO_VISIBLE_EVENTS"
+        result.update(coverage=coverage, rows=len(rows), failedRows=failed, successfulPairs=len(pairs),
+                      adminCallerPairs=sum(caller == ADMIN for caller, _ in pairs),
+                      start=start, end=end)
+    except (ValueError, TypeError, OverflowError, OSError, RecursionError):
+        print(json.dumps(result))
+        return 1
+    print(json.dumps(result))
+    return 0 if coverage == "VISIBLE_ROWS_ONLY" and pairs else 1
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--recent-condition-change", action="store_true")
     parser.add_argument("--calendar", action="store_true")
+    parser.add_argument("--summarise-window", nargs=2, metavar=("START_UTC", "END_UTC"),
+                        help="Offline counts from one private report on stdin. No cloud access.")
     args = parser.parse_args()
+    if args.summarise_window:
+        if args.calendar or args.recent_condition_change:
+            parser.error("Offline summary cannot be combined with cloud checks")
+        return summarise_window(*args.summarise_window)
     token = os.environ.pop("REVIEWER_TOKEN", "")
     if not token and not os.environ.get("GITHUB_ACTIONS"):
         try:

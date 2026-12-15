@@ -1037,3 +1037,15 @@ Exercise all 1,000 synthetic accounts in ten consecutive waves of 100. Each wave
 Following the [ten-wave change c485e2a](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/c485e2a33ddaf326a20177488320f0e0f52a4689), add increasingly large bursts of 200, 500 and 1,000 reads before the existing post-load isolation checks. Each step drains and validates every result before advancing. Failure output records aggregate counts only. The local in-memory route fixture completed all 1,700 reads and 40 subsequent checks. A lost response in the 500 group prevented the 1,000 group in a focused test. These results do not establish emulator or production capacity. Next check the [sustained run](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49578880292) and the new burst measurements.
 
 The profit report revision passed [responsive](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49578540448) and [hosting browser](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49578540310) workflows. All seven gates OPEN.
+
+### Case 10480510 • offline audit window counts
+
+From a trusted checkout, use one private Cloud Shell snapshot with its matching START_BOUND_UTC and QUERY_END_UTC. Keep the snapshot outside the repository. Substitute the exact two UTC timestamps and private file path locally.
+
+```sh
+python3 security/staging_iam_review.py --summarise-window "$START_BOUND_UTC" "$QUERY_END_UTC" < "$PRIVATE_SNAPSHOT"
+```
+
+This mode exits before any authentication or network calls. It accepts an inclusive interval up to 72 hours. It deduplicates successful caller and target pairs without printing identities. Do not combine overlapping snapshots. An exit code of zero means the input contained usable counts only. Empty, malformed, failed-only and truncated reports return a nonzero code. The projected rows cannot establish delegation, log delivery completeness, or dependency absence. Keep dependencies UNVERIFIED and all seven gates OPEN. No change to the running Cloud Shell helper or restoration schedule. All 21 offline tests passed.
+
+[Profit backend](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49578540364/job/152663224813) passed 75 emulator tests. [Ramp ea66739](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/ea66739ec05d241c366b60f48d27344bc0482cf4) is under [emulator verification](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49579514248). Next check burst and sustained measurements.
