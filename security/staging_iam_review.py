@@ -233,7 +233,9 @@ def audit(post, start, end):
              "orderBy": "timestamp desc", "filter":
              f'timestamp >= "{start}" AND timestamp < "{end}" AND '
              'protoPayload.serviceName="iamcredentials.googleapis.com" AND '
-             'protoPayload.methodName="SignBlob"'}
+             f'logName="projects/{PROJECT}/logs/cloudaudit.googleapis.com%2Fdata_access" AND '
+             '(protoPayload.methodName="SignBlob" OR '
+             'protoPayload.methodName="google.iam.credentials.v1.IAMCredentials.SignBlob")'}
     report = {"from": start, "until": end, "admin": ADMIN, "events": [],
               "coverage": "UNVERIFIED", "dependencyReview": "REQUIRED"}
     seen = set()
@@ -258,15 +260,18 @@ def audit(post, start, end):
                                   or field(d, "principalSubject"))
                          for d in chain if isinstance(d, dict)] if isinstance(chain, list) else []
             status = field(payload, "status")
-            result = field(status, "code") if status else 0
+            result = status.get("code", 0) if isinstance(status, dict) else (
+                0 if "status" not in payload else None)
             stamp = field(entry, "timestamp")
             report["events"].append({
                 "timestamp": stamp if isinstance(stamp, str) and re.fullmatch(r"[0-9TZ:.+-]+", stamp) else None,
+                "signingMethod": payload.get("serviceName") == "iamcredentials.googleapis.com"
+                and payload.get("methodName") in ("SignBlob", "google.iam.credentials.v1.IAMCredentials.SignBlob"),
                 "caller": caller, "target": target, "delegates": delegates,
                 "adminCaller": caller == ADMIN, "adminDelegate": ADMIN in delegates,
                 "adminTarget": target == ADMIN, "statusCode": result if type(result) is int else None})
         token = page.get("nextPageToken")
-        if not token:
+        if "nextPageToken" not in page or token == "":
             report["coverage"] = "VISIBLE_PAGES_ONLY" if report["events"] else "NO_VISIBLE_EVENTS"
             break
         if not isinstance(token, str) or token in seen:
@@ -274,6 +279,27 @@ def audit(post, start, end):
         seen.add(token)
         query["pageToken"] = token
     return report
+
+
+def signing_observed(report):
+    # A failed attempt is useful evidence but cannot demonstrate a working dependency.
+    if report["coverage"] != "VISIBLE_PAGES_ONLY":
+        return False
+    try:
+        start, end = (dt.datetime.fromisoformat(report[k].replace("Z", "+00:00"))
+                      for k in ("from", "until"))
+        observed = False
+        for event in report["events"]:
+            stamp = dt.datetime.fromisoformat(event["timestamp"].replace("Z", "+00:00"))
+            if (not start <= stamp < end or not event["signingMethod"]
+                    or event["statusCode"] is None or not 0 <= event["statusCode"] <= 16
+                    or "UNRESOLVED" in (event["caller"], event["target"], *event["delegates"])):
+                return False
+            if event["statusCode"] == 0 and (event["adminCaller"] or event["adminDelegate"]):
+                observed = True
+        return observed
+    except (TypeError, ValueError, AttributeError, KeyError):
+        return False
 
 
 def main():
@@ -317,11 +343,7 @@ def main():
                  and all(scope["denyReview"] == "NONE_LISTED" for scope in scopes)
                  and all(scope["writerBinding"] == "NONE_DIRECT" for scope in scopes[1:])
                  and len(last) == 12 and all(r["outcome"] == "MATCH" for r in last)
-                 and signing["coverage"] == "VISIBLE_PAGES_ONLY"
-                 and any(e["adminCaller"] or e["adminDelegate"] for e in signing["events"])
-                 and all(e["timestamp"] and e["statusCode"] is not None
-                         and "UNRESOLVED" not in (e["caller"], e["target"])
-                         for e in signing["events"])) else 1
+                 and signing_observed(signing)) else 1
 
 
 if __name__ == "__main__":

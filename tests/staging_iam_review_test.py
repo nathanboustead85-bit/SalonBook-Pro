@@ -93,6 +93,35 @@ class Review(unittest.TestCase):
         self.assertEqual(event["target"], review.WRITER)
         self.assertEqual(event["statusCode"], 7)
 
+    def test_signing_evidence_requires_successful_admin_call(self):
+        event = {"timestamp": "2026-12-15T07:50:00.123456789Z", "protoPayload": {
+            "serviceName": "iamcredentials.googleapis.com",
+            "methodName": "google.iam.credentials.v1.IAMCredentials.SignBlob",
+            "authenticationInfo": {"principalEmail": review.ADMIN},
+            "resourceName": "projects/-/serviceAccounts/" + review.WRITER}}
+
+        def collect(entry, **extra):
+            def logs(url, query):
+                self.assertIn('protoPayload.methodName="google.iam.credentials.v1.IAMCredentials.SignBlob"', query["filter"])
+                self.assertIn('cloudaudit.googleapis.com%2Fdata_access', query["filter"])
+                return 200, dict(entries=[entry], **extra)
+            return review.audit(logs, "2026-12-15T07:40:33Z", "2026-12-15T08:00:00Z")
+
+        self.assertTrue(review.signing_observed(collect(event)))
+        event["protoPayload"]["methodName"] = "SignBlob"
+        self.assertTrue(review.signing_observed(collect(event)))
+        for status in ({"code": 7}, {"code": False}, {"code": "0"}, None, []):
+            bad = copy.deepcopy(event)
+            bad["protoPayload"]["status"] = status
+            self.assertFalse(review.signing_observed(collect(bad)))
+        for stamp in ("2026-02-31T07:40:33Z", "2026-12-15T08:00:00Z", "2026-12-15T07:40:32Z"):
+            self.assertFalse(review.signing_observed(collect(dict(event, timestamp=stamp))))
+        self.assertFalse(review.signing_observed(collect(event, nextPageToken=0)))
+        for key in ("methodName", "serviceName"):
+            bad = copy.deepcopy(event)
+            bad["protoPayload"][key] = "unrelated"
+            self.assertFalse(review.signing_observed(collect(bad)))
+
     def test_blind_spots(self):
         for status, page in ((403, {}), (200, {}), (200, {"nextPageToken": "loop"})):
             report = review.audit(lambda *_: (status, page), "start", "end")

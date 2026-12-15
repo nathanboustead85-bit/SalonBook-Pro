@@ -375,3 +375,9 @@ Combined practice payment totals require valid integer pennies from each active 
 ### Expense changes across categories
 
 The practice owner report and CSV show category increases, category decreases as negative amounts, and the net change in gross spending against the previous period. The summary includes new and discontinued spending. Both sets of category totals must match their respective expense totals in pennies. Incomplete comparisons leave CSV amounts blank.
+
+### 15 December 2026 · Firebase signing evidence and execution priorities
+
+The local case 10480510 collector tests cover both SignBlob method names, failed calls, invalid times, incomplete pages and redaction. All 11 passed locally. [Owner evidence and rollback timing](firebase-case-10480510.md) remain separate from synthetic tests. Signing delivery and runtime isolation remain unverified. Do not change permissions or close launch gates.
+
+Continue with website to Android integration, Smart Import, individual subscriber shops, Stripe sandbox readiness, recovery and isolated 1,000-user capacity testing. Verify each branch revision in Actions, retain the workflow links and record blocked dependencies separately. The 24 January 2027 target does not authorise launch.
