@@ -265,6 +265,16 @@ const {getAuth}=require('firebase-admin/auth');
  const visitsAfterReview=await reviewBusiness.collection('appointments').get();
  assert.equal(visitsAfterReview.size,1);
  assert.equal(visitsAfterReview.docs[0].data().status,'cancelled');
+ const onboardedVisit=visitsAfterReview.docs[0];
+ assert.equal(onboardedVisit.id,'synthetic-native-onboard');
+ assert.equal(onboardedVisit.data().owner,c.localId);
+ assert.equal(onboardedVisit.data().date,date);
+ assert.equal(onboardedVisit.data().start,'10:00');
+ assert.equal(onboardedVisit.data().end,'10:30');
+ assert.equal(onboardedVisit.data().revision,2);
+ const dayGuard=await reviewBusiness.collection('bookingLocks').doc('initial-staff_'+date).get();
+ assert.equal(dayGuard.data().revision,3);
+ console.log('Onboarded calendar recovered lost create, reschedule and cancellation replies with three day changes');
  for(const business of [reviewBusiness,imported]){
   for(const kind of ['practiceBookingReviews','practiceSettlements']){
    assert.equal((await business.collection(kind).limit(1).get()).empty,true);
