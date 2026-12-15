@@ -34,7 +34,15 @@ const {getAuth}=require('firebase-admin/auth');
  assert.equal(policy.disabledEntry().status,503);
  console.log('Verified emulator identities and disabled staging policy preflight passed');
  const monday=new Date();monday.setUTCDate(monday.getUTCDate()+14+(8-monday.getUTCDay())%7);
- const result=spawnSync('gradle',['--no-daemon',':app:testIsolatedDebugUnitTest','--tests','com.salonbook.pro.SharedBookingRuntimeTest','--rerun-tasks'],{stdio:'inherit',env:{...process.env,BOUSTIO_SHARED_RUNTIME:'1',BOUSTIO_TEST_BUSINESS_TOKEN:b.idToken,BOUSTIO_TEST_CUSTOMER_TOKEN:c.idToken,BOUSTIO_TEST_CUSTOMER_UID:c.localId,BOUSTIO_TEST_DATE:monday.toISOString().slice(0,10)}});
+ // Separate password sessions for the isolated website-to-Android setup check.
+ async function setupSession(email){
+  await sign('signUp',{email,password});
+  return sign('signInWithPassword',{email,password});
+ }
+ const setupOwner=await setupSession('setup-owner@example.test');
+ const setupOther=await setupSession('setup-other@example.test');
+ assert.notEqual(setupOwner.localId,setupOther.localId);
+ const result=spawnSync('gradle',['--no-daemon',':app:testIsolatedDebugUnitTest','--tests','com.salonbook.pro.SharedBookingRuntimeTest','--rerun-tasks'],{stdio:'inherit',env:{...process.env,BOUSTIO_SHARED_RUNTIME:'1',BOUSTIO_SETUP_OWNER_TOKEN:setupOwner.idToken,BOUSTIO_SETUP_OTHER_TOKEN:setupOther.idToken,BOUSTIO_TEST_BUSINESS_TOKEN:b.idToken,BOUSTIO_TEST_CUSTOMER_TOKEN:c.idToken,BOUSTIO_TEST_CUSTOMER_UID:c.localId,BOUSTIO_TEST_DATE:monday.toISOString().slice(0,10)}});
  assert.equal(result.status,0);
  // Check the stored state independently of both calendar projections.
  const nativeVisits=db.collection('previewBusinesses').doc('kody-blends').collection('appointments');

@@ -87,4 +87,26 @@ class SharedBookingPreviewTest {
         assertTrue(runCatching { read(broken,null) }.isFailure)
         assertTrue(runCatching { read(ByteArray(1048577),null) }.isFailure)
     }
+
+    @Test fun paymentChoicesStaySeparateFromActivationAndMissingSetup() {
+        val http = SharedBookingHttp()
+        val setup = JSONObject().put("name","Demo Salon")
+        val response = JSONObject().put("synthetic",true).put("acceptingBookings",false)
+        assertTrue(runCatching { http.parsePreference(response) }.isFailure)
+        assertNull(http.parsePreference(response.put("setup",JSONObject.NULL)))
+        assertEquals("later",http.parsePreference(response.put("setup",setup)))
+        for (choice in listOf("later","existing","stripe","square","sumup","paypal","worldpay","other","cash","bank")) {
+            setup.put("paymentPreference",choice)
+            assertEquals(choice,http.parsePreference(response))
+        }
+        for (choice in listOf(JSONObject.NULL,1,true,"","Stripe","live")) {
+            setup.put("paymentPreference",choice)
+            assertTrue(runCatching { http.parsePreference(response) }.isFailure)
+        }
+        setup.put("paymentPreference","stripe")
+        for ((key,value) in listOf("synthetic" to false,"acceptingBookings" to true,"synthetic" to "true")) {
+            val unsafe = JSONObject(response.toString()).put(key,value)
+            assertTrue(runCatching { http.parsePreference(unsafe) }.isFailure)
+        }
+    }
 }

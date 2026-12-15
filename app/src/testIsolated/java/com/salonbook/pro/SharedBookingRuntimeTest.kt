@@ -54,18 +54,30 @@ class SharedBookingRuntimeTest {
         var online = true
         val native = SharedBookingPreview({slug to business},{online},http::submit)
         fun payload(start:String,key:String) = JSONObject().put("slug",slug).put("service","kb-service-001").put("staff","kb-staff-001").put("date",date).put("start",start).put("key",key)
-        fun web(path:String, body:JSONObject?=null):Pair<Int,JSONObject> {
+        fun web(path:String, body:JSONObject?=null, sessionToken:String=customer):Pair<Int,JSONObject> {
             val c=URL("http://127.0.0.1:5000/api/"+path).openConnection() as HttpURLConnection
             try {
                 c.instanceFollowRedirects=false
                 c.connectTimeout=5000;c.readTimeout=5000
-                c.setRequestProperty("Authorization","Bearer "+customer)
+                c.setRequestProperty("Authorization","Bearer "+sessionToken)
                 c.setRequestProperty("X-Boustio-Synthetic","emulator-test")
                 if(body!=null){c.requestMethod="POST";c.doOutput=true;c.setRequestProperty("Content-Type","application/json");c.outputStream.use{it.write(body.toString().toByteArray())}}
                 val status=c.responseCode
                 return status to if(status in 200..299) JSONObject(c.inputStream.bufferedReader().use{it.readText()}) else JSONObject()
             }finally{c.disconnect()}
         }
+        val salon = checkNotNull(System.getenv("BOUSTIO_SETUP_OWNER_TOKEN"))
+        val other = checkNotNull(System.getenv("BOUSTIO_SETUP_OTHER_TOKEN"))
+        assertNull(http.paymentPreference(salon))
+        val setup = JSONObject().put("name","Synthetic Salon").put("paymentPreference","square")
+        assertEquals(201,web("business-setup",setup,salon).first)
+        assertEquals("square",http.paymentPreference(salon))
+        assertNull(http.paymentPreference(other))
+        assertTrue(runCatching { http.paymentPreference(business) }.isFailure)
+        assertTrue(runCatching { http.paymentPreference(customer) }.isFailure)
+        assertEquals(201,web("business-setup",JSONObject().put("name","Other Studio"),other).first)
+        assertEquals("later",http.paymentPreference(other))
+        assertEquals("square",http.paymentPreference(salon))
         val first=web("synthetic-booking",payload("09:00","native-membership"))
         assertEquals(201,first.first)
         assertTrue(http.calendar(slug,date,business).getJSONArray("appointments").toString().contains(first.second.getString("id")))

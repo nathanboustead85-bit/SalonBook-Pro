@@ -73,4 +73,25 @@ internal class SharedBookingHttp {
         }
     }
 
+
+    // Owner-scoped GET only. A saved preference grants no payment capability.
+    fun paymentPreference(token: String): String? {
+        val (status,raw) = request("business-setup",token)
+        check(status == 200)
+        return parsePreference(JSONObject(raw))
+    }
+
+    internal fun parsePreference(response: JSONObject): String? {
+        check(response.get("synthetic") == true && response.get("acceptingBookings") == false)
+        if (response.get("setup") === JSONObject.NULL) return null
+        val setup = response.getJSONObject("setup")
+        val name = setup.get("name")
+        check(name is String && name.trim().length in 2..80)
+        if (!setup.has("paymentPreference")) return "later"
+        val preference = setup.get("paymentPreference")
+        check(preference is String && preference in setOf(
+            "later","existing","stripe","square","sumup","paypal","worldpay","other","cash","bank"
+        ))
+        return preference
+    }
 }
