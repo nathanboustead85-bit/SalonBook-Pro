@@ -251,7 +251,7 @@ async function measure(db,auth){
       batch.create(ref.collection('practiceOrders').doc(user.id),{customer:user.uid,
         status:'pending',total:user.total,createdAt:now,method:'collection',
         signature:JSON.stringify(['collection',[['sample',1,user.total]]]),
-        lines:[{name:'Sample',quantity:1,price:user.total}],costs:{internal:10}});
+        lines:[{id:'sample',name:'Sample',quantity:1,price:user.total}],costs:{internal:10}});
     }
     await batch.commit();
   }

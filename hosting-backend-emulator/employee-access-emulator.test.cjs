@@ -610,6 +610,19 @@ test('customer booking and employee calendar enforce independent identities and 
         assert.equal(JSON.stringify(matched).includes(winner.uid),false);
         assert.equal((await ref.collection('practiceOrders').doc(receipt.id).get()).data().status,'pending');
       }
+      {
+        const saved=ref.collection('practiceOrders').doc(receipt.id);
+        const original=(await saved.get()).data();
+        for(const patch of [{total:1},{status:'unknown'},{lines:[]},
+          {lines:[{...original.lines[0],id:'different'}]},
+          {method:original.method==='delivery'?'collection':'delivery'}]){
+          await saved.set({...original,...patch});
+          await shop(winner,409,checkOrder);
+          await shop(winner,409,basket);
+          assert.deepEqual((await saved.get()).data(),{...original,...patch});
+        }
+        await saved.set(original);
+      }
       assert.deepEqual(await shop(winner,200,checkOrder),receipt);
       assert.equal((await shop(winner===buyer?rival:buyer,200,checkOrder)).found,false);
       await shop(winner,409,{...checkOrder,items:[{...item,quantity:1}]});

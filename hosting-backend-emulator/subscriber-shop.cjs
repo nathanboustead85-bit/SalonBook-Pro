@@ -370,7 +370,17 @@ async function access(db,body,actor){
       const contents=items.map(i=>[i.id,i.quantity,i.price]);
       const signature=JSON.stringify(selected?[method,contents]:contents);
       const receipt=order=>({status:200,body:{...summary,id,...(order.method?{method:order.method}:{}),total:order.total,status:order.status}});
-      if(prior)return prior.customer===actor.uid&&prior.signature===signature?receipt(prior):conflict;
+      if(prior){
+        // Compare with the original basket, independent of later catalogue edits.
+        if(prior.customer!==actor.uid||prior.signature!==signature||prior.method!==method||
+           !['pending','fulfilled','cancelled'].includes(prior.status)||
+           !Array.isArray(prior.lines)||prior.lines.length!==items.length||
+           !items.every(({id,quantity,price},i)=>{
+             const line=prior.lines[i];
+             return line?.id===id&&line.quantity===quantity&&line.price===price&&price>0&&price<=99999999;
+           })||prior.total!==items.reduce((sum,line)=>sum+line.quantity*line.price,0))return conflict;
+        return receipt(prior);
+      }
       if(action==='checkOrder')return {status:200,body:{...summary,found:false,lookupId:id}};
       if(method==='delivery'&&!delivery)return conflict;
       let total=0;
