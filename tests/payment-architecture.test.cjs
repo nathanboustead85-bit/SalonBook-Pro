@@ -540,3 +540,36 @@ test('Billing audits distinct collection failures before a single successful ren
   assert.equal(report().paidMinor,2499);
   assert.equal(app.report(owner,'connect').paidMinor,0);
 });
+
+test('Billing recovery survives reopening and a stale worker retry without duplicating revenue',t=>{
+  const {config,open}=diskFixture(t);
+  const first=open(true);
+  const initial=first.billing(owner,'subscribe');
+  const invoice={...snapshot,kind:'invoice',id:'invoice-retry'};
+  first.prepare(owner,invoice);
+  const worker=open();
+  const deliver=(app,id,attempt_count,paid=false)=>{
+    const object={id:invoice.id,customer:config.customer,currency:'gbp',amount_due:2499,
+      amount_paid:paid?2499:0,paid,attempt_count};
+    const raw=Buffer.from(JSON.stringify({livemode:false,id,data:{object},
+      type:paid?'invoice.paid':'invoice.payment_failed'}));
+    const mac=createHmac('sha256',config.billingSecret).update('1800000000.').update(raw).digest('hex');
+    return app.receive('billing',raw,'t=1800000000,v1='+mac);
+  };
+  assert.equal(deliver(first,'failure1',1),'failed');
+  assert.equal(deliver(worker,'failure1',1),'duplicate');
+  assert.equal(deliver(worker,'failure2',2),'failed');
+  const recovered=open();
+  assert.deepEqual(recovered.billing(owner,'subscribe'),initial);
+  assert.equal(recovered.report(owner,'billing').paidMinor,0);
+  assert.equal(deliver(recovered,'success',3,true),'paid');
+  assert.equal(deliver(worker,'success',3,true),'duplicate');
+  assert.throws(()=>deliver(first,'failure3',3));
+  assert.throws(()=>deliver(worker,'success',4,true));
+  const final=open();
+  const {history,paidMinor}=final.report(owner,'billing');
+  assert.equal(paidMinor,2499);
+  assert.deepEqual(history.filter(entry=>entry.id===invoice.id&&entry.attemptCount)
+    .map(entry=>[entry.status,entry.attemptCount]),[['failed',1],['failed',2],['paid',3]]);
+  assert.equal(final.report(owner,'connect').paidMinor,0);
+});

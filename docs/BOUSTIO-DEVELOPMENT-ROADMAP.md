@@ -451,3 +451,9 @@ The signed local Billing fixture now records each distinct failed collection eve
 [Mixed workload backend](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49530298362/job/152492540619) passed 45 tests. Ten competing bookings and ten history reads took 1.790 seconds together. Five appointments were confirmed, five conflicts returned and all five winner retries and five foreign-key denials behaved as expected. Readiness passed. [First capacity Android run](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49528937358) passed.
 
 [Smart Import 3e7298b](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/3e7298b82a987bd650c020864325823467dcfcca) awaits [backend](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49531013514), [Android](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49531013280) and [readiness](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49531013307). Next inspect remaining workflow outcomes, then review interrupted subscription recovery across process restarts. No approval or gate changes.
+
+### Billing · reopen the payment store between deliveries
+
+[Repeated failures e14f7cc](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/e14f7cc216390e105e79080d02647dac8e07e51d) passed [16 payment contracts](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49531284211). A seventeenth local regression now reopens the SQLite fixture after two failures, collects once, retries from an older handle and checks the stored audit history after rejected deliveries. The trial is unchanged, Billing receives £24.99 once and Connect receives zero. No external services used.
+
+Follow pending Android and Smart Import runs above through completion. Next examine appointment and shop payment reconciliation for inconsistent settlement evidence. Keep real payment verification and all seven launch gates open.
