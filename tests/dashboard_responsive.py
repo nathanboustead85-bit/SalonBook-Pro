@@ -1314,6 +1314,8 @@ def premium_controls(browser, width, height):
     assert '"Rent",1,12,100,10,2' in csv
     expect(page.locator("#expenseCategories")).to_contain_text("Previous £10.00 · Change +£2.00")
     expect(page.get_by_role("meter",name="Rent share of expenses")).to_have_count(1)
+    expect(page.locator("#expenseMovement strong")).to_have_text(["+£2.00","£0.00","+£2.00"])
+    assert '"All categories",2,0,2' in csv
     impact=page.locator("#expenseCategories dl")
     expect(impact.locator("dd")).to_have_text(["14.72%","15.34%","-0.61 pp","£23.52","£10.00","£13.52"])
     expect(page.locator("#expenseCategories article")).to_contain_text("+20%")
@@ -1910,8 +1912,41 @@ def booking_checkout(browser, width, height):
     page.close()
 
 
+def expense_movements(browser):
+    source = (root / "business-setup/index.html").read_text()
+    start = source.index("  if(data.expenseCategories?.length){")
+    render = source[start:source.index("  heading('Expense records'", start)]
+    page = browser.new_page()
+    page.set_content("<!doctype html>" + source[source.index("<style"):source.index("</style>")+8] +
+                     '<main id="financeLines" style="max-width:1030px;margin:auto;padding:12px"></main>')
+    def draw(prior):
+        return page.evaluate("""prior=>{
+          const $=id=>document.getElementById(id),rows=[];
+          $('financeLines').replaceChildren();
+          const pounds=n=>(n/100).toLocaleString('en-GB',{style:'currency',currency:'GBP'});
+          const s={income:400000,expenses:100000,input:0,net:300000};
+          const data={comparison:{from:'2026-11-01',to:'2026-11-30',
+            changes:[{key:'income',prior:380000},{key:'expenses',prior}]},
+            expenseCategories:[
+              {category:'Rent',amount:80000,prior:75000,change:5000,count:1,share:80},
+              {category:'Supplies',amount:20000,prior:0,change:20000,count:2,share:20},
+              {category:'Equipment',amount:0,prior:25000,change:-25000,count:0,share:0}]};
+        """ + render + "return rows.find(r=>r[0]==='All categories');}", prior)
+    assert draw(100000) == ["All categories",250,-250,0]
+    expect(page.locator("#expenseMovement strong")).to_have_text(["+£250.00","-£250.00","£0.00"])
+    for width in (375,820,1440):
+        page.set_viewport_size({"width":width,"height":1100})
+        assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
+        page.locator("#expenseCategories").screenshot(path=out / f"movement-{width}.png")
+    for prior in (None,99999):
+        assert draw(prior) == ["All categories","","",""]
+        expect(page.locator("#expenseMovement")).to_contain_text("unavailable")
+    page.close()
+
+
 with sync_playwright() as p:
     browser = p.chromium.launch(executable_path=os.getenv("CHROMIUM"))
+    expense_movements(browser)
     page = browser.new_page(locale="en-GB", timezone_id="Europe/London", service_workers="block")
     page.set_default_timeout(4000)
     page.route("**/*", serve)

@@ -371,3 +371,7 @@ The practice workbook reader checks that cells in a row refer to the same Excel 
 ### Payment reporting · incomplete channel amounts
 
 Combined practice payment totals require valid integer pennies from each active channel. A missing refund amount or unsafe aggregate triggers review. A channel with no records contributes zero. A pending appointment fee leaves fees and net unavailable while confirmed sales remain visible. Period comparisons omit differences outside the safe integer range.
+
+### Expense changes across categories
+
+The practice owner report and CSV show category increases, category decreases as negative amounts, and the net change in gross spending against the previous period. The summary includes new and discontinued spending. Both sets of category totals must match their respective expense totals in pennies. Incomplete comparisons leave CSV amounts blank.

@@ -195,6 +195,13 @@ main button:disabled{color:#465f5e;background:#e2eeec}
 @media(max-width:520px){#returnList button{width:100%;margin-right:0}}
 #outstandingShop{background:white;border:1px solid #cbe7e2;border-left:4px solid #00756e;border-radius:12px;padding:14px;margin:12px 0}
 @media(min-width:700px){#expenseCategories dl{grid-template-columns:repeat(3,minmax(0,1fr));overflow-wrap:anywhere}}
+#expenseMovement{margin:16px 0;border-top:1px solid #b4dfd9;padding-top:14px}
+#expenseMovement h5{margin:0;font-size:17px}
+#expenseMovement ul{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,145px),1fr));gap:8px;padding:0;list-style:none;margin:10px 0}
+#expenseMovement li{background:#fff;border:1px solid #cbe7e2;border-radius:10px;padding:12px;font-size:14px}
+@media(max-width:540px){#expenseMovement ul{grid-template-columns:repeat(2,minmax(0,1fr))}#expenseMovement li:last-child{grid-column:1/-1}}
+#expenseMovement strong{display:block;font-size:19px;margin-top:4px}
+#expenseMovement li:last-child{background:#006b65;color:#fff}
 #expenseCategories meter{display:block;width:100%;height:12px;accent-color:#00756e;margin:6px 0}
 #expenseCategories article{background:white;border:1px solid #cbe7e2;padding:12px;border-radius:10px;margin-top:10px}
 #expenseCategories meter::-webkit-meter-optimum-value{background:#00756e}
@@ -1851,6 +1858,30 @@ function renderReport(data){
       ['Profit before expenses',before==null?'':before/100,'GBP'],
       ['Expenses after VAT recovery',impact==null?'':impact/100,'GBP'],
       ['Estimated net profit',s.net==null?'':s.net/100,'GBP']);
+    if(data.comparison){
+      const movement=add(box,'section','');
+      movement.id='expenseMovement';
+      add(movement,'h5','How spending changed');
+      add(movement,'small','Compared with '+data.comparison.from+' – '+data.comparison.to);
+      let rises=0,cuts=0;
+      const valid=n=>Number.isSafeInteger(n)&&n>=0;
+      const complete=valid(priorSpend)&&valid(s.expenses)&&data.expenseCategories.every(({amount,prior,change})=>
+        valid(amount)&&valid(prior)&&change===amount-prior)&&
+        data.expenseCategories.reduce((sum,c)=>sum+c.amount,0)===s.expenses&&
+        data.expenseCategories.reduce((sum,c)=>sum+c.prior,0)===priorSpend;
+      if(complete){
+        for(const {change} of data.expenseCategories){
+          if(change>0)rises+=change;
+          else cuts-=change;
+        }
+        const list=add(movement,'ul','');
+        for(const [label,value] of [['Category increases',rises],['Category decreases',-cuts],['Net change',rises-cuts]]){
+          add(add(list,'li',label),'strong',(value>0?'+':'')+pounds(value||0));
+        }
+      }else add(movement,'p','Category changes unavailable. Check the totals for both periods.');
+      rows.push([],['Expense changes','Increases GBP','Decreases GBP','Net change GBP'],
+        ['All categories',complete?rises/100:'',complete?-cuts/100:'',complete?(rises-cuts)/100:'']);
+    }
     rows.push([],['Operating expenses by category'],['Category','Records','Gross GBP','Share %','Previous GBP','Change GBP','Change %']);
     for(const item of data.expenseCategories){
       const {category,amount,count,share,prior,change}=item;
