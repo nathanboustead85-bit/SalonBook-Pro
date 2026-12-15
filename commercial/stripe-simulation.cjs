@@ -457,6 +457,7 @@ function engine({businessId,owner,account,customer,billingSecret,connectSecret,c
     const history=audit.filter(entry=>entry.lane===lane);
     // Derive recovery from the existing journal so reopened ledgers need no migration.
     // A recovered invoice is already part of paid revenue.
+    const exceptions=[];
     const disputed=new Set(history.filter(e=>e.status==='intent_mismatch').map(e=>e.id));
     const failedBefore=new Set(lane==='billing'?history.filter(e=>e.status==='failed').map(e=>e.id):[]);
     const collections={pendingInvoices:0,failedInvoices:0,failedMinor:0,
@@ -483,7 +484,16 @@ function engine({businessId,owner,account,customer,billingSecret,connectSecret,c
         continue;
       }
       // Keep signed statements in history, but withhold settlement totals during identity review.
-      const conflicting=disputed.has(key.slice('connect:'.length));
+      const reference=key.slice('connect:'.length);
+      const conflicting=disputed.has(reference);
+      // Return a single actionable reason per charge. Recompute on each read
+      // so a recovered binding, refund or statement clears only its own issue.
+      const reason=conflicting?'intent_mismatch':
+        job.inbox?.length?'awaiting_binding':
+        job.pendingRefund?'refund_pending':
+        paid&&(job.kind==='shop'||job.visit)&&!settlement(job)?
+          (job.settlement?'stale_statement':'missing_statement'):null;
+      if(reason)exceptions.push({reference,kind:job.kind,reason});
       if(paid&&(job.kind==='shop'||job.visit)){
         const group=job.visit?appointments:shop;
         if(job.visit){
@@ -511,7 +521,7 @@ function engine({businessId,owner,account,customer,billingSecret,connectSecret,c
     for(const group of [shop,appointments]){
       if(group.missingStatements)group.feeMinor=group.netSettlementMinor=null;
     }
-    return {history,paidMinor,refundedMinor,...(lane==='connect'?{shop,appointments,awaitingBinding,pendingRefundMinor,refundableMinor}:{collections}),netBeforeFeesMinor:paidMinor-refundedMinor};
+    return {history,paidMinor,refundedMinor,...(lane==='connect'?{shop,appointments,awaitingBinding,pendingRefundMinor,refundableMinor,exceptions}:{collections}),netBeforeFeesMinor:paidMinor-refundedMinor};
   }
   return {billing,prepare,prepareAppointment,reconcileAppointment,prepareShop,reconcileShop,bind,receive,refund,report};
 }

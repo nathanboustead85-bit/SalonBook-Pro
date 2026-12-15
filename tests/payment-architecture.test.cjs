@@ -1212,3 +1212,54 @@ test('Connect supports charge references and consistent failed charge evidence',
   assert.equal(post('ch_retry',true),'paid');
   assert.equal(app.report(owner,'connect').paidMinor,2499);
 });
+
+test('Connect exceptions follow a lost payment reply and partial refund across restarts',t=>{
+  const {open,deliver}=diskFixture(t),app=open(true);
+  const order={id:'c'.repeat(64),businessId:'A',status:'pending',total:2499,
+    lines:[{id:'care',quantity:1,price:2499}]};
+  app.prepareShop(staff,order);
+  const {source}=app.reconcileShop(owner,order);
+  const read=()=>open().report(owner,'connect').exceptions;
+  const expected=reason=>[{reference:source,kind:'shop',reason}];
+  assert.deepEqual(read(),[]);
+  const paid=appointmentEvent('basket',source,2499);
+  assert.equal(deliver(app,paid),'queued');
+  assert.deepEqual(read(),expected('awaiting_binding'));
+  assert.equal(deliver(open(),paid),'duplicate');
+  app.bind(owner,source,'pi_basket');
+  assert.deepEqual(read(),expected('missing_statement'));
+  const statement=refunded=>({id:'evt_net_'+refunded,type:'fixture.shop_statement',
+    data:{object:{id:'txn_'+refunded,payment_intent:'pi_basket',currency:'gbp',
+      amount:2499,refunded,fee:50,net:2449-refunded,metadata:{reference:source}}}});
+  deliver(open(),statement(0));
+  assert.deepEqual(read(),[]);
+  const request=app.refund(owner,source,'partial',500);
+  assert.deepEqual(read(),expected('refund_pending'));
+  const refund={id:'evt_partial',type:'refund.updated',data:{object:{
+    id:'re_partial',currency:'gbp',status:'succeeded',payment_intent:'pi_basket',
+    amount:500,metadata:request.metadata}}};
+  deliver(open(),refund);
+  assert.equal(deliver(app,refund),'duplicate');
+  assert.deepEqual(read(),expected('stale_statement'));
+  assert.equal(app.report(owner,'connect').shop.netSettlementMinor,null);
+  deliver(app,statement(500));
+  assert.deepEqual(read(),[]);
+  assert.equal(open().report(owner,'connect').shop.netSettlementMinor,1949);
+  assert.equal(app.report(owner,'billing').exceptions,undefined);
+});
+
+test('Connect review lists one reason per charge and keeps conflicting evidence visible',t=>{
+  const {open,deliver}=diskFixture(t),app=open(true);
+  const {reference}=app.prepareAppointment(staff,visit,'deposit');
+  deliver(app,appointmentEvent('wrong',reference,1500));
+  app.bind(owner,reference,'pi_deposit');
+  deliver(app,appointmentEvent('deposit',reference,1500));
+  const reader={...staff,grants:['PAYMENTS_READ']};
+  const report=open().report(reader,'connect');
+  assert.deepEqual(report.exceptions,[{reference,kind:'deposit',reason:'intent_mismatch'}]);
+  assert.equal(report.appointments.missingStatements,1);
+  report.exceptions[0].reason='changed';
+  assert.equal(app.report(owner,'connect').exceptions[0].reason,'intent_mismatch');
+  assert.throws(()=>app.report(staff,'connect'));
+  assert.throws(()=>app.report({...reader,businessId:'B'},'connect'));
+});
