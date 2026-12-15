@@ -16,8 +16,11 @@ function verify(raw,header,secret,now){
   check(Math.abs(now-Number(t)*1000)<=300000);
   const expected=createHmac('sha256',secret).update(t+'.').update(raw).digest();
   check(parts.some(x=>/^v1=[a-f0-9]{64}$/.test(x)&&timingSafeEqual(expected,Buffer.from(x.slice(3),'hex'))));
-  const event=JSON.parse(raw.toString('utf8'));
-  check(event.livemode===false&&valid(event.id)&&valid(event.data?.object?.id));
+  // Authenticate the original bytes first. Never normalise a malformed delivery.
+  const event=JSON.parse(new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(raw));
+  check(event?.livemode===false&&typeof event.type==='string'&&valid(event.id)&&valid(event.data?.object?.id));
+  const object=event.data.object;
+  check(!Object.hasOwn(object,'livemode')||object.livemode===false);
   return event;
 }
 
@@ -281,7 +284,8 @@ function engine({businessId,owner,account,customer,billingSecret,connectSecret,c
     if(billing){
       check(obj.amount_due===job.amountMinor);
       if(status==='paid')check(obj.paid===true&&obj.amount_paid===job.amountMinor);
-      else check(obj.paid===false);
+      // Partial invoice receipts need separate reconciliation outside this fixture.
+      else check(obj.paid===false&&(!Object.hasOwn(obj,'amount_paid')||obj.amount_paid===0));
     }else{
       check(obj.id.startsWith('pi_')&&obj.amount===job.amountMinor);
       if(status==='paid')check(obj.status==='succeeded'&&obj.amount_received===job.amountMinor);

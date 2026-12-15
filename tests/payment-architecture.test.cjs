@@ -478,3 +478,39 @@ test('Full appointment payments exclude competing deposits, changed terms and un
   assert.equal(cancelled.reviewRequired,true);
   assert.equal(cancelled.outstandingMinor,0);
 });
+
+test('Billing rejects inconsistent signed invoice fields before consuming an event ID',()=>{
+  const {app,send}=fixture();
+  app.billing(owner,'subscribe');
+  const invoice={...snapshot,kind:'invoice'};
+  app.prepare(owner,invoice);
+  const object={id:invoice.id,customer:'cus_A',amount_due:2499,currency:'gbp',paid:false};
+  const failed={id:'evt_failure',type:'invoice.payment_failed',data:{object}};
+  for(const patch of [{livemode:true},{livemode:'false'},{amount_paid:2499},{amount_paid:-1},{amount_paid:null}])
+    assert.throws(()=>send('billing',{...failed,data:{object:{...object,...patch}}}));
+  assert.throws(()=>send('billing',{...failed,type:[failed.type]}));
+  assert.equal(send('billing',{...failed,data:{object:{...object,amount_paid:0,livemode:false}}}),'failed');
+  assert.equal(app.report(owner,'billing').paidMinor,0);
+});
+
+test('Connect rejects signed malformed UTF-8 and conflicting object mode before binding',()=>{
+  const secret=randomBytes(32);
+  const app=simulation({businessId:'A',owner:'owner',account:'acct_A',customer:'cus_A',
+    billingSecret:randomBytes(32),connectSecret:secret,clock:()=>1800000000000});
+  app.prepare(owner,snapshot);
+  const object={id:'pi_A',currency:'gbp',metadata:{reference:snapshot.id},amount:2499,
+    status:'succeeded',amount_received:2499,livemode:false};
+  const encode=obj=>Buffer.from(JSON.stringify({livemode:false,id:'evt_signed',account:'acct_A',
+    type:'payment_intent.succeeded',data:{object:obj}}));
+  const deliver=raw=>{
+    const mac=createHmac('sha256',secret).update('1800000000.').update(raw).digest('hex');
+    return app.receive('connect',raw,'t=1800000000,v1='+mac);
+  };
+  const bad=encode({...object,description:'marker'});
+  bad[bad.indexOf('marker')]=255;
+  assert.throws(()=>deliver(bad));
+  assert.throws(()=>deliver(encode({...object,livemode:true})));
+  assert.equal(deliver(encode(object)),'queued');
+  assert.equal(deliver(encode(object)),'duplicate');
+  assert.equal(app.report(owner,'connect').paidMinor,0);
+});
