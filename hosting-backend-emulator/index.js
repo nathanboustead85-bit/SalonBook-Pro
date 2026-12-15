@@ -222,14 +222,24 @@ exports.previewApi=onRequest({region:'us-central1'},async (req,res)=>{
     const {slug}=req.query;
     if(Object.keys(req.query).length!==1||typeof slug!=='string'||(!Object.hasOwn(files,slug)&&!/^test-[a-f0-9]{32}$/.test(slug)))return fail(400);
     try{
-      const ref=getFirestore().collection('previewBusinesses').doc(slug),c=(await ref.get()).data();
-      if(!c||(!Object.hasOwn(files,slug)&&(!c.syntheticOwner||testSlug(c.syntheticOwner)!==slug))||c.business.slug!==slug||c.business.published!==true||c.business.acceptingBookings!==false)return fail(404);
-      const rows=await ref.collection('appointments').where('owner','==',uid).limit(101).get();
-      if(rows.size>100)return fail(503);
-      const appointments=rows.docs.filter(d=>d.data().synthetic===true).map(d=>{
-        const a=d.data();return {id:d.id,date:a.date,start:a.start,end:a.end,status:a.status,revision:readableRevision(a),serviceId:a.serviceId,staffId:a.staffId,service:c.services.find(s=>s.id===a.serviceId)?.name||'Service',staff:c.staff.find(s=>s.id===a.staffId)?.name||'Professional'};
-      }).sort((a,b)=>(a.date+a.start).localeCompare(b.date+b.start));
-      return res.json({previewOnly:true,acceptingBookings:false,appointments});
+      const db=getFirestore(),ref=db.collection('previewBusinesses').doc(slug);
+      // Read the publication decision, catalogue and customer rows at one point in time.
+      const result=await db.runTransaction(async tx=>{
+        const c=(await tx.get(ref)).data();
+        if(!c||(!Object.hasOwn(files,slug)&&(!c.syntheticOwner||testSlug(c.syntheticOwner)!==slug))||
+           c.business?.slug!==slug||c.business.published!==true||c.business.acceptingBookings!==false)return {status:404};
+        const rows=await tx.get(ref.collection('appointments').where('owner','==',uid).limit(101).select(...calendarFields));
+        if(rows.size>100)return {status:503};
+        const appointments=rows.docs.filter(d=>d.data().synthetic===true).map(d=>{
+          const a=d.data();
+          return {id:d.id,date:a.date,start:a.start,end:a.end,status:a.status,revision:readableRevision(a),
+            serviceId:a.serviceId,staffId:a.staffId,service:c.services.find(s=>s.id===a.serviceId)?.name||'Service',
+            staff:c.staff.find(s=>s.id===a.staffId)?.name||'Professional'};
+        }).sort((a,b)=>(a.date+a.start).localeCompare(b.date+b.start));
+        return {status:200,appointments};
+      },{readOnly:true});
+      if(result.status!==200)return fail(result.status);
+      return res.json({previewOnly:true,acceptingBookings:false,appointments:result.appointments});
     }catch{return fail(503);}
   }
   if(req.path==='/api/synthetic-manage'){

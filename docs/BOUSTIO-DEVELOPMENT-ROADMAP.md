@@ -1399,3 +1399,9 @@ The JVM harness now discards booking, rescheduling and cancellation response bod
 [Lost reply coverage](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/c4b4560af99cdcf0df119453ab63cd1f983665b5) · [Android runtime](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49615519045) · [Retry backend passed](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49614412074)
 
 The employee endpoint returned a successful empty calendar for 29 February 2031 even though Android rejected the date. Validate the UTC date before reading appointments. Both isolated calendar queries select only synthetic flag, date, times, status, revision and service and staff identifiers. Local tests rejected five impossible dates and accepted 29 February 2032. Legacy revisions, interrupted booking recovery and 1,000-customer directory checks passed. Hosted tests check leap days and the exact calendar response fields. Next check the hosted lifecycle and customer history boundary. All seven gates OPEN.
+
+### Customer appointment history publication boundary
+
+[Calendar dates](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/736c1058a94834dadf095a0898839cae1c9d2a9e) · [Calendar backend checks](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49615894901)
+
+Read publication status, business scope, catalogue and customer-specific visits in a single read-only transaction. Retain the owner query and 100-row ceiling, and use the same limited appointment fields as the calendar. Seven local history cases passed, including unpublished business, invalid revisions and overflow. Calendar date, directory and interrupted booking fixtures passed. Hosted regression hides and restores only the synthetic test business and checks unchanged appointment data. Next verify hosted recovery and history results including performance. All seven gates OPEN.

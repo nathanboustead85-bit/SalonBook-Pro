@@ -1753,6 +1753,15 @@ test('customer booking and employee calendar enforce independent identities and 
     const history = 'customer-history?slug=' + slug;
     assert.deepEqual((await request(history, customer.token, 200)).appointments.map(row => row.id), [booking.id]);
     assert.deepEqual((await request(history, employee.token, 200)).appointments, []);
+    const customerRows=(await request(history,customer.token,200)).appointments;
+    assert.deepEqual(Object.keys(customerRows[0]).sort(),
+      ['date','end','id','revision','service','serviceId','staff','staffId','start','status']);
+    try{
+      await business.update({'business.published':false});
+      await request(history,customer.token,404);
+    }finally{await business.update({'business.published':true});}
+    assert.deepEqual((await request(history,customer.token,200)).appointments,customerRows);
+    assert.deepEqual((await appointment.get()).data(),original);
     await request(calendar, customer.token, 403);
     await request(calendar, employee.token, 403);
 
