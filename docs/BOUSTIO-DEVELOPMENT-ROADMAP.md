@@ -335,3 +335,7 @@ The practice website accepts UTF-8 CSV and TSV, plus UTF-16 little-endian and bi
 ### Smart Import · Excel shared text safeguards
 
 The practice website rejects missing, malformed or out-of-range shared text references and conflicting cell values before preview. Formatted text uses the displayed runs and excludes phonetic annotations. Only the supported 1900 date system is accepted, including workbooks that use Excel's default by omitting the setting. The file stays local during parsing.
+
+### Smart Import · simultaneous appointment conflicts
+
+The practice appointment preflight now shows a staff conflict and a separate customer conflict together when they involve different earlier rows. Each correction uses only record numbers and fixed guidance. The same earlier appointment is reported once. Adjacent time slots remain valid. Server-side scheduling and approval checks are unchanged.

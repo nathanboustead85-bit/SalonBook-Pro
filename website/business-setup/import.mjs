@@ -330,8 +330,12 @@ export function scheduleIssues(rows,services){
       else if(!owner)phones.set(phone,{email,record})
     }
     const day=dates.get(r.date)||[]
-    const prior=day.find(p=>(p.staff===staff||p.email===email)&&start<p.end&&p.start<end)
-    if(prior)issue('Reschedule the '+(prior.staff===staff?'staff':'customer')+' overlap with record '+prior.record)
+    // One example per resource keeps the correction list bounded across batches.
+    const overlaps=p=>start<p.end&&p.start<end
+    const staffConflict=day.find(p=>p.staff===staff&&overlaps(p))
+    const customerConflict=day.find(p=>p!==staffConflict&&p.email===email&&overlaps(p))
+    if(staffConflict)issue('Reschedule the staff overlap with record '+staffConflict.record)
+    if(customerConflict)issue('Reschedule the customer overlap with record '+customerConflict.record)
     day.push({record,staff,email,start,end})
     dates.set(r.date,day)
   })
