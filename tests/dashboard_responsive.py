@@ -2024,6 +2024,55 @@ def subscriber_page(browser, width, height):
     page.close()
 
 
+def management_sessions(browser,width,height):
+    page=browser.new_page(viewport={"width":width,"height":height})
+    page.set_default_timeout(3000)
+    base="http://127.0.0.1:5000"
+    headers={"Access-Control-Allow-Origin":base,"Access-Control-Allow-Headers":"content-type",
+             "Access-Control-Allow-Methods":"POST"}
+    reads=[]
+    def fixture(route):
+        path=urlparse(route.request.url).path
+        if path=="/manage/":
+            return route.fulfill(path=root/"manage/index.html")
+        if path.endswith(("signInWithPassword","signUp","/token")):
+            return route.fulfill(headers=headers,json=reply)
+        if path=="/api/customer-history":
+            reads.append(route.request.headers.get("authorization"))
+            return route.fulfill(json=dict(previewOnly=True,acceptingBookings=False,appointments=[]))
+        return route.abort()
+    page.route("**/*",fixture)
+    page.goto(base+"/manage/")
+    status=page.locator("#status")
+    valid=dict(idToken="practice",refreshToken="renew",expiresIn="3600")
+    for button,reply,expected in [
+        ("#login",dict(idToken="practice"),"Account unavailable"),
+        ("#signin",dict(valid,expiresIn=0),"Session unavailable"),
+        ("#register",dict(valid,expiresIn=3601),"Registration outcome unknown"),
+        ("#login",dict(valid,idToken=True),"Account unavailable"),
+        ("#login",dict(valid,refreshToken=" "),"Account unavailable")]:
+        page.click(button)
+        expect(status).to_contain_text(expected)
+        expect(page.locator("#refresh")).to_be_disabled()
+    assert not reads
+    reply=valid
+    page.click("#login")
+    expect(status).to_have_text("No appointments")
+    reply=dict(id_token="new",expires_in="1.5",refresh_token="renew")
+    page.click("#renew")
+    expect(status).to_contain_text("Session expired")
+    assert reads==["Bearer practice"]
+    reply=valid
+    page.click("#login")
+    expect(status).to_have_text("No appointments")
+    reply=dict(id_token="new",expires_in=3600,refresh_token="next")
+    page.click("#renew")
+    expect(status).to_have_text("No appointments")
+    assert reads==["Bearer practice","Bearer practice","Bearer new"]
+    page.screenshot(path=out/f"manage-session-{width}.png",full_page=True)
+    page.close()
+
+
 def management_recovery(browser,width,height):
     page=browser.new_page(viewport={"width":width,"height":height})
     page.set_default_timeout(4000)
@@ -2450,6 +2499,7 @@ with sync_playwright() as p:
         storefront(browser, *size)
         subscriber_page(browser, *size)
         booking_checkout(browser, *size)
+        management_sessions(browser,*size)
         management_recovery(browser,*size)
         visit_summary(browser,*size)
         payment_preference(browser, *size)

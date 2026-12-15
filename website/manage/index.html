@@ -44,7 +44,18 @@ if(local&&requestedBusiness&&/^test-[a-f0-9]{32}$/.test(requestedBusiness)){
  const option=document.createElement('option');option.value=requestedBusiness;option.textContent='Selected test business';$('business').append(option);$('business').value=requestedBusiness;
 }
 function clear(message){clearTimeout(poll);generation++;token='';refreshToken='';$('verify').disabled=true;$('renew').disabled=true;expires=0;clearTimeout(timer);$('history').replaceChildren();$('preview').replaceChildren();$('preview').hidden=true;$('refresh').disabled=true;$('signout').disabled=true;$('status').textContent=message;}
-function session(t,seconds,refresh=''){clear('Loading history');token=t;$('verify').disabled=false;refreshToken=refresh;$('renew').disabled=!refresh;expires=Date.now()+seconds*1000;timer=setTimeout(()=>clear('Session expired — start a new test session'),seconds*1000);$('refresh').disabled=false;$('signout').disabled=false;return load();}
+function session(started,t,lifetime,refresh){
+ const valid=value=>typeof value==='string'&&/^\S+$/.test(value);
+ if(!valid(t)||(refresh!==undefined&&!valid(refresh))||
+    !['number','string'].includes(typeof lifetime)||!/^\d+$/.test(String(lifetime)))throw Error();
+ const seconds=Number(lifetime);
+ if(!Number.isSafeInteger(seconds)||seconds<1||seconds>3600)throw Error();
+ const deadline=started+seconds*1000,remaining=deadline-Date.now();
+ if(remaining<=0)throw Error();
+ clear('Loading history');token=t;$('verify').disabled=false;refreshToken=refresh??'';$('renew').disabled=!refresh;
+ expires=deadline;timer=setTimeout(()=>clear('Session expired — start a new test session'),remaining);
+ $('refresh').disabled=false;$('signout').disabled=false;return load();
+}
 async function load(){clearTimeout(poll);if(!navigator.onLine||document.hidden)return;const g=++generation;$('history').replaceChildren();$('preview').replaceChildren();$('preview').hidden=true;if(!token||Date.now()>=expires){clear('Session expired — start a new test session');return;} $('status').textContent='Loading history';
 try{const r=await fetch('/api/customer-history?slug='+encodeURIComponent($('business').value),{headers:{Authorization:'Bearer '+token,'X-Boustio-Synthetic':'emulator-test'},cache:'no-store',signal:AbortSignal.timeout(10000)});if(g!==generation)return;if(r.status===401){clear('Session expired — start a new test session');return;}if(!r.ok)throw Error();const data=await r.json();if(g!==generation)return;if(data.previewOnly!==true||data.acceptingBookings!==false||!Array.isArray(data.appointments))throw Error();$('status').textContent=data.appointments.length?'Appointment history loaded':'No appointments';
 for(const a of data.appointments){const card=document.createElement('article');const p=document.createElement('p');p.textContent=[a.service,a.staff,a.date,a.start,a.status].join(' · ');card.append(p);for(const action of ['Cancel','Reschedule']){const b=document.createElement('button');b.textContent=action+' preview';b.disabled=a.status!=='confirmed';b.onclick=()=>{if(g!==generation)return;openManagement(a,action,g);};card.append(b);}
@@ -195,7 +206,7 @@ function openManagement(a,action,g){
  }catch{if(current()) {msg.textContent='Change not confirmed — refresh history before retrying';back.disabled=false;}}};
  panel.append(confirm,back);
 }
-$('signin').onclick=async()=>{if(!local)return;clear('Starting test session');const g=generation;try{const r=await fetch('http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/accounts:signUp?key=demo-key',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({returnSecureToken:true}),signal:AbortSignal.timeout(10000)});if(!r.ok)throw Error();const a=await r.json();if(g!==generation)return;await session(a.idToken,Number(a.expiresIn)||3600,a.refreshToken);}catch{if(g===generation)clear('Session unavailable — retry');}};
+$('signin').onclick=async()=>{if(!local)return;clear('Starting test session');const g=generation,started=Date.now();try{const r=await fetch('http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/accounts:signUp?key=demo-key',{method:'POST',redirect:'error',credentials:'omit',cache:'no-store',headers:{'Content-Type':'application/json'},body:JSON.stringify({returnSecureToken:true}),signal:AbortSignal.timeout(10000)});if(!r.ok)throw Error();const a=await r.json();if(g!==generation)return;await session(started,a.idToken,a.expiresIn,a.refreshToken);}catch{if(g===generation)clear('Session unavailable — retry');}};
 let accountBusy=false;
 function accountControls(busy){for(const id of ['register','login','reset','signin'])$(id).disabled=busy||!local;}
 async function account(action){
@@ -203,23 +214,23 @@ async function account(action){
  accountBusy=true;accountControls(true);
  const email=$('email').value.trim(),password=$('password').value;
  $('password').value='';
- clear('Connecting');const g=generation;
+ clear('Connecting');const g=generation,started=Date.now();
  try{
  const body=action==='sendOobCode'?{email,requestType:'PASSWORD_RESET'}:{email,password,returnSecureToken:true};
- const r=await fetch('http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/accounts:'+action+'?key=demo-key',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.timeout(10000)});
+ const r=await fetch('http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/accounts:'+action+'?key=demo-key',{method:'POST',redirect:'error',credentials:'omit',cache:'no-store',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.timeout(10000)});
  if(g!==generation)return;
  if(action==='sendOobCode'){clear('If the test account exists, recovery was requested');return;}
  if(!r.ok)throw Object.assign(Error(),{definitive:true});const a=await r.json();if(g!==generation)return;
- await session(a.idToken,Number(a.expiresIn)||3600,a.refreshToken);
+ await session(started,a.idToken,a.expiresIn,a.refreshToken);
  }catch(error){if(g===generation)clear(action==='signUp'&&!error.definitive?'Registration outcome unknown — sign in with the same details; if unavailable, retry registration':'Account unavailable — retry');}
  finally{accountBusy=false;accountControls(false);}
 }
 $('register').onclick=()=>account('signUp');$('login').onclick=()=>account('signInWithPassword');$('reset').onclick=()=>account('sendOobCode');
-$('renew').onclick=async()=>{if(!local||!refreshToken)return;const refresh=refreshToken;clear('Renewing session');const g=generation;try{
- const r=await fetch('http://127.0.0.1:9099/securetoken.googleapis.com/v1/token?key=demo-key',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({grant_type:'refresh_token',refresh_token:refresh}),signal:AbortSignal.timeout(10000)});
- if(!r.ok)throw Error();const a=await r.json();if(g!==generation)return;await session(a.id_token,Number(a.expires_in)||3600,a.refresh_token);
+$('renew').onclick=async()=>{if(!local||!refreshToken)return;const refresh=refreshToken;clear('Renewing session');const g=generation,started=Date.now();try{
+ const r=await fetch('http://127.0.0.1:9099/securetoken.googleapis.com/v1/token?key=demo-key',{method:'POST',redirect:'error',credentials:'omit',cache:'no-store',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({grant_type:'refresh_token',refresh_token:refresh}),signal:AbortSignal.timeout(10000)});
+ if(!r.ok)throw Error();const a=await r.json();if(g!==generation)return;await session(started,a.id_token,a.expires_in,a.refresh_token);
  }catch{if(g===generation)clear('Session expired — sign in again');}};
-$('verify').onclick=async()=>{if(!local||!token)return;const g=generation;try{const r=await fetch('http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/accounts:sendOobCode?key=demo-key',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({requestType:'VERIFY_EMAIL',idToken:token}),signal:AbortSignal.timeout(10000)});if(g!==generation)return;if(!r.ok)throw Error();$('status').textContent='Test verification requested';}catch{if(g===generation)$('status').textContent='Verification unavailable — retry';}};
+$('verify').onclick=async()=>{if(!local||!token)return;const g=generation;try{const r=await fetch('http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/accounts:sendOobCode?key=demo-key',{method:'POST',redirect:'error',credentials:'omit',cache:'no-store',headers:{'Content-Type':'application/json'},body:JSON.stringify({requestType:'VERIFY_EMAIL',idToken:token}),signal:AbortSignal.timeout(10000)});if(g!==generation)return;if(!r.ok)throw Error();$('status').textContent='Test verification requested';}catch{if(g===generation)$('status').textContent='Verification unavailable — retry';}};
 $('refresh').onclick=load;$('business').onchange=()=>{if(token)load();};$('signout').onclick=()=>clear('Signed out');window.addEventListener('pagehide',()=>{$('password').value='';clear('Signed out');});window.addEventListener('online',()=>{if(token)load();});document.addEventListener('visibilitychange',()=>{if(document.hidden){clearTimeout(poll);generation++;$('history').replaceChildren();$('preview').replaceChildren();$('preview').hidden=true;}else if(token)load();});window.addEventListener('offline',()=>{if(token){clearTimeout(poll);generation++;$('history').replaceChildren();$('preview').replaceChildren();$('preview').hidden=true;$('status').textContent='Offline — refresh when connected';}});
 if(!local){for(const id of ['signin','register','login','reset'])$(id).disabled=true;clear('Emulator preview unavailable');}
 </script></html>
