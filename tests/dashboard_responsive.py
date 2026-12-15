@@ -299,6 +299,7 @@ def premium_controls(browser, width, height):
     page = browser.new_page(viewport={"width": width, "height": height})
     base = "http://127.0.0.1:5000"
     slug = "test-" + "b"*32
+    product_requests=[]
     listed_preview=True
     actions = []
     overheads = []
@@ -333,11 +334,23 @@ def premium_controls(browser, width, height):
             return route.fulfill(json=dict(appointments=[], synthetic=True, acceptingBookings=False))
         if url == base + "/shop/thumbnail.mjs":
             return route.fulfill(path=root / "shop" / "thumbnail.mjs")
-        if url == base + "/api/business-shop?slug=" + slug:
+        if url in (base+"/api/business-shop",base+"/api/business-shop?slug="+slug):
+            tin=dict(id="tin",name="Test tin",price=600,salePrice=450,stock=1,visible=True)
+            revision=0
+            if route.request.method=="POST":
+                body=route.request.post_data_json
+                assert body["slug"]==slug and body["action"]=="product"
+                assert body["revision"]==0 and body["threshold"]==0
+                assert body["product"]==dict(tin,salePrice=425,description="")
+                product_requests.append(body)
+                revision=1
+                if listed_preview:
+                    tin=body["product"]
+                # Private preview simulates a newer revision with the old price.
             return route.fulfill(json=dict(slug=slug, synthetic=True, acceptingOrders=False, owner=True,
                 name="Sample Cuts",headerStyle="lagoon",collectionTitle="Salon favourites", recentOrders=[dict(id="b"*64,status="fulfilled",method="delivery",total=900,resolvedAt=1797000900000)], pending=[dict(id="c"*64,method="delivery",preparingAt=1797000300000,total=1200,lines=[dict(name="Practice shampoo",quantity=1)])], products=[dict(id="care", name="Practice shampoo", price=1200, stock=2, visible=True),
                     dict(id="oil", name="Test oil", price=900, stock=4, visible=True),
-                    dict(id="tin", name="Test tin", price=600, salePrice=450, stock=1, visible=True)],
+                    tin],
                 comparison=dict(buckets=[dict(end=1797000000000-(11-i)*432000000,gross=n*2500,orders=n)
                                          for i,n in enumerate([0,1,0,1,2,0,1,0,1,1,0,2])],current=dict(orders=5,matched=5,gross=12500,refunds=1250,net=11250,profit=None),
                                 previous=dict(orders=4,matched=4,gross=10000,refunds=0,net=10000,profit=4000)),
@@ -348,7 +361,7 @@ def premium_controls(browser, width, height):
                 thresholds=dict(p_oil=4,p_tin=0), reserved=dict(care=1),
                 valuation=dict(available=7,reserved=1,availableCost=1000,reservedCost=500,missing=5),
                 movements=[dict(at=1797000000000,reason="Damaged",changes=[dict(name="Practice shampoo",before=3,after=2,quantity=1)])],
-                revision=0, listed=listed_preview,
+                revision=revision, listed=listed_preview,
                 report=dict(sales=0, units=0, fulfilled=0, pending=0, cancelled=0)))
         if url == base + "/api/manual-payments":
             body = route.request.post_data_json
@@ -646,6 +659,14 @@ def premium_controls(browser, width, height):
     page.locator("#productForm").screenshot(path=out / f"price-editor-{width}.png")
     page.click("#productForm button[type=reset]")
     expect(page.locator("#productSale")).to_have_value("")
+    page.locator("#shopProducts button").last.click()
+    page.fill("#productSale","4.25")
+    page.click("#productForm button[type=submit]")
+    expect(page.locator("#shopProducts")).to_contain_text("Sale £4.25")
+    assert len(product_requests)==1
+    page.locator("#shopProducts button").last.click()
+    expect(page.locator("#productSale")).to_have_value("4.25")
+    page.click("#productForm button[type=reset]")
     page.click("#adjustPanel summary")
     page.select_option("#adjustItem", "care")
     page.select_option("#adjustReason", "Damaged")
@@ -1427,6 +1448,17 @@ def premium_controls(browser, width, height):
     page.close()
 
     listed_preview=False
+    page=browser.new_page(viewport={"width":width,"height":height})
+    page.route("**/*",fixture)
+    page.goto(base+"/business-setup/")
+    page.click("#login")
+    page.locator("#shopProducts button").last.click()
+    page.fill("#productSale","4.25")
+    page.click("#productForm button[type=submit]")
+    expect(page.locator("#shopStatus")).to_contain_text("Shop unavailable",timeout=3000)
+    expect(page.locator("#shopTools")).to_be_hidden()
+    assert len(product_requests)==2
+    page.close()
     # A fresh browser context has no file, local counters or previous approval tokens.
     page=browser.new_page(viewport={"width":width,"height":height})
     page.route("**/*",fixture)

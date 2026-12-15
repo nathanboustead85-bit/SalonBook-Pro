@@ -713,7 +713,15 @@ async function loadShop(slug,params={action:'read'}){
     const shop=await response.json();
     if(current!==shopGeneration||Date.now()>=expiry)return;
     if(['reviewReturn','queueRefund','restockReturn','requestRefundRetry'].includes(params.action))return loadShop(slug);
-    if(shop.slug!==slug||shop.synthetic!==true||shop.acceptingOrders!==false||!shop.owner)throw Error();
+    if(shop.slug!==slug||shop.synthetic!==true||shop.acceptingOrders!==false||shop.owner!==true)throw Error();
+    if(params.action==='product'){
+      const requested=params.product;
+      const matches=shop.products.filter(item=>item.id===requested.id);
+      if(!Number.isSafeInteger(params.revision)||!Number.isSafeInteger(shop.revision)||
+         shop.revision!==params.revision+1||matches.length!==1||
+         matches[0].price!==requested.price||matches[0].salePrice!==requested.salePrice||
+         matches[0].stock!==requested.stock||matches[0].visible!==requested.visible)throw Error();
+    }
     const r=shop.report;
     $('shopReport').textContent='£'+(r.sales/100).toFixed(2)+' fulfilled sales · '+r.units+' units · '+
       r.fulfilled+' fulfilled · '+r.pending+' pending · '+r.cancelled+' cancelled';
