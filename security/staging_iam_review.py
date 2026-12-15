@@ -232,6 +232,17 @@ def identity(value):
     return "UNRESOLVED"
 
 
+def audit_principal(record, delegated=False):
+    # An opaque subject and an email may refer to the same identity, but without
+    # a verified mapping that pairing is insufficient evidence for attribution.
+    source = record.get("firstPartyPrincipal", {}) if delegated else record
+    if not isinstance(source, dict):
+        return "UNRESOLVED"
+    values = [identity(obj[key]) for obj, key in
+              ((source, "principalEmail"), (record, "principalSubject")) if key in obj]
+    return values[0] if values and len(set(values)) == 1 else "UNRESOLVED"
+
+
 def audit(post, start, end):
     # Include other callers so a target, delegated identity and actual caller remain distinguishable.
     log_name = f"projects/{PROJECT}/logs/cloudaudit.googleapis.com%2Fdata_access"
@@ -259,7 +270,6 @@ def audit(post, start, end):
                     or entry.get("logName", log_name) != log_name):
                 return report
             auth = field(payload, "authenticationInfo") or {}
-            caller = identity(field(auth, "principalEmail") or field(auth, "principalSubject"))
             target = identity(field(payload, "resourceName"))
             fallback = identity(field(field(payload, "request"), "name"))
             if "resourceName" not in payload:
@@ -268,12 +278,11 @@ def audit(post, start, end):
                 target = "UNRESOLVED"
             if not isinstance(auth, dict):
                 return report
+            caller = audit_principal(auth)
             chain = auth.get("serviceAccountDelegationInfo", [])
             if not isinstance(chain, list) or any(not isinstance(d, dict) for d in chain):
                 return report
-            delegates = [identity(field(field(d, "firstPartyPrincipal"), "principalEmail")
-                                  or field(d, "principalSubject"))
-                         for d in chain]
+            delegates = [audit_principal(d, delegated=True) for d in chain]
             status = field(payload, "status")
             result = status.get("code", None if status else 0) if isinstance(status, dict) else (
                 0 if "status" not in payload else None)

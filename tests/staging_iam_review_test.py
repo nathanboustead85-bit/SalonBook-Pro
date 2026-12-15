@@ -258,3 +258,25 @@ class Review(unittest.TestCase):
             self.assertFalse(review.signing_observed(report))
             self.assertNotIn("DO_NOT_EXPORT", json.dumps(report))
         self.assertFalse(review.signing_observed(collect(base, logName="other-project")))
+
+    def test_conflicting_caller_or_delegate_cannot_establish_signing(self):
+        def observed(auth):
+            payload = {"serviceName": "iamcredentials.googleapis.com", "methodName": "SignBlob",
+                       "authenticationInfo": auth, "resourceName": "projects/-/serviceAccounts/" + review.WRITER}
+            entry = {"timestamp": "2026-12-15T07:50:00Z", "protoPayload": payload}
+            evidence = review.audit(lambda *_: (200, {"entries": [entry]}),
+                                    "2026-12-15T07:40:33Z", "2026-12-15T08:00:00Z")
+            self.assertNotIn("DO_NOT_EXPORT", json.dumps(evidence))
+            return review.signing_observed(evidence)
+
+        subject = "serviceAccount:" + review.ADMIN
+        self.assertTrue(observed({"principalSubject": subject}))
+        self.assertTrue(observed({"principalEmail": review.ADMIN, "principalSubject": subject}))
+        for value in ("serviceAccount:" + review.WRITER, "DO_NOT_EXPORT", None, 7, ""):
+            self.assertFalse(observed({"principalEmail": review.ADMIN, "principalSubject": value}))
+            self.assertFalse(observed({"principalEmail": review.WRITER,
+                "serviceAccountDelegationInfo": [{"firstPartyPrincipal": {"principalEmail": review.ADMIN},
+                                                   "principalSubject": value}]}))
+        self.assertTrue(observed({"principalEmail": review.WRITER,
+            "serviceAccountDelegationInfo": [{"firstPartyPrincipal": {"principalEmail": review.ADMIN},
+                                               "principalSubject": subject}]}))
