@@ -314,6 +314,36 @@ class OnboardedCalendarRuntimeTest {
             expenseSession=null
             assertNull(costs(day))
         }
+        run {
+            val day=java.time.LocalDate.parse(date)
+            var reviewSession: Pair<String,String>? = slug to owner
+            var shown: OwnerReconciliation? = null
+            val reviews=OwnerReconciliationPreview({reviewSession},{online})
+            fun exceptions(at:java.time.LocalDate?):OwnerReconciliation? {
+                reviews.refresh(at,at,{shown=null},{shown=it})
+                return shown
+            }
+            val today=requireNotNull(exceptions(day))
+            assertEquals(ReviewPopulation(1,1),today.bookings)
+            assertEquals(mapOf("missing" to 1),today.bookingReasons)
+            assertEquals(ReviewPopulation(0,0),today.fees)
+            assertEquals(ReviewPopulation(0,0),today.orders)
+            assertEquals(ReviewPopulation(0,0),requireNotNull(exceptions(day.plusDays(1))).bookings)
+            online=false
+            assertNull(exceptions(day))
+            online=true
+            assertEquals(today.bookings,requireNotNull(exceptions(null)).bookings)
+            reviewSession=separate to owner
+            assertNull(exceptions(null))
+            reviewSession=separate to buyer
+            assertNull(exceptions(null))
+            reviewSession=separate to alternate
+            val empty=requireNotNull(exceptions(null))
+            assertEquals(ReviewPopulation(0,0),empty.bookings)
+            assertEquals(ReviewPopulation(0,0),empty.orders)
+            reviewSession=null
+            assertNull(exceptions(null))
+        }
         token=customer;refresh();assertNull(snapshot)
         token=null;refresh();assertNull(snapshot)
     }

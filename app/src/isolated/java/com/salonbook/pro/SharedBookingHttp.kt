@@ -57,6 +57,14 @@ internal class SharedBookingHttp {
         require(route in setOf("business-booking","business-manage"))
         return request(route,token,body)
     }
+    internal fun reconciliationSummary(slug:String, token:String, from:String, to:String): JSONObject {
+        require(slug.matches(Regex("test-[a-f0-9]{32}")))
+        val query = JSONObject().put("slug",slug).put("action","reconciliationSummary").put("from",from).put("to",to)
+        val (status,raw) = request("manual-payments",token,query.toString())
+        check(status==200)
+        return JSONObject(raw)
+    }
+
     internal fun expenseSummary(slug:String, token:String, from:String, to:String): JSONObject {
         require(slug.matches(Regex("test-[a-f0-9]{32}")))
         val query = JSONObject().put("slug",slug).put("action","expenseSummary").put("from",from).put("to",to)

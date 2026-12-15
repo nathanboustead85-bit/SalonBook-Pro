@@ -258,4 +258,14 @@ const {getAuth}=require('firebase-admin/auth');
  assert.equal(cost.voidedBy,alternate.localId);
  assert.ok(Number.isSafeInteger(cost.voidedAt)&&cost.voidedAt>=cost.createdAt);
  console.log('Verified Android expense comparisons, retry isolation and retained void evidence');
+ const reviewBusiness=db.collection('previewBusinesses').doc(completed.setup.slug);
+ const visitsAfterReview=await reviewBusiness.collection('appointments').get();
+ assert.equal(visitsAfterReview.size,1);
+ assert.equal(visitsAfterReview.docs[0].data().status,'cancelled');
+ for(const business of [reviewBusiness,imported]){
+  for(const kind of ['practiceBookingReviews','practiceSettlements']){
+   assert.equal((await business.collection(kind).limit(1).get()).empty,true);
+  }
+ }
+ console.log('Verified reconciliation reads left synthetic appointments and payment review collections unchanged');
 })().catch(e=>{console.error(e.message);process.exitCode=1;});

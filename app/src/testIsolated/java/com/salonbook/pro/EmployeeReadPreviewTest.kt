@@ -431,4 +431,54 @@ class EmployeeReadPreviewTest {
         session=null
         assertNull(read())
     }
+
+    @Test fun reconciliationKeepsOverlappingFeeChecksSeparate() {
+        val slug = "test-"+"f".repeat(32)
+        fun group(total:Int,count:Int,percent:Any) = JSONObject()
+            .put("total",total).put("count",count).put("percent",percent)
+        val fees = group(2,1,50)
+        val appointments = group(3,2,66.7)
+        val orders = group(16,1,6.3)
+        val groups = JSONObject().put("bookings",appointments).put("orders",orders).put("fees",fees)
+        val visits = JSONObject().put("flagged",1).put("missing",1)
+        val shop = JSONObject().put("refund_pending",1)
+        val data = JSONObject().put("slug",slug).put("synthetic",true).put("verified",false)
+            .put("from","").put("to","").put("groups",groups).put("bookingReasons",visits).put("orderReasons",shop)
+        var session: Pair<String,String>? = slug to "token"
+        var value: OwnerReconciliation? = null
+        var switch = false
+        val preview = OwnerReconciliationPreview({session},{true}) { _,_,_,_ ->
+            if (switch) session=null
+            data
+        }
+        fun read():OwnerReconciliation? {
+            preview.refresh(null,null,{value=null},{value=it})
+            return value
+        }
+        assertEquals(ReviewPopulation(2,1),requireNotNull(read()).fees)
+        assertEquals(1,read()!!.orderReasons["refund_pending"])
+        fun reject(row:JSONObject,key:String,bad:Any) {
+            val old=row.get(key)
+            row.put(key,bad)
+            assertNull(read())
+            row.put(key,old)
+            assertNotNull(read())
+        }
+        reject(data,"slug","other")
+        reject(data,"verified",true)
+        reject(data,"to","2026-12-31")
+        reject(fees,"total",3)
+        reject(appointments,"count","2")
+        reject(appointments,"percent",66.6)
+        reject(orders,"total",501)
+        reject(shop,"refund_pending",2)
+        reject(data,"orderReasons",JSONObject().put("flagged",1))
+        reject(data,"bookingReasons",JSONObject().put("missing",2))
+        groups.put("orders",group(0,0,JSONObject.NULL))
+        data.put("orderReasons",JSONObject())
+        assertEquals(ReviewPopulation(0,0),read()!!.orders)
+        reject(groups.getJSONObject("orders"),"percent",0)
+        switch=true
+        assertNull(read())
+    }
 }
