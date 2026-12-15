@@ -2086,6 +2086,24 @@ def management_sessions(browser,width,height):
     expect(status).to_have_text("No appointments")
     assert reads==["Bearer practice","Bearer practice","Bearer new"]
     page.screenshot(path=out/f"manage-session-{width}.png",full_page=True)
+    # A suspended tab may resume after expiry before its timeout callback runs.
+    page.evaluate("""() => {
+        const send=window.fetch, now=Date.now
+        window.fetch=async (url,options)=>{
+            const response=await send(url,options)
+            if(String(url).startsWith('/api/customer-history?')){
+                window.fetch=send
+                Date.now=()=>now()+3600001
+            }
+            return response
+        }
+    }""")
+    page.click("#refresh")
+    expect(status).to_contain_text("Session expired",timeout=2200)
+    expect(page.locator("#history")).to_be_empty()
+    expect(page.locator("#verify")).to_be_disabled()
+    expect(page.locator("#renew")).to_be_disabled()
+    assert reads==["Bearer practice","Bearer practice","Bearer new","Bearer new"]
     page.close()
 
 
