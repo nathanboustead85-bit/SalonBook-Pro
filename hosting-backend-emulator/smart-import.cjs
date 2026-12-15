@@ -178,7 +178,7 @@ async function processImport(db,uid,body){
     if(commit){
       if(!prior||prior.digest!==digest||prior.uid!==uid)return conflict;
       if(prior.undoneAt)return conflict;
-      const receipt=require('./import-management.cjs').replayApproval(prior,slug);
+      const receipt=require('./import-management.cjs').replayApproval(prior,slug,false,now);
       if(receipt)return receipt;
       if(!require('./import-management.cjs').activePreview(prior.expiresAt,now))return conflict;
     }

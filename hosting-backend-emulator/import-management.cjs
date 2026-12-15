@@ -41,7 +41,7 @@ function catalogue(profile,rows,token){
 }
 function historyEntry(token,row,slug,uid,now){
   if(!row||row.uid!==uid||typeof token!=='string'||!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(token)||
-     replayApproval(row,slug)?.status!==200||row.approvedAt>now)return null;
+     approvalReceipt(row,slug)?.status!==200||row.approvedAt>now)return null;
   const {approvedAt,undoneAt,manifest,result:r}=row;
   const undone=Object.hasOwn(row,'undoneAt');
   if(undone?(!Number.isSafeInteger(undoneAt)||undoneAt<approvedAt||undoneAt>now||row.undoneBy!==uid):
@@ -130,7 +130,13 @@ function validSummary(summary,slug){
   return Array.isArray(skipped)&&skipped.length<400&&new Set(skipped).size===skipped.length&&
     skipped.every(n=>Number.isSafeInteger(n)&&n>=2&&n<=401);
 }
-function replayApproval(row,slug,recovered=false){
+// History can describe an undone batch. Active recovery must never revive it.
+function replayApproval(row,slug,recovered=false,now=Date.now()){
+  if(!row||Object.hasOwn(row,'undoneAt')||Object.hasOwn(row,'undoneBy')||
+     !Number.isSafeInteger(now)||row.approvedAt>now)return conflict;
+  return approvalReceipt(row,slug,recovered);
+}
+function approvalReceipt(row,slug,recovered=false){
   // The preview is returned to the browser even when there is no approval record.
   if(!validSummary(row.summary,slug))return conflict;
   if(!Object.hasOwn(row,'approvedAt')&&!Object.hasOwn(row,'result'))return null;
@@ -146,7 +152,7 @@ async function restore(tx,business,uid,signature,now){
   const session=business.collection('practiceImports').doc(pointer.session);
   const row=(await tx.get(session)).data();
   if(!row||row.uid!==uid||row.digest!==signature||row.undoneAt)return conflict;
-  const receipt=replayApproval(row,business.id,true);
+  const receipt=replayApproval(row,business.id,true,now);
   if(receipt)return receipt;
   if(!row.summary||!activePreview(row.expiresAt,now))return conflict;
   return ok({...row.summary,token:session.id,recovered:true,expiresAt:row.expiresAt});
@@ -180,7 +186,7 @@ async function manage(db,business,uid,body){
     if(action==='catalogRecover')return restore(tx,business,uid,signature,now);
     if(approve){
       if(!prior||prior.uid!==uid||prior.digest!==signature||prior.undoneAt)return conflict;
-      const receipt=replayApproval(prior,slug);
+      const receipt=replayApproval(prior,slug,false,now);
       if(receipt)return receipt;
       if(!activePreview(prior.expiresAt,now))return conflict;
     }

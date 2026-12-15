@@ -2439,3 +2439,26 @@ test('import history and undo require owner-scoped approval and matching batch e
     }
   }
 });
+
+test('neither preview nor approval can replay incomplete undo evidence or future approval',async()=>{
+  const {restore,replayApproval}=require('./import-management.cjs');
+  const session='01234567-89ab-4def-abcd-123456789012',now=1800000000000;
+  const business={id:'test',collection:name=>({doc:id=>({name,id})})};
+  for(const totals of [{customers:1,appointments:1},{staff:1,services:1}]){
+    const summary={slug:'test',issues:[],...totals};
+    const preview={uid:'sample',digest:'matched',summary,expiresAt:now+1000};
+    const approved={...preview,approvedAt:now,result:{...summary,approved:true}};
+    const recover=row=>restore({get:async ref=>({data:()=>ref.name==='importRecovery'?{session}:row})},
+      business,'sample','matched',now);
+    assert.equal((await recover(approved)).body.approved,true);
+    assert.equal(replayApproval(approved,'test',false,now).status,200);
+    for(const row of [preview,approved]){
+      for(const patch of [{undoneAt:null},{undoneAt:0},{undoneBy:'sample'},{undoneBy:null},
+        {undoneAt:now,undoneBy:'sample'},{approvedAt:now+1,result:approved.result}]){
+        const broken={...row,...patch};
+        assert.deepEqual(await recover(broken),{status:409});
+        assert.deepEqual(replayApproval(broken,'test',false,now),{status:409});
+      }
+    }
+  }
+});
