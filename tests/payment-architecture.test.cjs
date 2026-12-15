@@ -705,3 +705,36 @@ test('Shop reconciliation separates failed refund attempts from money returned a
   assert.deepEqual(app.reconcileShop(owner,{...order,id:'d'.repeat(64)}).refundAttempts,[]);
   assert.throws(()=>app.reconcileShop(staff,order));
 });
+
+test('Visit refund review distinguishes simultaneous service and tip requests without changing receipts',t=>{
+  const {open,deliver}=diskFixture(t),app=open(true);
+  const read=()=>open().reconcileAppointment(owner,visit);
+  const requests={};
+  for(const [part,amount] of [['balance',6500],['tip',500]]){
+    const {reference}=app.prepareAppointment(owner,visit,part,part==='tip'?amount:undefined);
+    app.bind(owner,reference,'pi_'+part);
+    deliver(app,appointmentEvent(part,reference,amount));
+    requests[part]=reference;
+  }
+  const outcomes={};
+  for(const part of ['balance','tip']){
+    const request=app.refund(owner,requests[part],'same-operation',500);
+    outcomes[part]={id:'evt_refund_'+part,type:'refund.updated',data:{object:{
+      id:'re_'+part,currency:'gbp',amount:500,metadata:request.metadata,
+      payment_intent:'pi_'+part,status:part==='balance'?'failed':'succeeded'}}};
+  }
+  const history=()=>read().refundAttempts.map(({kind,status})=>[kind,status]);
+  assert.deepEqual(history(),[['balance','pending'],['tip','pending']]);
+  assert.equal(deliver(open(),outcomes.tip),'refunded');
+  assert.equal(deliver(app,outcomes.tip),'duplicate');
+  assert.deepEqual(history(),[['balance','pending'],['tip','succeeded']]);
+  assert.equal(deliver(app,outcomes.balance),'refund_failed');
+  assert.deepEqual(history(),[['balance','failed'],['tip','succeeded']]);
+  const final=read();
+  assert.equal(final.serviceNetMinor,6500);
+  assert.equal(final.tipNetMinor,0);
+  assert.deepEqual(final.transactions.map(row=>row.amountMinor),[6500,500,-500]);
+  assert.deepEqual(app.reconcileAppointment(owner,{...visit,id:'other'}).refundAttempts,[]);
+  assert.throws(()=>app.reconcileAppointment(staff,visit));
+  assert.ok(final.refundAttempts.every(row=>!Object.hasOwn(row,'requestKey')));
+});

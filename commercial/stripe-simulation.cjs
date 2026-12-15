@@ -114,6 +114,21 @@ function engine({businessId,owner,account,customer,billingSecret,connectSecret,c
       serviceNetMinor:servicePaidMinor-serviceRefundMinor,tipNetMinor:tip.paidMinor-tip.refundedMinor,
       reviewRequired:review};
   }
+  // Use the request key only to pair events internally. Return no provider identifiers.
+  function trackRefund(attempts,entry,kind){
+    const {requestKey,status,at,amountMinor}=entry;
+    if(status==='refund_requested'){
+      attempts.set(requestKey,{...(kind?{kind}:{}),requestedAt:at,resolvedAt:null,amountMinor,status:'pending'});
+      return false;
+    }
+    const success=status==='partially_refunded'||status==='refunded';
+    if(!success&&status!=='refund_failed'&&status!=='refund_canceled')return false;
+    const attempt=attempts.get(requestKey);
+    check(attempt?.status==='pending'&&attempt.amountMinor===amountMinor&&attempt.kind===kind);
+    attempt.resolvedAt=at;
+    attempt.status=success?'succeeded':status.slice('refund_'.length);
+    return success;
+  }
   function reconcileAppointment(actor,visit){
     authorise(actor,'PAYMENTS_READ');
     const result=appointmentState(visit);
@@ -126,15 +141,17 @@ function engine({businessId,owner,account,customer,billingSecret,connectSecret,c
       posted.reduce((sum,[,statement])=>sum+statement[field],0);
     result.appointmentFeeMinor=total('fee');
     result.appointmentNetSettlementMinor=total('net');
+    const attempts=new Map();
     result.transactions=[];
     for(const entry of audit){
       if(entry.lane!=='connect'||!references.has(entry.id))continue;
       const kind=references.get(entry.id);
-      const refund=['partially_refunded','refunded'].includes(entry.status);
+      const refund=trackRefund(attempts,entry,kind);
       if(entry.status!=='paid'&&!refund)continue;
       const amountMinor=refund?-entry.amountMinor:result.parts[kind].paidMinor;
       result.transactions.push({kind,amountMinor,at:entry.at});
     }
+    result.refundAttempts=[...attempts.values()];
     return result;
   }
   function prepareAppointment(actor,visit,part,tipMinor){
@@ -207,22 +224,10 @@ function engine({businessId,owner,account,customer,billingSecret,connectSecret,c
       order.status==='fulfilled'&&!paid?'fulfilled_without_payment':
       job?.inbox?.length?'awaiting_binding':job?.status??'unmatched';
     const posted=review==='amount_mismatch'?null:settlement(job);
-    // Link attempts internally. Never include provider or operation keys in the projection.
     const attempts=new Map(),refundHistory=[];
     for(const entry of audit){
       if(entry.lane!=='connect'||entry.id!==source)continue;
-      const {requestKey,status,at,amountMinor}=entry;
-      if(status==='refund_requested'){
-        attempts.set(requestKey,{requestedAt:at,resolvedAt:null,amountMinor,status:'pending'});
-        continue;
-      }
-      const success=status==='partially_refunded'||status==='refunded';
-      if(success)refundHistory.push({at,amountMinor});
-      else if(status!=='refund_failed'&&status!=='refund_canceled')continue;
-      const attempt=attempts.get(requestKey);
-      check(attempt?.status==='pending'&&attempt.amountMinor===amountMinor);
-      attempt.resolvedAt=at;
-      attempt.status=success?'succeeded':status.slice('refund_'.length);
+      if(trackRefund(attempts,entry))refundHistory.push({at:entry.at,amountMinor:entry.amountMinor});
     }
     return {simulation:true,source,review,refundHistory,refundAttempts:[...attempts.values()],
       orderMinor:order.total,paidMinor:paid,
