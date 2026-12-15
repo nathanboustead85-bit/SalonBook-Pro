@@ -1411,3 +1411,9 @@ Read publication status, business scope, catalogue and customer-specific visits 
 [History snapshot](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/7064f780af4be706b9b8e435ad17e6b612d848cb) · [History workflow](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49616233526) · [Refund reporting passed](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49614735395)
 
 A synthetic event one nanosecond before a fractional query start was accepted when Python truncated both times to microseconds. Compare offset-aware whole seconds plus all nine fractional digits. Keep the API's exclusive upper bound and Cloud Shell summary's inclusive upper bound. The current second-aligned monitoring window is unchanged. All 23 local offline review tests passed. No protected workflow dispatch, cloud query or configuration change. SignBlob dependencies and runtime isolation remain unverified. Next inspect the offline workflow and pending website-to-Android checks. All seven gates OPEN.
+
+### Isolated Android reads during session changes
+
+[Offline IAM precision](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/d3f6853020f5112cf2857ef87c8f764622df92b0) · [IAM regressions passed](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49616783046) · [Calendar backend passed](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49615894901)
+
+Three new regressions exposed a session callback exception, a request started under an old account and an older response replacing a newer refresh. The isolated reader now checks session and request identity after connectivity checks, clears on errors and rejects blank sessions. A separate two-thread test confirms an offline refresh invalidates an in-flight response through reconnection. All 39 JVM tests passed locally. Next check the submission side of the same account change boundary. All seven gates OPEN.

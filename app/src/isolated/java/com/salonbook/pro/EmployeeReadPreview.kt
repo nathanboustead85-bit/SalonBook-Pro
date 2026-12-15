@@ -36,16 +36,19 @@ internal class SessionRead<T : Any>(
 
     fun refresh(clear: () -> Unit, render: (T) -> Unit, load: (Pair<String,String>) -> T?) {
         val request = Any()
-        val before = synchronized(this) {
+        synchronized(this) {
             latest = request
             clear()
-            session()
-        } ?: return
-        if (!online()) return
+        }
         try {
+            val before = session() ?: return
+            if (before.first.isBlank() || before.second.isBlank() || !online()) return
+            // Connectivity checks can change the session or trigger another refresh.
+            if (session() != before || synchronized(this) { latest !== request }) return
             val value = load(before) ?: return
+            if (!online()) return
             synchronized(this) {
-                if (latest === request && session() == before && online()) render(value)
+                if (session() == before && latest === request) render(value)
             }
         } catch (e: Exception) {
             synchronized(this) { if (latest === request) clear() }

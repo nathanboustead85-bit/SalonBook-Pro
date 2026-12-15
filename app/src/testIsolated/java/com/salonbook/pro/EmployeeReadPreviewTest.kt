@@ -90,6 +90,91 @@ class EmployeeReadPreviewTest {
         assertEquals(5,reads)
     }
 
+    @Test fun sessionOrConnectivityErrorsClearWithoutRequestAndAllowRecovery() {
+        var mode = "session"
+        var shown: String? = "stale"
+        var reads = 0
+        val current = SessionRead<String>({
+            when (mode) {
+                "session" -> error("Session unavailable")
+                "blank" -> "business" to " "
+                "empty" -> "" to "owner"
+                else -> "business" to "owner"
+            }
+        },{ if (mode=="network") error("Connectivity unavailable") else true })
+        for (scenario in listOf("session","network","blank","empty","ready")) {
+            mode=scenario
+            current.refresh({shown=null},{shown=it}) { reads++; "current" }
+            if (mode=="ready") assertEquals("current",shown) else assertNull(shown)
+        }
+        assertEquals(1,reads)
+    }
+
+    @Test fun accountSwitchDuringConnectionCheckPreventsReadOrRender() {
+        for (switchAt in listOf(1,2)) {
+            var active = "first" to "owner"
+            var checks = 0
+            var reads = 0
+            var shown: String? = "stale"
+            val current = SessionRead<String>({active},{
+                if (++checks==switchAt) active="second" to "other"
+                true
+            })
+            fun refresh() = current.refresh({shown=null},{shown=it}) { reads++; it.first }
+            refresh()
+            assertNull(shown)
+            assertEquals(switchAt-1,reads)
+            refresh()
+            assertEquals("second",shown)
+        }
+    }
+
+    @Test fun refreshDuringFinalConnectionCheckCannotRepublishOldCalendar() {
+        var checks = 0
+        var reads = 0
+        var shown: Int? = null
+        lateinit var current: SessionRead<Int>
+        fun refresh() = current.refresh({shown=null},{shown=it}) { ++reads }
+        current=SessionRead({"business" to "owner"},{
+            if (++checks==2) refresh()
+            true
+        })
+        refresh()
+        assertEquals(2,shown)
+    }
+
+    @Test fun offlineRefreshInvalidatesInFlightRequestEvenAfterReconnection() {
+        val connected = java.util.concurrent.atomic.AtomicBoolean(true)
+        val shown = java.util.concurrent.atomic.AtomicReference<String?>("stale")
+        val started = java.util.concurrent.CountDownLatch(1)
+        val resume = java.util.concurrent.CountDownLatch(1)
+        val worker = java.util.concurrent.Executors.newSingleThreadExecutor()
+        val current = SessionRead<String>({"business" to "owner"},{connected.get()})
+        fun refresh(read: () -> String) = current.refresh({shown.set(null)},{shown.set(it)}) { read() }
+        try {
+            val pending = worker.submit {
+                refresh {
+                    started.countDown()
+                    assertTrue(resume.await(5,java.util.concurrent.TimeUnit.SECONDS))
+                    "old"
+                }
+            }
+            assertTrue(started.await(5,java.util.concurrent.TimeUnit.SECONDS))
+            connected.set(false)
+            refresh { throw AssertionError("Offline read") }
+            assertNull(shown.get())
+            connected.set(true)
+            resume.countDown()
+            pending.get(5,java.util.concurrent.TimeUnit.SECONDS)
+            assertNull(shown.get())
+            refresh { "current" }
+            assertEquals("current",shown.get())
+        } finally {
+            resume.countDown()
+            worker.shutdownNow()
+        }
+    }
+
     private fun appointment(id: String) = JSONObject().put("id",id)
         .put("date","2032-02-29").put("start","09:00").put("end","09:45")
         .put("service","Styling").put("staff","Practice professional")
