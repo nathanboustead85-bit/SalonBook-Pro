@@ -1481,10 +1481,10 @@ def subscriber_page(browser, width, height):
                 assert payload==dict(action="requestReturn",slug=slug,id="a"*64,kind="refund",quantities=[1],reason="Damaged")
                 return route.fulfill(json=dict(returnCase=dict(kind="refund",status="requested",requestedAt=1797010000000)))
             if payload["action"] == "history":
-                assert payload == {"action": "history", "slug": slug}
+                assert payload == {"action": "history", "slug": slug, "cursor": None}
                 assert route.request.headers["authorization"] == "Bearer practice"
                 return route.fulfill(json={"slug": slug, "synthetic": True, "acceptingOrders": False,
-                    "name": "Sample Cuts", "history": [{"id": "a"*64, "status": "fulfilled", "method": "delivery",
+                    "name": "Sample Cuts", "nextCursor": None, "history": [{"id": "a"*64, "status": "fulfilled", "method": "delivery",
                     "createdAt": 1797000000000, "resolvedAt": 1797000600000, "total": 1200,
                     "payment":{"paid":1200,"refunded":300,"history":[{"at":1797010000000,"amountMinor":300}]},
                     "lines": [{"name": "Hydrating shampoo", "price": 1200, "quantity": 1}]},

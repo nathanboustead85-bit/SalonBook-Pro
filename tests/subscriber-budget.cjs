@@ -15,10 +15,11 @@ async function check(){
     const errors=[]
     page.on('pageerror',e=>errors.push(e.message))
     page.setDefaultTimeout(5000)
+    let holdPage,releasePage
     const cursors=[]
     const calls=[]
     let reply,account,failCatalogue=false
-    await page.route('**/*',route=>{
+    await page.route('**/*',async route=>{
       const url=new URL(route.request().url())
       if(url.origin==='http://127.0.0.1:9099'&&url.pathname.endsWith('accounts:signInWithPassword'))
         return route.fulfill({json:{idToken:'synthetic',localId:account}})
@@ -27,6 +28,11 @@ async function check(){
         const request=route.request().postDataJSON()
         if(request.action==='history'){
           cursors.push(request.cursor)
+          if(holdPage&&request.cursor){
+            const received=holdPage
+            holdPage=null
+            await new Promise(resolve=>{releasePage=resolve;received()})
+          }
           if(cursors.length===2)return route.fulfill({status:503,json:{}})
           const history=Array.from({length:request.cursor?1:25},(_,i)=>({
             id:(request.cursor?26:i+1).toString(16).padStart(64,'0'),total:1250,
@@ -237,6 +243,27 @@ async function check(){
       assert.equal(await page.locator('#receipts > section:visible').count(),26)
       await page.locator('#tracking summary').click()
       await orders.first().waitFor({state:'detached'})
+      // Reopen before the old page is delivered. Visibility alone must not restore access.
+      await page.locator('#tracking summary').click()
+      await page.fill('#lookup input[type=email]','shopper@example.test')
+      await page.fill('#lookup input[type=password]','practice')
+      await page.click('#lookup button')
+      const waiting=new Promise((resolve,reject)=>{
+        const deadline=setTimeout(()=>reject(Error('Older receipt request was not sent')),10000)
+        holdPage=()=>{clearTimeout(deadline);resolve()}
+      })
+      await older.click()
+      await waiting
+      await page.locator('#tracking summary').click()
+      await orders.first().waitFor({state:'detached'})
+      await page.locator('#tracking summary').click()
+      const delivered=page.waitForResponse(response=>response.url()===origin+'/api/business-shop'&&
+        response.request().postDataJSON().action==='history')
+      releasePage()
+      await (await delivered).finished()
+      await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))))
+      assert.equal(await page.textContent('#receipts'),'')
+      assert.equal(await page.inputValue('#lookup input[type=email]'),'')
       console.log(width,'passed')
     }
     assert.deepEqual(errors,[])
