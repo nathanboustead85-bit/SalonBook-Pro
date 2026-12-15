@@ -239,7 +239,7 @@ function restoreAttempt(){
     (Object.hasOwn(s,"checkout")&&(typeof s.checkout!=="string"||!/^(required|full):\d+:\d+:\d+$/.test(s.checkout)))){
    throw Error("Invalid pending booking");
  }
- return {selection:s,uid:a.uid,key:a.key,sent:true,fingerprint:a.fingerprint};
+ return {fingerprint:a.fingerprint,key:a.key,selection:s,uid:a.uid,sent:true};
 }
 const result=$("testResult"),confirm=$("testConfirm");
 const priced=localTest&&/^test-[a-f0-9]{32}$/.test(slug);
@@ -336,7 +336,7 @@ confirm.onclick=async()=>{
  if(priced&&r.status===412){
    sessionStorage.removeItem(storageKey);testAttempt=null;resetQuote();result.textContent="Booking terms changed. Select a time again to review the new amounts.";return;
  }
- if(!r.ok)throw Error();const data=await r.json();if(session!==testSession)return;if(data.synthetic!==true||data.acceptingBookings!==false||typeof data.id!=="string")throw Error();
+ if(!r.ok)throw Error();const data=await r.json();if(session!==testSession)return;if(data.synthetic!==true||data.acceptingBookings!==false||data.id!=="synthetic-"+persisted.key)throw Error();
  result.textContent="Test appointment confirmed. View My appointments.";sessionStorage.removeItem(storageKey);testAttempt=null;resetQuote();await updateTimes();
  }catch{if(session===testSession){if(!testAttempt?.sent)testAttempt=null;result.textContent=testAttempt?"Booking outcome unknown — check My appointments or retry the same selection.":"Booking not submitted — retry when connected.";}}finally{testBusy=false;ready();}
 };

@@ -1918,9 +1918,11 @@ def booking_checkout(browser, width, height):
                 if len(pending)==1:
                     return route.abort()
                 assert buyer == 'buyer' and pending[0] == body
-                if len(pending)==3:
+                if len(pending)==2:
+                    return route.fulfill(json=dict(synthetic=True,acceptingBookings=False,id="synthetic-unrelated"))
+                if len(pending)==4:
                     return route.fulfill(status=410,json=dict(synthetic=True,acceptingBookings=False,status="cancelled"))
-            return route.fulfill(json=dict(synthetic=True,acceptingBookings=False,id="synthetic-test"))
+            return route.fulfill(json=dict(synthetic=True,acceptingBookings=False,id="synthetic-"+body["key"]))
         return route.fulfill(json={})
     page.route("**/*",fixture)
     page.goto(base+"/book/"+slug)
@@ -2002,8 +2004,13 @@ def booking_checkout(browser, width, height):
     page.click("#testLogin")
     expect(page.locator("#testResult")).to_contain_text("Pending booking recovered")
     page.click("#testConfirm")
+    expect(page.locator("#testResult")).to_contain_text("outcome unknown")
+    assert page.evaluate("key=>sessionStorage.getItem(key)",key)==saved
+    expect(page.locator("#testConfirm")).to_have_text("Retry pending test booking")
+    page.locator("#testBooking").screenshot(path=out/f"unmatched-receipt-{width}.png")
+    page.click("#testConfirm")
     expect(page.locator("#testResult")).to_contain_text("confirmed")
-    assert len(pending)==2 and pending[0]==pending[1]
+    assert len(pending)==3 and pending[0]==pending[1]==pending[2]
     assert page.evaluate("key=>sessionStorage.getItem(key)",key) is None
     # A delayed client retries a booking that was subsequently cancelled.
     page.evaluate("([key,saved])=>sessionStorage.setItem(key,saved)",[key,saved])
