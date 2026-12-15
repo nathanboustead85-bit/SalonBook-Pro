@@ -296,3 +296,30 @@ class Review(unittest.TestCase):
                                   "2026-12-15T07:40:33Z", "2026-12-15T08:00:00Z")
             self.assertFalse(review.signing_observed(report))
             self.assertEqual(report["coverage"], "UNVERIFIED")
+
+    def test_signing_requires_consistent_authorization_when_returned(self):
+        name = "projects/-/serviceAccounts/" + review.WRITER
+        grant = dict(resource=name, permission="iam.serviceAccounts.signBlob", granted=True)
+        base = dict(serviceName="iamcredentials.googleapis.com", methodName="SignBlob",
+                    authenticationInfo={"principalEmail": review.ADMIN}, resourceName=name)
+
+        def collect(*payloads):
+            entries = [dict(logName=DATA_LOG, timestamp="2026-12-15T07:50:00Z", protoPayload=p)
+                       for p in payloads]
+            return review.audit(lambda *_: (200, {"entries": entries}),
+                                "2026-12-15T07:40:33Z", "2026-12-15T08:00:00Z")
+
+        success = dict(base, authorizationInfo=[grant])
+        denied = dict(base, authorizationInfo=[dict(grant, granted=False)], status={"code": 7})
+        self.assertTrue(review.signing_observed(collect(success, denied)))
+        self.assertFalse(review.signing_observed(collect(denied)))
+        for info in (None, [], {}, [None], [dict(grant, granted=False)], [dict(grant, granted=1)],
+                     [dict(grant, resource="DO_NOT_EXPORT")], [dict(grant, permission="other")],
+                     [grant, dict(grant, permission="other", granted=False)],
+                     [grant, dict(grant, resource="projects/-/serviceAccounts/" + review.ADMIN)]):
+            with self.subTest(info=info):
+                report = collect(success, dict(base, authorizationInfo=info))
+                self.assertFalse(review.signing_observed(report))
+                self.assertNotIn("DO_NOT_EXPORT", json.dumps(report))
+        for request in (None, [], {"name": None}):
+            self.assertFalse(review.signing_observed(collect(dict(success, request=request))))

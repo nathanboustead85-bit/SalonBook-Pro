@@ -271,10 +271,13 @@ def audit(post, start, end):
                 return report
             auth = field(payload, "authenticationInfo") or {}
             target = identity(field(payload, "resourceName"))
-            fallback = identity(field(field(payload, "request"), "name"))
+            request = payload.get("request", {})
+            if not isinstance(request, dict):
+                return report
+            fallback = identity(request.get("name"))
             if "resourceName" not in payload:
                 target = fallback
-            elif field(payload.get("request"), "name") is not None and target != fallback:
+            elif "name" in request and target != fallback:
                 target = "UNRESOLVED"
             if not isinstance(auth, dict):
                 return report
@@ -286,6 +289,19 @@ def audit(post, start, end):
             status = field(payload, "status")
             result = status.get("code", None if status else 0) if isinstance(status, dict) else (
                 0 if "status" not in payload else None)
+            # A nominally successful status cannot override contrary IAM evidence.
+            # Preserve denied attempts for review without counting them as success.
+            if "authorizationInfo" in payload:
+                checks = payload["authorizationInfo"]
+                if not isinstance(checks, list) or not all(isinstance(c, dict) for c in checks):
+                    return report
+                signing = [c for c in checks if c.get("permission") == "iam.serviceAccounts.signBlob"]
+                if not signing or any(identity(c.get("resource")) != target for c in signing):
+                    return report
+                if any(type(c.get("granted")) is not bool for c in checks):
+                    return report
+                if result == 0 and not all(c["granted"] for c in checks):
+                    return report
             stamp = field(entry, "timestamp")
             report["events"].append({
                 "timestamp": stamp if isinstance(stamp, str) and re.fullmatch(r"[0-9TZ:.+-]+", stamp) else None,
