@@ -395,7 +395,8 @@ function engine({businessId,owner,account,customer,billingSecret,connectSecret,c
   function refund(actor,id,operation,amountMinor){
     authorise(actor,'PAYMENTS_REFUND');
     const job=jobs.get('connect:'+id);
-    check(valid(id)&&job?.intent);
+    // A later successful payment does not resolve conflicting provider identities.
+    check(valid(id)&&job?.intent&&!intentMismatch(id));
     const full=operation===undefined&&amountMinor===undefined;
     if(full)amountMinor=job.amountMinor;
     else check(valid(operation)&&Number.isSafeInteger(amountMinor)&&amountMinor>0);
@@ -422,6 +423,7 @@ function engine({businessId,owner,account,customer,billingSecret,connectSecret,c
     const history=audit.filter(entry=>entry.lane===lane);
     // Derive recovery from the existing journal so reopened ledgers need no migration.
     // A recovered invoice is already part of paid revenue.
+    const disputed=new Set(history.filter(e=>e.status==='intent_mismatch').map(e=>e.id));
     const failedBefore=new Set(lane==='billing'?history.filter(e=>e.status==='failed').map(e=>e.id):[]);
     const collections={pendingInvoices:0,failedInvoices:0,failedMinor:0,
       recoveredInvoices:0,recoveredMinor:0,paidInvoices:0};
@@ -429,7 +431,7 @@ function engine({businessId,owner,account,customer,billingSecret,connectSecret,c
     const sources=new Set();
     const appointments={paidVisits:0,paidParts:0,serviceNetMinor:0,tipNetMinor:0,
       missingStatements:0,feeMinor:0,netSettlementMinor:0};
-    let paidMinor=0,refundedMinor=0,pendingRefundMinor=0,awaitingBinding=0;
+    let paidMinor=0,refundedMinor=0,pendingRefundMinor=0,awaitingBinding=0,refundableMinor=0;
     for(const [key,job] of jobs)if(key.startsWith(lane+':')){
       const paid=['paid','partially_refunded','refunded'].includes(job.status);
       if(paid)paidMinor+=job.amountMinor;
@@ -462,6 +464,8 @@ function engine({businessId,owner,account,customer,billingSecret,connectSecret,c
           check(Number.isSafeInteger(group.feeMinor)&&Number.isSafeInteger(group.netSettlementMinor));
         }else group.missingStatements++;
       }
+      if(paid&&!disputed.has(key.slice('connect:'.length)))
+        refundableMinor+=job.amountMinor-(job.refunded??0)-(job.pendingRefund?.amount??0);
       refundedMinor+=job.refunded??0;
       pendingRefundMinor+=job.pendingRefund?.amount??0;
       awaitingBinding+=job.inbox?.length??0;
@@ -471,7 +475,7 @@ function engine({businessId,owner,account,customer,billingSecret,connectSecret,c
     for(const group of [shop,appointments]){
       if(group.missingStatements)group.feeMinor=group.netSettlementMinor=null;
     }
-    return {history,paidMinor,refundedMinor,...(lane==='connect'?{shop,appointments,awaitingBinding,pendingRefundMinor,refundableMinor:paidMinor-refundedMinor-pendingRefundMinor}:{collections}),netBeforeFeesMinor:paidMinor-refundedMinor};
+    return {history,paidMinor,refundedMinor,...(lane==='connect'?{shop,appointments,awaitingBinding,pendingRefundMinor,refundableMinor}:{collections}),netBeforeFeesMinor:paidMinor-refundedMinor};
   }
   return {billing,prepare,prepareAppointment,reconcileAppointment,prepareShop,reconcileShop,bind,receive,refund,report};
 }

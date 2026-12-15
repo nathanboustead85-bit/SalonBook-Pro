@@ -1221,3 +1221,9 @@ Before selecting a fresh simulated refund key, check the owner's retry event aga
 [Worker checks](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/ec6f218794ac7bdb057e0e185046c50c464a77e6) · [backend run](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49594992354)
 
 Only acknowledge a replayed request if the existing retry receipt matches the owner, amount and timestamp. Reject orphaned receipts and inconsistent prior outcomes before enqueuing work. The local command harness reproduced six inconsistent cases before correction. All eight command cases and 13 worker cases passed locally. Added hosted checks for a changed actor and amount followed by recovery with the original evidence. [Android Smart Import receipt workflow](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49592220140) passed. Next verify both Shop runs and the Android package retry. All seven gates OPEN.
+
+### Conflicting payment identities after restart
+
+[Shop retry receipt check](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/1c3d1bba417f280914c03a82d35a83030bfdbb58) · [workflow](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49595296039). [Interrupted settlement recovery](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49594142037) passed all 83 backend cases.
+
+A conflicting early payment identifier could still permit a simulated refund after a later successful payment. Reproduced against reopened SQLite state. Block full and partial refund initiation for the affected reference, retain payment totals and exclude it from refundable money. Independent orders remain refundable. Local results include 35 payment contracts, 16 financial tests and 13 refund audit checks passing. Next verify hosted restart coverage and review conflicting callback handling. Synthetic fixtures only. All seven gates OPEN.

@@ -1045,6 +1045,38 @@ test('A mismatched early payment stays visible after binding and prevents a seco
   assert.equal(worker.report(owner,'billing').paidMinor,0);
 });
 
+test('A paid intent with conflicting early evidence cannot initiate a refund after restart',t=>{
+  const {open,deliver}=diskFixture(t);
+  const app=open(true);
+  const order={id:'e'.repeat(64),businessId:'A',status:'pending',total:2499,
+    lines:[{id:'care',quantity:1,price:2499}]};
+  app.prepareShop(staff,order);
+  const {source}=app.reconcileShop(owner,order);
+  const deposit=app.prepareAppointment(staff,visit,'deposit');
+  for(const [part,reference,amount] of [['shop',source,2499],['deposit',deposit.reference,1500]]){
+    assert.equal(deliver(app,appointmentEvent('early_'+part,reference,amount)),'queued');
+    open().bind(owner,reference,'pi_'+part);
+    assert.equal(deliver(open(),appointmentEvent(part,reference,amount)),'paid');
+    const worker=open();
+    assert.throws(()=>worker.refund(owner,reference,'return',500));
+    assert.throws(()=>worker.refund(owner,reference));
+  }
+  const recovered=open();
+  assert.equal(recovered.reconcileShop(owner,order).review,'intent_mismatch');
+  assert.equal(recovered.reconcileAppointment(owner,visit).parts.deposit.status,'intent_mismatch');
+  const report=recovered.report(owner,'connect');
+  assert.equal(report.paidMinor,3999);
+  assert.equal(report.refundableMinor,0);
+  const independent={...order,id:'f'.repeat(64)};
+  recovered.prepareShop(staff,independent);
+  const ref=recovered.reconcileShop(owner,independent).source;
+  recovered.bind(owner,ref,'pi_clean');
+  assert.equal(deliver(recovered,appointmentEvent('clean',ref,2499)),'paid');
+  assert.equal(open().report(owner,'connect').refundableMinor,2499);
+  assert.equal(report.pendingRefundMinor,0);
+  assert.equal(report.history.some(e=>e.status==='refund_requested'),false);
+});
+
 test('Premium recovery counts invoices once and separates outstanding amounts from recovered revenue',()=>{
   const {app,send}=fixture();
   app.billing(owner,'subscribe');
