@@ -52,3 +52,24 @@ test('owner comparison emits signed CSV amounts and accessible spending meters',
   assert.equal(rows.at(-1)[7],'');
   assert.ok(nodes.some(n=>n.tag==='meter'&&n.value===555&&n['aria-label'].includes('5.55')));
 });
+
+test('expense comparisons round exact half tenths away from zero',()=>{
+  for(const sign of [-1,1]){
+    const data=report([],[],'2026-02-02','2026-02-02',[
+      expense('2026-02-01',2000),expense('2026-02-02',2000+sign*3)]);
+    assert.equal(data.comparison.expenseTrend[0].percent,sign*0.2);
+    assert.equal(data.comparison.changes.find(c=>c.key==='expenses').percent,sign*0.2);
+  }
+});
+
+test('profit margin rounds once at two places and missing costs stay unknown',()=>{
+  const day='2026-02-02';
+  for(const cost of [19799,20201,undefined]){
+    const sale={...order(day,cost),total:20000,lines:[{id:'x',name:'Sample',quantity:1,price:20000}]};
+    const data=report([sale],[],day,day,[],'none');
+    const margin=cost===undefined?null:cost===19799?1.01:-1.01;
+    assert.equal(data.performance.shopMargin,margin);
+    assert.equal(data.performance.netMargin,margin);
+    assert.doesNotThrow(()=>JSON.stringify(data));
+  }
+});

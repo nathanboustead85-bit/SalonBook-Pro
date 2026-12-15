@@ -55,3 +55,20 @@ test('owner review panel and CSV preserve zero, overlapping fees and absent base
   render();
   assert.ok(rows.at(-1).slice(4).every(v=>v===''));
 });
+
+test('rate changes round the exact difference once, symmetrically',()=>{
+  const counts=(n,k)=>summary({bookings:n,matched:n,exceptions:Array(k),feeChecks:[]},{orders:0,matched:0});
+  const a=counts(40,3),b=counts(80,5);
+  assert.equal(changes(a,b)[0].points,1.3);
+  assert.equal(changes(b,a)[0].points,-1.3);
+  assert.equal(counts(2000,3).bookings.percent,0.2);
+});
+
+test('payment trends preserve missing comparisons and exact midpoint changes',()=>{
+  const {paymentChanges}=require('./financial-report.cjs');
+  const paid=sales=>({status:'complete',sales});
+  assert.equal(paymentChanges(paid(1997),paid(2000))[0].percent,-0.2);
+  assert.equal(paymentChanges(paid(2003),paid(2000))[0].percent,0.2);
+  assert.equal(paymentChanges(paid(3),paid(0))[0].percent,null);
+  assert.deepEqual(paymentChanges(paid(3),{status:'review'}),[]);
+});

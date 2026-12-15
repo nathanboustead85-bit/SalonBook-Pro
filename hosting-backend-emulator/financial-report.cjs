@@ -1,5 +1,15 @@
 'use strict';
 const uk=new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/London',year:'numeric',month:'2-digit',day:'2-digit'});
+// Round only after forming the exact ratio of pennies or record counts.
+// Halfway values round away from zero, including negative changes.
+function roundedPercent(numerator,denominator,digits=1){
+  const valid=n=>typeof n==='bigint'||Number.isSafeInteger(n);
+  if(!valid(numerator)||!valid(denominator)||denominator<=0)return null;
+  const n=BigInt(numerator),d=BigInt(denominator),scale=10n**BigInt(digits);
+  const units=((n<0n?-n:n)*100n*scale+d/2n)/d;
+  return Number(n<0n?-units:units)/Number(scale);
+}
+
 function date(value){
   return typeof value==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(value)&&
     Number.isFinite(Date.parse(value))&&new Date(value).toISOString().slice(0,10)===value;
@@ -99,7 +109,7 @@ function period(orders,entries,from,to,expenses=[],vat='unknown'){
   const summary=finish(totals);
   const profit=items.some(p=>p.missing)?null:items.reduce((n,p)=>n+p.profit,0);
   const average=(amount,count)=>count?Math.round(amount/count):null;
-  const percent=(amount,base)=>amount==null||base<=0?null:Number((100*amount/base).toFixed(2));
+  const percent=(amount,base)=>roundedPercent(amount,base,2);
   const performance={
     appointmentCount,orderCount,
     appointmentAverage:average(appointments,appointmentCount),
@@ -127,7 +137,7 @@ function expenseCategories(current,previous){
     }
   }
   return [...groups.values()].map(g=>({...g,
-    share:current.summary.expenses>0?Number((100*g.amount/current.summary.expenses).toFixed(1)):null,
+    share:roundedPercent(g.amount,current.summary.expenses),
     change:previous?g.amount-g.prior:null
   })).sort((a,b)=>b.amount-a.amount||a.category.localeCompare(b.category));
 }
@@ -157,7 +167,7 @@ function report(orders,entries,from,to,expenses=[],vat='unknown'){
   const changes=Object.entries(metrics(current)).map(([key,value])=>{
     const prior=before[key];
     const difference=value==null||prior==null?null:value-prior;
-    const percent=prior>0&&difference!==null?Number((100*difference/prior).toFixed(1)):null;
+    const percent=roundedPercent(difference,prior);
     return {key,value,prior,difference,percent};
   });
   const step=Math.ceil(length/8),trend=[];
@@ -180,7 +190,7 @@ function report(orders,entries,from,to,expenses=[],vat='unknown'){
   }
   for(const row of expenseTrend){
     row.difference=row.amount-row.prior;
-    row.percent=row.prior>0?Number((100*row.difference/row.prior).toFixed(1)):null;
+    row.percent=roundedPercent(row.difference,row.prior);
   }
   // Changes are signed contributions to pre-VAT profit. Missing costs stay unknown.
   const now=current.summary,then=previous.summary;
@@ -197,7 +207,7 @@ function customerInsights(visits,entries,orders,report,today){
   const {from,to,comparison}=report;
   const inside=day=>(!from||day>=from)&&(!to||day<=to);
   const identified=id=>typeof id==='string'&&id.trim().length>0;
-  const rate=(n,d)=>d?Number((100*n/d).toFixed(1)):null;
+  const rate=(n,d)=>roundedPercent(n,d);
   const owners=new Map(),first=new Map(),earlier=new Set(),prior=new Set(),latest=new Map();
   let unlinkedVisits=0;
   for(const v of visits){
@@ -333,7 +343,7 @@ function productMargins(inPeriod,byOrder){
   }
   return [...products.values()].map(p=>{
     const profit=p.revenue===null||p.cost===null?null:p.revenue-p.cost;
-    const margin=profit===null||!p.revenue?null:Number((100*profit/p.revenue).toFixed(2));
+    const margin=roundedPercent(profit,p.revenue,2);
     return {...p,profit,margin};
   });
 }
@@ -494,7 +504,7 @@ function paymentChanges(current,prior){
     const value=current[key],before=prior[key];
     if(!Number.isSafeInteger(value)||!Number.isSafeInteger(before))continue;
     const difference=value-before;
-    changes.push({key,value,before,difference,percent:before>0?Number((100*difference/before).toFixed(1)):null});
+    changes.push({key,value,before,difference,percent:roundedPercent(difference,before)});
   }
   return changes;
 }
@@ -503,7 +513,7 @@ module.exports.paymentChanges=paymentChanges;
 // Counts only. A flagged appointment may also have an incomplete fee statement.
 function reconciliationSummary(appointments,shop){
   function group(total,count){
-    return {total,count,percent:total?Number((100*count/total).toFixed(1)):null};
+    return {total,count,percent:roundedPercent(count,total)};
   }
   return {
     bookings:group(appointments.bookings,appointments.exceptions.length),
@@ -516,7 +526,8 @@ function reconciliationChanges(current,previous){
   return ['bookings','orders','fees'].map(key=>{
     const now=current[key],prior=previous[key];
     const points=now.total&&prior.total
-      ?Number((100*(now.count/now.total-prior.count/prior.total)).toFixed(1)):null;
+      ?roundedPercent(BigInt(now.count)*BigInt(prior.total)-BigInt(prior.count)*BigInt(now.total),
+        BigInt(now.total)*BigInt(prior.total)):null;
     return {key,current:now,previous:prior,difference:now.count-prior.count,points};
   });
 }
