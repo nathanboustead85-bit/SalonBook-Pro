@@ -251,7 +251,13 @@ test('customer booking and employee calendar enforce independent identities and 
         assert.equal((await calendar.where('status','==','confirmed').get()).size,1);
         assert.ok((await send(preview)).issues.length);
         assert.equal((await send({...preview,slug:second},200,other)).customers,2);
-        assert.equal((await request('business-setup?calendar=1',owner.token,200)).appointments.some(a=>a.start==='10:00'),true);
+        const ownView=await request('business-setup?calendar=1',owner.token,200);
+        assert.equal(ownView.slug,slug);
+        assert.equal(ownView.appointments.some(a=>a.start==='10:00'),true);
+        const separateView=await request('business-setup?calendar=1',other.token,200);
+        assert.equal(separateView.slug,second);
+        assert.notEqual(separateView.slug,ownView.slug);
+        await request('business-setup?calendar=1&slug='+second,owner.token,400);
       }
       {
         const send=(body,status=200,account=owner)=>request('smart-import',account.token,status,{slug,...body});

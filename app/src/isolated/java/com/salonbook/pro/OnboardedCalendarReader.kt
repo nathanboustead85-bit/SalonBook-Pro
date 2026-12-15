@@ -1,31 +1,29 @@
 package com.salonbook.pro
 
 import org.json.JSONObject
-import java.net.HttpURLConnection
-import java.net.URL
 
 // CI loopback only. No persistent storage or production transport.
-internal class OnboardedCalendarReader(private val session: () -> String?, private val online: () -> Boolean) {
-    fun refresh(clear: () -> Unit, render: (JSONObject) -> Unit) {
-        clear()
-        val token = session() ?: return
-        if (!online()) return
-        try {
-            val connection = URL("http://127.0.0.1:5000/api/business-setup?calendar=1").openConnection() as HttpURLConnection
-            val data = try {
-                connection.instanceFollowRedirects = false
-                connection.connectTimeout = 5000
-                connection.readTimeout = 5000
-                connection.setRequestProperty("Authorization", "Bearer "+token)
-                connection.setRequestProperty("X-Boustio-Synthetic", "emulator-test")
-                check(connection.responseCode == 200)
-                JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
-            } finally { connection.disconnect() }
+internal class OnboardedCalendarReader(
+    private val slug: String,
+    session: () -> String?,
+    online: () -> Boolean,
+    private val read: (String) -> JSONObject = SharedBookingHttp()::ownerCalendar
+) {
+    private val current = SessionRead<JSONObject>({ session()?.let { slug to it } },online)
+
+    fun refresh(clear: () -> Unit, render: (JSONObject) -> Unit) =
+        current.refresh(clear,render) { (expected,token) ->
+            check(expected.matches(Regex("test-[a-f0-9]{32}")))
+            val data = read(token)
+            check(data.get("slug")==expected)
             check(data.get("synthetic")==true && data.get("acceptingBookings")==false)
             val rows = data.getJSONArray("appointments")
+            check(rows.length() <= 500)
             val ids = mutableSetOf<String>()
-            for (i in 0 until rows.length()) check(ids.add(rows.getJSONObject(i).getString("id")))
-            if (session()==token && online()) render(data)
-        } catch (e: Exception) { clear() }
-    }
+            for (i in 0 until rows.length()) {
+                val id = rows.getJSONObject(i).get("id")
+                check(id is String && id.matches(Regex("synthetic-[a-zA-Z0-9-]{1,80}")) && ids.add(id))
+            }
+            data
+        }
 }

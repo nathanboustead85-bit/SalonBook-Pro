@@ -17,7 +17,7 @@ class OnboardedCalendarRuntimeTest {
         var token: String? = owner
         var online = true
         var snapshot: JSONObject? = null
-        val reader = OnboardedCalendarReader({token},{online})
+        val reader = OnboardedCalendarReader(slug,{token},{online})
         fun refresh() = reader.refresh({snapshot=null},{snapshot=it})
         fun post(route:String, body:JSONObject, expected:Int):JSONObject {
             val c = URL("http://127.0.0.1:5000/api/"+route).openConnection() as HttpURLConnection
@@ -31,7 +31,8 @@ class OnboardedCalendarRuntimeTest {
                 return JSONObject(c.inputStream.bufferedReader().use{it.readText()})
             } finally { c.disconnect() }
         }
-        refresh(); assertEquals(0,snapshot!!.getJSONArray("appointments").length())
+        refresh(); assertEquals(slug,snapshot!!.getString("slug"))
+        assertEquals(0,snapshot!!.getJSONArray("appointments").length())
         val booking=JSONObject().put("slug",slug).put("service","initial-service").put("staff","initial-staff").put("date",date).put("start","09:00").put("key","native-onboard")
         val id=post("synthetic-booking",booking,201).getString("id")
         post("synthetic-booking",booking,200)

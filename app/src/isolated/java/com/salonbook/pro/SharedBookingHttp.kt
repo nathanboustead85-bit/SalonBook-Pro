@@ -57,6 +57,11 @@ internal class SharedBookingHttp {
         require(route in setOf("business-booking","business-manage"))
         return request(route,token,body)
     }
+    fun ownerCalendar(token: String): JSONObject {
+        val (status,raw) = request("business-setup?calendar=1",token)
+        check(status == 200)
+        return JSONObject(raw)
+    }
     fun calendar(slug: String, date: String, token: String): JSONObject {
         require(slug in setOf("kody-blends","demo-boustio"))
         require(java.time.LocalDate.parse(date).toString() == date)

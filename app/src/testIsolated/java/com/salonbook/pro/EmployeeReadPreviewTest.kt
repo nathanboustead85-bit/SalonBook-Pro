@@ -89,4 +89,44 @@ class EmployeeReadPreviewTest {
         assertNull(shown)
         assertEquals(5,reads)
     }
+
+    @Test fun onboardedCalendarRejectsOtherBusinessesAndOverlappingResponses() {
+        val slug = "test-"+"a".repeat(32)
+        val other = "test-"+"b".repeat(32)
+        var token: String? = "first"
+        var shown: JSONObject? = null
+        var mode = "older"
+        fun response(business: String, id: String) = JSONObject()
+            .put("slug",business).put("synthetic",true).put("acceptingBookings",false)
+            .put("appointments",org.json.JSONArray().put(JSONObject().put("id",id)))
+        lateinit var reader: OnboardedCalendarReader
+        fun refresh() = reader.refresh({shown=null},{shown=it})
+        reader = OnboardedCalendarReader(slug,{token},{true}) {
+            when (mode) {
+                "older", "error" -> {
+                    val fail = mode == "error"
+                    mode = "newer"
+                    refresh()
+                    if (fail) error("Old read failed")
+                    response(slug,"synthetic-old")
+                }
+                "foreign" -> response(other,"synthetic-other")
+                "duplicate" -> response(slug,"synthetic-one").apply {
+                    getJSONArray("appointments").put(JSONObject().put("id","synthetic-one"))
+                }
+                "switch" -> { token = "second"; response(slug,"synthetic-first") }
+                else -> response(slug,"synthetic-new")
+            }
+        }
+        for (scenario in listOf("older","error")) {
+            mode = scenario
+            refresh()
+            assertEquals("synthetic-new",shown!!.getJSONArray("appointments").getJSONObject(0).getString("id"))
+        }
+        for (scenario in listOf("foreign","duplicate","switch")) {
+            mode = scenario
+            refresh()
+            assertNull(shown)
+        }
+    }
 }
