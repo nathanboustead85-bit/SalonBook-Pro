@@ -168,12 +168,31 @@ async function sustainedHistory(sessions,history){
   return {sessions:users,clientPeak:Math.max(...waves.map(w=>w.clientPeak)),elapsedMs,waves,
     ...latencySummary(samples.sort((a,b)=>a-b))};
 }
-async function historyRamp(sessions,history){
+function historyTiming(header,elapsed){
+  const match=/^handler;dur=([0-9]+(?:\.[0-9]+)?),\s*shop;dur=([0-9]+(?:\.[0-9]+)?)$/.exec(header);
+  assert.ok(match&&Number.isFinite(elapsed));
+  const handler=Number(match[1]),shop=Number(match[2]);
+  assert.ok(shop<=handler&&handler<=elapsed);
+  // Includes queueing, local transport, response parsing and client scheduling.
+  return {handler,shop,outside:elapsed-handler};
+}
+async function historyRamp(sessions,history,measureTiming=false){
   assert.equal(sessions.length,users);
   const steps=[];
   // Only issue the next group once every response passed ownership and amount checks.
   for(const size of [200,500,users]){
-    steps.push(await historySurge(sessions.slice(0,size),history));
+    const samples=[];
+    const capture=sample=>samples.push(sample);
+    const read=measureTiming?(token,slug,status)=>history(token,slug,status,capture):history;
+    const step=await historySurge(sessions.slice(0,size),read);
+    if(measureTiming){
+      assert.equal(samples.length,size);
+      step.timing={count:size};
+      for(const field of ['handler','shop','outside']){
+        step.timing[field]=latencySummary(samples.map(s=>s[field]).sort((a,b)=>a-b));
+      }
+    }
+    steps.push(step);
   }
   return {steps};
 }
@@ -200,18 +219,22 @@ async function measureRoutes(auth,shoppers){
   assert.equal(new Set(all.map(s=>s.uid)).size,users);
   const sessions=all.slice(0,stores);
   let requests=0;
-  async function shopRequest(token,slug,status,request){
+  async function shopRequest(token,slug,status,request,capture){
+    const sent=performance.now();
     requests++;
     const response=await fetch('http://127.0.0.1:5000/api/business-shop',{
       method:'POST',redirect:'error',signal:AbortSignal.timeout(30000),
-      headers:{'Content-Type':'application/json','X-Boustio-Synthetic':'emulator-test',Authorization:'Bearer '+token},
+      headers:{'Content-Type':'application/json','X-Boustio-Synthetic':'emulator-test',Authorization:'Bearer '+token,
+        ...(capture?{'X-Boustio-Timings':'history'}:{})},
       body:JSON.stringify({...request,slug})
     });
     assert.equal(response.status,status);
     assert.equal(response.headers.get('cache-control'),'no-store');
-    return response.json();
+    const body=await response.json();
+    if(capture)capture(historyTiming(response.headers.get('server-timing'),performance.now()-sent));
+    return body;
   }
-  const history=(token,slug,status)=>shopRequest(token,slug,status,{action:'history'});
+  const history=(token,slug,status,capture)=>shopRequest(token,slug,status,{action:'history'},capture);
   assert.deepEqual(await history('invalid',sessions[0].slug,401),{error:'Unavailable'});
   const start=performance.now();
   const results=await Promise.allSettled(sessions.map(async({idToken,slug,id,total})=>{
@@ -283,7 +306,7 @@ async function measureRoutes(auth,shoppers){
   sustained.requests=requests-beforeSurge;
   const surge=sustained.waves[0];
   const beforeRamp=requests;
-  const ramp=await historyRamp(all,history);
+  const ramp=await historyRamp(all,history,true);
   ramp.requests=requests-beforeRamp;
   // Reuse one late session per shop without another sign-in. Check its own
   // receipt, then verify that switching storefronts reveals no order history.
@@ -556,7 +579,7 @@ async function measure(db,auth){
   const routes=auth?await measureRoutes(auth,shoppers):undefined;
   return {pagedOrders:seen.length,stableAfterInsert:true,recovery,burst,afterBurst,routes,stores,crossShopChecks:stores,...first,repeats};
 }
-module.exports={measure,shopTimings,historySurge,sustainedHistory,historyRamp};
+module.exports={measure,shopTimings,historySurge,sustainedHistory,historyRamp,historyTiming};
 
 if(require.main===module){
   localOnly();

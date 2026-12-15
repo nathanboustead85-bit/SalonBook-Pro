@@ -2334,6 +2334,11 @@ test('isolated history reads for 1000 synthetic shoppers across 20 businesses',a
   assert.deepEqual(ramp.steps.map(s=>s.sessions),[200,500,1000]);
   for(const step of ramp.steps){
     assert.equal(step.sessions,step.clientPeak);
+    assert.equal(step.timing.count,step.sessions);
+    for(const field of ['handler','shop','outside']){
+      const times=step.timing[field];
+      assert.ok(times.p50Ms>=0&&times.p50Ms<=times.p95Ms&&times.p95Ms<=times.p99Ms&&times.p99Ms<=times.maxMs);
+    }
     assert.equal(step.sessions,step.requests);
     assert.equal(step.businesses,20);
     assert.ok(step.elapsedMs>0&&step.p50Ms>=0&&step.p50Ms<=step.p95Ms&&
@@ -2627,4 +2632,14 @@ test('authenticated history ramp stops at the first failed step and drains in-fl
   assert.equal(peak,500);
   assert.equal(calls,700);
   assert.equal(active,0);
+});
+
+test('history timing separates handler work from elapsed time and rejects incomplete evidence',()=>{
+  const {historyTiming}=require('./shop-history-capacity.cjs');
+  assert.deepEqual(historyTiming('handler;dur=12.25, shop;dur=10.75',18.5),
+    {handler:12.25,shop:10.75,outside:6.25});
+  for(const header of [null,'handler;dur=1','handler;dur=2, shop;dur=3',
+    'handler;dur=20, shop;dur=10','handler;dur=NaN, shop;dur=0','handler;dur=2, shop;dur=-1']){
+    assert.throws(()=>historyTiming(header,18.5));
+  }
 });

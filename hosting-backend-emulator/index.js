@@ -13,6 +13,7 @@ exports.previewApi=onRequest({region:'us-central1'},async (req,res)=>{
   res.set('X-Content-Type-Options','nosniff');
   const fail=(status)=>res.status(status).json({error:'Unavailable'});
   if(process.env.FUNCTIONS_EMULATOR!=='true'||process.env.GCLOUD_PROJECT!=='demo-boustio-backend'||process.env.FIRESTORE_EMULATOR_HOST!=='127.0.0.1:8080')return fail(503);
+  const started=performance.now();
   let uid,claims;
   if(['/api/appointment-summary','/api/smart-import','/api/manual-payments','/api/premium-billing','/api/business-shop','/api/business-setup','/api/synthetic-manage','/api/synthetic-booking','/api/customer-history','/api/business-calendar','/api/business-booking','/api/business-manage','/api/business-customers'].includes(req.path)){
     if(req.get('X-Boustio-Synthetic')!=='emulator-test'||(['/api/business-setup','/api/business-shop'].includes(req.path)? !['GET','POST'].includes(req.method)||(req.method==='POST'&&!req.is('application/json')) : ['/api/customer-history','/api/business-calendar','/api/business-customers'].includes(req.path)?req.method!=='GET':req.method!=='POST'||!req.is('application/json')))return fail(403);
@@ -63,8 +64,14 @@ exports.previewApi=onRequest({region:'us-central1'},async (req,res)=>{
     if(!publicView&&Object.keys(req.query).length!==(read?1:0))return fail(400);
     if(publicView&&(req.method!=='GET'||Object.keys(req.query).length!==1))return fail(400);
     try{
+      const shopStarted=performance.now();
       const result=await require('./subscriber-shop.cjs').access(getFirestore(),
         (publicView||read)?{action:publicView?'public':'read',slug:req.query.slug}:req.body,publicView?null:claims);
+      if(!publicView&&!read&&result.status===200&&req.body?.action==='history'&&
+         req.get('X-Boustio-Timings')==='history'){
+        const end=performance.now();
+        res.set('Server-Timing','handler;dur='+(end-started).toFixed(2)+', shop;dur='+(end-shopStarted).toFixed(2));
+      }
       return result.status===200?res.json(result.body):fail(result.status);
     }catch{return fail(503);}
   }

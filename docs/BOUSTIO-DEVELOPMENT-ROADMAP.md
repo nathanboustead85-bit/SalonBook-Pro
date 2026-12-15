@@ -1049,3 +1049,11 @@ python3 security/staging_iam_review.py --summarise-window "$START_BOUND_UTC" "$Q
 This mode exits before any authentication or network calls. It accepts an inclusive interval up to 72 hours. It deduplicates successful caller and target pairs without printing identities. Do not combine overlapping snapshots. An exit code of zero means the input contained usable counts only. Empty, malformed, failed-only and truncated reports return a nonzero code. The projected rows cannot establish delegation, log delivery completeness, or dependency absence. Keep dependencies UNVERIFIED and all seven gates OPEN. No change to the running Cloud Shell helper or restoration schedule. All 21 offline tests passed.
 
 [Profit backend](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49578540364/job/152663224813) passed 75 emulator tests. [Ramp ea66739](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/ea66739ec05d241c366b60f48d27344bc0482cf4) is under [emulator verification](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49579514248). Next check burst and sustained measurements.
+
+### Diagnose Shop history latency in the isolated emulator
+
+The [sustained job](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49578880292/job/152664454967) completed all 1,000 authenticated reads in ten groups of 100 over 14,613 ms. Overall p95 was 2,462.25 ms and p99 was 7,808.99 ms. The second wave alone took 7,934 ms. The cause is unverified.
+
+Opt in to Server-Timing only for successful authenticated history responses in the emulator. Per request, distinguish the complete handler, its Shop work and the remaining elapsed time. The remainder includes client scheduling, queueing, transport and parsing. Do not subtract percentiles. Five focused local tests and the in-memory route exercise passed with fixture timing headers. Next verify emulator header delivery and compare steps. No production capacity claim.
+
+[Offline signing summary 90ed0e8](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/90ed0e82df10c0bd41ae7da8935cb13db7a4a4c3) passed [21 tests](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49580005270/job/152668479594). The protected job was skipped. Dependencies remain unverified and all gates OPEN.
