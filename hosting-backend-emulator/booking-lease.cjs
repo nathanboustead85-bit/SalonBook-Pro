@@ -27,7 +27,19 @@ async function withLease(db,slug,work,onContention){
     finally{await release(ref,lease.writeTime);}
   }
   const busy=Error('Busy booking emulator');
-  if(onContention)return onContention(busy);
+  if(onContention){
+    // Acquisition has ended. A slow winner may still be committing. Wait only
+    // for visibility, then let the original read-only rules decide the response.
+    const visibilityDeadline=deadline+12000;
+    while(Date.now()<visibilityDeadline){
+      const current=await ref.get();
+      if(!current.exists||!(current.data()?.expiresAt>Date.now()))break;
+      const remaining=visibilityDeadline-Date.now();
+      if(remaining<=0)break;
+      await wait(Math.min(400,remaining));
+    }
+    return onContention(busy);
+  }
   throw busy;
 }
 async function release(ref,version){

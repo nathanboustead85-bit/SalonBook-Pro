@@ -99,3 +99,23 @@ test('an occupied lease reaching its deadline performs no writes or cleanup',asy
   assert.equal(result.status,409);
   assert.equal(checks,1);
 });
+
+test('a slow winner can release its lease before the final read-only conflict check',async t=>{
+  let clock=1000,reads=0,creates=0;
+  t.mock.method(Date,'now',()=>clock);
+  const ref={
+    create:async()=>{creates++;throw Object.assign(Error('occupied'),{code:6});},
+    get:async()=>{
+      if(++reads===1){clock+=8500;return {exists:true,data:()=>({expiresAt:31000})};}
+      clock+=3000;
+      return {exists:false};
+    },
+    delete:async()=>assert.fail('deleted another booking lease')
+  };
+  const db={collection:()=>({doc:()=>ref})};
+  const result=await withLease(db,'sample',()=>assert.fail('attempted a write'),
+    ()=>({status:reads===2?409:503}));
+  assert.equal(result.status,409);
+  assert.equal(creates,1);
+  assert.equal(reads,2);
+});
