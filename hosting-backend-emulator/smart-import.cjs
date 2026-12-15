@@ -210,6 +210,8 @@ async function processImport(db,uid,body){
       contacts:[...result.contacts].map(([id,p])=>snapshot({id,...p,synthetic:true,batch:token})),
       visits:[...result.visits].map(([id,a])=>snapshot({id,...a,batch:token}))
     };
+    // Another tab may have previewed the same file. Recover the committed receipt.
+    tx.set(business.collection('importRecovery').doc(digest),{session:session.id});
     tx.update(session,{approvedAt:now,result:response,manifest,kind:'diary'});
     return {status:200,body:response};
   });

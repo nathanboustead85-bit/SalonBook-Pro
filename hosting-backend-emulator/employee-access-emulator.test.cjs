@@ -285,7 +285,12 @@ test('customer booking and employee calendar enforce independent identities and 
         assert.deepEqual((await ref.get()).data(),original);
         const approve={...preview,action:'catalogApprove',token:proposed.token};
         await send({...approve,rows:[{...row,price:'99'}]},409);
-        assert.deepEqual(await send(approve),await send(approve));
+        const otherCatalogueTab=await send(preview);
+        assert.notEqual(otherCatalogueTab.token,proposed.token);
+        assert.equal((await send(restoreCatalogue)).token,otherCatalogueTab.token);
+        const savedCatalogue=await send(approve);
+        assert.deepEqual(await send(restoreCatalogue),{...savedCatalogue,recovered:true});
+        assert.deepEqual(await send(approve),savedCatalogue);
         assert.equal((await send(restoreCatalogue)).approved,true);
         const catalogue=(await ref.get()).data();
         assert.equal(catalogue.services.at(-1).price,32.5);
@@ -1376,8 +1381,12 @@ test('customer booking and employee calendar enforce independent identities and 
         assert.equal(restored.token,ready.token);
         assert.equal(restored.recovered,true);
         const approval={...preview,action:'approve',token:restored.token};
-        await send(approval);
+        const otherContactTab=await send(preview);
+        assert.notEqual(otherContactTab.token,restored.token);
+        assert.equal((await send(recover)).token,otherContactTab.token);
+        const savedContacts=await send(approval);
         const finished=await send(recover);
+        assert.deepEqual(finished,{...savedContacts,recovered:true});
         assert.equal(finished.approved,true);
         assert.equal(finished.token,undefined);
         assert.equal((await send(approval)).customers,400);

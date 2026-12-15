@@ -155,6 +155,8 @@ async function manage(db,business,uid,body){
     if(digest(manifest)!==prior.fingerprint)return conflict;
     tx.update(business,{services:p.services.concat(services),staff:p.staff.concat(staff)});
     const result={...summary,approved:true};
+    // Another tab may have previewed the same file. Recover the committed receipt.
+    tx.set(business.collection('importRecovery').doc(signature),{session:session.id});
     tx.update(session,{kind:'catalogue',approvedAt:now,result,manifest});
     return ok(result);
   });
