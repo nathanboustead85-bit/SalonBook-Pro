@@ -54,6 +54,31 @@ def readonly(url, body):
     return bool(re.fullmatch(re.escape(CRM) + r"/v3/(projects/boustio-staging|folders/[0-9]+|organizations/[0-9]+):getIamPolicy", url))
 
 
+def audit_summary(configs):
+    # Retain counts only. A malformed exemption list is never an empty one.
+    summary = {service: [] for service in ("iam.googleapis.com", "iamcredentials.googleapis.com", "allServices")}
+    if not isinstance(configs, list):
+        return "UNVERIFIED"
+    for config in configs:
+        service = field(config, "service")
+        if not isinstance(service, str) or not service:
+            return "UNVERIFIED"
+        if service not in summary:
+            continue
+        logs = config.get("auditLogConfigs")
+        if not isinstance(logs, list) or not logs:
+            return "UNVERIFIED"
+        for log in logs:
+            kind = field(log, "logType")
+            if kind not in ("ADMIN_READ", "DATA_READ", "DATA_WRITE"):
+                return "UNVERIFIED"
+            exemptions = log.get("exemptedMembers", [])
+            if not isinstance(exemptions, list):
+                return "UNVERIFIED"
+            summary[service].append({"type": kind, "exemptions": len(exemptions)})
+    return summary
+
+
 def inspect_scope(post, scope, number):
     code, policy = post(CRM + "/v3/" + scope + ":getIamPolicy", {"options": {"requestedPolicyVersion": 3}})
     attachment = scope.split("/")[0] + "%2F" + number
@@ -73,13 +98,7 @@ def inspect_scope(post, scope, number):
                   unconditional=sum(not field(b.get("condition"), "expression") for b in direct + broad),
                   groupBindings=sum(any(m.startswith(("group:", "principalSet:", "domain:"))
                                         for m in b["members"]) for b in bindings))
-    configs = policy.get("auditConfigs", [])
-    if isinstance(configs, list):
-        result["auditConfigs"] = {service: [
-            {"type": state(log.get("logType")), "exemptions": len(log.get("exemptedMembers", []))}
-            for config in configs if field(config, "service") == service
-            for log in config.get("auditLogConfigs", []) if isinstance(log, dict)]
-            for service in ("iam.googleapis.com", "iamcredentials.googleapis.com", "allServices")}
+    result["auditConfigs"] = audit_summary(policy.get("auditConfigs", []))
     if scope != ROOT:
         result["writerBinding"] = "REVIEW_REQUIRED" if direct or broad else "NONE_DIRECT"
         return result
@@ -107,7 +126,9 @@ def inspect_scope(post, scope, number):
 def static_review(post):
     code, ancestry = post(ANCESTRY, {})
     scopes = [inspect_scope(post, ROOT, "1035453677284")]
-    ancestors = ancestry.get("ancestor", []) if code == 200 else []
+    ancestors = field(ancestry, "ancestor") if code == 200 and isinstance(ancestry, dict) and "error" not in ancestry else None
+    if not isinstance(ancestors, list):
+        ancestors = []
     for item in ancestors:
         resource = field(item, "resourceId")
         kind, number = field(resource, "type"), field(resource, "id")
@@ -116,14 +137,16 @@ def static_review(post):
     status, access = post(LOG_ACCESS, {"permissions": PRIVATE})
     visible = access.get("permissions", []) if status == 200 else []
     ancestry_complete = (bool(ancestors) and len(ancestors) == len(scopes)
+                         and len({s["scope"] for s in scopes}) == len(scopes)
                          and any(field(field(a, "resourceId"), "type") == "project" and
                                  field(field(a, "resourceId"), "id") in (PROJECT, "1035453677284")
                                  for a in ancestors))
-    audit_visible = any(
-        log["type"] == "DATA_READ" and log["exemptions"] == 0
-        for scope in scopes if isinstance(scope["auditConfigs"], dict)
-        for service in ("iam.googleapis.com", "allServices")
-        for log in scope["auditConfigs"][service])
+    # A service-level grant alone cannot rule out exemptions at another scope.
+    reads = [log for scope in scopes if isinstance(scope["auditConfigs"], dict)
+             for service in ("iam.googleapis.com", "allServices")
+             for log in scope["auditConfigs"][service] if log["type"] == "DATA_READ"]
+    audit_visible = (ancestry_complete and all(isinstance(s["auditConfigs"], dict) for s in scopes)
+                     and bool(reads) and all(log["exemptions"] == 0 for log in reads))
     return {"hierarchyReturned": ancestry_complete, "unexemptedDataReadObserved": audit_visible,
             "ancestryStatus": code, "scopes": scopes, "loggingAccessStatus": status,
             "loggingPermissionsObserved": [p for p in PRIVATE if p in visible],

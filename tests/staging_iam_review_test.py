@@ -323,3 +323,44 @@ class Review(unittest.TestCase):
                 self.assertNotIn("DO_NOT_EXPORT", json.dumps(report))
         for request in (None, [], {"name": None}):
             self.assertFalse(review.signing_observed(collect(dict(success, request=request))))
+
+    def test_audit_coverage_requires_consistent_project_and_parent_evidence(self):
+        parent = {"etag": "parent"}
+        service = {"service": "iam.googleapis.com", "auditLogConfigs": [{"logType": "DATA_READ"}]}
+        project = {"etag": "project", "auditConfigs": [service]}
+
+        def fixture(url, body):
+            if url == review.ANCESTRY:
+                return 200, {"ancestor": [{"resourceId": {"type": "project", "id": review.PROJECT}},
+                                          {"resourceId": {"type": "folder", "id": "123"}}]}
+            if url == review.LOG_ACCESS:
+                return 200, {"permissions": review.PRIVATE}
+            if url.endswith("denypolicies"):
+                return 200, {}
+            self.assertTrue(url.endswith("getIamPolicy"))
+            return 200, parent if "folders" in url else project
+
+        self.assertTrue(review.static_review(fixture)["unexemptedDataReadObserved"])
+        for config in (None, [None], [{"service": "iam.googleapis.com", "auditLogConfigs": [None]}],
+                       [{"service": "allServices", "auditLogConfigs": [{"logType": "DATA_READ",
+                         "exemptedMembers": ["group:private@example.test"]}]}],
+                       [{"service": "iam.googleapis.com", "auditLogConfigs": [{"logType": "DATA_READ",
+                         "exemptedMembers": ""}]}]):
+            parent["auditConfigs"] = config
+            result = review.static_review(fixture)
+            self.assertFalse(result["unexemptedDataReadObserved"])
+            self.assertNotIn("private@example.test", json.dumps(result))
+        parent.clear()
+        self.assertFalse(review.static_review(fixture)["unexemptedDataReadObserved"])
+        parent.update(etag="parent", auditConfigs=[service])
+        project["auditConfigs"] = []
+        self.assertTrue(review.static_review(fixture)["unexemptedDataReadObserved"])
+        for ancestry in (None, {"ancestor": None}, {"ancestor": []},
+                         {"ancestor": [{"resourceId": {"type": "project", "id": review.PROJECT}},
+                                       {"resourceId": {"type": "folder", "id": "123"}},
+                                       {"resourceId": {"type": "folder", "id": "123"}}]}):
+            def incomplete(url, body):
+                return (200, ancestry) if url == review.ANCESTRY else fixture(url, body)
+            result = review.static_review(incomplete)
+            self.assertFalse(result["hierarchyReturned"])
+            self.assertFalse(result["unexemptedDataReadObserved"])
