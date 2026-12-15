@@ -519,6 +519,7 @@ test('customer booking and employee calendar enforce independent identities and 
       await shop(staff,400,{...add,product:{...product,stock:-1}});
       await shop(staff,403,{...add,photo:'A'.repeat(65536)});
       await shop(staff,403,{...add,threshold:1});
+      await shop(staff,403,{...add,product:{...product,salePrice:950}});
       await shop(staff,200,add);
       assert.equal((await shop(staff,200)).valuation,undefined);
       assert.equal((await shop(staff,200)).thresholds,undefined);
@@ -548,6 +549,37 @@ test('customer booking and employee calendar enforce independent identities and 
       assert.equal((await shop(owner,200)).revision,3);
       const buyer=await createIdentity('shop-buyer');
       const rival=await createIdentity('shop-rival');
+      {
+        const seller=await createIdentity('shop-sale-owner');
+        await request('business-setup',seller.token,201,{name:'Practice Offers'});
+        const store=await setup(seller);
+        const offer=(user,status,fields)=>shop(user,status,{...fields,slug:store});
+        const original={id:'care',name:'Care',description:'Shampoo',price:1200,visible:true,stock:5};
+        const save=(salePrice,revision=0)=>({action:'product',revision,product:{...original,salePrice}});
+        for(const invalid of [0,-1,1.25,1200,1300,'950',null])await offer(seller,400,save(invalid));
+        await offer(owner,403,save(950));
+        await offer(seller,200,save(950));
+        const editor=await createIdentity('sale-editor',store);
+        await db.collection('previewBusinesses').doc(store).collection('memberships').doc(editor.uid).set({
+          synthetic:true,uid:editor.uid,business:store,role:'EMPLOYEE',active:true,grants:['SHOP_READ','SHOP_PRODUCTS']});
+        await offer(editor,403,save(900,1));
+        await offer(editor,403,{action:'product',revision:1,product:original});
+        await offer(seller,200,{action:'visibility',revision:1,listed:true});
+        const listing=async()=> (await request('shop-preview?slug='+store,buyer.token,200)).products[0];
+        assert.deepEqual(await listing(),{id:'care',name:'Care',description:'Shampoo',price:950,regularPrice:1200,inStock:true});
+        const sale={action:'checkout',key:require('node:crypto').randomUUID(),items:[{id:'care',quantity:2,price:950}]};
+        for(const price of [900,1200])await offer(buyer,409,{...sale,items:[{...sale.items[0],price}]});
+        const saved=await offer(buyer,200,sale);
+        assert.equal(saved.total,1900);
+        await offer(seller,200,{action:'product',revision:3,product:{...original,stock:3}});
+        assert.equal((await listing()).price,1200);
+        assert.equal((await listing()).regularPrice,undefined);
+        await offer(buyer,409,{...sale,key:require('node:crypto').randomUUID()});
+        assert.deepEqual(await offer(buyer,200,sale),saved);
+        assert.equal((await offer(seller,200,{action:'read'})).products[0].stock,3);
+        assert.equal((await offer(buyer,200,{action:'history'})).history[0].lines[0].price,950);
+      }
+
       const item={id:'care',price:1200,quantity:3};
       const basket={action:'checkout',key:require('node:crypto').randomUUID(),items:[item]};
       await shop(owner,403,basket);
