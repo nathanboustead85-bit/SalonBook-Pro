@@ -98,11 +98,11 @@ async function mixedTraffic(sessions,history){
     [[id,'cancelled',1],['synthetic-retry-two','confirmed',0]]);
   return {sameKeyRace:true,cancelledReplayBlocked:true,elapsedMs,attempts:10,shopReads:10,confirmed:5,conflicts:5,replays:5,foreignRetries:5};
 }
-// One emulator password identity per shop. No tokens, URLs or response bodies in test output.
+// One emulator password identity per shopper. No tokens, URLs or response bodies in test output.
 async function measureRoutes(auth,shoppers){
   localOnly();
-  const sessions=[];
-  for(const {uid,shop,id,key,total} of shoppers.slice(0,stores)){
+  const all=[];
+  async function signIn({uid,shop,id,key,total}){
     const email=uid+'@example.test',password=randomUUID();
     await auth.createUser({uid,email,password,emailVerified:true});
     const response=await fetch('http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=demo-key',{
@@ -112,8 +112,15 @@ async function measureRoutes(auth,shoppers){
     assert.equal(response.status,200);
     const {idToken,localId}=await response.json();
     assert.ok(idToken&&localId===uid);
-    sessions.push({uid,idToken,slug:shop.slug,id,key,total});
+    return {uid,idToken,slug:shop.slug,id,key,total};
   }
+  const loginStart=performance.now();
+  for(let i=0;i<shoppers.length;i+=limit){
+    all.push(...await Promise.all(shoppers.slice(i,i+limit).map(signIn)));
+  }
+  const setupMs=Math.round(performance.now()-loginStart);
+  assert.equal(new Set(all.map(s=>s.uid)).size,users);
+  const sessions=all.slice(0,stores);
   let requests=0;
   async function shopRequest(token,slug,status,request){
     requests++;
@@ -169,7 +176,29 @@ async function measureRoutes(auth,shoppers){
   const rejected=checks.find(result=>result.status==='rejected');
   if(rejected)throw rejected.reason;
   const recovery={sessions:checks.length,requests:requests-before,elapsedMs:Math.round(performance.now()-recoveryStart)};
-  return {sessions:sessions.length,elapsedMs,crossShopChecks:sessions.length,mixed,recovery};
+  // Repeat the original group after mixed traffic alongside the other 980 shoppers.
+  const samples=[];
+  const waveStart=performance.now(),initial=requests;
+  for(let i=0;i<all.length;i+=limit){
+    await Promise.all(all.slice(i,i+limit).map(async({idToken,slug,id,total})=>{
+      const started=performance.now();
+      const result=await history(idToken,slug,200);
+      samples.push(performance.now()-started);
+      assert.equal(result.slug,slug);
+      assert.equal(result.history.length,1);
+      const row=result.history[0];
+      assert.equal(row.id,id);
+      assert.equal(row.total,total);
+      assert.equal(row.status,'pending');
+      assert.ok(!Object.hasOwn(row,'customer')&&!Object.hasOwn(row,'costs'));
+    }));
+  }
+  const duration=performance.now()-waveStart;
+  samples.sort((a,b)=>a-b);
+  const at=q=>Number(samples[Math.ceil(samples.length*q)-1].toFixed(2));
+  const authenticated={sessions:all.length,requests:requests-initial,batchSize:limit,setupMs,
+    elapsedMs:Math.round(duration),p50Ms:at(.5),p95Ms:at(.95),p99Ms:at(.99)};
+  return {sessions:sessions.length,elapsedMs,crossShopChecks:sessions.length,mixed,recovery,authenticated};
 }
 // Replay existing synthetic orders only. A retry must never reserve stock or write another order.
 async function recoveryTraffic(db,shoppers,shops){
