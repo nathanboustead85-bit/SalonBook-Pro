@@ -45,6 +45,37 @@ class OnboardedCalendarRuntimeTest {
         val change=JSONObject().put("slug",slug).put("id",id).put("action","reschedule").put("revision",0).put("date",date).put("start","10:00")
         post("synthetic-manage",change,200)
         refresh();assertEquals("10:00",snapshot!!.getJSONArray("appointments").getJSONObject(0).getString("start"))
+        // Recover a missed manual receipt response by reading the same owner's ledger.
+        run {
+            val ledgerOwner = requireNotNull(owner)
+            var receiptSession: Pair<String,String>? = slug to ledgerOwner
+            var totals: OwnerManualTotals? = null
+            val receipts = OwnerReceiptPreview({receiptSession},{online})
+            fun readTotals(): OwnerManualTotals? {
+                receipts.refresh({totals=null},{totals=it})
+                return totals
+            }
+            val query = JSONObject().put("slug",slug).put("action","read")
+            val choices = post("manual-payments",query,200,ledgerOwner).getJSONArray("choices")
+            assertEquals(1,choices.length())
+            val source = choices.getJSONObject(0).getString("source")
+            val record = JSONObject().put("slug",slug).put("action","record").put("version",0)
+                .put("source",source).put("amount",1250).put("method","cash")
+            post("manual-payments",record,200,ledgerOwner,discard=true)
+            assertEquals(OwnerManualTotals(slug,1250,0,mapOf("cash" to 1250L),1,0),readTotals())
+            online=false
+            assertNull(readTotals())
+            online=true
+            post("manual-payments",record,409,ledgerOwner)
+            assertEquals(1250L,requireNotNull(readTotals()).total)
+            val correction = JSONObject().put("slug",slug).put("action","void").put("version",1)
+                .put("source",source).put("reason","wrong_amount")
+            post("manual-payments",correction,200,ledgerOwner,discard=true)
+            post("manual-payments",correction,409,ledgerOwner)
+            assertEquals(OwnerManualTotals(slug,0,0,emptyMap(),0,1),readTotals())
+            receiptSession=null
+            assertNull(readTotals())
+        }
         post("synthetic-manage",JSONObject().put("slug",slug).put("id",id).put("action","cancel").put("revision",1),200)
         refresh();assertEquals("cancelled",snapshot!!.getJSONArray("appointments").getJSONObject(0).getString("status"))
         // A different valid owner also gets HTTP 200. The previous view must still clear.

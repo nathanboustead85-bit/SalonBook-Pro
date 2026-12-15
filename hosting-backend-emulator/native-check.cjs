@@ -175,6 +175,26 @@ const {getAuth}=require('firebase-admin/auth');
  const native=spawnSync('gradle',['--no-daemon',':app:testIsolatedDebugUnitTest','--tests','com.salonbook.pro.OnboardedCalendarRuntimeTest','--rerun-tasks'],{stdio:'inherit',env:{...process.env,BOUSTIO_SHOP_BUYER:shopBuyer.idToken,BOUSTIO_ONBOARD_OWNER:ownerLogin.idToken,BOUSTIO_ALTERNATE_OWNER:alternate.idToken,BOUSTIO_ALTERNATE_SLUG:separate.setup.slug,BOUSTIO_ONBOARD_CUSTOMER:c.idToken,BOUSTIO_ONBOARD_SLUG:completed.setup.slug,BOUSTIO_TEST_DATE:date}});
  assert.equal(native.status,0);
  // Verify the Android scenario ran even if the Gradle task skipped its test.
+ const manualLedger=await db.collection('previewBusinesses').doc(completed.setup.slug).collection('manualReceipts').get();
+ assert.equal(manualLedger.size,1);
+ const manualRow=manualLedger.docs[0];
+ assert.equal(manualRow.data().active,false);
+ assert.equal(manualRow.data().reason,'wrong_amount');
+ assert.equal(manualRow.data().version,2);
+ const ledgerAudit=await manualRow.ref.collection('audit').get();
+ assert.equal(ledgerAudit.size,2);
+ for(const edit of ledgerAudit.docs){
+  const entry=edit.data();
+  assert.equal(entry.actor,ownerLogin.localId);
+  assert.equal(entry.amount,1250);
+  assert.equal(entry.method,'cash');
+  assert.equal(entry.kind,'appointment');
+  assert.equal(entry.source,manualRow.id);
+  assert.equal(edit.id,String(entry.version));
+  assert.equal(entry.action,edit.id==='1'?'record':'void');
+  assert.equal(entry.active,edit.id==='1');
+ }
+ console.log('Verified isolated manual receipt and void recovery against two audit records');
  const imported=db.collection('previewBusinesses').doc(separate.setup.slug);
  const approved=await imported.collection('practiceImports').where('kind','==','diary').get();
  assert.equal(approved.size,1);
