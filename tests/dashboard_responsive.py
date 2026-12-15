@@ -1889,6 +1889,8 @@ def booking_checkout(browser, width, height):
     base = "http://127.0.0.1:5000"
     slug = "test-" + "b"*32
     bad_session = False
+    buyer = 'buyer'
+    pending = []
     attempts = []
     def fixture(route):
         path = urlparse(route.request.url).path
@@ -1902,7 +1904,7 @@ def booking_checkout(browser, width, height):
             return route.fulfill(json=dict(slug=slug,previewOnly=True,acceptingBookings=False,slots=["10:00","11:00"]))
         if path.endswith("signInWithPassword"):
             return route.fulfill(headers={"Access-Control-Allow-Origin":base,"Access-Control-Allow-Headers":"content-type",
-                "Access-Control-Allow-Methods":"POST"},json=dict(localId="buyer",idToken="practice",expiresIn="invalid" if bad_session else "3600"))
+                "Access-Control-Allow-Methods":"POST"},json=dict(localId=buyer,idToken="practice",expiresIn="invalid" if bad_session else "3600"))
         if path == "/api/synthetic-booking":
             body=route.request.post_data_json
             assert route.request.headers["authorization"]=="Bearer practice"
@@ -1911,6 +1913,11 @@ def booking_checkout(browser, width, height):
             attempts.append(body["checkout"])
             if len(attempts)==1:
                 return route.fulfill(status=412,json={})
+            if len(attempts)>=3:
+                pending.append(body)
+                if len(pending)==1:
+                    return route.abort()
+                assert buyer == 'buyer' and pending[0] == body
             return route.fulfill(json=dict(synthetic=True,acceptingBookings=False,id="synthetic-test"))
         return route.fulfill(json={})
     page.route("**/*",fixture)
@@ -1956,6 +1963,32 @@ def booking_checkout(browser, width, height):
     page.click("#testConfirm")
     expect(page.locator("#testResult")).to_contain_text("confirmed")
     assert attempts==["full:2:6500:1625","required:2:6500:1625"]
+    check_private_fetches(page)
+    # Lose a response after submission. Another account must never inherit the retry.
+    page.select_option("#time","10:00")
+    page.click("#testConfirm")
+    expect(page.locator("#testResult")).to_contain_text("outcome unknown")
+    assert len(pending)==1
+    key = "boustio-emulator-pending:" + slug
+    saved = page.evaluate("key=>sessionStorage.getItem(key)",key)
+    assert saved and 'practice' not in saved and 'buyer@example.test' not in saved
+    page.reload()
+    buyer = 'other'
+    page.fill("#testEmail","other@example.test")
+    page.fill("#testPassword","practice")
+    page.click("#testLogin")
+    expect(page.locator("#testResult")).to_have_text("Sign-in unavailable")
+    expect(page.locator("#testConfirm")).to_be_disabled()
+    assert page.evaluate("key=>sessionStorage.getItem(key)",key)==saved
+    buyer = 'buyer'
+    page.fill("#testEmail","buyer@example.test")
+    page.fill("#testPassword","practice")
+    page.click("#testLogin")
+    expect(page.locator("#testResult")).to_contain_text("Pending booking recovered")
+    page.click("#testConfirm")
+    expect(page.locator("#testResult")).to_contain_text("confirmed")
+    assert len(pending)==2 and pending[0]==pending[1]
+    assert page.evaluate("key=>sessionStorage.getItem(key)",key) is None
     bad_session = True
     page.fill("#testPassword","practice")
     page.click("#testLogin")
