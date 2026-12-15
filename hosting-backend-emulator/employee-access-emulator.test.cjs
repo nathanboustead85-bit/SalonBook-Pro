@@ -2335,7 +2335,7 @@ test('isolated history reads for 1000 synthetic shoppers across 20 businesses',a
   for(const step of ramp.steps){
     assert.equal(step.sessions,step.clientPeak);
     assert.equal(step.timing.count,step.sessions);
-    for(const field of ['handler','shop','outside','beforeHandler','afterHandlerToHeaders','body']){
+    for(const field of ['handler','shop','outside','beforeHandler','clientDispatch','dispatchToHandler','afterHandlerToHeaders','body']){
       const times=step.timing[field];
       assert.ok(times.p50Ms>=0&&times.p50Ms<=times.p95Ms&&times.p95Ms<=times.p99Ms&&times.p99Ms<=times.maxMs);
     }
@@ -2656,4 +2656,37 @@ test('same-host latency split rejects absent clocks and impossible phase orderin
     assert.throws(()=>split(stamp));
   }
   assert.throws(()=>split('1800000000012.000',33));
+});
+
+test('dispatch clock pairs overlapping requests and rejects missing or ambiguous sends',async()=>{
+  const {dispatchPhases,withDispatchClock}=require('./shop-history-capacity.cjs');
+  const {channel}=require('node:diagnostics_channel');
+  const create=channel('undici:request:create'),send=channel('undici:client:sendHeaders');
+  assert.deepEqual(dispatchPhases(10,14,25),{clientDispatch:4,dispatchToHandler:11});
+  for(const stamp of [undefined,NaN,Infinity,9,26])assert.throws(()=>dispatchPhases(10,stamp,25));
+  const results=await withDispatchClock(async clock=>{
+    const first={},second={};
+    let finish;
+    const slow=clock(()=>new Promise(resolve=>{
+      create.publish({request:first});
+      finish=resolve;
+    }));
+    const fast=await clock(()=>{
+      create.publish({request:second});
+      send.publish({request:second});
+      return 2;
+    });
+    send.publish({request:first});
+    finish(1);
+    return [await slow,fast];
+  });
+  assert.deepEqual(results.map(r=>r.response),[1,2]);
+  assert.ok(results[0].dispatch>=results[1].dispatch);
+  for(const count of [0,2]){
+    await assert.rejects(withDispatchClock(clock=>clock(()=>{
+      const request={};
+      create.publish({request});
+      for(let i=0;i<count;i++)send.publish({request});
+    })),/Expected one HTTP dispatch/);
+  }
 });

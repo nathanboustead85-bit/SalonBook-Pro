@@ -187,6 +187,39 @@ function historyPhases(header,entered,sent,received,end){
   assert.ok(before>=-0.5&&after>=-0.5);
   return {...timing,beforeHandler:Math.max(0,before),afterHandlerToHeaders:Math.max(0,after),body:end-received};
 }
+// Keep timing state per request. Never copy URLs, headers, credentials or bodies.
+async function withDispatchClock(run){
+  const {channel}=require('node:diagnostics_channel');
+  const context=new (require('node:async_hooks').AsyncLocalStorage)();
+  const pending=new WeakMap();
+  const created=channel('undici:request:create'),sending=channel('undici:client:sendHeaders');
+  function associate({request}){
+    const times=context.getStore();
+    if(times)pending.set(request,times);
+  }
+  function mark({request}){
+    pending.get(request)?.push(performance.timeOrigin+performance.now());
+  }
+  created.subscribe(associate);
+  sending.subscribe(mark);
+  try{
+    return await run(async send=>{
+      const times=[];
+      const response=await context.run(times,send);
+      assert.equal(times.length,1,'Expected one HTTP dispatch');
+      return {response,dispatch:times[0]};
+    });
+  }finally{
+    sending.unsubscribe(mark);
+    created.unsubscribe(associate);
+    context.disable();
+  }
+}
+function dispatchPhases(sent,dispatch,entered){
+  assert.ok([sent,dispatch,entered].every(Number.isFinite));
+  assert.ok(sent<=dispatch&&dispatch<=entered+0.5);
+  return {clientDispatch:dispatch-sent,dispatchToHandler:Math.max(0,entered-dispatch)};
+}
 async function historyRamp(sessions,history,measureTiming=false){
   assert.equal(sessions.length,users);
   const steps=[];
@@ -199,7 +232,7 @@ async function historyRamp(sessions,history,measureTiming=false){
     if(measureTiming){
       assert.equal(samples.length,size);
       step.timing={count:size};
-      for(const field of ['handler','shop','outside','beforeHandler','afterHandlerToHeaders','body']){
+      for(const field of ['handler','shop','outside','beforeHandler','clientDispatch','dispatchToHandler','afterHandlerToHeaders','body']){
         step.timing[field]=latencySummary(samples.map(s=>s[field]).sort((a,b)=>a-b));
       }
     }
@@ -230,21 +263,27 @@ async function measureRoutes(auth,shoppers){
   assert.equal(new Set(all.map(s=>s.uid)).size,users);
   const sessions=all.slice(0,stores);
   let requests=0;
-  async function shopRequest(token,slug,status,request,capture){
+  async function shopRequest(token,slug,status,request,capture,clock){
     const sent=performance.now();
     requests++;
-    const response=await fetch('http://127.0.0.1:5000/api/business-shop',{
+    const send=()=>fetch('http://127.0.0.1:5000/api/business-shop',{
       method:'POST',redirect:'error',signal:AbortSignal.timeout(30000),
       headers:{'Content-Type':'application/json','X-Boustio-Synthetic':'emulator-test',Authorization:'Bearer '+token,
         ...(capture?{'X-Boustio-Timings':'history'}:{})},
       body:JSON.stringify({...request,slug})
     });
+    const {response,dispatch}=clock?await clock(send):{response:await send()};
     const received=performance.now();
     assert.equal(response.status,status);
     assert.equal(response.headers.get('cache-control'),'no-store');
     const body=await response.json();
-    if(capture)capture(historyPhases(response.headers.get('server-timing'),response.headers.get('x-boustio-entered'),
-      performance.timeOrigin+sent,performance.timeOrigin+received,performance.timeOrigin+performance.now()));
+    if(capture){
+      const entered=response.headers.get('x-boustio-entered');
+      const start=performance.timeOrigin+sent;
+      const phases=historyPhases(response.headers.get('server-timing'),entered,start,
+        performance.timeOrigin+received,performance.timeOrigin+performance.now());
+      capture({...phases,...dispatchPhases(start,dispatch,Number(entered))});
+    }
     return body;
   }
   const history=(token,slug,status,capture)=>shopRequest(token,slug,status,{action:'history'},capture);
@@ -319,7 +358,8 @@ async function measureRoutes(auth,shoppers){
   sustained.requests=requests-beforeSurge;
   const surge=sustained.waves[0];
   const beforeRamp=requests;
-  const ramp=await historyRamp(all,history,true);
+  const ramp=await withDispatchClock(clock=>historyRamp(all,(token,slug,status,capture)=>
+    shopRequest(token,slug,status,{action:'history'},capture,clock),true));
   ramp.requests=requests-beforeRamp;
   // Reuse one late session per shop without another sign-in. Check its own
   // receipt, then verify that switching storefronts reveals no order history.
@@ -592,7 +632,7 @@ async function measure(db,auth){
   const routes=auth?await measureRoutes(auth,shoppers):undefined;
   return {pagedOrders:seen.length,stableAfterInsert:true,recovery,burst,afterBurst,routes,stores,crossShopChecks:stores,...first,repeats};
 }
-module.exports={measure,shopTimings,historySurge,sustainedHistory,historyRamp,historyTiming,historyPhases};
+module.exports={measure,shopTimings,historySurge,sustainedHistory,historyRamp,historyTiming,historyPhases,dispatchPhases,withDispatchClock};
 
 if(require.main===module){
   localOnly();
