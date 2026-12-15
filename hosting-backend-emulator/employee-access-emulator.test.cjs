@@ -2159,6 +2159,14 @@ test('isolated history reads for 1000 synthetic shoppers across 20 businesses',a
   assert.equal(metrics.routes.recovery.sessions,20);
   assert.equal(metrics.routes.recovery.requests,100);
   assert.ok(metrics.routes.recovery.elapsedMs>0);
+  assert.equal(metrics.burst.peak,1000);
+  assert.equal(metrics.afterBurst.peak,20);
+  for(const pass of [metrics.burst,metrics.afterBurst]){
+    assert.equal(pass.users,1000);
+    assert.ok(pass.elapsedMs>0&&pass.readsPerSecond>0);
+    assert.ok(pass.p50Ms>=0&&pass.p50Ms<=pass.p95Ms&&pass.p95Ms<=pass.p99Ms&&Number.isFinite(pass.p99Ms));
+  }
+  assert.equal(metrics.burst.initialWaveP95Ms,metrics.burst.p95Ms);
   assert.equal(metrics.recovery.users,1000);
   assert.equal(metrics.recovery.peak,20);
   assert.ok(metrics.recovery.elapsedMs>0);

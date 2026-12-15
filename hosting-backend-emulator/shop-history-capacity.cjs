@@ -252,21 +252,22 @@ async function measure(db,auth){
     }
     await batch.commit();
   }
-  // Same users and concurrency in each pass. Fixture writes have already warmed
+  // The three baseline passes use the same users and concurrency. Fixture writes have already warmed
   // Firestore, so the first wave is not a measurement of a production cold start.
-  async function sample(){
+  async function sample(concurrency=limit){
     const times=[],initial=[];
     let cursor=0,active=0,peak=0;
     async function worker(){
       while(cursor<users){
         const index=cursor++,user=shoppers[index];
         const actor={uid:user.uid,firebase:{sign_in_provider:'password'}};
-        const started=performance.now();
+        // Include launch skew from the shared start for the simultaneous wave.
+        const started=concurrency===users?start:performance.now();
         peak=Math.max(peak,++active);
         const {status,body}=await access(db,{slug:user.shop.slug,action:'history'},actor);
         const duration=performance.now()-started;
         times.push(duration);
-        if(index<limit)initial.push(duration);
+        if(index<concurrency)initial.push(duration);
         active--;
         assert.equal(status,200);
         assert.equal(body.slug,user.shop.slug);
@@ -280,22 +281,25 @@ async function measure(db,auth){
       }
     }
     const start=performance.now();
-    const results=await Promise.allSettled(Array.from({length:limit},worker));
+    const results=await Promise.allSettled(Array.from({length:concurrency},worker));
     const elapsed=performance.now()-start;
     const failed=results.find(r=>r.status==='rejected');
     if(failed)throw failed.reason;
     assert.equal(times.length,users);
-    assert.equal(peak,limit);
-    assert.equal(initial.length,limit);
+    assert.equal(peak,concurrency);
+    assert.equal(initial.length,concurrency);
     initial.sort((a,b)=>a-b);
     times.sort((a,b)=>a-b);
     const quantile=q=>Number(times[Math.ceil(q*times.length)-1].toFixed(2));
-    return {users,peak,initialWaveP95Ms:Number(initial[Math.ceil(limit*.95)-1].toFixed(2)),elapsedMs:Math.round(elapsed),
+    return {users,peak,initialWaveP95Ms:Number(initial[Math.ceil(concurrency*.95)-1].toFixed(2)),elapsedMs:Math.round(elapsed),
       readsPerSecond:Math.round(users*1000/elapsed),p50Ms:quantile(.5),p95Ms:quantile(.95),p99Ms:quantile(.99)};
   }
   const first=await sample();
   const repeats=[await sample(),await sample()];
   const recovery=await recoveryTraffic(db,shoppers,shops);
+  // One wave of 1,000 handler calls. The Firestore SDK may queue RPCs internally.
+  const burst=await sample(users);
+  const afterBurst=await sample();
   for(let i=0;i<stores;i++){
     const other=shops[(i+1)%stores];
     const response=await access(db,{slug:other.slug,action:'history'},
@@ -370,7 +374,7 @@ async function measure(db,auth){
   assert.equal(refreshed.history[0].id,lateId);
   assert.deepEqual(refreshed.history.slice(1),before.history.slice(0,-1));
   const routes=auth?await measureRoutes(auth,shoppers):undefined;
-  return {pagedOrders:seen.length,stableAfterInsert:true,recovery,routes,stores,crossShopChecks:stores,...first,repeats};
+  return {pagedOrders:seen.length,stableAfterInsert:true,recovery,burst,afterBurst,routes,stores,crossShopChecks:stores,...first,repeats};
 }
 module.exports={measure};
 
