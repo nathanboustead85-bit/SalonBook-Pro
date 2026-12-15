@@ -1297,3 +1297,9 @@ Owner and employee previews share checks for appointment fields, identity, timin
 ### Consistent staff permission denials
 
 [Legacy cancellation verification](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49607370264/job/152766907576) failed at the unauthorised request assertion on line 1668. The HTTP 403 was correct. The response contained synthetic flags instead of the existing generic unavailable error. Reproduced locally and aligned membership denials with the business scope denial. The unchanged hosted assertion is retained. Local checks passed for the exact denial response, authorised replay, stale rejection, unchanged records, five history responses and calendar changes. Next verify the corrected hosted test, then continue customer directory checks. All seven gates OPEN.
+
+### Employee directory response validation on Android
+
+[Staff denial correction](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/40a7cc6d935e11aaeb65c421a545b93614e7eb21) · [verification](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49608255410). The [calendar and history backend checks](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49606830540) passed 86 cases, including 1,000 synthetic shoppers.
+
+The isolated Android directory accepts the current business, preview flags and up to 500 distinct customer IDs and labels. Clear the view if the unpaged response carries unexpected fields, invalid IDs, malformed labels, duplicate customers or another business. The regression covers empty and full directories, over-limit responses and stale data after rejection. All 28 local JVM tests passed. Next verify Android runtime permissions against the emulators and review directory pagination. All seven gates OPEN.

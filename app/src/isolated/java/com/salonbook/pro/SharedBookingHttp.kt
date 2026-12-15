@@ -120,11 +120,25 @@ internal class SharedBookingHttp {
         require(slug in setOf("kody-blends","demo-boustio"))
         val (status,raw) = request("business-customers?slug="+URLEncoder.encode(slug,"UTF-8"),token)
         check(status == 200)
-        return JSONObject(raw).also {
-            check(it.getString("slug")==slug)
-            check(it.get("previewOnly")==true && it.get("acceptingBookings")==false)
-            it.getJSONArray("customers")
+        return parseCustomers(JSONObject(raw),slug)
+    }
+
+    internal fun parseCustomers(data: JSONObject, slug: String): JSONObject {
+        check(data.length()==4 && data.get("slug")==slug)
+        check(data.get("previewOnly")==true && data.get("acceptingBookings")==false)
+        val rows=data.getJSONArray("customers")
+        check(rows.length()<=500)
+        val seen=mutableSetOf<String>()
+        for (index in 0 until rows.length()) {
+            val row=rows.getJSONObject(index)
+            check(row.length()==2)
+            val id=row.get("id")
+            val label=row.get("label")
+            check(id is String && id.isNotBlank() && id.length<=128 &&
+                '/' !in id && id.none { it.isISOControl() } && seen.add(id))
+            check(label is String && label.isNotBlank() && label.none { it.isISOControl() })
         }
+        return data
     }
 
 

@@ -158,6 +158,45 @@ class SharedBookingPreviewTest {
         assertThrows(IllegalStateException::class.java) { read(visit) }
     }
 
+    @Test fun customerDirectoryClearsInvalidOrOverexposedResponses() {
+        val http=SharedBookingHttp()
+        val customer=JSONObject().put("id","test-1").put("label","Zoë Test")
+        val data=body().put("previewOnly",true).put("acceptingBookings",false)
+        var shown:JSONObject?=null
+        val preview=EmployeeReadPreview({"kody-blends" to "test"},{true}) { _,slug,_ ->
+            http.parseCustomers(data,slug)
+        }
+        fun refresh(vararg customers:JSONObject) {
+            val rows=org.json.JSONArray()
+            customers.forEach { rows.put(it) }
+            data.put("customers",rows)
+            preview.refresh("customers",{shown=null},{shown=it})
+        }
+        refresh()
+        assertEquals(0,shown!!.getJSONArray("customers").length())
+        for ((field,value) in listOf("id" to "../other","id" to "a".repeat(129),"id" to 42,
+                "label" to false,"label" to "  ","label" to "bad\nline","notes" to "private",
+                "email" to "private@example.test","phone" to "private","appointments" to 1)) {
+            refresh(customer)
+            assertNotNull(shown)
+            refresh(JSONObject(customer.toString()).put(field,value))
+            assertNull(shown)
+        }
+        refresh(customer,customer)
+        assertNull(shown)
+        val batch=Array(501) { JSONObject().put("id","test-$it").put("label","Test customer") }
+        refresh(*batch.take(500).toTypedArray())
+        assertEquals(500,shown!!.getJSONArray("customers").length())
+        refresh(*batch)
+        assertNull(shown)
+        data.put("slug","demo-boustio")
+        refresh(customer)
+        assertNull(shown)
+        data.put("slug","kody-blends").put("appointments",org.json.JSONArray())
+        refresh(customer)
+        assertNull(shown)
+    }
+
     @Test fun paymentChoicesStaySeparateFromActivationAndMissingSetup() {
         val http = SharedBookingHttp()
         val setup = JSONObject().put("name","Demo Salon")
