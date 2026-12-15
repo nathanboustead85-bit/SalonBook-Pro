@@ -251,11 +251,17 @@ async function access(db,body,actor){
            (item.refundAttempt??1)!==body.attempt)return conflict;
         const audit=ref.collection('returnEvents');
         const prior=(await tx.get(audit.doc(body.attempt===1?'refundResult':'refundResult-'+body.attempt))).data();
-        if(!prior?.requestKey||prior.refundStatus!==item.refundStatus||prior.amount!==amount||
-           prior.at!==item.refundAt)return conflict;
-        if(!item.retryRequestedAt){
+        if(!prior?.requestKey||prior.actor!==actor.uid||prior.refundStatus!==item.refundStatus||prior.amount!==amount||
+           !Number.isSafeInteger(prior.at)||prior.at<=0||prior.at!==item.refundAt)return conflict;
+        const requestRef=audit.doc('requestRetry-'+body.attempt);
+        const request=(await tx.get(requestRef)).data();
+        if(Object.hasOwn(item,'retryRequestedAt')){
+          if(!Number.isSafeInteger(item.retryRequestedAt)||item.retryRequestedAt<=0||
+             request?.actor!==actor.uid||request.at!==item.retryRequestedAt||request.amount!==amount)return conflict;
+        }else{
+          if(request)return conflict;
           const at=Date.now();
-          tx.create(audit.doc('requestRetry-'+body.attempt),{actor:actor.uid,at,amount});
+          tx.create(requestRef,{actor:actor.uid,at,amount});
           tx.update(ref,{'returnCase.retryRequestedAt':at});
         }
         return {status:200,body:{...summary,retryRequested:true}};

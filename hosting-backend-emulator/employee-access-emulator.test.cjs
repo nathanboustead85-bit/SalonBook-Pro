@@ -1428,6 +1428,7 @@ test('customer booking and employee calendar enforce independent identities and 
             if(attempt===1){
               const priorRef=queuedOrder.collection('returnEvents').doc('refundResult');
               await priorRef.update({actor:other.uid});
+              await shop(owner,409,command);
               await assert.rejects(retryShopRefund(...args,attempt),/Review refund/);
               await priorRef.update({actor:owner.uid});
               await retryShopRefund(...args,attempt);
@@ -1435,6 +1436,12 @@ test('customer booking and employee calendar enforce independent identities and 
             else {
               assert.equal((await shop(owner,200,command)).retryRequested,true);
               assert.equal((await shop(owner,200,command)).retryRequested,true);
+              const requestRef=queuedOrder.collection('returnEvents').doc('requestRetry-'+attempt);
+              const savedRequest=(await requestRef.get()).data();
+              await requestRef.update({amount:savedRequest.amount+1});
+              await shop(owner,409,command);
+              await assert.rejects(processQueuedRefund(...args),/Return evidence/);
+              await requestRef.set(savedRequest);
               assert.ok((await shop(owner,200)).returns.find(r=>r.id===id).retryRequestedAt);
               const pendingRetry=(await shop(buyer,200,history)).history.find(o=>o.id===id);
               assert.ok(pendingRetry.returnCase.retryRequestedAt);
