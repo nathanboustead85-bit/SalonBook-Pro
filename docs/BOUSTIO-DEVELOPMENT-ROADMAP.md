@@ -1007,3 +1007,9 @@ Reproduced a conflicting early payment disappearing behind a later failure on a 
 Discard successful preview, approval and undo response bodies. Recover the preview token and approved totals, deny a second owner, and check that repeating undo preserves the original timestamp. Neither recovery nor approval may reopen the import. Independently verify one emulator session and its matching recovery pointer. Local diary and catalogue transaction checks passed along with 20 JVM tests and Node syntax. Next verify the native job.
 
 [Preview integrity](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49574812727/job/152649840177) passed 70 backend emulator tests. [Payment conflict handling 8b84e6e](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/8b84e6ef66a4ead73ad5788f4b6dabd3c6eac830) passed [32 isolated contracts](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49575704017/job/152653017450). No provider calls. Seven launch gates OPEN.
+
+### Concurrent authenticated Shop history across 20 subscribers
+
+Add a separate wave of 100 simultaneous client requests from five distinct synthetic accounts per store. Validate each response and measure aggregate latency before rechecking post-load isolation. Keep the existing 1,000 authenticated shopper exercise in groups of 20 and the direct handler burst. Local fixture checks rejected duplicate users, missing tenants, mismatched receipts and private fields. Await emulator timings. This does not establish production capacity or 1,000 simultaneous authenticated users.
+
+[Android import recovery 11bbbf8](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/11bbbf86a2caf5c1566171a1f407fdc6aaad4cff) is under [native verification](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49576529837/job/152656008030). Next check that job and measure request concurrency. All seven gates OPEN.

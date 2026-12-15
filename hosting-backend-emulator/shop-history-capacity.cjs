@@ -110,6 +110,40 @@ async function mixedTraffic(sessions,history){
   return {sameKeyRace:true,cancelledReplayBlocked:true,elapsedMs,attempts:10,shopReads:10,confirmed:5,conflicts:5,replays:5,foreignRetries:5};
 }
 // One emulator password identity per shopper. No tokens, URLs or response bodies in test output.
+// Client-side concurrency is distinct from server worker capacity.
+async function historySurge(sessions,history){
+  assert.equal(sessions.length,100);
+  for(const field of ['uid','idToken','id']){
+    assert.ok(sessions.every(s=>typeof s[field]==='string'&&s[field].length>0));
+    assert.equal(new Set(sessions.map(s=>s[field])).size,sessions.length);
+  }
+  const shops=new Map();
+  for(const {slug} of sessions)shops.set(slug,(shops.get(slug)||0)+1);
+  assert.equal(shops.size,stores);
+  assert.ok([...shops.values()].every(n=>n===5));
+  let active=0,clientPeak=0;
+  const start=performance.now();
+  const results=await Promise.allSettled(sessions.map(async({slug,idToken,id,total})=>{
+    const sent=performance.now();
+    clientPeak=Math.max(clientPeak,++active);
+    try{
+      const body=await history(idToken,slug,200);
+      const row=body.history?.[0];
+      assert.ok(body.slug===slug&&Array.isArray(body.history)&&body.history.length===1&&
+        row?.id===id&&row.total===total&&row.status==='pending'&&
+        !Object.hasOwn(row,'customer')&&!Object.hasOwn(row,'costs'));
+      return performance.now()-sent;
+    }finally{active--;}
+  }));
+  const elapsedMs=Math.round(performance.now()-start);
+  assert.equal(active,0);
+  // Report aggregate failures only. Never print credentials or raw receipts.
+  assert.equal(results.filter(r=>r.status!=='fulfilled').length,0,'History surge failures');
+  const times=results.map(r=>r.value).sort((a,b)=>a-b);
+  const at=q=>Number(times[Math.ceil(times.length*q)-1].toFixed(2));
+  return {sessions:sessions.length,businesses:shops.size,clientPeak,elapsedMs,
+    p50Ms:at(.5),p95Ms:at(.95),p99Ms:at(.99),maxMs:at(1)};
+}
 async function measureRoutes(auth,shoppers){
   localOnly();
   const all=[];
@@ -211,6 +245,9 @@ async function measureRoutes(auth,shoppers){
   const at=q=>Number(samples[Math.ceil(samples.length*q)-1].toFixed(2));
   const authenticated={sessions:all.length,requests:requests-initial,batchSize:limit,setupMs,byShop:shopTimings(groups),
     elapsedMs:Math.round(duration),p50Ms:at(.5),p95Ms:at(.95),p99Ms:at(.99)};
+  const beforeSurge=requests;
+  const surge=await historySurge(all.slice(0,100),history);
+  surge.requests=requests-beforeSurge;
   // Reuse one late session per shop without another sign-in. Check its own
   // receipt, then verify that switching storefronts reveals no order history.
   const tail=all.slice(-stores),postStart=performance.now(),priorRequests=requests;
@@ -249,7 +286,7 @@ async function measureRoutes(auth,shoppers){
     missing++;
   }));
   const singleShop={sessions:crowd.length,requests:requests-baseline,missing,elapsedMs:Math.round(performance.now()-singleStart)};
-  return {sessions:sessions.length,elapsedMs,crossShopChecks:sessions.length,mixed,recovery,authenticated,afterLoad,singleShop};
+  return {sessions:sessions.length,elapsedMs,crossShopChecks:sessions.length,mixed,recovery,authenticated,surge,afterLoad,singleShop};
 }
 // Replay existing synthetic orders only. A retry must never reserve stock or write another order.
 async function recoveryTraffic(db,shoppers,shops){
@@ -482,7 +519,7 @@ async function measure(db,auth){
   const routes=auth?await measureRoutes(auth,shoppers):undefined;
   return {pagedOrders:seen.length,stableAfterInsert:true,recovery,burst,afterBurst,routes,stores,crossShopChecks:stores,...first,repeats};
 }
-module.exports={measure,shopTimings};
+module.exports={measure,shopTimings,historySurge};
 
 if(require.main===module){
   localOnly();

@@ -2322,6 +2322,13 @@ test('isolated history reads for 1000 synthetic shoppers across 20 businesses',a
   assert.equal(single.requests,100);
   assert.equal(single.missing,50);
   assert.ok(single.elapsedMs>0);
+  const surge=metrics.routes.surge;
+  assert.equal(surge.sessions,100);
+  assert.equal(surge.requests,100);
+  assert.equal(surge.businesses,20);
+  assert.equal(surge.clientPeak,100);
+  assert.ok(surge.elapsedMs>0&&surge.p50Ms>=0&&surge.p50Ms<=surge.p95Ms&&
+    surge.p95Ms<=surge.p99Ms&&surge.p99Ms<=surge.maxMs&&Number.isFinite(surge.maxMs));
   const traffic=metrics.routes.authenticated;
   assert.equal(traffic.sessions,1000);
   assert.equal(traffic.requests,1000);
@@ -2485,5 +2492,30 @@ test('approval binds exact reviewed skips and counts independently of map orderi
   assert.equal(matchesPreview(prior,'changed',summary),false);
   for(const patch of [{skipped:[2,3]},{customers:2},{appointments:1},{slug:'other'}]){
     assert.equal(matchesPreview(prior,'same',{...summary,...patch}),false);
+  }
+});
+
+test('simultaneous history requests require distinct users and scoped private responses',async()=>{
+  const {historySurge}=require('./shop-history-capacity.cjs');
+  const sessions=Array.from({length:100},(_,i)=>({slug:'site-'+i%20,id:'receipt-'+i,
+    uid:'buyer-'+i,idToken:'private-'+i,total:100+i}));
+  const read=async(token,slug)=>{
+    const {id,total}=sessions.find(s=>s.idToken===token);
+    return {slug,history:[{id,total,status:'pending'}]};
+  };
+  const result=await historySurge(sessions,read);
+  assert.equal(result.clientPeak,100);
+  assert.equal(result.businesses,20);
+  assert.equal(result.sessions,100);
+  assert.doesNotMatch(JSON.stringify(result),/site-|private-|receipt-|buyer-/);
+  await assert.rejects(historySurge(sessions.slice(1),read));
+  await assert.rejects(historySurge([...sessions.slice(0,99),sessions[0]],read));
+  await assert.rejects(historySurge(sessions.map(s=>({...s,slug:'one'})),read));
+  for(const patch of [{customer:'private'},{costs:{}},{id:'other'},{total:0},{status:'cancelled'}]){
+    await assert.rejects(historySurge(sessions,async(...args)=>{
+      const body=await read(...args);
+      Object.assign(body.history[0],patch);
+      return body;
+    }));
   }
 });
