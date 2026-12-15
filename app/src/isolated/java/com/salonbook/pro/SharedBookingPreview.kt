@@ -20,6 +20,13 @@ internal class SharedBookingPreview(
         } else null
         val revision = body.opt("revision")
         val action = body.opt("action")
+        if (route == "business-manage") {
+            // A confirmed change must still fit the calendar's integer revision.
+            check(revision is Int && revision in 0 until Int.MAX_VALUE &&
+                (action == "cancel" || action == "reschedule")) {
+                "Invalid change request. Refresh the calendar before retrying."
+            }
+        }
         val (status, raw) = try {
             transport(route, before.second, body.toString())
         } catch (_: java.io.IOException) {

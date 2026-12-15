@@ -20,6 +20,31 @@ class SharedBookingPreviewTest {
         val client=SharedBookingPreview({"kody-blends" to "test"},{true}) { _,_,_ -> 409 to "{}" }
         assertThrows(IllegalStateException::class.java){client.submit("business-manage",body())}
     }
+    @Test fun invalidRevisionsNeverReachTheBookingService() {
+        var sent=0
+        val client=SharedBookingPreview({"kody-blends" to "test"},{true}) { _,_,_ ->
+            sent++
+            409 to "{}"
+        }
+        for (action in listOf("cancel","reschedule")) {
+            val change=body().put("id","synthetic-test").put("action",action)
+            if (action=="reschedule") change.put("date","2027-01-12").put("start","15:00")
+            for (value in listOf(null,JSONObject.NULL,false,"0",-1,1.5,Int.MAX_VALUE,2147483648L)) {
+                assertThrows(IllegalStateException::class.java) {
+                    client.submit("business-manage",change.put("revision",value))
+                }
+            }
+        }
+        for (action in listOf(null,"delete",false)) {
+            val invalid=body().put("id","synthetic-test").put("action",action).put("revision",0)
+            assertThrows(IllegalStateException::class.java) { client.submit("business-manage",invalid) }
+        }
+        assertEquals(0,sent)
+        val valid=body().put("id","synthetic-test").put("action","cancel").put("revision",0)
+        assertThrows(IllegalStateException::class.java) { client.submit("business-manage",valid) }
+        assertEquals(1,sent)
+    }
+
     @Test fun rejectsOtherBusiness() {
         val client=SharedBookingPreview({"demo-boustio" to "test"},{true}) { _,_,_ -> fail("Cross-business transport invoked"); 500 to "" }
         assertThrows(IllegalArgumentException::class.java){client.submit("business-manage",body())}

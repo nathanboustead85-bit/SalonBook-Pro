@@ -1269,3 +1269,9 @@ The local import fixture previously accepted a string revision and appended a di
 [Calendar day checks](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/1fb90914f8c64011044707aa4169adf192cd9d77) passed [86 backend tests](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49599788323) and [Android verification](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49599788630). [Staged import runtime](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49599273171/job/152737753156) confirmed duplicate skipping, recovery and undo. The earlier [Android dependency retry](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49594142095) passed.
 
 The local fixture reproduced a cancellation accepting a null revision as zero. Reject invalid stored counters and increments beyond safe integer precision, while retaining legacy records without the field and idempotent cancellation acknowledgements. Local booking, cross-day move, cancellation, import undo, and day counter checks passed. Next verify the isolated Firestore regression and review Android revision handling. All seven gates OPEN.
+
+### Android change request validation
+
+[Appointment counters](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/251cbc4e27396e5de65734b8c7a911f01a6b6309) · [backend workflow](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49606249413)
+
+Before submitting a calendar change, require a recognised action and an integer revision that can advance without exceeding the Android calendar range. The new test initially counted 16 invalid submissions reaching a fake transport. All 13 local JVM tests now pass, including malformed actions, a valid server conflict and interrupted submission recovery. Next verify hosted Android tests and calendar read consistency. All seven gates OPEN.
