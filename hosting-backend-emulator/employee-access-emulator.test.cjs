@@ -2329,6 +2329,18 @@ test('isolated history reads for 1000 synthetic shoppers across 20 businesses',a
   assert.equal(surge.clientPeak,100);
   assert.ok(surge.elapsedMs>0&&surge.p50Ms>=0&&surge.p50Ms<=surge.p95Ms&&
     surge.p95Ms<=surge.p99Ms&&surge.p99Ms<=surge.maxMs&&Number.isFinite(surge.maxMs));
+  const sustained=metrics.routes.sustained;
+  assert.equal(sustained.sessions,1000);
+  assert.equal(sustained.requests,1000);
+  assert.equal(sustained.waves.length,10);
+  assert.equal(sustained.clientPeak,100);
+  assert.ok(sustained.elapsedMs>0&&sustained.p50Ms<=sustained.p95Ms&&sustained.p95Ms<=sustained.p99Ms);
+  for(const wave of sustained.waves){
+    assert.equal(wave.sessions,100);
+    assert.equal(wave.businesses,20);
+    assert.equal(wave.clientPeak,100);
+    assert.ok(wave.p99Ms<=sustained.maxMs);
+  }
   const traffic=metrics.routes.authenticated;
   assert.equal(traffic.sessions,1000);
   assert.equal(traffic.requests,1000);
@@ -2544,4 +2556,36 @@ test('profit trends reconcile UK days, prior losses, missing costs and overhead-
   assert.equal(grouped[0].amount,null);
   assert.equal(grouped[1].amount,0);
   assert.equal(grouped.at(-1).to,'2026-04-14');
+});
+
+test('sustained Shop traffic uses 1000 distinct sessions and stops after an incomplete wave',async()=>{
+  const {sustainedHistory}=require('./shop-history-capacity.cjs');
+  const sessions=Array.from({length:1000},(_,i)=>({uid:'u'+i,idToken:'token-'+i,id:'order-'+i,
+    slug:'site-'+i%20,total:1000+i}));
+  const calls=new Set();
+  let active=0,peak=0;
+  async function read(token,slug){
+    assert.ok(!calls.has(token));
+    calls.add(token);
+    peak=Math.max(peak,++active);
+    await new Promise(resolve=>setImmediate(resolve));
+    active--;
+    const {id,total}=sessions[Number(token.slice(6))];
+    return {slug,history:[{id,total,status:'pending'}]};
+  }
+  const metrics=await sustainedHistory(sessions,read);
+  assert.equal(calls.size,1000);
+  assert.equal(peak,100);
+  assert.equal(metrics.waves.length,10);
+  assert.doesNotMatch(JSON.stringify(metrics),/site-|token-|order-/);
+  calls.clear();
+  await assert.rejects(sustainedHistory([...sessions.slice(0,999),sessions[99]],read));
+  assert.equal(calls.size,0);
+  await assert.rejects(sustainedHistory(sessions,async(token,slug)=>{
+    const body=await read(token,slug);
+    if(token==='token-103')throw Error('Lost response');
+    return body;
+  }),/History surge failures/);
+  assert.equal(active,0);
+  assert.equal(calls.size,200);
 });

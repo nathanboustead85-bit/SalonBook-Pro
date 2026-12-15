@@ -111,7 +111,7 @@ async function mixedTraffic(sessions,history){
 }
 // One emulator password identity per shopper. No tokens, URLs or response bodies in test output.
 // Client-side concurrency is distinct from server worker capacity.
-async function historySurge(sessions,history){
+async function historySurge(sessions,history,samples=[]){
   assert.equal(sessions.length,100);
   for(const field of ['uid','idToken','id']){
     assert.ok(sessions.every(s=>typeof s[field]==='string'&&s[field].length>0));
@@ -121,12 +121,13 @@ async function historySurge(sessions,history){
   for(const {slug} of sessions)shops.set(slug,(shops.get(slug)||0)+1);
   assert.equal(shops.size,stores);
   assert.ok([...shops.values()].every(n=>n===5));
-  let active=0,clientPeak=0;
+  let active=0,clientPeak=0,requests=0;
   const start=performance.now();
   const results=await Promise.allSettled(sessions.map(async({slug,idToken,id,total})=>{
     const sent=performance.now();
     clientPeak=Math.max(clientPeak,++active);
     try{
+      requests++;
       const body=await history(idToken,slug,200);
       const row=body.history?.[0];
       assert.ok(body.slug===slug&&Array.isArray(body.history)&&body.history.length===1&&
@@ -140,9 +141,26 @@ async function historySurge(sessions,history){
   // Report aggregate failures only. Never print credentials or raw receipts.
   assert.equal(results.filter(r=>r.status!=='fulfilled').length,0,'History surge failures');
   const times=results.map(r=>r.value).sort((a,b)=>a-b);
+  samples.push(...times);
+  return {sessions:sessions.length,businesses:shops.size,clientPeak,requests,elapsedMs,...latencySummary(times)};
+}
+function latencySummary(times){
   const at=q=>Number(times[Math.ceil(times.length*q)-1].toFixed(2));
-  return {sessions:sessions.length,businesses:shops.size,clientPeak,elapsedMs,
-    p50Ms:at(.5),p95Ms:at(.95),p99Ms:at(.99),maxMs:at(1)};
+  return {p50Ms:at(.5),p95Ms:at(.95),p99Ms:at(.99),maxMs:at(1)};
+}
+async function sustainedHistory(sessions,history){
+  assert.equal(sessions.length,users);
+  for(const key of ['uid','idToken','id'])assert.equal(new Set(sessions.map(s=>s[key])).size,users);
+  assert.equal(new Set(sessions.map(s=>s.slug)).size,stores);
+  const waves=[],samples=[],start=performance.now();
+  for(let i=0;i<users;i+=100){
+    waves.push(await historySurge(sessions.slice(i,i+100),history,samples));
+  }
+  const elapsedMs=Math.round(performance.now()-start);
+  assert.equal(samples.length,users);
+  // Compute percentiles over all individual requests, never over wave percentiles.
+  return {sessions:users,clientPeak:Math.max(...waves.map(w=>w.clientPeak)),elapsedMs,waves,
+    ...latencySummary(samples.sort((a,b)=>a-b))};
 }
 async function measureRoutes(auth,shoppers){
   localOnly();
@@ -246,8 +264,9 @@ async function measureRoutes(auth,shoppers){
   const authenticated={sessions:all.length,requests:requests-initial,batchSize:limit,setupMs,byShop:shopTimings(groups),
     elapsedMs:Math.round(duration),p50Ms:at(.5),p95Ms:at(.95),p99Ms:at(.99)};
   const beforeSurge=requests;
-  const surge=await historySurge(all.slice(0,100),history);
-  surge.requests=requests-beforeSurge;
+  const sustained=await sustainedHistory(all,history);
+  sustained.requests=requests-beforeSurge;
+  const surge=sustained.waves[0];
   // Reuse one late session per shop without another sign-in. Check its own
   // receipt, then verify that switching storefronts reveals no order history.
   const tail=all.slice(-stores),postStart=performance.now(),priorRequests=requests;
@@ -286,7 +305,7 @@ async function measureRoutes(auth,shoppers){
     missing++;
   }));
   const singleShop={sessions:crowd.length,requests:requests-baseline,missing,elapsedMs:Math.round(performance.now()-singleStart)};
-  return {sessions:sessions.length,elapsedMs,crossShopChecks:sessions.length,mixed,recovery,authenticated,surge,afterLoad,singleShop};
+  return {sessions:sessions.length,elapsedMs,crossShopChecks:sessions.length,mixed,recovery,authenticated,surge,sustained,afterLoad,singleShop};
 }
 // Replay existing synthetic orders only. A retry must never reserve stock or write another order.
 async function recoveryTraffic(db,shoppers,shops){
@@ -519,7 +538,7 @@ async function measure(db,auth){
   const routes=auth?await measureRoutes(auth,shoppers):undefined;
   return {pagedOrders:seen.length,stableAfterInsert:true,recovery,burst,afterBurst,routes,stores,crossShopChecks:stores,...first,repeats};
 }
-module.exports={measure,shopTimings,historySurge};
+module.exports={measure,shopTimings,historySurge,sustainedHistory};
 
 if(require.main===module){
   localOnly();
