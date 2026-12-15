@@ -24,6 +24,40 @@ function verify(raw,header,secret,now){
   return event;
 }
 
+// Shared by the local simulator and Firestore emulator after signature verification.
+function checkPremiumInvoice(obj,status,amountMinor){
+  check(status==='paid'||status==='failed');
+  // Premium is collected by the platform. Only ordinary provider-collected
+  // invoices can establish subscription revenue in this simulation.
+  check(!Object.hasOwn(obj,'object')||obj.object==='invoice');
+  check(!Object.hasOwn(obj,'issuer')||(obj.issuer?.type==='self'&&obj.issuer.account==null));
+  check(obj.on_behalf_of==null&&obj.transfer_data==null&&obj.application_fee_amount==null);
+  check(!Object.hasOwn(obj,'paid_out_of_band')||obj.paid_out_of_band===false);
+  check(!Object.hasOwn(obj,'status')||obj.status===(status==='paid'?'paid':'open'));
+  check(!Object.hasOwn(obj,'amount_remaining')||obj.amount_remaining===(status==='paid'?0:amountMinor));
+  check(obj.amount_due===amountMinor);
+  // This fixture models automatic renewal of one exact Premium invoice.
+  if(Object.hasOwn(obj,'collection_method'))check(obj.collection_method==='charge_automatically');
+  if(Object.hasOwn(obj,'attempted'))check(obj.attempted===true);
+  if(Object.hasOwn(obj,'amount_overpaid'))check(obj.amount_overpaid===0);
+  if(Object.hasOwn(obj,'attempt_count'))check(Number.isSafeInteger(obj.attempt_count)&&obj.attempt_count>0);
+  // Older fixtures omit transition details. If supplied, they must agree
+  // with an open retry or a completed collection before consuming the event.
+  const timestamp=value=>Number.isSafeInteger(value)&&value>0;
+  if(obj.next_payment_attempt!=null)check(status==='failed'&&timestamp(obj.next_payment_attempt));
+  if(Object.hasOwn(obj,'status_transitions')){
+    const times=obj.status_transitions;
+    check(times&&typeof times==='object'&&!Array.isArray(times));
+    check(times.voided_at==null&&timestamp(times.finalized_at));
+    if(status==='paid')check(timestamp(times.paid_at)&&times.paid_at>=times.finalized_at);
+    else check(times.paid_at==null);
+    if(obj.next_payment_attempt!=null)check(obj.next_payment_attempt>=times.finalized_at);
+  }
+  if(status==='paid')check(obj.paid===true&&obj.amount_paid===amountMinor);
+  // Partial invoice receipts need separate reconciliation outside this fixture.
+  else check(obj.paid===false&&(!Object.hasOwn(obj,'amount_paid')||obj.amount_paid===0));
+}
+
 // The fixture is server-owned. Never construct it from a client request.
 function simulation(options){
   return engine(options,emptyState());
@@ -352,35 +386,7 @@ function engine({businessId,owner,account,customer,billingSecret,connectSecret,c
     check(Object.hasOwn(transitions,e.type));
     const status=transitions[e.type];
     if(billing){
-      // Premium is collected by the platform. Only ordinary provider-collected
-      // invoices can establish subscription revenue in this simulation.
-      check(!Object.hasOwn(obj,'object')||obj.object==='invoice');
-      check(!Object.hasOwn(obj,'issuer')||(obj.issuer?.type==='self'&&obj.issuer.account==null));
-      check(obj.on_behalf_of==null&&obj.transfer_data==null&&obj.application_fee_amount==null);
-      check(!Object.hasOwn(obj,'paid_out_of_band')||obj.paid_out_of_band===false);
-      check(!Object.hasOwn(obj,'status')||obj.status===(status==='paid'?'paid':'open'));
-      check(!Object.hasOwn(obj,'amount_remaining')||obj.amount_remaining===(status==='paid'?0:job.amountMinor));
-      check(obj.amount_due===job.amountMinor);
-      // This fixture models automatic renewal of one exact Premium invoice.
-      if(Object.hasOwn(obj,'collection_method'))check(obj.collection_method==='charge_automatically');
-      if(Object.hasOwn(obj,'attempted'))check(obj.attempted===true);
-      if(Object.hasOwn(obj,'amount_overpaid'))check(obj.amount_overpaid===0);
-      if(Object.hasOwn(obj,'attempt_count'))check(Number.isSafeInteger(obj.attempt_count)&&obj.attempt_count>0);
-      // Older fixtures omit transition details. If supplied, they must agree
-      // with an open retry or a completed collection before consuming the event.
-      const timestamp=value=>Number.isSafeInteger(value)&&value>0;
-      if(obj.next_payment_attempt!=null)check(status==='failed'&&timestamp(obj.next_payment_attempt));
-      if(Object.hasOwn(obj,'status_transitions')){
-        const times=obj.status_transitions;
-        check(times&&typeof times==='object'&&!Array.isArray(times));
-        check(times.voided_at==null&&timestamp(times.finalized_at));
-        if(status==='paid')check(timestamp(times.paid_at)&&times.paid_at>=times.finalized_at);
-        else check(times.paid_at==null);
-        if(obj.next_payment_attempt!=null)check(obj.next_payment_attempt>=times.finalized_at);
-      }
-      if(status==='paid')check(obj.paid===true&&obj.amount_paid===job.amountMinor);
-      // Partial invoice receipts need separate reconciliation outside this fixture.
-      else check(obj.paid===false&&(!Object.hasOwn(obj,'amount_paid')||obj.amount_paid===0));
+      checkPremiumInvoice(obj,status,job.amountMinor);
     }else{
       // Direct charges belong to the connected shop. Provider processing fees
       // are reconciled separately and never represent a Boustio commission.
@@ -566,4 +572,4 @@ function persistentSimulation(options,file,storageKey,{create=false}={}){
   }
   return api;
 }
-module.exports={simulation,persistentSimulation,verifyTestEvent:verify};
+module.exports={simulation,persistentSimulation,verifyTestEvent:verify,checkPremiumInvoice};

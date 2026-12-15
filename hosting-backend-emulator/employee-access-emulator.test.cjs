@@ -533,6 +533,20 @@ test('customer booking and employee calendar enforce independent identities and 
         for(const attempt_count of [null,-1,'2',2.5,Number.MAX_SAFE_INTEGER+1]){
           await assert.rejects(receiveFixture(db,slug,...sign('evt_cycle4_b',false,{...cycle4,attempt_count})));
         }
+        // Reject contradictions before consuming the retry ID or resolving recovery.
+        const outstanding=await overview();
+        for(const paid of [false,true]){
+          const id=paid?'evt_cycle4_paid':'evt_cycle4_b';
+          for(const patch of [{attempt_count:0},{attempted:false},{collection_method:'send_invoice'},
+            {issuer:{type:'account',account:'acct_other'}},{application_fee_amount:1},
+            {paid_out_of_band:true},{transfer_data:{destination:'acct_other'}},{amount_overpaid:1},
+            {status:paid?'open':'paid'},{amount_remaining:paid?2499:0},
+            {status_transitions:{finalized_at:100,paid_at:paid?null:150}},
+            {status_transitions:{finalized_at:100,paid_at:paid?150:null,voided_at:125}}]){
+            await assert.rejects(receiveFixture(db,slug,...sign(id,paid,{...cycle4,...patch})));
+          }
+        }
+        assert.deepEqual(await overview(),outstanding);
         const retry4=sign('evt_cycle4_b',false,{...cycle4,attempt_count:2});
         assert.equal((await receiveFixture(db,slug,...retry4)).duplicate,false);
         assert.equal((await receiveFixture(db,slug,...retry4)).duplicate,true);

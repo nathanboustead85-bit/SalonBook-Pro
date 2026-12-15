@@ -1499,3 +1499,9 @@ The storefront sends cursor=null for the first page. Preserve both earlier route
 A replay returned success for an appointment with a malformed revision even though customer history rejected it. Use the existing appointment revision validator before acknowledging a confirmed or cancelled replay. Preserve legacy rows with no field and allow read-only recovery at the highest safe integer. Local synthetic checks passed 28 replay cases and 7 lease tests. Hosted transaction checks pending.
 
 [Slowest request analysis](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49623312000) and [subscriber page backend](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49623869496) passed. Next verify Android and hosted replay checks. All seven gates OPEN.
+
+### Premium Billing · consistent invoice recovery across isolated ledgers
+
+The Firestore fixture accepted a zero-attempt invoice that the local simulator rejected. Both now use the same automatic collection, routing and payment timeline checks. The emulator still requires an exact subscription, customer and paid amount. Synthetic cycle-four recovery rejected 24 inconsistent deliveries without changing the outstanding review, then accepted the corrected retry and paid events. Local payment suite passed 38/38. Verify the hosted emulator before advancing. No provider or entitlement changes.
+
+[Booking replay backend](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49625245071) passed with 92 main-suite cases, including the 1,000-client paginated wave. [Android](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49625245016) and [staging checks](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49625245308) passed. All seven gates OPEN.

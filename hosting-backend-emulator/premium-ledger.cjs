@@ -2,7 +2,7 @@
 // Firestore emulator only. No transport, client events or entitlement writes.
 const {createHash}=require('node:crypto');
 const {sandboxCheckout}=require('../commercial/payment-foundation.cjs');
-const {verifyTestEvent}=require('../commercial/stripe-simulation.cjs');
+const {verifyTestEvent,checkPremiumInvoice}=require('../commercial/stripe-simulation.cjs');
 const {trialEnd}=require('../commercial/subscription-policy.cjs');
 const hash=value=>createHash('sha256').update(value).digest('hex');
 function requireValid(condition){
@@ -174,7 +174,7 @@ async function receiveFixture(db,slug,raw,signature,secret){
   requireValid((paid||event.type==='invoice.payment_failed')&&event.account===undefined&&
     /^evt_[A-Za-z0-9_]+$/.test(event.id)&&invoice.object==='invoice');
   const counted=Object.hasOwn(invoice,'attempt_count');
-  if(counted)requireValid(Number.isSafeInteger(invoice.attempt_count)&&invoice.attempt_count>=0);
+  checkPremiumInvoice(invoice,paid?'paid':'failed',sandboxCheckout(slug).amountMinor);
   const receipt=db.collection('syntheticBillingEvents').doc(event.id);
   const digest=hash(raw);
   return db.runTransaction(async tx=>{
