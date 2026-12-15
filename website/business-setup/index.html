@@ -2169,6 +2169,12 @@ function resetMigration(){
   $('migrationCount').textContent=$('migrationStep').textContent='';
   $('migrationBar').value=0;
 }
+function checkedSkips(rows,data,allowSkips){
+  const skipped=data.skipped===undefined?[]:data.skipped;
+  if(!Array.isArray(skipped)||(!allowSkips&&skipped.length)||new Set(skipped).size!==skipped.length||
+     skipped.some(n=>!Number.isSafeInteger(n)||n<2||n>rows.length+1||rows[n-2].date))throw Error();
+  return new Set(skipped);
+}
 function checkImportApproval(rows,data,allowSkips){
   const count=n=>Number.isSafeInteger(n)&&n>=0&&n<=rows.length;
   if(data.approved!==true||!Array.isArray(data.issues)||data.issues.length)throw Error();
@@ -2176,12 +2182,10 @@ function checkImportApproval(rows,data,allowSkips){
     if(!count(data.services)||!count(data.staff)||data.skipped!==undefined)throw Error();
     return;
   }
-  const skipped=data.skipped===undefined?[]:data.skipped;
-  if(!Array.isArray(skipped)||(!allowSkips&&skipped.length)||new Set(skipped).size!==skipped.length||
-     skipped.some(n=>!Number.isSafeInteger(n)||n<2||n>rows.length+1||rows[n-2].date))throw Error();
+  const skipped=checkedSkips(rows,data,allowSkips);
   // Every dated row creates a visit, but repeat visits may share a customer.
   const visits=rows.filter(row=>row.date).length;
-  const imported=rows.length-skipped.length;
+  const imported=rows.length-skipped.size;
   if(!imported||data.appointments!==visits||!count(data.customers)||
      data.customers<imported-visits||data.customers>imported)throw Error();
 }
@@ -2532,7 +2536,12 @@ async function resumeBatches(rows,stagedExact,seq,slug){
     const data=await response.json();
     if(seq!==importGeneration)return;
     if(data.synthetic!==true||data.slug!==slug)throw Error();
-    if(data.approved!==true)continue;
+    if(data.approved!==true){
+      // A recoverable preview is not a completed save. Reject incomplete responses.
+      if(data.recovered!==true||typeof data.token!=='string'||!data.token||
+         !Number.isSafeInteger(data.expiresAt)||!Array.isArray(data.issues)||data.issues.length)throw Error();
+      continue;
+    }
     checkImportApproval(part,data,stagedExact);
     confirmedBatches.set(index,importOutcome(part.length,data,'Recovered',new Set(data.skipped||[]).size));
     uncertainBatches.delete(index);
@@ -2647,7 +2656,7 @@ async function sendImport(approve,recover=false,all=false){
     if(data.synthetic!==true||data.slug!==slug)throw Error();
     const batchIndex=$('stageBox').hidden?0:$('stageNumber').selectedIndex;
     if(!approve&&confirmedBatches.get(batchIndex)?.status==='Already matched')confirmedBatches.delete(batchIndex);
-    const skipped=new Set(data.skipped||[]);
+    const skipped=checkedSkips(previewBatch.rows,data,previewBatch.skipExact);
     let counts=catalogMode()?data.services+' new service'+(data.services===1?'':'s')+' · '+data.staff+' new staff profile'+(data.staff===1?'':'s'):data.customers+' new customer'+(data.customers===1?'':'s')+' · '+data.appointments+' appointment'+(data.appointments===1?'':'s');
     if(skipped.size)counts+=' · '+skipped.size+(skipped.size===1?' exact duplicate skipped':' exact duplicates skipped');
     if(approve||recover&&data.approved){
@@ -2686,6 +2695,7 @@ async function sendImport(approve,recover=false,all=false){
     }
     if(data.issues.length){migrationStep('Corrections needed · '+data.issues.length);$('smartStatus').textContent='Fix '+data.issues.length+' issues before approval. No records imported from this batch.';return;}
     if(skipped.size===previewBatch.rows.length){
+      if(data.customers!==0||data.appointments!==0)throw Error();
       $('smartStatus').textContent='All contacts already match. No changes to approve.';
       uncertainBatches.delete(batchIndex);
       confirmedBatches.set(batchIndex,importOutcome(previewBatch.rows.length,data,'Already matched',skipped.size));

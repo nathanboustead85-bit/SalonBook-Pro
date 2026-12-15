@@ -510,6 +510,9 @@ def premium_controls(browser, width, height):
             if body.get("skipExact") and "stage" in body:
                 assert body["stage"]==2 and body["action"]=="preview"
                 assert [r["email"].lower() for r in body["rows"]]==["s0@example.test"]
+                if "wrong-skip" not in imports:
+                    imports.append("wrong-skip")
+                    return route.fulfill(json=dict(synthetic=True,slug=slug,customers=0,appointments=0,issues=[],skipped=[3]))
                 return route.fulfill(json=dict(synthetic=True,slug=slug,customers=0,appointments=0,issues=[],skipped=[2]))
             if body.get("skipExact"):
                 assert body["action"]=="preview" and body["version"]==2
@@ -527,6 +530,9 @@ def premium_controls(browser, width, height):
                     if "scan-interrupted" not in imports:
                         imports.append("scan-interrupted")
                         return route.abort()
+                    if "incomplete-scan" not in imports:
+                        imports.append("incomplete-scan")
+                        return route.fulfill(json=dict(synthetic=True,slug=slug))
                     imports.append("no-approval")
                     return route.fulfill(status=409,json={})
                 assert start in (0, 500)
@@ -933,6 +939,10 @@ def premium_controls(browser, width, height):
     upload_file("shared.csv",shared)
     page.check("#stageExact")
     page.select_option("#stageNumber","2")
+    page.click("#smartPreview")
+    expect(page.locator("#migrationStep")).to_contain_text("Check the file",timeout=2500)
+    expect(page.locator("#migrationBar")).to_have_attribute("value","0")
+    expect(page.locator("#smartApprove")).to_be_hidden()
     for _ in range(2):
         page.click("#smartPreview")
         expect(page.locator("#smartStatus")).to_contain_text("No changes to approve")
@@ -1395,13 +1405,19 @@ def premium_controls(browser, width, height):
     page.click("#resumeBatches")
     expect(page.locator("#smartStatus")).to_contain_text("Recovery interrupted")
     expect(page.locator("#migrationCount")).to_have_text("250 of 501 source rows confirmed")
+    with page.expect_response("**/api/smart-import"):
+        page.click("#resumeBatches")
+    expect(page.locator("#migrationStep")).to_contain_text("Recovery unconfirmed",timeout=2500)
+    expect(page.locator("#migrationCount")).to_have_text("250 of 501 source rows confirmed")
+    expect(page.locator("#smartApprove")).to_be_hidden()
+    page.locator("#migration").screenshot(path=out/f"incomplete-scan-{width}.png")
     page.click("#resumeBatches")
     expect(page.locator("#smartStatus")).to_contain_text("Recovered 1 batch in this check. Check history and preview batch 2")
     expect(page.locator("#migrationCount")).to_have_text("251 of 501 source rows confirmed")
     expect(page.locator("#migrationBatches li[data-saved]")).to_have_count(2)
     expect(page.locator("#stageNumber")).to_have_value("1")
     expect(page.locator("#smartApprove")).to_be_hidden()
-    assert imports[before:]==["stage-recover","scan-interrupted","no-approval","stage-recover"]
+    assert imports[before:]==["stage-recover","scan-interrupted","incomplete-scan","no-approval","stage-recover"]
     layout(page,width)
     page.locator("#migration").screenshot(path=out / f"reopened-{width}.png")
     page.locator("#resumePanel").screenshot(path=out / f"resume-{width}.png")
