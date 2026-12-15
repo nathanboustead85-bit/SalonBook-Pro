@@ -2169,6 +2169,22 @@ function resetMigration(){
   $('migrationCount').textContent=$('migrationStep').textContent='';
   $('migrationBar').value=0;
 }
+function checkImportApproval(rows,data,allowSkips){
+  const count=n=>Number.isSafeInteger(n)&&n>=0&&n<=rows.length;
+  if(data.approved!==true||!Array.isArray(data.issues)||data.issues.length)throw Error();
+  if(catalogMode()){
+    if(!count(data.services)||!count(data.staff)||data.skipped!==undefined)throw Error();
+    return;
+  }
+  const skipped=data.skipped===undefined?[]:data.skipped;
+  if(!Array.isArray(skipped)||(!allowSkips&&skipped.length)||new Set(skipped).size!==skipped.length||
+     skipped.some(n=>!Number.isSafeInteger(n)||n<2||n>rows.length+1||rows[n-2].date))throw Error();
+  // Every dated row creates a visit, but repeat visits may share a customer.
+  const visits=rows.filter(row=>row.date).length;
+  const imported=rows.length-skipped.length;
+  if(!imported||data.appointments!==visits||!count(data.customers)||
+     data.customers<imported-visits||data.customers>imported)throw Error();
+}
 function importOutcome(rows,data,status,skipped){
   // Retain only aggregate counts, never the source rows, file name or approval token.
   const counts=[data.customers,data.appointments,data.services,data.staff,skipped];
@@ -2517,6 +2533,7 @@ async function resumeBatches(rows,stagedExact,seq,slug){
     if(seq!==importGeneration)return;
     if(data.synthetic!==true||data.slug!==slug)throw Error();
     if(data.approved!==true)continue;
+    checkImportApproval(part,data,stagedExact);
     confirmedBatches.set(index,importOutcome(part.length,data,'Recovered',new Set(data.skipped||[]).size));
     uncertainBatches.delete(index);
     recovered++;
@@ -2634,7 +2651,7 @@ async function sendImport(approve,recover=false,all=false){
     let counts=catalogMode()?data.services+' new service'+(data.services===1?'':'s')+' · '+data.staff+' new staff profile'+(data.staff===1?'':'s'):data.customers+' new customer'+(data.customers===1?'':'s')+' · '+data.appointments+' appointment'+(data.appointments===1?'':'s');
     if(skipped.size)counts+=' · '+skipped.size+(skipped.size===1?' exact duplicate skipped':' exact duplicates skipped');
     if(approve||recover&&data.approved){
-      if(data.approved!==true)throw Error();
+      checkImportApproval(previewBatch.rows,data,previewBatch.skipExact);
       if(!$('stageBox').hidden){
         const select=$('stageNumber'),label=select.selectedOptions[0].text;
         uncertainBatches.delete(select.selectedIndex);

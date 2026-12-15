@@ -537,6 +537,13 @@ def premium_controls(browser, width, height):
                         imports.append("last-save")
                         return route.abort()
                     assert body["token"] == "stage0"
+                if start==500 and body["action"]=="recover" and "last-save" in imports:
+                    invalid=[{},dict(customers=2),dict(customers=1,skipped=[2,2]),dict(customers=0,appointments=1)]
+                    attempt=imports.count("invalid-receipt")
+                    if attempt<len(invalid):
+                        imports.append("invalid-receipt")
+                        return route.fulfill(json=dict(synthetic=True,slug=slug,issues=[],approved=True,
+                                                       **{"appointments":0,**invalid[attempt]}))
                 imports.append("stage-" + body["action"])
                 return route.fulfill(json=dict(synthetic=True,slug=slug,customers=len(body["rows"]),appointments=0,
                     issues=[],token=f"stage{start}",approved=body["action"] == "approve" or (body["action"]=="recover" and (start==0 or "last-save" in imports))))
@@ -985,6 +992,15 @@ def premium_controls(browser, width, height):
     expect(page.locator("#stageNumber")).to_have_value("2")
     expect(page.locator("#smartRecover")).to_be_focused()
     assert imports==before_jump
+    for attempt in range(4):
+        with page.expect_response("**/api/smart-import"):
+            page.click("#smartRecover")
+        expect(page.locator("#migrationStep")).to_contain_text("Recovery unconfirmed",timeout=2500)
+        expect(warning).to_be_visible()
+        expect(page.locator("#migrationCount")).to_have_text("250 of 501 source rows confirmed")
+        assert imports.count("last-save")==1
+    page.locator("#migration").screenshot(path=out/f"invalid-receipt-{width}.png")
+    page.locator("#smartRecover").focus()
     page.keyboard.press("Enter")
     expect(warning).to_have_count(0)
     expect(page.locator("#migrationCount")).to_have_text("251 of 501 source rows confirmed")
