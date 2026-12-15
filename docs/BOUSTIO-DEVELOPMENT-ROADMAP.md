@@ -1131,3 +1131,9 @@ Local syntax checks and a synthetic transaction fixture passed for duplicate sub
 [Summary endpoint 2da75f3](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/2da75f3bba5d7fbb4733e708be9c5819c1fcb55a) awaits [emulator checks](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49586971143). The isolated Android owner reader validates current and preceding date bounds, checks signed differences and independently reconciles both category and time series amounts with the totals in GBP pence. Clear the view on session changes, disconnects or contradictory responses. No individual expense records are required.
 
 23 local JVM tests passed including large totals and the UK clock change. Next test website expense retries, date comparisons and correction history through the native emulator. All seven gates remain OPEN.
+
+### Recover a website expense and correction on Android
+
+[Owner comparison reader ff83ca1](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/ff83ca1401adb4807e0fd6771db34181186b2bdd) awaits [Android verification](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49587434387). The native emulator scenario now loses both expense and void replies, retries the original keys and rejects a changed amount. Confirm the original day and the subsequent comparison, test unrelated accounts and sign-out, then verify a single voided expense with its original owner and amount.
+
+Compilation, Node syntax, 23 local JVM tests and the synthetic expense transaction fixture passed. Hosted native execution remains pending. Next confirm the stored correction marker and review route timings. All seven gates OPEN.

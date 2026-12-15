@@ -276,6 +276,44 @@ class OnboardedCalendarRuntimeTest {
         assertEquals(25,requireNotNull(terms()).percent)
         policySession = null
         assertNull(terms())
+        run {
+            val day = java.time.LocalDate.parse(date)
+            val key = java.util.UUID.randomUUID().toString()
+            val cost = JSONObject().put("slug",separate).put("action","expense").put("key",key)
+                .put("amount",1200).put("category","Rent").put("input",200).put("day",date)
+            var expenseSession: Pair<String,String>? = separate to alternate
+            val expenses = OwnerExpensePreview({expenseSession},{online})
+            var visible: OwnerExpenses? = null
+            fun costs(at: java.time.LocalDate): OwnerExpenses? {
+                expenses.refresh(at,at,{visible=null},{visible=it})
+                return visible
+            }
+            assertEquals(ExpensePair(0,0),requireNotNull(costs(day)).totals)
+            post("manual-payments",cost,200,alternate,discard=true)
+            online=false
+            assertNull(costs(day))
+            online=true
+            post("manual-payments",cost,200,alternate)
+            post("manual-payments",JSONObject(cost.toString()).put("amount",1300),409,alternate)
+            assertEquals(ExpensePair(1200,0),requireNotNull(costs(day)).categories.getValue("Rent"))
+            assertEquals(ExpensePair(0,1200),requireNotNull(costs(day.plusDays(1))).trend.single().totals)
+            expenseSession=separate to owner
+            assertNull(costs(day))
+            expenseSession=separate to buyer
+            assertNull(costs(day))
+            expenseSession=slug to owner
+            assertEquals(ExpensePair(0,0),requireNotNull(costs(day)).totals)
+            expenseSession=separate to alternate
+            val correction = JSONObject().put("slug",separate).put("action","voidExpense")
+                .put("key",key).put("reason","incorrect")
+            post("manual-payments",correction,200,alternate,discard=true)
+            post("manual-payments",correction,200,alternate)
+            post("manual-payments",cost,409,alternate)
+            assertTrue(requireNotNull(costs(day)).categories.isEmpty())
+            assertEquals(ExpensePair(0,0),requireNotNull(costs(day.plusDays(1))).totals)
+            expenseSession=null
+            assertNull(costs(day))
+        }
         token=customer;refresh();assertNull(snapshot)
         token=null;refresh();assertNull(snapshot)
     }

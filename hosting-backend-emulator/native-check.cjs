@@ -245,4 +245,17 @@ const {getAuth}=require('firebase-admin/auth');
   assert.deepEqual(revision.rules,savedPolicy.rules.slice(0,revision.version+1));
  }
  console.log('Verified isolated Android deposit policy recovery, owner separation and audit history');
+ const expenses=await imported.collection('practiceExpenses').get();
+ assert.equal(expenses.size,1);
+ const cost=expenses.docs[0].data();
+ assert.equal(cost.actor,alternate.localId);
+ assert.equal(cost.day,date);
+ assert.equal(cost.category,'Rent');
+ assert.equal(cost.amount,1200);
+ assert.equal(cost.input,200);
+ assert.equal(cost.voided,true);
+ assert.equal(cost.reason,'incorrect');
+ assert.equal(cost.voidedBy,alternate.localId);
+ assert.ok(Number.isSafeInteger(cost.voidedAt)&&cost.voidedAt>=cost.createdAt);
+ console.log('Verified Android expense comparisons, retry isolation and retained void evidence');
 })().catch(e=>{console.error(e.message);process.exitCode=1;});
