@@ -184,5 +184,36 @@ class SharedBookingRuntimeTest {
         assertEquals(date,records.single { it.getString("id") == replacementId }.getString("date"))
         assertEquals("confirmed",appointmentsOn(target,originalId).single().getString("status"))
         println("Cross-day website move, native slot reuse, replay and conflict verified")
+
+        // Simulate loss after a confirmed emulator commit. Neither client resubmits.
+        var submissions = 0
+        val interrupted = SharedBookingPreview({slug to business},{true}) { route, token, body ->
+            submissions++
+            val response = http.submit(route,token,body)
+            assertEquals(if (route=="business-booking") 201 else 200,response.first)
+            throw java.io.EOFException("Synthetic response loss")
+        }
+        val lostId = "synthetic-native-lost-response"
+        fun reconcile(status: String, revision: Int) {
+            val calendarRow = appointmentsOn(target,lostId).single()
+            val webRows = history()
+            val webRow = (0 until webRows.length()).map { webRows.getJSONObject(it) }
+                .single { it.getString("id")==lostId }
+            for (row in listOf(calendarRow,webRow)) {
+                assertEquals(status,row.getString("status"))
+                assertEquals(revision,row.getInt("revision"))
+                assertEquals("14:00",row.getString("start"))
+            }
+            assertEquals(target,webRow.getString("date"))
+        }
+        val pending = payload("14:00","native-lost-response").put("date",target).put("customer",uid)
+        assertThrows(IllegalStateException::class.java) { interrupted.submit("business-booking",pending) }
+        assertEquals(1,submissions)
+        reconcile("confirmed",0)
+        val stop = JSONObject().put("slug",slug).put("action","cancel").put("id",lostId).put("revision",0)
+        assertThrows(IllegalStateException::class.java) { interrupted.submit("business-manage",stop) }
+        assertEquals(2,submissions)
+        reconcile("cancelled",1)
+        println("Lost booking and cancellation responses reconciled on both clients")
     }
 }
