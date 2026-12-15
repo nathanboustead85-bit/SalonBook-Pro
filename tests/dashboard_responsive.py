@@ -336,14 +336,19 @@ def premium_controls(browser, width, height):
             return route.fulfill(path=root / "shop" / "thumbnail.mjs")
         if url in (base+"/api/business-shop",base+"/api/business-shop?slug="+slug):
             tin=dict(id="tin",name="Test tin",price=600,salePrice=450,stock=1,visible=True)
-            revision=0
+            revision=len(product_requests) if listed_preview else 0
+            if revision:
+                tin=product_requests[-1]["product"]
             if route.request.method=="POST":
                 body=route.request.post_data_json
                 assert body["slug"]==slug and body["action"]=="product"
-                assert body["revision"]==0 and body["threshold"]==0
-                assert body["product"]==dict(tin,salePrice=425,description="")
+                assert body["revision"]==revision and body["threshold"]==0
+                expected=dict(tin,salePrice=425,description="")
+                if revision==1:
+                    del expected["salePrice"]
+                assert body["product"]==expected
                 product_requests.append(body)
-                revision=1
+                revision+=1
                 if listed_preview:
                     tin=body["product"]
                 # Private preview simulates a newer revision with the old price.
@@ -666,6 +671,16 @@ def premium_controls(browser, width, height):
     assert len(product_requests)==1
     page.locator("#shopProducts button").last.click()
     expect(page.locator("#productSale")).to_have_value("4.25")
+    page.fill("#productSale","")
+    page.click("#productForm button[type=submit]")
+    expect(page.locator("#shopProducts")).not_to_contain_text("Sale £4.25")
+    with page.expect_response("**/api/business-shop?slug=*"):
+        page.click("#reloadOrders")
+    page.locator("#shopProducts button").last.click()
+    expect(page.locator("#productSale")).to_have_value("")
+    expect(page.locator("#productPrice")).to_have_value("6.00")
+    expect(page.locator("#saleHint")).to_contain_text("regular price")
+    assert len(product_requests)==2
     page.click("#productForm button[type=reset]")
     page.click("#adjustPanel summary")
     page.select_option("#adjustItem", "care")
@@ -1457,7 +1472,7 @@ def premium_controls(browser, width, height):
     page.click("#productForm button[type=submit]")
     expect(page.locator("#shopStatus")).to_contain_text("Shop unavailable",timeout=3000)
     expect(page.locator("#shopTools")).to_be_hidden()
-    assert len(product_requests)==2
+    assert len(product_requests)==3
     page.close()
     # A fresh browser context has no file, local counters or previous approval tokens.
     page=browser.new_page(viewport={"width":width,"height":height})
