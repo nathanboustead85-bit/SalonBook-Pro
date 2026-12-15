@@ -7,6 +7,8 @@ initializeApp({projectId:'demo-boustio-backend'});
 const files={'demo-boustio':'demo-business.json','kody-blends':'kody-blends.json'};
 const {createHash}=require('node:crypto');
 const testSlug=uid=>'test-'+createHash('sha256').update(uid).digest('hex').slice(0,32);
+// Read only what the two calendar projections need. Keep notes, owners and checkout terms out.
+const calendarFields=['synthetic','date','start','end','status','revision','staffId','serviceId'];
 const days=['sunday','monday','tuesday','wednesday','thursday','friday','saturday'];
 const minutes=s=>typeof s==='string'&&/^([01]\d|2[0-3]):[0-5]\d$/.test(s)?Number(s.slice(0,2))*60+Number(s.slice(3)):NaN;
 exports.previewApi=onRequest({region:'us-central1'},async (req,res)=>{
@@ -88,7 +90,7 @@ exports.previewApi=onRequest({region:'us-central1'},async (req,res)=>{
         const result=await db.runTransaction(async tx=>{
           const setup=(await tx.get(ref)).data(),c=(await tx.get(business)).data();
           if(!setup?.details||c?.syntheticOwner!==uid||c.business?.slug!==slug||c.business.acceptingBookings!==false)return null;
-          const rows=await tx.get(business.collection('appointments').limit(501));
+          const rows=await tx.get(business.collection('appointments').limit(501).select(...calendarFields));
           if(rows.size>500)return null;
           return rows.docs.filter(d=>d.data().synthetic===true).map(d=>{const a=d.data();return {id:d.id,date:a.date,start:a.start,end:a.end,status:a.status,revision:readableRevision(a),service:c.services.find(s=>s.id===a.serviceId)?.name||'Service',staff:c.staff.find(s=>s.id===a.staffId)?.name||'Professional'};}).sort((a,b)=>(a.date+a.start).localeCompare(b.date+b.start));
         });
@@ -199,6 +201,8 @@ exports.previewApi=onRequest({region:'us-central1'},async (req,res)=>{
   if(req.path==='/api/business-calendar'){
     const {slug,date}=req.query;
     if(Object.keys(req.query).length!==2||typeof slug!=='string'||!Object.hasOwn(files,slug)||typeof date!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(date))return fail(400);
+    const day=new Date(date+'T00:00:00Z');
+    if(!Number.isFinite(+day)||day.toISOString().slice(0,10)!==date)return fail(400);
     if(claims.previewBusiness!==slug)return fail(403);
     try{
       const db=getFirestore(),ref=db.collection('previewBusinesses').doc(slug);
@@ -206,7 +210,7 @@ exports.previewApi=onRequest({region:'us-central1'},async (req,res)=>{
       if(!(await require('./transactions.cjs').allowed(tx,ref,{uid,business:claims.previewBusiness},'READ_CALENDAR')))return {status:403};
       const c=(await tx.get(ref)).data();
       if(!c||c.business.slug!==slug||c.business.acceptingBookings!==false)return {status:404};
-      const rows=await tx.get(ref.collection('appointments').where('date','==',date).limit(501));
+      const rows=await tx.get(ref.collection('appointments').where('date','==',date).limit(501).select(...calendarFields));
       if(rows.size>500)return {status:503};
       const appointments=rows.docs.filter(d=>d.data().synthetic===true).map(d=>{const a=d.data();return {id:d.id,date:a.date,start:a.start,end:a.end,status:a.status,revision:readableRevision(a),serviceId:a.serviceId,staffId:a.staffId,service:c.services.find(s=>s.id===a.serviceId)?.name||'Service',staff:c.staff.find(s=>s.id===a.staffId)?.name||'Professional'};}).sort((a,b)=>a.start.localeCompare(b.start));
       return {status:200,body:{slug,date,previewOnly:true,acceptingBookings:false,appointments}};

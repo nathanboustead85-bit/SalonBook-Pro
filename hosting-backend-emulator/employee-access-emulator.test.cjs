@@ -1770,7 +1770,14 @@ test('customer booking and employee calendar enforce independent identities and 
     }
 
     await membership.set(grant);
+    const onDate=value=>'business-calendar?slug='+slug+'&date='+value;
+    for(const bad of ['2031-02-29','2032-02-30','2032-04-31','2032-13-01','2032-00-00']){
+      await request(onDate(bad),employee.token,400);
+    }
+    assert.equal((await request(onDate('2032-02-29'),employee.token,200)).date,'2032-02-29');
     const visible = await request(calendar, employee.token, 200);
+    assert.deepEqual(Object.keys(visible.appointments[0]).sort(),
+      ['date','end','id','revision','service','serviceId','staff','staffId','start','status']);
     assert.deepEqual(visible.appointments.map(row => row.id), [booking.id]);
     assert.equal(visible.appointments[0].start, '09:00');
     assert.equal(visible.appointments[0].revision, 0);
