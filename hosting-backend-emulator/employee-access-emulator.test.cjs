@@ -2522,6 +2522,25 @@ test('approval binds exact reviewed skips and counts independently of map orderi
   }
 });
 
+test('import approvals must fall inside the recorded preview window even on late recovery',async()=>{
+  const {restore,historyEntry,replayApproval}=require('./import-management.cjs');
+  const session='01234567-89ab-4def-abcd-123456789012',approvedAt=1800000000000,now=approvedAt+86400000;
+  const business={id:'test',collection:name=>({doc:id=>({name,id})})};
+  for(const kind of ['catalogue','diary']){
+    const counts=kind==='diary'?{customers:1,appointments:0,synthetic:true}:{staff:1,services:0};
+    const summary={slug:'test',issues:[],...counts};
+    const row={kind,uid:'owner',digest:'batch',approvedAt,summary,result:{...summary,approved:true}};
+    const tx={get:async ref=>({data:()=>ref.name==='importRecovery'?{session}:row})};
+    for(const expiresAt of [approvedAt+1,approvedAt+600000,approvedAt,approvedAt-1,approvedAt+600001,null,'later']){
+      row.expiresAt=expiresAt;
+      const valid=expiresAt===approvedAt+1||expiresAt===approvedAt+600000;
+      assert.equal(replayApproval(row,'test',false,now).status,valid?200:409);
+      assert.equal((await restore(tx,business,'owner','batch',now)).status,valid?200:409);
+      assert.equal(historyEntry(session,row,'test','owner',now)!==null,valid);
+    }
+  }
+});
+
 test('simultaneous history requests require distinct users and scoped private responses',async()=>{
   const {historySurge}=require('./shop-history-capacity.cjs');
   const sessions=Array.from({length:100},(_,i)=>({slug:'site-'+i%20,id:'receipt-'+i,

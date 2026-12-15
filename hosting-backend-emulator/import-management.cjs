@@ -147,6 +147,8 @@ function approvalReceipt(row,slug,recovered=false){
   if(!Object.hasOwn(row,'approvedAt')&&!Object.hasOwn(row,'result'))return null;
   const {summary,result,approvedAt}=row;
   if(!Number.isSafeInteger(approvedAt)||approvedAt<=0||!result||
+     // Older receipts may lack expiry. Check recorded windows at approval, even on later retries.
+     (Object.hasOwn(row,'expiresAt')&&!activePreview(row.expiresAt,approvedAt))||
      result.approved!==true||
      digest(result)!==digest({...summary,approved:true}))return conflict;
   return ok(recovered?{...result,recovered:true}:result);
