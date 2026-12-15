@@ -33,7 +33,7 @@ function illustration(shape,index,name){
     svg('rect',{x:75,y:101,width:50,height:34,rx:2,fill:'#fff9e9'}),label)
   return art
 }
-function browse(products,cards,collectionTitle){
+function browse(products,cards,collectionTitle,openProduct){
   const featuredOnly=byId('featuredOnly')
   const featuredCount=products.filter(p=>p.featured).length
   byId('collection').hidden=!featuredCount
@@ -47,8 +47,31 @@ function browse(products,cards,collectionTitle){
   category.replaceChildren(new Option('All categories',''),...names.map(n=>new Option(n,n)))
   byId('categoryLabel').hidden=!names.length
   const entries=products.map((p,i)=>({p,card:cards[i],text:(p.name+' '+p.description).toLowerCase()}))
+  const compare=byId('compareSaved'),comparisonList=byId('comparisonList')
   function count(){
     byId('savedCount').textContent='Saved only ('+saved.size+')'
+    compare.hidden=saved.size<2
+    comparisonList.replaceChildren()
+    if(compare.hidden){
+      compare.open=false
+      return
+    }
+    const ordered=[...saved].sort((a,b)=>Number(b.inStock)-Number(a.inStock)||a.price-b.price)
+    const available=ordered.filter(item=>item.inStock)
+    for(const item of ordered){
+      const row=element('li','')
+      const price=element('strong',pounds(item.price))
+      const difference=item.inStock?item.price-available[0].price:null
+      const note=!item.inStock?'Sold out':available.length===1?'Only item in stock':
+        difference===0?'Lowest in stock':pounds(difference)+' more'
+      const details=element('button','View product')
+      details.type='button'
+      details.setAttribute('aria-label','View saved product '+item.name)
+      details.setAttribute('aria-haspopup','dialog')
+      details.onclick=()=>openProduct(item)
+      row.append(element('b',item.name),price,element('small',note),details)
+      comparisonList.append(row)
+    }
   }
   for(const {p,card} of entries){
     const label=element('label','')
@@ -216,7 +239,7 @@ async function load(){
     if(data.delivery===true)method.add(new Option('Simulated delivery','delivery'))
     basket.hidden=false
     render()
-    browse(data.products,cards,data.collectionTitle)
+    browse(data.products,cards,data.collectionTitle,item=>showProduct(data,item))
     linkedShop=data
     openLinkedProduct()
   }catch{status.textContent='This shop is unavailable.'}

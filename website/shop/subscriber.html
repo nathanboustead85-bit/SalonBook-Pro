@@ -24,6 +24,11 @@
 <label class="budget">Max price (£)<input id="budget" type="text" inputmode="decimal" autocomplete="off" maxlength="12" placeholder="Any price" aria-describedby="budgetError"></label>
 <small id="budgetError" hidden>Enter a price like 12.50.</small><label class="stock"><input type="checkbox" id="shortlisted"> <span id="savedCount">Saved only (0)</span></label>
 <small>Saved in this shop until you leave or reload.</small></div>
+<details id="compareSaved" hidden>
+<summary>Compare saved products</summary>
+<p>All saved items in this shop, including those hidden by filters. Prices are per item.</p>
+<ul id="comparisonList"></ul>
+</details>
 <p id="matches" aria-live="polite" aria-atomic="true"></p>
 </section>
 <div class="layout"><section id="products" aria-label="Listed products"></section>

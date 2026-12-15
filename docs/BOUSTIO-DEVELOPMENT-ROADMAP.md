@@ -339,3 +339,7 @@ The practice website rejects missing, malformed or out-of-range shared text refe
 ### Smart Import · simultaneous appointment conflicts
 
 The practice appointment preflight now shows a staff conflict and a separate customer conflict together when they involve different earlier rows. Each correction uses only record numbers and fixed guidance. The same earlier appointment is reported once. Adjacent time slots remain valid. Server-side scheduling and approval checks are unchanged.
+
+### Subscriber shop · saved product comparison
+
+Save two or more products in one practice shop to compare unit prices and availability. The comparison includes saved items hidden by filters. It lists in-stock products first and calculates differences in pennies against the lowest available saved price. Open product details from the comparison without changing the basket. Saved items remain in page memory only and clear on reload.
