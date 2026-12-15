@@ -396,16 +396,26 @@ def audit(post, start, end):
     return report
 
 
+def log_instant(value):
+    # Cloud Logging timestamps carry up to nine fractional digits. Keep all
+    # nine while comparing offset-aware whole seconds without floating point.
+    if not isinstance(value, str) or not LOG_TIMESTAMP.fullmatch(value):
+        raise ValueError
+    fraction = re.search(r"\.([0-9]+)", value)
+    nanos = int(fraction.group(1).ljust(9, "0")) if fraction else 0
+    seconds = dt.datetime.fromisoformat(value.replace("Z", "+00:00")).replace(microsecond=0)
+    return seconds, nanos
+
+
 def signing_observed(report):
     # A failed attempt is useful evidence but cannot demonstrate a working dependency.
     if report["coverage"] != "VISIBLE_PAGES_ONLY":
         return False
     try:
-        start, end = (dt.datetime.fromisoformat(report[k].replace("Z", "+00:00"))
-                      for k in ("from", "until"))
+        start, end = (log_instant(report[k]) for k in ("from", "until"))
         observed = False
         for event in report["events"]:
-            stamp = dt.datetime.fromisoformat(event["timestamp"].replace("Z", "+00:00"))
+            stamp = log_instant(event["timestamp"])
             if (not start <= stamp < end or not event["signingMethod"]
                     or event["statusCode"] is None or not 0 <= event["statusCode"] <= 16
                     or "UNRESOLVED" in (event["caller"], event["target"], *event["delegates"])):
@@ -423,15 +433,10 @@ def summarise_window(start, end):
     result = {"case": "10480510", "coverage": "UNVERIFIED", "dependencies": "UNVERIFIED",
               "activationApproved": False}
     try:
-        def parse(value):
-            if not isinstance(value, str) or not LOG_TIMESTAMP.fullmatch(value):
-                raise ValueError
-            return dt.datetime.fromisoformat(value.replace("Z", "+00:00"))
-
-        lower, upper = parse(start), parse(end)
+        lower, upper = log_instant(start), log_instant(end)
         if not all(len(s) == 20 and s.endswith("Z") for s in (start, end)):
             raise ValueError
-        if not dt.timedelta(0) < upper - lower <= dt.timedelta(hours=72):
+        if not dt.timedelta(0) < upper[0] - lower[0] <= dt.timedelta(hours=72):
             raise ValueError
         raw = sys.stdin.read(2097153)
         if len(raw) > 2097152:
@@ -444,10 +449,8 @@ def summarise_window(start, end):
             if not isinstance(row, list) or len(row) != 4:
                 raise ValueError
             stamp, caller, target, code = row
-            at = parse(stamp)
-            # The Cloud Shell helper uses an inclusive end. Python truncates
-            # fractional seconds beyond six digits, so check the last digits too.
-            if not lower <= at <= upper or (at == upper and re.search(r"\.[0-9]*[1-9]", stamp)):
+            # Unlike the API query, the Cloud Shell helper includes its end.
+            if not lower <= log_instant(stamp) <= upper:
                 raise ValueError
             pair = (identity(caller), identity(target))
             if "UNRESOLVED" in pair or type(code) is not int or not 0 <= code <= 16:

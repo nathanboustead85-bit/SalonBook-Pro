@@ -460,6 +460,24 @@ class Review(unittest.TestCase):
                 self.assertFalse(observed({}, stamp))
         self.assertTrue(observed({}, "2026-12-15T08:50:00.321+01:00"))
 
+    def test_signing_window_preserves_nanosecond_boundaries(self):
+        prefix = "2026-12-15T07:50:00."
+        event = {"logName": DATA_LOG, "protoPayload": {
+            "serviceName": "iamcredentials.googleapis.com", "methodName": "SignBlob",
+            "authenticationInfo": {"principalEmail": review.ADMIN},
+            "resourceName": "projects/-/serviceAccounts/" + review.WRITER}}
+
+        def observed(stamp, until=prefix+"000000004Z"):
+            report = review.audit(lambda *_: (200, {"entries": [dict(event, timestamp=stamp)]}),
+                                  prefix+"000000002Z", until)
+            return review.signing_observed(report)
+
+        self.assertFalse(observed(prefix+"000000001Z", prefix+"000001000Z"))
+        self.assertTrue(observed(prefix+"000000002Z"))
+        self.assertTrue(observed("2026-12-15T08:50:00.000000003+01:00"))
+        self.assertFalse(observed(prefix+"000000004Z"))
+        self.assertFalse(observed(prefix+"000000005Z"))
+
     def test_private_window_is_aggregate_only_and_never_proves_absence(self):
         start, end = "2026-12-15T07:40:33Z", "2026-12-17T07:40:33Z"
         target = "projects/-/serviceAccounts/" + review.WRITER

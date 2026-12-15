@@ -1405,3 +1405,9 @@ The employee endpoint returned a successful empty calendar for 29 February 2031 
 [Calendar dates](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/736c1058a94834dadf095a0898839cae1c9d2a9e) · [Calendar backend checks](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49615894901)
 
 Read publication status, business scope, catalogue and customer-specific visits in a single read-only transaction. Retain the owner query and 100-row ceiling, and use the same limited appointment fields as the calendar. Seven local history cases passed, including unpublished business, invalid revisions and overflow. Calendar date, directory and interrupted booking fixtures passed. Hosted regression hides and restores only the synthetic test business and checks unchanged appointment data. Next verify hosted recovery and history results including performance. All seven gates OPEN.
+
+### Firebase Support 10480510 — SignBlob evidence boundaries
+
+[History snapshot](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/7064f780af4be706b9b8e435ad17e6b612d848cb) · [History workflow](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49616233526) · [Refund reporting passed](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49614735395)
+
+A synthetic event one nanosecond before a fractional query start was accepted when Python truncated both times to microseconds. Compare offset-aware whole seconds plus all nine fractional digits. Keep the API's exclusive upper bound and Cloud Shell summary's inclusive upper bound. The current second-aligned monitoring window is unchanged. All 23 local offline review tests passed. No protected workflow dispatch, cloud query or configuration change. SignBlob dependencies and runtime isolation remain unverified. Next inspect the offline workflow and pending website-to-Android checks. All seven gates OPEN.
