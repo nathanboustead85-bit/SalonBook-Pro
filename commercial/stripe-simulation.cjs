@@ -441,11 +441,13 @@ function persistentSimulation(options,file,storageKey,{create=false}={}){
     read();
   }catch(error){db.close();throw error;}
   function run(method,args){
-    db.exec(method==='report'?'BEGIN':'BEGIN IMMEDIATE');
+    // Reconciliation projects a verified snapshot and never needs a writer reservation.
+    const readOnly=method==='report'||method==='reconcileShop'||method==='reconcileAppointment';
+    db.exec(readOnly?'BEGIN':'BEGIN IMMEDIATE');
     try{
       const state=read();
       const result=engine(config,state)[method](...args);
-      if(method!=='report'){
+      if(!readOnly){
         const payload=serialize(state);
         check(db.prepare('UPDATE fixture SET payload=?,mac=? WHERE id=1').run(payload,sign(payload)).changes===1);
       }

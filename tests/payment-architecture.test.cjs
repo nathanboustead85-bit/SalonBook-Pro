@@ -738,3 +738,34 @@ test('Visit refund review distinguishes simultaneous service and tip requests wi
   assert.throws(()=>app.reconcileAppointment(staff,visit));
   assert.ok(final.refundAttempts.every(row=>!Object.hasOwn(row,'requestKey')));
 });
+
+test('Reconciliation reads committed state while a separate payment writer is interrupted',t=>{
+  const {DatabaseSync}=require('node:sqlite');
+  const {open,file,deliver}=diskFixture(t);
+  const app=open(true),reader=open();
+  const order={id:'b'.repeat(64),businessId:'A',status:'pending',total:2499,
+    lines:[{id:'care',price:2499,quantity:1}]};
+  app.prepareShop(owner,order);
+  const {source}=app.reconcileShop(owner,order);
+  app.bind(owner,source,'pi_shop');
+  deliver(app,appointmentEvent('shop',source,2499));
+  const writer=new DatabaseSync(file);
+  const before=writer.prepare('PRAGMA data_version').get().data_version;
+  try{
+    writer.exec('BEGIN IMMEDIATE');
+    try{
+      // An uncommitted partial write must never appear in a reader's verified snapshot.
+      writer.exec("UPDATE fixture SET payload=x'00' WHERE id=1");
+      assert.equal(reader.report(owner,'connect').paidMinor,2499);
+      assert.equal(reader.reconcileShop(owner,order).review,'paid');
+      assert.equal(reader.reconcileAppointment(owner,visit).servicePaidMinor,0);
+      assert.throws(()=>reader.reconcileShop(staff,order));
+    }finally{writer.exec('ROLLBACK');}
+    assert.equal(reader.reconcileShop(owner,order).paidMinor,2499);
+    assert.equal(reader.reconcileAppointment(owner,visit).outstandingMinor,6500);
+    assert.equal(writer.prepare('PRAGMA data_version').get().data_version,before);
+  }finally{writer.close();}
+  const request=app.refund(owner,source,'after_recovery',100);
+  assert.equal(request.amount,100);
+  assert.equal(open().reconcileShop(owner,order).review,'refund_pending');
+});
