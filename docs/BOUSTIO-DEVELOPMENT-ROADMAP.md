@@ -989,3 +989,9 @@ Keep historical receipts visible. Block active replay or recovery if either undo
 The local transaction harness reproduced both import paths accepting altered preview totals. Recompute and compare the full summary including skipped row numbers alongside the existing write fingerprint. Both paths now return 409 without mutations, accept reordered map keys and replay an unchanged approval. All six focused tests passed. Next check the emulator assertions for untouched contacts, calendar and business details.
 
 [Undo recovery 9503d75](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/9503d754a5ba15c9704abcdf545eda07108ca42e) has [backend](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49574249373) and [Android](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49574249602) verification running. The [owner inventory workflow](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49572138675) passed. Seven gates OPEN.
+
+### Contradictory payment and refund evidence
+
+The local Connect simulator previously accepted contradictory signed success fields. Reject pending actions, payment cancellations, remaining capture amounts and conflicting failure details before changing state or consuming the delivery ID. Across a reopened fixture, a corrected delivery with the original ID refunds exactly £3 once. All 31 local payment tests passed. No Stripe API, live payments or real funds. Provider sandbox verification remains pending.
+
+[Smart Import totals 7316f63](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/7316f63a224b2ae03d05938cc7cbb3fa0276fb8f) has [backend](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49574812727) and [Android](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49574812907) tests running. Next verify payment and import CI and check interrupted provider reconciliation. Seven gates OPEN.

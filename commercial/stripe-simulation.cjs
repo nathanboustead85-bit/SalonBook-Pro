@@ -313,6 +313,8 @@ function engine({businessId,owner,account,customer,billingSecret,connectSecret,c
       check(obj.id.startsWith('re_')&&!refundIds.has(obj.id));
       check(['succeeded','failed','canceled'].includes(obj.status));
       const success=obj.status==='succeeded';
+      check(obj.pending_reason==null&&obj.next_action==null);
+      if(success)check(obj.failure_reason==null&&obj.failure_balance_transaction==null);
       if(success){
         job.refunded=(job.refunded??0)+pending.amount;
         job.status=job.refunded===job.amountMinor?'refunded':'partially_refunded';
@@ -349,7 +351,11 @@ function engine({businessId,owner,account,customer,billingSecret,connectSecret,c
       check(obj.application_fee_amount==null||obj.application_fee_amount===0);
       check(obj.transfer_data==null&&obj.on_behalf_of==null);
       check(obj.id.startsWith('pi_')&&obj.amount===job.amountMinor);
-      if(status==='paid')check(obj.status==='succeeded'&&obj.amount_received===job.amountMinor);
+      // Neither supported outcome can still require capture or be cancelled.
+      check(obj.canceled_at==null&&obj.cancellation_reason==null&&obj.next_action==null);
+      check(!Object.hasOwn(obj,'amount_capturable')||obj.amount_capturable===0);
+      if(status==='paid')check(obj.status==='succeeded'&&obj.amount_received===job.amountMinor&&
+        obj.last_payment_error==null);
       else check(obj.status==='requires_payment_method'&&obj.amount_received===0);
       if(!job.intent){
         // Verify at receipt time. Persist only the decision inputs alongside the digest.

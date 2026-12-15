@@ -976,3 +976,35 @@ test('Premium rejects connected-account and contradictory invoice evidence witho
   }
   assert.equal(app.report(owner,'billing').paidMinor,2499);
 });
+
+test('Contradictory signed payment and refund outcomes cannot consume a retry or move money',t=>{
+  const {open,deliver}=diskFixture(t);
+  const app=open(true);
+  app.prepare(owner,snapshot);
+  const payment=appointmentEvent('shop',snapshot.id,2499);
+  const submit=patch=>deliver(app,{...payment,data:{object:{...payment.data.object,...patch}}});
+  const read=()=>open().report(owner,'connect');
+  for(const early of [true,false]){
+    const before=read();
+    for(const patch of [{amount_capturable:500},{amount_capturable:'0'},{canceled_at:1800000000},
+      {cancellation_reason:'duplicate'},{last_payment_error:{code:'card_declined'}},{next_action:{type:'redirect_to_url'}}]){
+      assert.throws(()=>submit(patch));
+    }
+    assert.deepEqual(read(),before);
+    if(early)app.bind(owner,snapshot.id,'pi_shop');
+  }
+  assert.equal(submit({amount_capturable:0,last_payment_error:null,next_action:null}),'paid');
+  const request=app.refund(owner,snapshot.id,'return',300);
+  const refund=patch=>deliver(app,{id:'evt_check_result',type:'refund.updated',data:{object:{
+    id:'re_check',payment_intent:'pi_shop',metadata:request.metadata,amount:300,currency:'gbp',
+    status:'succeeded',...patch}}});
+  const before=read();
+  for(const patch of [{failure_reason:'declined'},{failure_balance_transaction:'txn_failed'},
+    {pending_reason:'processing'},{next_action:{type:'display_details'}}])assert.throws(()=>refund(patch));
+  assert.deepEqual(read(),before);
+  const valid={failure_reason:null,failure_balance_transaction:null,pending_reason:null,next_action:null};
+  assert.equal(refund(valid),'partially_refunded');
+  assert.equal(refund(valid),'duplicate');
+  assert.equal(read().refundedMinor,300);
+  assert.equal(read().pendingRefundMinor,0);
+});
