@@ -947,3 +947,9 @@ Added a native test for a £9.75 offer, one collection order for two items, repl
 The [reservation test 19da676](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/19da67631714f7be7fdb7276eb4c286422240891) is under [Android verification](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49571096462). The [owner switch workflow](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49568477225) passed.
 
 Extend the isolated Android scenario to discard the successful checkout response body. Check the original key before and after checkout, reject a changed basket with HTTP 409 and ensure a late retry cannot reopen a cancelled reservation. Local transaction fixture retained revision 4 and four available items. Kotlin compilation and 18 JVM tests passed. Next check the independent emulator order count and stock after replay. All seven gates OPEN.
+
+### Minimise Android stock transfers
+
+The [import workflow](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49569116312) passed including the emulator and APK checks. [Lost response coverage b587c7f](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/b587c7fe5809e01871b82e7dda40298a5c082ae1) is under [Android verification](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49571468521).
+
+Use an owner-only inventory request in the isolated Android reader. Query only pending orders and return stock, held quantities, prices and visibility. Omit private order details, costs, analytics and images. Keep the full website report intact. Local checks covered both paths, four malformed reservations and 18 JVM tests. Next confirm the exact response and employee denial in CI and check stock alert parity with the website. All seven gates OPEN.

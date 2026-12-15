@@ -415,6 +415,28 @@ async function access(db,body,actor){
       return receipt(order);
     }
     const owner=actor.uid===state.owner && !actor.previewBusiness;
+    if(action==='inventory'){
+      if(!owner)return denied;
+      if(!exact(body,['slug','action']))return invalid;
+      // Never send photos, costs, customer orders or financial reports to the stock reader.
+      const products=state.products.map(({id,name,price,salePrice,stock,visible})=>
+        ({id,name,price,...(salePrice===undefined?{}:{salePrice}),stock,visible}));
+      const available=new Map(products.map(p=>[p.id,p.stock]));
+      const held=new Map();
+      const open=await tx.get(orders.where('status','==','pending'));
+      for(const doc of open.docs){
+        const {lines}=doc.data();
+        if(!Array.isArray(lines)||!lines.length)return conflict;
+        for(const line of lines){
+          if(!available.has(line?.id)||!units(line.quantity)||!line.quantity)return conflict;
+          const total=(held.get(line.id)||0)+line.quantity;
+          if(!units(total+available.get(line.id)))return conflict;
+          held.set(line.id,total);
+        }
+      }
+      return {status:200,body:{slug,owner,synthetic:true,acceptingOrders:false,listed:state.listed,
+        revision:state.revision,products,reserved:Object.fromEntries(held)}};
+    }
     let logo=owner?await readLogo():null;
     let edit=owner;
     if(!owner){

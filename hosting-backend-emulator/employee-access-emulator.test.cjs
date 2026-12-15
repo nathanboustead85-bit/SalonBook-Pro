@@ -577,6 +577,12 @@ test('customer booking and employee calendar enforce independent identities and 
         for(const price of [900,1200])await offer(buyer,409,{...sale,items:[{...sale.items[0],price}]});
         const saved=await offer(buyer,200,sale);
         assert.equal(saved.total,1900);
+        for(const user of [owner,buyer,editor])await offer(user,403,{action:'inventory'});
+        await offer(seller,400,{action:'inventory',revision:3});
+        assert.deepEqual(await offer(seller,200,{action:'inventory'}),{
+          slug:store,owner:true,synthetic:true,acceptingOrders:false,listed:true,revision:3,
+          products:[{id:'care',name:'Care',price:1200,salePrice:950,stock:3,visible:true}],reserved:{care:2}
+        });
         await offer(seller,200,{action:'product',revision:3,product:{...original,stock:3}});
         assert.equal((await listing()).price,1200);
         assert.equal((await listing()).regularPrice,undefined);
