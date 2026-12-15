@@ -327,4 +327,52 @@ class EmployeeReadPreviewTest {
         refresh()
         assertNull(policy)
     }
+
+    @Test fun manualReceiptsReconcileBeforeShowingOwnerTotals() {
+        val slug = "test-"+"a".repeat(32)
+        var session: Pair<String,String>? = slug to "token"
+        var switch = false
+        fun row(id:Int,kind:String,method:String,amount:Int) = JSONObject()
+            .put("source",id.toString(16).padStart(64,'0')).put("version",1)
+            .put("kind",kind).put("method",method).put("amount",amount).put("active",true)
+        val sale = row(1,"appointment","cash",1200)
+        val rows = org.json.JSONArray().put(sale).put(row(2,"shop","square",900))
+            .put(row(3,"shop","bank",700).put("active",false).put("reason","duplicate").put("version",2))
+        val methods = JSONObject().put("square",900).put("cash",1200)
+        val categories = JSONObject().put("appointment",1200).put("shop",900)
+        val data = JSONObject().put("slug",slug).put("currency","GBP").put("owner",true)
+            .put("write",true).put("synthetic",true).put("verified",false).put("rows",rows)
+            .put("byMethod",methods).put("byKind",categories).put("total",2100)
+        val reader = OwnerReceiptPreview({session},{true}) { _,_ ->
+            if (switch) session=null
+            data
+        }
+        var visible: OwnerManualTotals? = null
+        fun read(): OwnerManualTotals? {
+            reader.refresh({visible=null},{visible=it})
+            return visible
+        }
+        assertEquals(OwnerManualTotals(slug,1200,900,mapOf("cash" to 1200L,"square" to 900L),2,1),read())
+        fun reject(obj: JSONObject,key:String,bad:Any) {
+            val old = obj.get(key)
+            obj.put(key,bad)
+            assertNull(read())
+            obj.put(key,old)
+            assertNotNull(read())
+        }
+        reject(data,"total",2800)
+        reject(data,"verified",true)
+        reject(data,"currency","USD")
+        reject(data,"owner",false)
+        reject(data,"slug","another")
+        reject(methods,"cash",1201)
+        reject(categories,"shop",0)
+        reject(sale,"amount","1200")
+        reject(sale,"active","true")
+        reject(sale,"source",rows.getJSONObject(1).get("source"))
+        reject(sale,"method","unknown")
+        reject(rows.getJSONObject(2),"reason","")
+        switch=true
+        assertNull(read())
+    }
 }
