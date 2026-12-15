@@ -98,8 +98,18 @@ async function undo(tx,business,profile,session,prior,uid){
     const docs=new Map(bookings.docs.map(d=>[d.id,d]));
     if(manifest.visits.some(v=>changed(docs.get(v.id),v)))return conflict;
     if(bookings.docs.some(d=>owned.has(d.data().owner)&&!visits.has(d.id)))return conflict;
-    const payments=[...visits].map(id=>business.collection('manualReceipts').doc(hash(slug+':appointment:'+id)));
-    if(payments.length&&(await tx.getAll(...payments)).some(d=>d.exists))return conflict;
+    // An unedited visit can still have evidence in separate collections.
+    const linked=[...visits].flatMap(id=>{
+      const source=hash(slug+':appointment:'+id);
+      const attendance=require('./manual-payments.cjs').attendanceKey(slug,docs.get(id));
+      return [business.collection('manualReceipts').doc(source),
+        business.collection('practiceBookingTerms').doc(id),
+        business.collection('practiceBookingReviews').doc(source),
+        business.collection('practiceAttendance').doc(attendance)];
+    });
+    for(let offset=0;offset<linked.length;offset+=100){
+      if((await tx.getAll(...linked.slice(offset,offset+100))).some(d=>d.exists))return conflict;
+    }
     const locks=new Set([...visits].map(id=>{const a=docs.get(id).data();return a.staffId+'_'+a.date;}));
     const refs=[...locks].sort().map(id=>business.collection('bookingLocks').doc(id));
     const guards=refs.length?await tx.getAll(...refs):[];

@@ -339,6 +339,22 @@ test('customer booking and employee calendar enforce independent identities and 
           return {action:'undo',token};
         }
         const diary=await add([visit]);
+        const linkedVisit=(await ref.collection('appointments').where('batch','==',diary.token).get()).docs[0];
+        const bookingSource=require('node:crypto').createHash('sha256').update(slug+':appointment:'+linkedVisit.id).digest('hex');
+        const attendanceKey=require('./manual-payments.cjs').attendanceKey(slug,linkedVisit);
+        for(const [collection,key] of [['practiceBookingTerms',linkedVisit.id],
+            ['practiceBookingReviews',bookingSource],['practiceAttendance',attendanceKey]]){
+          const linkedRef=ref.collection(collection).doc(key);
+          await linkedRef.create({synthetic:true});
+          try{
+            await send(diary,409);
+            assert.deepEqual((await linkedVisit.ref.get()).data(),linkedVisit.data());
+            assert.deepEqual((await linkedRef.get()).data(),{synthetic:true});
+            assert.ok((await send(history)).history.some(r=>r.token===diary.token&&!r.undone));
+          }finally{
+            await linkedRef.delete();
+          }
+        }
         await send(undo,409);
         const extra=await add([{...visit,start:'14:00'}]);
         await send(diary,409);

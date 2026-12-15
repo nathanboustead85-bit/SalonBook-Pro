@@ -266,6 +266,12 @@ async function manual(db,actor,body){
 }
 module.exports={manual};
 
+function attendanceKey(slug,doc){
+  const a=doc.data();
+  return hash(JSON.stringify([slug,doc.id,doc.createTime.toMillis(),a.revision,a.staffId,a.serviceId,a.date,a.start,a.end]));
+}
+module.exports.attendanceKey=attendanceKey;
+
 function visitRegister(business,appointments){
   const slug=business.id;
   const {minute}=require('./appointment-activity.cjs');
@@ -275,7 +281,7 @@ function visitRegister(business,appointments){
     const a=doc.data();
     if(a.synthetic===true&&a.status==='confirmed'&&require('./financial-report.cjs').date(a.date)&&
       a.date<today&&minute(a.start)<minute(a.end)){
-      const key=hash(JSON.stringify([slug,doc.id,doc.createTime.toMillis(),a.revision,a.staffId,a.serviceId,a.date,a.start,a.end]));
+      const key=attendanceKey(slug,doc);
       return {...a,key};
     }
     return {...a,key:null};
