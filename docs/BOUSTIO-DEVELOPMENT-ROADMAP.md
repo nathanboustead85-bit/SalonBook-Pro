@@ -387,3 +387,9 @@ Continue with website to Android integration, Smart Import, individual subscribe
 The shared emulator scenario moves a website booking to a later Monday, reuses the original slot from Android, repeats that request with the same key and checks a conflicting move back. Website history, Android calendar and stored appointment revisions must agree. Use the shared booking Android workflow for execution evidence.
 
 Previous revision [61ee06e](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/61ee06edb91008793570122e417b68a583bf77b4) passed [offline readiness](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49526740563) and [writer prerequisites](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49526740627). The protected cloud job was skipped. Next review import recovery and capacity under synthetic workloads.
+
+### Smart Import · check all contact batches before submission
+
+The browser now flags invalid preferred names and restricted notes using the server rules before sending a contact or appointment batch. Errors contain record numbers and fixed guidance. Both skip modes blocked a synthetic issue in row 1,000 before batch one. All 16 local import tests passed. The 1,000-row test does not measure concurrent user capacity.
+
+Cross-day booking verification for [b73f21d](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/b73f21d84fb909eac91404760ad6fd1b9f41d539) is tracked in [shared Android](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49527044522), [backend](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49527044504) and [readiness](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49527044507). Check all results before treating it as complete. Next inspect shop recovery across interruptions.

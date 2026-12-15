@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {scheduleIssues,mapped,parse,readiness} from '../website/business-setup/import.mjs'
+import {scheduleIssues,mapped,parse,readiness,inspectContacts,contactStage} from '../website/business-setup/import.mjs'
 
 const services=[{name:'Cut',durationMinutes:45}]
 const first={name:'Practice Client',email:'test@example.test',phone:'07700900000',
@@ -74,4 +74,31 @@ test('fractional dates and ambiguous or sub-minute time values are rejected',asy
   await assert.rejects(appointment('47484','0,5',','))
   const offGrid=await appointment('47484','0,1')
   assert.equal(readiness([offGrid])[0].reason,'Choose a quarter-hour start')
+})
+
+test('the last contact can block every batch before preview without exporting private values',()=>{
+  const table=[['Name','Email','Preferred name','Notes'],...Array.from({length:1000},(_,i)=>
+    ['Practice','practice'+i+'@example.test','Zoë','Practice note'])]
+  const mapping={name:0,email:1,preferredName:2,notes:3}
+  const clean=inspectContacts(table,mapping)
+  assert.deepEqual(clean.issues,[])
+  assert.equal(contactStage(clean.rows,3).length,250)
+  table[1000][2]='Private42'
+  table[1000][3]='Private 1234-5678 9012'
+  for(const skip of [false,true]){
+    const {issues,rows}=inspectContacts(table,mapping,skip)
+    assert.deepEqual(issues.map(i=>[i.record,i.reason]),[
+      [1000,'Invalid preferred name'],[1000,'Remove formulas and long numbers from notes']])
+    assert.ok(!JSON.stringify(issues).includes('Private'))
+    assert.throws(()=>contactStage(rows,0,skip))
+  }
+})
+
+test('appointment checks use the same preferred name and note rules as staged contacts',()=>{
+  assert.deepEqual(readiness([{...first,preferredName:'É'.repeat(60),notes:'Plan 12345678901'}]),[])
+  for(const notes of ['@private','123456789012','two\nlines','x'.repeat(301)]){
+    const issues=readiness([first,{...later,notes,preferredName:'É'.repeat(61)}])
+    assert.deepEqual(issues.map(i=>i.record),[2,2])
+    assert.ok(!JSON.stringify(issues).includes(notes))
+  }
 })

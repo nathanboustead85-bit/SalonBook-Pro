@@ -237,6 +237,18 @@ export function catalogue(table,columns){
   return table.slice(1).map(row=>Object.fromEntries(keys.map(k=>[k,row[columns[k]]??''])))
 }
 
+// Mirror optional profile checks before sending any part of a staged file.
+// Corrections are exported, so messages must never contain the source values.
+function profileIssues(row,issue){
+  const preferred=row.preferredName??'',notes=row.notes??''
+  if(preferred&&(preferred.length>100||/[\x00-\x1f]/.test(preferred)||
+      !/^[\p{L}][\p{L}\p{M} .’'-]{0,59}$/u.test(preferred.trim())))
+    issue('Invalid preferred name')
+  if(notes.length>300||/[\x00-\x1f]/.test(notes))issue('Use a single line of up to 300 characters for notes')
+  else if(/^[=+@-]/.test(notes.trim())||/(?:\d[ -]?){12}/.test(notes))
+    issue('Remove formulas and long numbers from notes')
+}
+
 function contactIssues(rows,skipExact=false){
   const emails=new Map(),phones=new Map(),issues=[]
   rows.forEach((r,i)=>{
@@ -251,6 +263,7 @@ function contactIssues(rows,skipExact=false){
       }
       else map.set(value,record)
     }
+    profileIssues(r,issue)
     if(r.date||r.start||r.staff||r.service)issue('Separate appointments from contacts')
     if(!/^[\p{L}][\p{L}\p{M} .’'-]{0,79}$/u.test(r.name?.trim()??''))issue('Invalid contact name')
     const email=r.email.trim().toLowerCase()
@@ -319,6 +332,7 @@ export function readiness(rows){
   const issues=[]
   rows.forEach((r,i)=>{
     const add=reason=>issues.push({record:i+1,reason})
+    profileIssues(r,add)
     if(!r.name?.trim())add('Enter a customer name')
     if(!/^\w[\w.+-]{0,62}@example\.test$/i.test(r.email.trim()))add('Enter a valid @example.test address')
     const fields=['date','start','service','staff']
