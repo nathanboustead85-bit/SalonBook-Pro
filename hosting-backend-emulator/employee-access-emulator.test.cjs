@@ -2156,6 +2156,9 @@ test('isolated history reads for 1000 synthetic shoppers across 20 businesses',a
   assert.match(stdout,/SHOP_HISTORY_EMULATOR/);
   const line=stdout.split('\n').find(s=>s.startsWith('SHOP_HISTORY_EMULATOR '));
   const metrics=JSON.parse(line.slice('SHOP_HISTORY_EMULATOR '.length));
+  assert.equal(metrics.routes.recovery.sessions,20);
+  assert.equal(metrics.routes.recovery.requests,100);
+  assert.ok(metrics.routes.recovery.elapsedMs>0);
   assert.equal(metrics.recovery.users,1000);
   assert.equal(metrics.recovery.peak,20);
   assert.ok(metrics.recovery.elapsedMs>0);

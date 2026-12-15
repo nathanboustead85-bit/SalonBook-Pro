@@ -99,7 +99,7 @@ async function mixedTraffic(sessions,history){
 async function measureRoutes(auth,shoppers){
   localOnly();
   const sessions=[];
-  for(const {uid,shop,id,total} of shoppers.slice(0,stores)){
+  for(const {uid,shop,id,key,total} of shoppers.slice(0,stores)){
     const email=uid+'@example.test',password=randomUUID();
     await auth.createUser({uid,email,password,emailVerified:true});
     const response=await fetch('http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=demo-key',{
@@ -109,18 +109,21 @@ async function measureRoutes(auth,shoppers){
     assert.equal(response.status,200);
     const {idToken,localId}=await response.json();
     assert.ok(idToken&&localId===uid);
-    sessions.push({idToken,slug:shop.slug,id,total});
+    sessions.push({uid,idToken,slug:shop.slug,id,key,total});
   }
-  async function history(token,slug,status){
+  let requests=0;
+  async function shopRequest(token,slug,status,request){
+    requests++;
     const response=await fetch('http://127.0.0.1:5000/api/business-shop',{
       method:'POST',redirect:'error',signal:AbortSignal.timeout(30000),
       headers:{'Content-Type':'application/json','X-Boustio-Synthetic':'emulator-test',Authorization:'Bearer '+token},
-      body:JSON.stringify({action:'history',slug})
+      body:JSON.stringify({...request,slug})
     });
     assert.equal(response.status,status);
     assert.equal(response.headers.get('cache-control'),'no-store');
     return response.json();
   }
+  const history=(token,slug,status)=>shopRequest(token,slug,status,{action:'history'});
   assert.deepEqual(await history('invalid',sessions[0].slug,401),{error:'Unavailable'});
   const start=performance.now();
   const results=await Promise.allSettled(sessions.map(async({idToken,slug,id,total})=>{
@@ -141,7 +144,29 @@ async function measureRoutes(auth,shoppers){
     assert.ok(Array.isArray(result.history)&&result.history.length===0);
   }
   const mixed=await mixedTraffic(sessions,history);
-  return {sessions:sessions.length,elapsedMs,crossShopChecks:sessions.length,mixed};
+  // Exercise the authenticated HTTP boundary separately from the timed handler sample.
+  const recoveryStart=performance.now(),before=requests;
+  const checks=await Promise.allSettled(sessions.map(async({slug,idToken,id,key,total},index)=>{
+    const items=[{id:'sample',price:total,quantity:1}];
+    const request={action:'checkOrder',method:'collection',items,key};
+    const receipt={slug,name:slug,synthetic:true,acceptingOrders:false,id,total,status:'pending',method:'collection'};
+    assert.deepEqual(await shopRequest(idToken,slug,200,request),receipt);
+    assert.deepEqual(await shopRequest(idToken,slug,200,{...request,action:'checkout'}),receipt);
+    assert.deepEqual(await shopRequest(idToken,slug,409,{...request,action:'checkout',method:'delivery'}),
+      {error:'Unavailable'});
+    const other=sessions[(index+1)%sessions.length];
+    const missing=await shopRequest(other.idToken,slug,200,request);
+    assert.equal(missing.found,false);
+    assert.equal(missing.lookupId,digest(JSON.stringify([other.uid,key])));
+    assert.notEqual(missing.lookupId,id);
+    assert.deepEqual(Object.keys(missing).sort(),['acceptingOrders','found','lookupId','name','slug','synthetic']);
+    const after=await history(idToken,slug,200);
+    assert.deepEqual(after.history.map(order=>[order.id,order.total,order.status]),[[id,total,'pending']]);
+  }));
+  const rejected=checks.find(result=>result.status==='rejected');
+  if(rejected)throw rejected.reason;
+  const recovery={sessions:checks.length,requests:requests-before,elapsedMs:Math.round(performance.now()-recoveryStart)};
+  return {sessions:sessions.length,elapsedMs,crossShopChecks:sessions.length,mixed,recovery};
 }
 // Replay existing synthetic orders only. A retry must never reserve stock or write another order.
 async function recoveryTraffic(db,shoppers,shops){
