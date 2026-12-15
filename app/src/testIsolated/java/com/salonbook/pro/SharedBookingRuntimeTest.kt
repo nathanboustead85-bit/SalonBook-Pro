@@ -118,5 +118,36 @@ class SharedBookingRuntimeTest {
         println("Native concurrent amendments, stale revision rejection and offline recovery passed")
 
         assertTrue(http.calendar(slug,date,business).getJSONArray("appointments").toString().contains("cancelled"))
+
+        // Move the website booking across calendar days, then reuse the freed slot on Android.
+        val originalId = first.second.getString("id")
+        val target = java.time.LocalDate.parse(date).plusWeeks(2).toString()
+        fun appointmentsOn(day: String, booking: String): List<JSONObject> {
+            val rows = http.calendar(slug,day,business).getJSONArray("appointments")
+            return (0 until rows.length()).map { rows.getJSONObject(it) }.filter { it.getString("id") == booking }
+        }
+        val crossDay = JSONObject().put("slug",slug).put("id",originalId).put("action","reschedule")
+            .put("revision",0).put("date",target).put("start","09:00")
+        assertEquals(200,web("synthetic-manage",crossDay).first)
+        assertTrue(appointmentsOn(date,originalId).isEmpty())
+        val moved = appointmentsOn(target,originalId).single()
+        assertEquals(1,moved.getInt("revision"))
+        assertEquals("09:00",moved.getString("start"))
+        val replacement = payload("09:00","native-reuse").put("customer",uid)
+        val replacementId = native.submit("business-booking",replacement).getString("id")
+        val replay = http.submit("business-booking",business,replacement.toString())
+        assertEquals(200,replay.first)
+        assertEquals(replacementId,JSONObject(replay.second).getString("id"))
+        assertEquals(0,appointmentsOn(date,replacementId).single().getInt("revision"))
+        val occupied = JSONObject(crossDay.toString()).put("revision",1).put("date",date)
+        assertEquals(409,web("synthetic-manage",occupied).first)
+        val after = history()
+        val records = (0 until after.length()).map { after.getJSONObject(it) }
+        val original = records.single { it.getString("id") == originalId }
+        assertEquals(target,original.getString("date"))
+        assertEquals(1,original.getInt("revision"))
+        assertEquals(date,records.single { it.getString("id") == replacementId }.getString("date"))
+        assertEquals("confirmed",appointmentsOn(target,originalId).single().getString("status"))
+        println("Cross-day website move, native slot reuse, replay and conflict verified")
     }
 }

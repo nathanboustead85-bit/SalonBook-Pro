@@ -381,3 +381,9 @@ The practice owner report and CSV show category increases, category decreases as
 The local case 10480510 collector tests cover both SignBlob method names, failed calls, invalid times, incomplete pages and redaction. All 11 passed locally. [Owner evidence and rollback timing](firebase-case-10480510.md) remain separate from synthetic tests. Signing delivery and runtime isolation remain unverified. Do not change permissions or close launch gates.
 
 Continue with website to Android integration, Smart Import, individual subscriber shops, Stripe sandbox readiness, recovery and isolated 1,000-user capacity testing. Verify each branch revision in Actions, retain the workflow links and record blocked dependencies separately. The 24 January 2027 target does not authorise launch.
+
+### Website and Android · cross-day diary recovery
+
+The shared emulator scenario moves a website booking to a later Monday, reuses the original slot from Android, repeats that request with the same key and checks a conflicting move back. Website history, Android calendar and stored appointment revisions must agree. Use the shared booking Android workflow for execution evidence.
+
+Previous revision [61ee06e](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/61ee06edb91008793570122e417b68a583bf77b4) passed [offline readiness](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49526740563) and [writer prerequisites](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49526740627). The protected cloud job was skipped. Next review import recovery and capacity under synthetic workloads.

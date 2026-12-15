@@ -36,6 +36,19 @@ const {getAuth}=require('firebase-admin/auth');
  const monday=new Date();monday.setUTCDate(monday.getUTCDate()+14+(8-monday.getUTCDay())%7);
  const result=spawnSync('gradle',['--no-daemon',':app:testIsolatedDebugUnitTest','--tests','com.salonbook.pro.SharedBookingRuntimeTest','--rerun-tasks'],{stdio:'inherit',env:{...process.env,BOUSTIO_SHARED_RUNTIME:'1',BOUSTIO_TEST_BUSINESS_TOKEN:b.idToken,BOUSTIO_TEST_CUSTOMER_TOKEN:c.idToken,BOUSTIO_TEST_CUSTOMER_UID:c.localId,BOUSTIO_TEST_DATE:monday.toISOString().slice(0,10)}});
  assert.equal(result.status,0);
+ // Check the stored state independently of both calendar projections.
+ const nativeVisits=db.collection('previewBusinesses').doc('kody-blends').collection('appointments');
+ const targetDay=new Date(monday);
+ targetDay.setUTCDate(targetDay.getUTCDate()+14);
+ for(const [key,when,revision] of [['native-membership',targetDay,1],['native-reuse',monday,0]]){
+  const visit=(await nativeVisits.doc('synthetic-'+key).get()).data();
+  assert.equal(visit.synthetic,true);
+  assert.equal(visit.owner,c.localId);
+  assert.equal(visit.date,when.toISOString().slice(0,10));
+  assert.equal(visit.start,'09:00');
+  assert.equal(visit.revision,revision);
+  assert.equal(visit.status,'confirmed');
+ }
  // Separate synthetic employee and date; retain every existing native test.
  const employee=await auth.createUser({email:'native-employee@example.test',password});
  await auth.setCustomUserClaims(employee.uid,{previewBusiness:'kody-blends'});
