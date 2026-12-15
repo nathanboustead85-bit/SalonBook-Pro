@@ -253,4 +253,77 @@ class SharedBookingPreviewTest {
         assertEquals(1,opened)
         assertArrayEquals(bytes,sent.toByteArray())
     }
+
+    private fun directoryPage(start: Int, count: Int, more: Boolean): JSONObject {
+        val rows = org.json.JSONArray()
+        repeat(count) { index ->
+            val id = (start+index).toString().padStart(5,'0')
+            rows.put(JSONObject().put("id",id).put("label","Synthetic $id"))
+        }
+        return body().put("previewOnly",true).put("acceptingBookings",false)
+            .put("customers",rows).put("nextCursor",if (more) rows.getJSONObject(count-1).getString("id") else JSONObject.NULL)
+    }
+
+    @Test fun directoryTraversesOneThousandInOrder() {
+        var calls = 0
+        val result = SharedBookingHttp().collectCustomers("kody-blends",{true}) { cursor ->
+            assertEquals(if (calls==0) null else (calls*100-1).toString().padStart(5,'0'),cursor)
+            directoryPage(calls++*100,100,calls<10)
+        }
+        assertEquals(10,calls)
+        assertFalse(result.has("nextCursor"))
+        val rows = result.getJSONArray("customers")
+        assertEquals(1000,rows.length())
+        repeat(1000) { assertEquals(it.toString().padStart(5,'0'),rows.getJSONObject(it).getString("id")) }
+    }
+
+    @Test fun directoryRejectsInvalidPageChains() {
+        val http = SharedBookingHttp()
+        for (bad in listOf(directoryPage(99,2,false),directoryPage(100,0,false),
+            directoryPage(100,1,true),directoryPage(100,101,false),
+            directoryPage(100,100,true).put("nextCursor","other"),
+            directoryPage(100,1,false).put("slug","demo-boustio"),
+            directoryPage(100,1,false).put("nextCursor",false),
+            directoryPage(100,1,false).also { it.remove("nextCursor") },
+            directoryPage(100,1,false).also { it.getJSONArray("customers").getJSONObject(0).put("note","hidden") })) {
+            assertTrue(runCatching {
+                http.collectCustomers("kody-blends",{true}) { if (it==null) directoryPage(0,100,true) else bad }
+            }.isFailure)
+        }
+        var reads = 0
+        assertThrows(IllegalStateException::class.java) {
+            http.collectCustomers("kody-blends",{true}) { directoryPage(reads++*100,100,true) }
+        }
+        assertEquals(50,reads)
+    }
+
+    @Test fun interruptedDirectoryNeverRendersPartialResults() {
+        val http = SharedBookingHttp()
+        var visible: JSONObject? = body()
+        var reads = 0
+        var active = true
+        var mode = "timeout"
+        val preview = EmployeeReadPreview({"kody-blends" to "test"},{active}) { _,slug,_ ->
+            http.collectCustomers(slug,{active}) { cursor ->
+                reads++
+                if (cursor==null) {
+                    if (mode=="offline") active=false
+                    directoryPage(0,100,true)
+                } else {
+                    if (mode=="timeout") throw java.net.SocketTimeoutException()
+                    if (mode=="denied") error("Forbidden")
+                    directoryPage(100,1,false)
+                }
+            }
+        }
+        for (scenario in listOf("timeout","denied","offline","retry")) {
+            mode=scenario
+            reads=0
+            active=true
+            preview.refresh("customers",{visible=null},{visible=it})
+            assertEquals(if (scenario=="offline") 1 else 2,reads)
+            if (scenario=="retry") assertEquals(101,visible!!.getJSONArray("customers").length())
+            else assertNull(visible)
+        }
+    }
 }

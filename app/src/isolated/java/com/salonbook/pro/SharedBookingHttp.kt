@@ -116,18 +116,49 @@ internal class SharedBookingHttp {
         CalendarRows.validate(data,date)
         return data
     }
-    fun customers(slug: String, token: String): JSONObject {
+    fun customers(slug: String, token: String, active: () -> Boolean): JSONObject {
         require(slug in setOf("kody-blends","demo-boustio"))
-        val (status,raw) = request("business-customers?slug="+URLEncoder.encode(slug,"UTF-8"),token)
-        check(status == 200)
-        return parseCustomers(JSONObject(raw),slug)
+        val path = "business-customers?slug="+URLEncoder.encode(slug,"UTF-8")+"&pageSize=100"
+        return collectCustomers(slug,active) { cursor ->
+            val suffix = cursor?.let { "&after="+URLEncoder.encode(it,"UTF-8") }.orEmpty()
+            val (status,raw) = request(path+suffix,token)
+            check(status == 200)
+            JSONObject(raw)
+        }
     }
 
-    internal fun parseCustomers(data: JSONObject, slug: String): JSONObject {
-        check(data.length()==4 && data.get("slug")==slug)
+    // Publish only a complete traversal. The emulator caps the source at 5,000 appointments.
+    internal fun collectCustomers(slug: String, active: () -> Boolean, page: (String?) -> JSONObject): JSONObject {
+        val all = org.json.JSONArray()
+        var last: String? = null
+        repeat(50) {
+            check(active())
+            val data = parseCustomers(page(last),slug,paged=true)
+            check(active())
+            val rows = data.getJSONArray("customers")
+            val cursor = data.get("nextCursor")
+            for (index in 0 until rows.length()) {
+                val row = rows.getJSONObject(index)
+                val id = row.getString("id")
+                last?.let { check(id > it) }
+                last = id
+                all.put(row)
+            }
+            if (cursor === JSONObject.NULL) {
+                check(rows.length()>0 || all.length()==0)
+                return JSONObject().put("slug",slug).put("customers",all)
+                    .put("previewOnly",true).put("acceptingBookings",false)
+            }
+            check(rows.length()==100 && cursor==last)
+        }
+        error("Directory limit exceeded")
+    }
+
+    internal fun parseCustomers(data: JSONObject, slug: String, paged: Boolean = false): JSONObject {
+        check(data.length()==(if (paged) 5 else 4) && data.get("slug")==slug)
         check(data.get("previewOnly")==true && data.get("acceptingBookings")==false)
         val rows=data.getJSONArray("customers")
-        check(rows.length()<=500)
+        check(rows.length()<=(if (paged) 100 else 500))
         val seen=mutableSetOf<String>()
         for (index in 0 until rows.length()) {
             val row=rows.getJSONObject(index)

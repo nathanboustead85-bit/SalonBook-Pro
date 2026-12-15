@@ -1309,3 +1309,9 @@ The isolated Android directory accepts the current business, preview flags and u
 [Android directory checks](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/3626502a54f25b4ef5bc6d454d4645a55efec27e) · [Android workflow](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49608374947)
 
 A synthetic one-row query previously exposed a disabled account ID as the next cursor. Resolve authentication records in batches of up to 100, restore requested ID order and filter unavailable, disabled and staff identities before selecting the cursor. Stop after finding one additional eligible customer. The cursor is the last visible ID or null. Local checks passed with reversed authentication batches, 1,000 visible customers, hidden identities, search and empty results, plus history and cancellation regression checks. Next verify hosted directory capacity and membership denial tests. All seven gates OPEN.
+
+### Android directory recovery in the isolated JVM harness
+
+[Visible cursors](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/db8ac52d673a17f016bb6b61f298253fdcaa5c25) · [Backend verification](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49608668379) · [Staging checks passed](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49608667808)
+
+The employee runtime harness now requests 100 customers at a time and rechecks session and connectivity around each page. It rejects malformed, repeated, cross-business or excessive pages and renders only after a terminal cursor. Each page is a separate read, so concurrent edits can still affect the traversal. All 31 local JVM tests passed, including 1,000 synthetic customers, a 50-page bound, timeout, denial, offline interruption and clean retry. Next check the hosted permission matrix and exercise encoded cursors over local HTTP. All seven gates OPEN. No live or device capacity claim.

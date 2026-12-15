@@ -18,7 +18,9 @@ class SharedBookingRuntimeTest {
         var session: Pair<String,String>? = "kody-blends" to employee
         var online = true
         val preview = EmployeeReadPreview({session},{online}) { route,slug,token ->
-            if(route=="calendar") http.calendar(slug,date,token) else http.customers(slug,token)
+            if(route=="calendar") http.calendar(slug,date,token) else http.customers(slug,token) {
+                online && session == (slug to token)
+            }
         }
         for(route in listOf("calendar","customers")){
             var displayed: JSONObject? = JSONObject().put("stale",true)
