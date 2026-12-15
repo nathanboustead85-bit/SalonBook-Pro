@@ -1773,6 +1773,11 @@ test('customer booking and employee calendar enforce independent identities and 
     await extra.commit();
     await request(directory,reader.token,503);
     const paged=directory+'&pageSize=17';
+    // The disabled directory-scale-0 and missing auth user sort before visible scale customers.
+    const firstVisible=await request(directory+'&pageSize=1&after=directory-missing',reader.token,200);
+    assert.equal(firstVisible.customers.length,1);
+    assert.equal(firstVisible.nextCursor,firstVisible.customers[0].id);
+    assert.ok(expected.has(firstVisible.nextCursor));
     const seen=[];let cursor=null;let pages=0;
     do{
       const page=await request(paged+(cursor?'&after='+encodeURIComponent(cursor):''),reader.token,200);
@@ -1840,6 +1845,7 @@ test('customer booking and employee calendar enforce independent identities and 
       assert.ok(page.customers.length<=100);
       unique.push(...page.customers.map(row=>row.id));
       assert.ok(page.nextCursor===null||page.nextCursor!==uniqueCursor);
+      assert.equal(page.nextCursor,unique.length<expected.size?page.customers.at(-1).id:null);
       uniqueCursor=page.nextCursor;
       assert.ok(++uniquePages<15);
     }while(uniqueCursor!==null);

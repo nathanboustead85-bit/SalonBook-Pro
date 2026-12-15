@@ -1303,3 +1303,9 @@ Owner and employee previews share checks for appointment fields, identity, timin
 [Staff denial correction](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/40a7cc6d935e11aaeb65c421a545b93614e7eb21) · [verification](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49608255410). The [calendar and history backend checks](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49606830540) passed 86 cases, including 1,000 synthetic shoppers.
 
 The isolated Android directory accepts the current business, preview flags and up to 500 distinct customer IDs and labels. Clear the view if the unpaged response carries unexpected fields, invalid IDs, malformed labels, duplicate customers or another business. The regression covers empty and full directories, over-limit responses and stale data after rejection. All 28 local JVM tests passed. Next verify Android runtime permissions against the emulators and review directory pagination. All seven gates OPEN.
+
+### Directory pagination privacy
+
+[Android directory checks](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/3626502a54f25b4ef5bc6d454d4645a55efec27e) · [Android workflow](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49608374947)
+
+A synthetic one-row query previously exposed a disabled account ID as the next cursor. Resolve authentication records in batches of up to 100, restore requested ID order and filter unavailable, disabled and staff identities before selecting the cursor. Stop after finding one additional eligible customer. The cursor is the last visible ID or null. Local checks passed with reversed authentication batches, 1,000 visible customers, hidden identities, search and empty results, plus history and cancellation regression checks. Next verify hosted directory capacity and membership denial tests. All seven gates OPEN.

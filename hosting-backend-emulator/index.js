@@ -170,27 +170,25 @@ exports.previewApi=onRequest({region:'us-central1'},async (req,res)=>{
       const rows=await tx.get(exact?appointments.where('owner','==',customerId).where('synthetic','==',true).limit(1):appointments.limit(paged?5001:501));
       if(!exact&&rows.size>(paged?5000:500))return {status:503};
       let ids=[...new Set(rows.docs.map(d=>d.data()).filter(a=>a.synthetic===true&&typeof a.owner==='string').map(a=>a.owner))];
-      let nextCursor=null;
-      if(paged&&!searching){
-        ids=ids.sort().filter(id=>after===undefined||id>after);
-        const size=Number(pageSize);
-        if(ids.length>size)nextCursor=ids[size-1];
-        ids=ids.slice(0,size);
+      if(paged)ids=ids.sort().filter(id=>after===undefined||id>after);
+      const customers=[],size=paged?Number(pageSize):Infinity;
+      const term=searching?normalize(search):null;
+      // Resolve in UID order. A disabled, missing or staff identity must never become a cursor.
+      for(let offset=0;offset<ids.length&&customers.length<=size;offset+=100){
+        const group=ids.slice(offset,offset+100);
+        const batch=await getAuth().getUsers(group.map(uid=>({uid})));
+        const users=new Map(batch.users.map(user=>[user.uid,user]));
+        for(const id of group){
+          const u=users.get(id);
+          if(!u||u.disabled||u.customClaims?.previewBusiness)continue;
+          const label=u.displayName||u.email||'Test customer '+u.uid.slice(0,8);
+          if(searching&&!normalize(label).includes(term))continue;
+          customers.push({id:u.uid,label});
+          if(customers.length>size)break;
+        }
       }
-      const customers=[];
-      // Firebase Admin supports up to 100 identifiers per batch.
-      const users=new Map();
-      for(let offset=0;offset<ids.length;offset+=100){
-        const batch=await getAuth().getUsers(ids.slice(offset,offset+100).map(uid=>({uid})));
-        for(const u of batch.users)users.set(u.uid,u);
-      }
-      for(const id of ids){const u=users.get(id);if(u&&!u.disabled&&!u.customClaims?.previewBusiness)customers.push({id:u.uid,label:u.displayName||u.email||'Test customer '+u.uid.slice(0,8)});}
-      if(searching){
-        const matches=customers.filter(row=>normalize(row.label).includes(normalize(search))&&(after===undefined||row.id>after)).sort((a,b)=>a.id<b.id?-1:a.id>b.id?1:0);
-        const size=Number(pageSize);
-        nextCursor=matches.length>size?matches[size-1].id:null;
-        customers.splice(0,customers.length,...matches.slice(0,size));
-      }
+      const nextCursor=customers.length>size?customers[size-1].id:null;
+      if(nextCursor!==null)customers.pop();
       return {status:200,body:{slug,previewOnly:true,acceptingBookings:false,customers,...(paged?{nextCursor}:{})}};
       });
       return result.status===200?res.json(result.body):fail(result.status);
