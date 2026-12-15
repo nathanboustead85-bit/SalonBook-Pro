@@ -207,9 +207,25 @@ function engine({businessId,owner,account,customer,billingSecret,connectSecret,c
       order.status==='fulfilled'&&!paid?'fulfilled_without_payment':
       job?.inbox?.length?'awaiting_binding':job?.status??'unmatched';
     const posted=review==='amount_mismatch'?null:settlement(job);
-    const refundHistory=audit.filter(e=>e.lane==='connect'&&e.id===source&&
-      ['partially_refunded','refunded'].includes(e.status)).map(({at,amountMinor})=>({at,amountMinor}));
-    return {simulation:true,source,review,refundHistory,orderMinor:order.total,paidMinor:paid,
+    // Link attempts internally. Never include provider or operation keys in the projection.
+    const attempts=new Map(),refundHistory=[];
+    for(const entry of audit){
+      if(entry.lane!=='connect'||entry.id!==source)continue;
+      const {requestKey,status,at,amountMinor}=entry;
+      if(status==='refund_requested'){
+        attempts.set(requestKey,{requestedAt:at,resolvedAt:null,amountMinor,status:'pending'});
+        continue;
+      }
+      const success=status==='partially_refunded'||status==='refunded';
+      if(success)refundHistory.push({at,amountMinor});
+      else if(status!=='refund_failed'&&status!=='refund_canceled')continue;
+      const attempt=attempts.get(requestKey);
+      check(attempt?.status==='pending'&&attempt.amountMinor===amountMinor);
+      attempt.resolvedAt=at;
+      attempt.status=success?'succeeded':status.slice('refund_'.length);
+    }
+    return {simulation:true,source,review,refundHistory,refundAttempts:[...attempts.values()],
+      orderMinor:order.total,paidMinor:paid,
       feeMinor:posted?.fee??null,netSettlementMinor:posted?.net??null,
       refundedMinor:refunded,netBeforeFeesMinor:paid-refunded};
   }

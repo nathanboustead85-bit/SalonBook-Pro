@@ -669,3 +669,39 @@ test('Aggregated payment reports reject totals beyond exact penny precision',()=
   assert.throws(()=>app.report(owner,'connect'));
   assert.equal(app.report(owner,'billing').paidMinor,0);
 });
+
+test('Shop reconciliation separates failed refund attempts from money returned across restarts',t=>{
+  const {open,deliver}=diskFixture(t);
+  const app=open(true);
+  const order={id:'c'.repeat(64),businessId:'A',status:'pending',total:2499,
+    customer:'private',lines:[{id:'cut',price:2499,quantity:1}]};
+  app.prepareShop(owner,order);
+  const read=()=>open().reconcileShop(owner,order);
+  const {source}=read();
+  app.bind(owner,source,'pi_shop');
+  deliver(app,appointmentEvent('shop',source,2499));
+  assert.deepEqual(read().refundAttempts,[]);
+  for(const [i,status] of ['failed','canceled','succeeded'].entries()){
+    const operation='attempt_'+i;
+    const request=app.refund(owner,source,operation,500);
+    const retry=open().refund(owner,source,operation,500);
+    assert.equal(request.idempotencyKey,retry.idempotencyKey);
+    assert.equal(read().refundAttempts.length,i+1);
+    assert.equal(read().refundAttempts.at(-1).status,'pending');
+    const event={id:'evt_'+operation,type:'refund.updated',data:{object:{id:'re_'+operation,
+      payment_intent:'pi_shop',metadata:request.metadata,currency:'gbp',amount:500,status}}};
+    deliver(open(),event);
+    assert.equal(deliver(app,event),'duplicate');
+    const result=read();
+    assert.deepEqual(result.refundAttempts.map(a=>a.status),['failed','canceled','succeeded'].slice(0,i+1));
+    assert.equal(result.refundedMinor,i===2?500:0);
+    assert.equal(result.refundHistory.length,i===2?1:0);
+    assert.equal(result.netBeforeFeesMinor,i===2?1999:2499);
+    for(const attempt of result.refundAttempts){
+      assert.deepEqual(Object.keys(attempt).sort(),['amountMinor','requestedAt','resolvedAt','status']);
+      assert.ok(attempt.resolvedAt>=attempt.requestedAt&&attempt.amountMinor===500);
+    }
+  }
+  assert.deepEqual(app.reconcileShop(owner,{...order,id:'d'.repeat(64)}).refundAttempts,[]);
+  assert.throws(()=>app.reconcileShop(staff,order));
+});
