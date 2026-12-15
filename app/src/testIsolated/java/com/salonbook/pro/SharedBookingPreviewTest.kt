@@ -92,6 +92,27 @@ class SharedBookingPreviewTest {
         }
     }
 
+    @Test fun zeroRevisionNeedsAnExplicitCancellationForTheSameVisit() {
+        val request=body().put("action","cancel").put("id","synthetic-legacy").put("revision",0)
+        val reply=JSONObject().put("synthetic",true).put("acceptingBookings",false).put("revision",0)
+        val client=SharedBookingPreview({"kody-blends" to "test"},{true}) { _,_,_ -> 200 to reply.toString() }
+        fun submit()=client.submit("business-manage",request)
+        fun rejected() { assertThrows(IllegalStateException::class.java) { submit() } }
+        rejected()
+        reply.put("alreadyCancelled",true).put("id","synthetic-other").put("slug","kody-blends")
+        rejected()
+        reply.put("id","synthetic-legacy").put("slug","other")
+        rejected()
+        reply.put("slug","kody-blends").put("alreadyCancelled","true")
+        rejected()
+        reply.put("alreadyCancelled",true)
+        assertEquals(0,submit().getInt("revision"))
+        request.put("revision",1)
+        rejected()
+        request.put("revision",0).put("action","reschedule")
+        rejected()
+    }
+
     @Test fun onlyRepeatedCancellationCanReturnCurrentOrLaterRevision() {
         for (revision in listOf(2,4)) {
             assertThrows(IllegalStateException::class.java) { manage("reschedule",revision) }

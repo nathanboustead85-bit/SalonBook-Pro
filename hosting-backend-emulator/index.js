@@ -139,6 +139,11 @@ exports.previewApi=onRequest({region:'us-central1'},async (req,res)=>{
         if(Object.keys(body).length!==keys.length||keys.some(k=>k==='revision'?!Number.isInteger(body[k]):typeof body[k]!=='string'))return fail(400);
         result=await tx.manage(body,uid,{uid,business:claims.previewBusiness});
       }
+      // A fresh cancellation increments the revision. Zero can only acknowledge an existing cancellation.
+      if(req.path==='/api/business-manage'&&body.action==='cancel'&&result.status===200&&result.revision===0){
+        if(body.revision!==0)return fail(409);
+        return res.json({synthetic:true,acceptingBookings:false,revision:0,alreadyCancelled:true,slug:body.slug,id:body.id});
+      }
       return res.status(result.status).json({synthetic:true,acceptingBookings:false,...(result.id?{id:result.id}:{}),...(Number.isInteger(result.revision)?{revision:result.revision}:{})});
     }catch{return fail(503);}
   }

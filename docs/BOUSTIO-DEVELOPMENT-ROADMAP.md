@@ -1281,3 +1281,9 @@ Before submitting a calendar change, require a recognised action and an integer 
 [Android request validation](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/2c0d4ddd47427f54aa3df83a346dd4f13422d29e) · [Android tests](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49606524339)
 
 The owner calendar, employee calendar and customer history now use the same revision validation as appointment changes. Legacy records without a counter read as zero without a write. An explicit invalid value leaves the response unavailable so clients cannot act on a fabricated revision. Five isolated history route checks passed locally along with booking change and import undo checks. Next verify the emulator read regression and pending Android runs. All seven gates OPEN.
+
+### Legacy cancellation acknowledgement
+
+[Calendar read alignment](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/6cac637ec3a95fad62c817f43856c7281e405db1) · [backend checks](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49606830540)
+
+An already cancelled visit without a stored counter can legitimately return zero. The Android client previously rejected this reply. Require a successful cancellation acknowledgement with the same business, appointment and zero request revision. A zero reschedule response, missing confirmation or mismatched identifiers remain invalid. The isolated management route rejects a stale nonzero request for that legacy visit. Local results include 14 JVM tests, five history cases and authorised, denied and stale route replays with no stored changes. Next verify hosted recovery and access checks. All seven gates OPEN.

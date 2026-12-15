@@ -20,6 +20,7 @@ internal class SharedBookingPreview(
         } else null
         val revision = body.opt("revision")
         val action = body.opt("action")
+        val appointment = body.opt("id")
         if (route == "business-manage") {
             // A confirmed change must still fit the calendar's integer revision.
             check(revision is Int && revision in 0 until Int.MAX_VALUE &&
@@ -47,7 +48,12 @@ internal class SharedBookingPreview(
             }
         } else {
             val result = receipt.opt("revision")
-            check(status == 200 && revision is Int && revision >= 0 && result is Int && result > 0) {
+            val repeatedLegacy = action == "cancel" && revision == 0 && result == 0 &&
+                receipt.opt("alreadyCancelled") == true && receipt.opt("slug") == before.first &&
+                appointment is String && appointment.matches(Regex("synthetic-[a-zA-Z0-9-]{1,80}")) &&
+                receipt.opt("id") == appointment
+            check(status == 200 && revision is Int && revision >= 0 && result is Int &&
+                (result > 0 || repeatedLegacy)) {
                 "Invalid change receipt. Refresh the calendar."
             }
             // The server returns the current revision for an already cancelled booking.

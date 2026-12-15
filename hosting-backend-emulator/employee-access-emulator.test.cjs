@@ -1663,6 +1663,15 @@ test('customer booking and employee calendar enforce independent identities and 
         const savedLegacy=await damaged.get();
         const records=(await request(customerHistory,customer.token,200)).appointments;
         assert.equal(records.find(row=>row.id===damaged.id).revision,0);
+        const permission=business.collection('memberships').doc(employee.uid);
+        const cancelLegacy={slug,id:damaged.id,action:'cancel',revision:0};
+        await request('business-manage',employee.token,403,cancelLegacy);
+        await permission.create({uid:employee.uid,business:slug,synthetic:true,active:true,role:'EMPLOYEE',grants:['CANCEL']});
+        try{
+          const replay=await request('business-manage',employee.token,200,cancelLegacy);
+          assert.deepEqual(replay,{synthetic:true,acceptingBookings:false,revision:0,alreadyCancelled:true,slug,id:damaged.id});
+          await request('business-manage',employee.token,409,{...cancelLegacy,revision:1});
+        }finally{await permission.delete();}
         assert.ok(savedLegacy.updateTime.isEqual((await damaged.get()).updateTime));
         assert.deepEqual(await change('cancel',0),{status:200,revision:0});
         await damaged.set({...legacy,status:'cancelled',revision:Number.MAX_SAFE_INTEGER});
