@@ -195,8 +195,34 @@ async function measure(db,auth){
     assert.equal(response.status,200);
     assert.deepEqual(response.body.history,[]);
   }
+  // In a separate fixture, exercise ties across page boundaries without changing timed samples.
+  const reader={uid:'paged-'+run,firebase:{sign_in_provider:'password'}};
+  const historyPage=(shop,actor,cursor)=>access(db,{slug:shop.slug,action:'history',cursor},actor);
+  const seed=db.batch();
+  const ids=Array.from({length:51},(_,i)=>digest(run+'-page-'+i));
+  for(const id of ids){
+    seed.create(shops[0].ref.collection('practiceOrders').doc(id),{customer:reader.uid,
+      status:'pending',total:500,createdAt:now,lines:[{name:'Sample',quantity:1,price:500}]});
+  }
+  await seed.commit();
+  const seen=[];
+  let cursor=null;
+  for(const size of [25,25,1]){
+    const {body,status}=await historyPage(shops[0],reader,cursor);
+    assert.equal(status,200);
+    assert.equal(body.history.length,size);
+    seen.push(...body.history.map(o=>o.id));
+    cursor=body.nextCursor;
+    if(size===25){
+      assert.equal(cursor,seen.at(-1));
+      assert.equal((await historyPage(shops[1],reader,cursor)).status,404);
+      assert.equal((await historyPage(shops[0],{...reader,uid:shoppers[0].uid},cursor)).status,404);
+    }
+  }
+  assert.equal(cursor,null);
+  assert.deepEqual(seen.sort(),ids.sort());
   const routes=auth?await measureRoutes(auth,shoppers):undefined;
-  return {routes,stores,crossShopChecks:stores,...first,repeats};
+  return {pagedOrders:seen.length,routes,stores,crossShopChecks:stores,...first,repeats};
 }
 module.exports={measure};
 

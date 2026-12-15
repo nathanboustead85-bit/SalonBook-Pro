@@ -574,7 +574,12 @@ test('customer booking and employee calendar enforce independent identities and 
       await shop(staff,403,history);
       await shop(owner,403,history);
       await shop(winner,400,{...history,customer:rival.uid});
+      await shop(winner,400,{...history,cursor:'bad/path'});
+      await shop(winner,400,{...history,cursor:null,limit:500});
+      const firstPage=await shop(winner,200,{...history,cursor:null});
+      assert.equal(firstPage.nextCursor,null);
       const mine=await shop(winner,200,history);
+      assert.deepEqual(firstPage.history,mine.history);
       assert.equal(mine.report,undefined);
       assert.equal(mine.history.length,1);
       assert.deepEqual(Object.keys(mine.history[0]).sort(),['createdAt','id','lines','resolvedAt','status','total']);

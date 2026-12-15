@@ -293,13 +293,28 @@ async function access(db,body,actor){
       return respond(next);
     }
     if(action==='history'){
-      if(!exact(body,['action','slug']))return invalid;
-      const rows=await tx.get(orders.where('customer','==',actor.uid));
+      const paged=Object.hasOwn(body,'cursor'),limit=25;
+      if(!exact(body,paged?['action','slug','cursor']:['action','slug']))return invalid;
+      let query=orders.where('customer','==',actor.uid);
+      if(paged){
+        // A snapshot cursor includes Firestore's document ID tie-breaker.
+        query=query.orderBy('createdAt','desc');
+        if(body.cursor!==null){
+          if(typeof body.cursor!=='string'||!/^[a-f0-9]{64}$/.test(body.cursor))return invalid;
+          const marker=await tx.get(orders.doc(body.cursor));
+          if(!marker.exists||marker.data().customer!==actor.uid||
+             !Number.isSafeInteger(marker.data().createdAt))return absent;
+          query=query.startAfter(marker);
+        }
+        query=query.limit(limit+1);
+      }
+      const rows=await tx.get(query);
+      const page=paged?rows.docs.slice(0,limit):rows.docs;
       const sourceFor=doc=>createHash('sha256').update(slug+':order:'+doc.id).digest('hex');
-      const refs=rows.docs.filter(doc=>doc.data().status==='fulfilled')
+      const refs=page.filter(doc=>doc.data().status==='fulfilled')
         .map(doc=>business.collection('practiceSettlements').doc(sourceFor(doc)));
       const statements=new Map(refs.length?(await tx.getAll(...refs)).map(d=>[d.id,d.data()]):[]);
-      const history=rows.docs.map(doc=>{
+      const history=page.map(doc=>{
         const {lines,total,status,createdAt,resolvedAt,method}=doc.data();
         const source=sourceFor(doc),statement=statements.get(source);
         let payment;
@@ -316,8 +331,10 @@ async function access(db,body,actor){
           }
         }
         return {id:doc.id,...progress(doc.data()),...(doc.data().returnCase?{returnCase:doc.data().returnCase}:{}),...(payment?{payment}:{}),...(method?{method}:{}),lines,total,status,createdAt,resolvedAt:resolvedAt??null};
-      }).sort((a,b)=>b.createdAt-a.createdAt||a.id.localeCompare(b.id));
-      return {status:200,body:{...summary,history}};
+      });
+      if(!paged)history.sort((a,b)=>b.createdAt-a.createdAt||a.id.localeCompare(b.id));
+      const nextCursor=paged&&rows.docs.length>limit?page[limit-1].id:null;
+      return {status:200,body:{...summary,history,...(paged?{nextCursor}:{})}};
     }
     if(checkout){
       if(!state.listed||profile.business.published!==true)return absent;
