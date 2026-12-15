@@ -16,6 +16,7 @@ function scope(db,slug){
   const privateData=business.collection('privatePreview');
   return {business,plan:privateData.doc('subscription'),ledger:privateData.doc('premiumBilling')};
 }
+const checkoutKey=(slug,startedAt)=>hash(JSON.stringify(['premium',slug,startedAt]));
 const {cancel,statusAt}=require('../commercial/subscription-lifecycle.cjs');
 
 // Private management state is independent of invoice settlement and cannot mark an invoice paid.
@@ -95,7 +96,7 @@ async function ownerState(db,uid,slug,action,version){
     const {amountMinor,currency,interval}=sandboxCheckout(slug);
     const record={synthetic:true,slug,owner:uid,status:'prepared',revision:0,
       amountMinor,currency,interval,trialEndsAt:trial.endsAt,createdAt:now,
-      idempotencyKey:hash(JSON.stringify(['premium',slug,trial.startedAt]))};
+      idempotencyKey:checkoutKey(slug,trial.startedAt)};
     tx.create(ledger,record);
     tx.create(ledger.collection('audit').doc('prepared'),{at:now,actor:uid,status:'prepared'});
     return summary(record);
@@ -104,7 +105,7 @@ async function ownerState(db,uid,slug,action,version){
 
 // Trusted fixture runner only. Reserve immutable provider IDs before consuming events.
 async function bindFixture(db,slug,{customer,subscription,invoice}){
-  const {ledger}=scope(db,slug);
+  const {ledger,plan}=scope(db,slug);
   const ids=[customer,subscription,invoice];
   requireValid(ids.every((id,i)=>typeof id==='string'&&id.startsWith(['cus_','sub_','in_'][i])&&
     /^[A-Za-z0-9_]{5,100}$/.test(id)));
@@ -114,9 +115,16 @@ async function bindFixture(db,slug,{customer,subscription,invoice}){
     const state=saved.data();
     requireValid(state?.synthetic===true&&state.slug===slug);
     if(state.status!=='prepared'){
-      requireValid(state.customer===customer&&state.subscription===subscription&&state.invoice===invoice&&
-        bindings.every(doc=>doc.data()?.slug===slug));
-      return state.idempotencyKey;
+      // Renewals replace the current invoice and request key. Only the first
+      // binding and the original trial can identify the checkout being retried.
+      const [bound,subscriptionPlan]=await tx.getAll(ledger.collection('audit').doc('bound'),plan);
+      const trial=subscriptionPlan.data();
+      requireValid(state.customer===customer&&state.subscription===subscription&&
+        bound.data()?.invoice===invoice&&bindings.every(doc=>doc.data()?.slug===slug)&&
+        trial?.businessId===slug&&trialEnd(trial.startedAt)===state.trialEndsAt);
+      const original=checkoutKey(slug,trial.startedAt);
+      if((state.cycle??1)===1)requireValid(state.invoice===invoice&&state.idempotencyKey===original);
+      return original;
     }
     requireValid(bindings.every(doc=>!doc.exists));
     for(const ref of refs)tx.create(ref,{slug});

@@ -500,6 +500,13 @@ test('customer booking and employee calendar enforce independent identities and 
         assert.notEqual(renewal.idempotencyKey,key);
         assert.equal(renewal.periodStart,due);
         assert.equal(renewal.amountMinor,2499);
+        // Replaying the original checkout after a renewal must only acknowledge
+        // the original binding. A newer invoice cannot stand in for the first.
+        const beforeReplay=await overview();
+        await assert.rejects(bindFixture(db,slug,{...ids,invoice:renewal.invoice}));
+        assert.equal(await bindFixture(db,slug,ids),key);
+        assert.deepEqual((await ledger.get()).data(),renewal);
+        assert.deepEqual(await overview(),beforeReplay);
         assert.equal((await receiveFixture(db,slug,...event)).duplicate,true);
         await assert.rejects(receiveFixture(db,slug,...sign('evt_late_previous',true)));
         assert.equal((await overview()).invoiceStatus,'pending');
