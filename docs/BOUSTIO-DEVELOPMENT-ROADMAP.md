@@ -1203,3 +1203,9 @@ Save simulated refund attempts in the appointment review and compare them on ret
 [Appointment refund evidence](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/70b02a869b8d092e031e04b5d3765e645eaa6165) · [backend verification](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49593033605)
 
 The synthetic Shop transaction now reads the existing settlement before writing. Identical evidence retains its timestamp across retries, while changed evidence or an invalid timestamp triggers a fresh snapshot. Local replay reproduced two writes before the fix and one afterwards. Changed attempts, key order, invalid time, owner isolation and 16 finance tests passed locally. Next check stored update times in the emulator and verify refund delivery recovery. All seven gates OPEN.
+
+### Interrupted Shop settlement replay
+
+[Snapshot change](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/54aa9f2fc913fe2bf0233c60d6523b44c9691255) · [first run](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49593779658)
+
+The interruption fixture needs to forward transaction reads to reach its simulated write failure. Verified that failure locally, then confirmed one write after recovery and replay. Assert unchanged Firestore update times after duplicate failed, cancelled and recovered successful refund notifications. [Import receipts](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49592220103) and [Shop refund checks](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49592640575) each passed 83 backend cases. The [Android runtime](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49591637708/job/152710351784) confirmed deposit override survival after undo. Next verify the interrupted recovery in hosted emulators. All seven gates OPEN.

@@ -1401,6 +1401,7 @@ test('customer booking and employee calendar enforce independent identities and 
             assert.equal(sim.report(actor,'connect').pendingRefundMinor,0);
           }
           await queuedOrder.update({returnCase:approvedCase});
+          const settlement=business.collection('practiceSettlements').doc(source);
           let refund=await processQueuedRefund(...args);
           assert.equal(refund.amount,1000);
           await assert.rejects(retryShopRefund(...args,1),/Retry unavailable/);
@@ -1408,7 +1409,9 @@ test('customer booking and employee calendar enforce independent identities and 
             deliver('evt_unsuccessful_'+attempt,'refund.updated',{id:'re_unsuccessful_'+attempt,
               payment_intent:'pi_returns',amount:1000,status,metadata:refund.metadata});
             assert.deepEqual(await processQueuedRefund(...args),refund);
+            const failedStatement=await settlement.get();
             assert.deepEqual(await processQueuedRefund(...args),refund);
+            assert.ok(failedStatement.updateTime.isEqual((await settlement.get()).updateTime));
             const report=(await request('manual-payments',owner.token,200,
               {slug,action:'report',from:'',to:''})).settlements.returns;
             const row=report.details.find(r=>r.status===(attempt===1?'failed':'cancelled'));
@@ -1450,6 +1453,7 @@ test('customer booking and employee calendar enforce independent identities and 
           const interrupted={
             collection:name=>db.collection(name),
             runTransaction:callback=>db.runTransaction(tx=>callback({
+              get:ref=>tx.get(ref),
               getAll:(...refs)=>tx.getAll(...refs),
               create:(...values)=>tx.create(...values),
               update:(...values)=>tx.update(...values),
@@ -1461,9 +1465,11 @@ test('customer booking and employee calendar enforce independent identities and 
           assert.equal((await receiptFor()).returnCase.refundStatus,undefined);
           assert.deepEqual(await processQueuedRefund(...args),refund);
           const recorded=await outcome.get();
+          const recoveredStatement=await settlement.get();
           assert.equal(recorded.data().amount,1000);
           await processQueuedRefund(...args);
           assert.ok(recorded.updateTime.isEqual((await outcome.get()).updateTime));
+          assert.ok(recoveredStatement.updateTime.isEqual((await settlement.get()).updateTime));
           const attempts=sim.report(actor,'connect').history.filter(e=>e.id===source&&e.status==='refund_requested');
           assert.equal(attempts.filter(e=>e.requestKey===refund.idempotencyKey).length,1);
           assert.equal(attempts.length,3);
