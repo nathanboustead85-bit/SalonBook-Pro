@@ -109,10 +109,20 @@ async function workbook(bytes){
   const shared=parts.has('xl/sharedStrings.xml')?tags(await xml('xl/sharedStrings.xml'),'si').map(displayed):[]
   const sheet=await xml('xl/worksheets/sheet1.xml')
   check(!tags(sheet,'f').length)
+  // Excel can omit the row number. Infer it from the first cell, never from
+  // the record count, because a sheet may skip empty rows.
+  let previousRow=0
   return tags(sheet,'row').map(row=>{
+    const declared=row.getAttribute('r')
+    check(declared===null||/^\d+$/.test(declared))
+    let rowNumber=declared===null?null:Number(declared)
     const values=[]
     for(const cell of tags(row,'c')){
-      const col=cell.getAttribute('r').match(/^([A-Z]{1,2})\d+$/)[1]
+      const address=/^([A-Z]{1,2})(\d+)$/.exec(cell.getAttribute('r'))
+      check(address&&cell.parentElement===row)
+      const col=address[1],cellRow=Number(address[2])
+      rowNumber??=cellRow
+      check(rowNumber===cellRow)
       const i=[...col].reduce((v,c)=>v*26+c.charCodeAt(0)-64,0)-1
       check(i<32&&values[i]===undefined)
       const type=cell.getAttribute('t')||'n'
@@ -131,6 +141,10 @@ async function workbook(bytes){
         check(!inline.length)
         values[i]=v
       }
+    }
+    if(rowNumber!==null){
+      check(rowNumber>previousRow&&rowNumber<=1048576)
+      previousRow=rowNumber
     }
     return Array.from(values,v=>v??'')
   }).filter(row=>row.some(Boolean))

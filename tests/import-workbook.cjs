@@ -77,6 +77,20 @@ async function test(){
     for(const epoch of ['1','true',' true ','unknown'])
       assert.equal(await read(fixture(valid,'<workbookPr date1904="'+epoch+'"/>')),'Invalid or unsupported file')
     assert.equal(await read(fixture(valid,'','=1+1')),'Invalid or unsupported file')
+    // A cell's row address must agree with its neighbours and the optional row number.
+    const row=(n,a,b)=>'<row'+(n===null?'':' r="'+n+'"')+'><c r="A'+a+'"><v>1</v></c>'+
+      '<c r="C'+b+'"><v>47484</v></c></row>'
+    const sheet=rows=>archive({
+      'xl/workbook.xml':'<workbook><sheets><sheet name="Practice"/></sheets></workbook>',
+      'xl/worksheets/sheet1.xml':'<worksheet><sheetData><row><c r="A1"><v>Name</v></c>'+
+        '<c r="B1"><v>Notes</v></c><c r="C1"><v>Date</v></c></row>'+rows+'</sheetData></worksheet>'
+    })
+    assert.deepEqual(await read(sheet('<row r="2"/>'+row(null,7,7)+row(1048576,1048576,1048576))),
+      [['Name','Notes','Date'],['1','','47484'],['1','','47484']])
+    for(const rows of [row(null,2,3),row(2,3,3),row(null,1,1),row(0,0,0),
+      row(3,3,3)+row(null,2,2),row(null,2,2)+row(null,2,2),
+      row(null,1048577,1048577),row('x',2,2),'<row r="4"/>'+row(4,4,4)])
+      assert.equal(await read(sheet(rows)),'Invalid or unsupported file',rows)
     console.log('Smart Import workbook checks passed')
   }finally{await browser.close()}
 }

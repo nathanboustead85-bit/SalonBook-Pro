@@ -363,3 +363,7 @@ A customer can remove one unit at a time from a product's details without leavin
 ### Subscriber shop · checking practice receipts
 
 The storefront checks the receipt ID against the signed-in emulator account and the original order key. A different account cannot look up the pending order. Unknown statuses, contradictory lookup results and mismatched receipts leave the basket locked for another status check. A clean missing-order response releases it for review. No payment or dispatch occurs.
+
+### Smart Import · Excel row consistency
+
+The practice workbook reader checks that cells in a row refer to the same Excel row number and match any explicit row label. It rejects duplicate, descending and out-of-range row numbers before preview. Blank gaps between records and empty columns remain valid. Correction messages continue to use record numbers excluding the header.
