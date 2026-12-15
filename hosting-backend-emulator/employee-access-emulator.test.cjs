@@ -2591,6 +2591,17 @@ test('simultaneous history requests require distinct users and scoped private re
   assert.equal(result.businesses,20);
   assert.equal(result.sessions,100);
   assert.doesNotMatch(JSON.stringify(result),/site-|private-|receipt-|buyer-/);
+  await assert.rejects(historySurge(sessions,async(token,slug)=>{
+    if(token==='private-0')assert.equal(503,200);
+    if(token==='private-1')throw new TypeError(token,{cause:{code:'ECONNRESET'}});
+    if(token==='private-2')throw new TypeError(token,{cause:{code:token}});
+    if(token==='private-3')throw Object.assign(new Error(token),{code:'INVALID_TIMING'});
+    return read(token,slug);
+  }),error=>{
+    assert.equal(error.code,'HISTORY_READS_100_FAILED_4_TIMEOUTS_0_HTTP_503_1_ECONNRESET_1_TRANSPORT_OR_TYPE_1_TIMING_1');
+    assert.doesNotMatch(error.stack,/private-|receipt-|buyer-/);
+    return true;
+  });
   await assert.rejects(historySurge(sessions.slice(1),read));
   await assert.rejects(historySurge([...sessions.slice(0,99),sessions[0]],read));
   await assert.rejects(historySurge(sessions.map(s=>({...s,slug:'one'})),read));

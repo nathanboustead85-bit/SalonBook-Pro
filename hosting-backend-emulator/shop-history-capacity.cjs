@@ -111,6 +111,23 @@ async function mixedTraffic(sessions,history){
 }
 // One emulator password identity per shopper. No tokens, URLs or response bodies in test output.
 // Client-side concurrency is distinct from server worker capacity.
+// Classify only fixed labels. Never emit exceptions, request data or raw headers.
+function readFailure(error){
+  if(error?.name==='TimeoutError')return 'TIMEOUT';
+  if(error?.name==='SyntaxError')return 'JSON';
+  const code=error?.cause?.code;
+  if(['ECONNRESET','ECONNREFUSED','EPIPE','UND_ERR_SOCKET','UND_ERR_CONNECT_TIMEOUT'].includes(code))return code;
+  if(error?.name==='TypeError')return 'TRANSPORT_OR_TYPE';
+  if(error?.code==='ERR_ASSERTION'){
+    if(error.expected===200&&Number.isInteger(error.actual)&&error.actual>=100&&error.actual<=599)
+      return 'HTTP_'+error.actual;
+    if(error.expected==='no-store')return 'CACHE';
+    if(error.message==='Expected one HTTP dispatch')return 'DISPATCH';
+    return 'RECEIPT';
+  }
+  if(error?.code==='INVALID_TIMING')return 'TIMING';
+  return 'OTHER';
+}
 async function historySurge(sessions,history,samples=[]){
   assert.ok([100,200,500,users].includes(sessions.length));
   for(const field of ['uid','idToken','id']){
@@ -144,6 +161,12 @@ async function historySurge(sessions,history,samples=[]){
     const timeouts=failed.filter(r=>r.reason?.name==='TimeoutError').length;
     const error=new Error('History surge failures');
     error.code='HISTORY_READS_'+sessions.length+'_FAILED_'+failed.length+'_TIMEOUTS_'+timeouts;
+    const counts=new Map();
+    for(const failure of failed){
+      const key=readFailure(failure.reason);
+      counts.set(key,(counts.get(key)??0)+1);
+    }
+    for(const [key,n] of counts)error.code+='_'+key+'_'+n;
     throw error;
   }
   const times=results.map(r=>r.value).sort((a,b)=>a-b);
@@ -280,11 +303,15 @@ async function measureRoutes(auth,shoppers){
     assert.equal(response.headers.get('cache-control'),'no-store');
     const body=await response.json();
     if(capture){
-      const entered=response.headers.get('x-boustio-entered');
-      const start=performance.timeOrigin+sent;
-      const phases=historyPhases(response.headers.get('server-timing'),entered,start,
-        performance.timeOrigin+received,performance.timeOrigin+performance.now());
-      capture({...phases,...dispatchPhases(start,dispatch,Number(entered))});
+      try{
+        const entered=response.headers.get('x-boustio-entered');
+        const start=performance.timeOrigin+sent;
+        const phases=historyPhases(response.headers.get('server-timing'),entered,start,
+          performance.timeOrigin+received,performance.timeOrigin+performance.now());
+        capture({...phases,...dispatchPhases(start,dispatch,Number(entered))});
+      }catch{
+        throw Object.assign(new Error('Invalid emulator timing'),{code:'INVALID_TIMING'});
+      }
     }
     return body;
   }
@@ -367,10 +394,17 @@ async function measureRoutes(auth,shoppers){
   assert.deepEqual(foreign.history,[]);
   async function timedRoute(useFunctions,repeat=false){
     const before=requests;
-    const result=await withDispatchClock(clock=>historyRamp(all,(token,slug,status,capture)=>
-      shopRequest(token,slug,status,{action:'history'},capture,clock,useFunctions),true,repeat));
-    result.requests=requests-before;
-    return result;
+    try{
+      const result=await withDispatchClock(clock=>historyRamp(all,(token,slug,status,capture)=>
+        shopRequest(token,slug,status,{action:'history'},capture,clock,useFunctions),true,repeat));
+      result.requests=requests-before;
+      return result;
+    }catch(error){
+      if(error.code?.startsWith('HISTORY_READS_')){
+        error.code+=(useFunctions?'_FUNCTIONS':'_HOSTING')+(repeat?'_REPEAT':'_RAMP');
+      }
+      throw error;
+    }
   }
   // Reverse the order for the 1,000-session repeat to expose order and warm-up effects.
   const ramp=await timedRoute(false);
