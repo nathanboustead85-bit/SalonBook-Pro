@@ -863,3 +863,9 @@ The offline Connect simulator blocks checkout retries while signed events await 
 ### Refund recovery under contention
 
 Four independent SQLite connections in worker threads race two distinct £15 refund requests with a retry of each against a £24.99 synthetic sale. Require both winning responses to return one key, a single reservation, one signed resolution and £9.99 remaining refundable after reopening. All 28 tests passed on each of three local runs. [Checkout recovery 51354aa](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/51354aa3100d795f1e811e426b4f2277e7fa435f) passed [27 payment contracts](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49563845486/job/152610548417). Next review reconciliation after conflicting provider notifications. These tests use local fixtures only. All seven gates remain OPEN.
+
+### Direct charges and zero platform commission
+
+Signed Connect fixtures with a platform fee, transfer destination, on-behalf-of account or contradictory object type now fail before entering the queue or changing balances. Refunds with transfer reversals remain unconfirmed. Provider processing fees still use independent settlement evidence. The regression failed before correction. All 29 local payment tests passed, including corrected delivery under the same event ID. No provider was contacted.
+
+[Refund contention 3d07799](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/3d077995ffe8ea2fa8d4ffdce67b737e993be2d6) passed [payment contracts](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49564114513). [Single-shop Android](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49561133215) passed. Next verify Billing invoice evidence independently of connected accounts. All seven gates remain OPEN.

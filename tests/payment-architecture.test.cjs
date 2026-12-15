@@ -920,3 +920,31 @@ test('Separate refund workers share one reservation across retries and competing
     assert.equal(report.refundedMinor,1500);
   }finally{await Promise.all(workers.map(worker=>worker.terminate()));}
 });
+
+test('Connect rejects signed commission and transfer evidence before queueing or settling',t=>{
+  const {open,deliver}=diskFixture(t);
+  const app=open(true);
+  app.prepare(owner,snapshot);
+  const event=appointmentEvent('shop',snapshot.id,2499);
+  const object={...event.data.object,object:'payment_intent',application_fee_amount:null,
+    transfer_data:null,on_behalf_of:null};
+  const send=patch=>deliver(app,{...event,data:{object:{...object,...patch}}});
+  for(const early of [true,false]){
+    const before=app.report(owner,'connect');
+    for(const patch of [{application_fee_amount:1},{application_fee_amount:'0'},{application_fee_amount:false},
+      {transfer_data:{destination:'acct_B'}},{transfer_data:{}},{on_behalf_of:'acct_B'},
+      {object:'invoice'},{object:null}])assert.throws(()=>send(patch));
+    assert.deepEqual(open().report(owner,'connect'),before);
+    if(early)app.bind(owner,snapshot.id,'pi_shop');
+  }
+  assert.equal(send({application_fee_amount:0}),'paid');
+  const request=app.refund(owner,snapshot.id,'return',300);
+  const refund=patch=>deliver(app,{id:'evt_refund_routing',type:'refund.updated',data:{object:{
+    id:'re_shop',object:'refund',payment_intent:'pi_shop',metadata:request.metadata,amount:300,
+    currency:'gbp',status:'succeeded',transfer_reversal:null,source_transfer_reversal:null,...patch}}});
+  for(const patch of [{transfer_reversal:'trr_other'},{source_transfer_reversal:'trr_other'},
+    {object:'charge'}])assert.throws(()=>refund(patch));
+  assert.equal(open().report(owner,'connect').pendingRefundMinor,300);
+  assert.equal(refund({}),'partially_refunded');
+  assert.equal(open().report(owner,'connect').netBeforeFeesMinor,2199);
+});

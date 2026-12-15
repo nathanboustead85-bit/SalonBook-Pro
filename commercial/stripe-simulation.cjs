@@ -305,6 +305,8 @@ function engine({businessId,owner,account,customer,billingSecret,connectSecret,c
       return 'matched';
     }
     if(refund&&!billing){
+      check(!Object.hasOwn(obj,'object')||obj.object==='refund');
+      check(obj.transfer_reversal==null&&obj.source_transfer_reversal==null);
       const pending=job.pendingRefund;
       check(pending&&obj.payment_intent===job.intent&&obj.amount===pending.amount);
       check(obj.metadata.operation===pending.metadata.operation);
@@ -333,6 +335,11 @@ function engine({businessId,owner,account,customer,billingSecret,connectSecret,c
       // Partial invoice receipts need separate reconciliation outside this fixture.
       else check(obj.paid===false&&(!Object.hasOwn(obj,'amount_paid')||obj.amount_paid===0));
     }else{
+      // Direct charges belong to the connected shop. Provider processing fees
+      // are reconciled separately and never represent a Boustio commission.
+      check(!Object.hasOwn(obj,'object')||obj.object==='payment_intent');
+      check(obj.application_fee_amount==null||obj.application_fee_amount===0);
+      check(obj.transfer_data==null&&obj.on_behalf_of==null);
       check(obj.id.startsWith('pi_')&&obj.amount===job.amountMinor);
       if(status==='paid')check(obj.status==='succeeded'&&obj.amount_received===job.amountMinor);
       else check(obj.status==='requires_payment_method'&&obj.amount_received===0);
