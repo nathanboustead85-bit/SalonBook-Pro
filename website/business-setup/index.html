@@ -481,6 +481,8 @@ main button:disabled{color:#465f5e;background:#e2eeec}
 <label>Product name <input id="productName" maxlength="70" required></label>
 <label>Description <input id="productInfo" maxlength="250"></label>
 <label>Price (£) <input id="productPrice" type="number" min="0.01" max="999999.99" step="0.01" required></label>
+<label>Sale price (£) · Optional<input id="productSale" type="number" min="0.01" max="999999.98" step="0.01" aria-describedby="saleHint"></label>
+<p id="saleHint" role="status">Leave blank to use the regular price.</p>
 <label>Low-stock alert at or below (units)<input id="productThreshold" type="number" min="0" max="9999" step="1" placeholder="Default · 3"></label>
 <p>Leave blank for 3 units. Enter 0 for sold-out alerts only.</p>
 <label>Unit cost (£) · Optional, owner only<input id="productCost" type="number" min="0" max="999999.99" step="0.01"></label>
@@ -845,17 +847,19 @@ async function loadShop(slug,params={action:'read'}){
     $('shopProducts').replaceChildren();
     for(const item of shop.products){
       const li=document.createElement('li'),edit=document.createElement('button');
-      li.textContent=item.name+(item.featured?' · Featured':'')+' · £'+(item.price/100).toFixed(2)+' · '+item.stock+' available · '+(shop.reserved?.[item.id]||0)+' reserved · '+(item.visible?'Listed':'Hidden');
+      li.textContent=item.name+(item.featured?' · Featured':'')+' · £'+(item.price/100).toFixed(2)+(item.salePrice?' · Sale £'+(item.salePrice/100).toFixed(2):'')+' · '+item.stock+' available · '+(shop.reserved?.[item.id]||0)+' reserved · '+(item.visible?'Listed':'Hidden');
       edit.textContent='Edit';
       edit.onclick=()=>{
         resetPhoto();
         const saved=shop.photos?.['p_'+item.id];
         if(saved)showPhoto(saved);
-        editing=item.id;$('productCategory').value=item.category||'';$('productName').value=item.name;$('productInfo').value=item.description;
+        editing=item.id;$('productCategory').value=item.category||'';$('productName').value=item.name;$('productInfo').value=item.description??'';
         const cost=shop.costs?.['p_'+item.id];
         $('productThreshold').value=shop.thresholds?.['p_'+item.id]??'';
         $('productCost').value=cost==null?'':(cost/100).toFixed(2);
         $('productStock').value=item.stock;$('productPrice').value=(item.price/100).toFixed(2);
+        $('productSale').value=item.salePrice==null?'':(item.salePrice/100).toFixed(2);
+        showSale();
         $('productPicture').value=item.picture||'';$('productFeatured').checked=!!item.featured;
         $('productVisible').checked=item.visible;$('productName').focus();
       };
@@ -892,7 +896,17 @@ $('productPhoto').onchange=()=>{
   if(file)showPhoto(null,file);
 };
 $('removePhoto').onclick=()=>{resetPhoto();photoChange=null;$('photoStatus').textContent='Save product to remove the photo.';};
-$('productForm').onreset=()=>{editing=null;resetPhoto();};
+function showSale(){
+  const field=$('productSale'),regular=Math.round($('productPrice').valueAsNumber*100);
+  const sale=Math.round(field.valueAsNumber*100);
+  const invalid=field.value!==''&&!(sale>0&&sale<regular);
+  field.setCustomValidity(invalid?'Use a sale price below the regular price.':'');
+  $('saleHint').textContent=invalid?field.validationMessage:field.value===''?'Leave blank to use the regular price.':
+    'Customers save £'+((regular-sale)/100).toFixed(2)+' per item.';
+}
+$('productSale').oninput=$('productPrice').oninput=showSale;
+$('productForm').onreset=()=>{editing=null;resetPhoto();$('productSale').setCustomValidity('');
+  $('saleHint').textContent='Leave blank to use the regular price.';};
 let logoChange,logoSequence=0;
 function resetLogo(){
   logoSequence++;logoChange=undefined;
@@ -952,6 +966,7 @@ $('productForm').onsubmit=e=>{
   }
   const product={id:editing||crypto.randomUUID(),name:$('productName').value.trim(),description:$('productInfo').value.trim(),
     price:Math.round(Number($('productPrice').value)*100),stock:Number($('productStock').value),visible:$('productVisible').checked};
+  if($('productSale').value!=='')product.salePrice=Math.round($('productSale').valueAsNumber*100);
   const category=$('productCategory').value.trim();
   if(category)product.category=category;
   if($('productPicture').value)product.picture=$('productPicture').value;

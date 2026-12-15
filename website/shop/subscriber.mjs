@@ -229,7 +229,7 @@ async function load(retrying=false){
         badge.className='categoryTag'
         card.append(badge)
       }
-      card.append(element('h2',item.name),element('p',item.description),element('strong',price),
+      card.append(element('h2',item.name),element('p',item.description),element('strong',price),...saving(item),
         element('small',item.inStock?'In stock':'Sold out'))
       const add=element('button','Add to basket')
       addButtons.set(item,add)
@@ -297,6 +297,12 @@ method.onchange=()=>{
   render()
 }
 const pounds=p=>'£'+(p/100).toFixed(2)
+function saving(item){
+  if(!Number.isSafeInteger(item.regularPrice)||item.regularPrice<=item.price)return []
+  const label=element('small','Regular '+pounds(item.regularPrice)+' · Save '+pounds(item.regularPrice-item.price))
+  label.className='saleSaving'
+  return [label]
+}
 let key=crypto.randomUUID(),busy=false,checking=false,checkoutGeneration=0
 const details=byId('productDetails')
 const detailBody=byId('detailBody')
@@ -351,7 +357,7 @@ function showProduct(shop,item){
   if(item.category)detailBody.append(element('small',item.category))
   detailBody.append(heading,element('p',item.description),
     element('strong',pounds(item.price)+(item.inStock?' · In stock':' · Sold out')),
-    element('small',shop.delivery?'Collection or practice delivery':'Collection only'),actions,quantity)
+    ...saving(item),element('small',shop.delivery?'Collection or practice delivery':'Collection only'),actions,quantity)
   const copy=element('button','Copy product preview link')
   copy.type='button'
   copy.className='copyProduct'

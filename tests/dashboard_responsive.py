@@ -337,7 +337,7 @@ def premium_controls(browser, width, height):
             return route.fulfill(json=dict(slug=slug, synthetic=True, acceptingOrders=False, owner=True,
                 name="Sample Cuts",headerStyle="lagoon",collectionTitle="Salon favourites", recentOrders=[dict(id="b"*64,status="fulfilled",method="delivery",total=900,resolvedAt=1797000900000)], pending=[dict(id="c"*64,method="delivery",preparingAt=1797000300000,total=1200,lines=[dict(name="Practice shampoo",quantity=1)])], products=[dict(id="care", name="Practice shampoo", price=1200, stock=2, visible=True),
                     dict(id="oil", name="Test oil", price=900, stock=4, visible=True),
-                    dict(id="tin", name="Test tin", price=600, stock=1, visible=True)],
+                    dict(id="tin", name="Test tin", price=600, salePrice=450, stock=1, visible=True)],
                 comparison=dict(buckets=[dict(end=1797000000000-(11-i)*432000000,gross=n*2500,orders=n)
                                          for i,n in enumerate([0,1,0,1,2,0,1,0,1,1,0,2])],current=dict(orders=5,matched=5,gross=12500,refunds=1250,net=11250,profit=None),
                                 previous=dict(orders=4,matched=4,gross=10000,refunds=0,net=10000,profit=4000)),
@@ -635,7 +635,17 @@ def premium_controls(browser, width, height):
     page.locator("#welcomeForm").screenshot(path=out / f"owner-collection-{width}.png")
     page.locator("#shopProducts button").last.click()
     expect(page.locator("#productThreshold")).to_have_value("0")
+    expect(page.locator("#productInfo")).to_have_value("")
+    expect(page.locator("#productSale")).to_have_value("4.50")
+    expect(page.locator("#saleHint")).to_contain_text("save £1.50")
+    page.fill("#productSale","6")
+    assert not page.locator("#productSale").evaluate("e=>e.checkValidity()")
+    page.fill("#productSale","4.25")
+    expect(page.locator("#saleHint")).to_contain_text("save £1.75")
+    layout(page,width)
+    page.locator("#productForm").screenshot(path=out / f"price-editor-{width}.png")
     page.click("#productForm button[type=reset]")
+    expect(page.locator("#productSale")).to_have_value("")
     page.click("#adjustPanel summary")
     page.select_option("#adjustItem", "care")
     page.select_option("#adjustReason", "Damaged")
@@ -1608,7 +1618,7 @@ def subscriber_page(browser, width, height):
                     {"id": "repair", "picture": "tube", "name": "Conditioner", "description": "Repair & shine", "category": "Treatments",
                      "price": 950, "inStock": False},
                     {"id": "care", **({"photo": "AHVu"*16384} if with_photo else {}), "featured": True, "picture": "pump", "name": "Hydrating shampoo", "description": "Gentle daily care · 250 ml", "category": "Hair care",
-                     "price": 1200, "inStock": True}]})
+                     "regularPrice": 1500, "price": 1200, "inStock": True}]})
         for path, asset in assets.items():
             if url == base + path:
                 return route.fulfill(path=root / "shop" / asset)
@@ -1622,6 +1632,9 @@ def subscriber_page(browser, width, height):
     expect(page.locator("#book")).to_have_attribute("href", "/book/" + slug)
     expect(page.locator("article")).to_have_count(2)
     expect(page.locator("article").first).to_contain_text("£12.00")
+    expect(page.locator("article").first).to_contain_text("Regular £15.00 · Save £3.00")
+    expect(page.locator("article").last.locator(".saleSaving")).to_have_count(0)
+    page.locator("#products").screenshot(path=out / f"shop-offer-{width}.png")
     expect(page.locator("article").last).to_contain_text("Sold out")
     expect(page.locator("article").last).to_contain_text("Repair & shine")
     expect(page.locator("article .photo svg")).to_have_count(2)
@@ -1650,6 +1663,7 @@ def subscriber_page(browser, width, height):
     expect(page.locator(".relatedProduct")).to_have_count(0)
     assert modal.evaluate("el => el.scrollWidth<=el.clientWidth")
     page.screenshot(path=out / f"product-details-{width}.png")
+    expect(page.locator("#detailBody")).to_contain_text("Regular £15.00 · Save £3.00")
     page.click("#detailAdd")
     expect(page.locator("#detailQuantity")).to_contain_text("1 in basket · £12.00")
     page.keyboard.press("Escape")
