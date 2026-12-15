@@ -198,7 +198,22 @@ async function measureRoutes(auth,shoppers){
   const at=q=>Number(samples[Math.ceil(samples.length*q)-1].toFixed(2));
   const authenticated={sessions:all.length,requests:requests-initial,batchSize:limit,setupMs,
     elapsedMs:Math.round(duration),p50Ms:at(.5),p95Ms:at(.95),p99Ms:at(.99)};
-  return {sessions:sessions.length,elapsedMs,crossShopChecks:sessions.length,mixed,recovery,authenticated};
+  // Reuse one late session per shop without another sign-in. Check its own
+  // receipt, then verify that switching storefronts reveals no order history.
+  const tail=all.slice(-stores),postStart=performance.now(),priorRequests=requests;
+  assert.equal(new Set(tail.map(session=>session.slug)).size,stores);
+  await Promise.all(tail.map(async({idToken,slug,id,key,total},i)=>{
+    const request={action:'checkOrder',method:'collection',key,items:[{id:'sample',price:total,quantity:1}]};
+    assert.deepEqual(await shopRequest(idToken,slug,200,request),
+      {slug,name:slug,synthetic:true,acceptingOrders:false,id,total,status:'pending',method:'collection'});
+    const other=tail[(i+1)%tail.length].slug;
+    assert.notEqual(other,slug);
+    const foreign=await history(idToken,other,200);
+    assert.equal(foreign.slug,other);
+    assert.deepEqual(foreign.history,[]);
+  }));
+  const afterLoad={sessions:tail.length,requests:requests-priorRequests,elapsedMs:Math.round(performance.now()-postStart)};
+  return {sessions:sessions.length,elapsedMs,crossShopChecks:sessions.length,mixed,recovery,authenticated,afterLoad};
 }
 // Replay existing synthetic orders only. A retry must never reserve stock or write another order.
 async function recoveryTraffic(db,shoppers,shops){
