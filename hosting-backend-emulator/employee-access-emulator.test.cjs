@@ -834,7 +834,21 @@ test('customer booking and employee calendar enforce independent identities and 
         await payments(staff,403,report);
         await payments(owner,400,{...report,from:'2026-02-30'});
         await payments(owner,400,{...report,from:'2026-12-13',to:'2026-12-12'});
-        assert.equal((await payments(owner,200,report)).settlements.net,null);
+        const initialReport=await payments(owner,200,report);
+        assert.equal(initialReport.settlements.net,null);
+        const compactQuery={...report,action:'reconciliationSummary'};
+        await payments(other,403,compactQuery);
+        await payments(staff,403,compactQuery);
+        await payments(owner,400,{...compactQuery,vat:'20'});
+        await payments(owner,400,{...compactQuery,from:'2026-02-30'});
+        const exceptions=await payments(owner,200,compactQuery);
+        assert.deepEqual(exceptions.groups,initialReport.reconciliation);
+        assert.deepEqual(Object.keys(exceptions).sort(),['bookingReasons','from','groups','orderReasons','slug','synthetic','to','verified']);
+        assert.equal(exceptions.verified,false);
+        assert.ok(exceptions.orderReasons.missing>0);
+        for(const [key,reasons] of [['orders',exceptions.orderReasons],['bookings',exceptions.bookingReasons]]){
+          assert.equal(Object.values(reasons).reduce((n,count)=>n+count,0),exceptions.groups[key].count);
+        }
         {
           const {reviewOrder}=require('./shop-reconciliation.cjs');
           const {randomBytes,createHmac}=require('node:crypto');

@@ -1143,3 +1143,9 @@ Compilation, Node syntax, 23 local JVM tests and the synthetic expense transacti
 [Expense recovery b45b3ac](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/b45b3ac9159ac1244bce1ef7546a036a8c73965b) is under [native verification](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49587640319). The [first emulator route comparison](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49586290416/job/152691049251) passed 82 backend cases. At 1,000 concurrent clients the Hosting route p95 was 4,767.45 ms, followed by 3,596.43 ms for Functions directly. The second pass may benefit from warm caches.
 
 Repeat the highest load through Functions then Hosting, retaining both timing distributions and checking the same 20 businesses and 1,000 sessions. Local verification passed seven focused tests and 5,400 timed requests against a simulated loopback handler. Next inspect all four hosted samples, including post-load isolation. These checks cover synthetic order history only. All seven gates OPEN.
+
+### Owner reconciliation exceptions for Android
+
+[Reverse load order 466de83](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/466de83523bee161c58dcc17b8756d062b85b28a) is in [emulator verification](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49588053870). The synthetic owner endpoint now shares booking and Shop settlement checks with the full report. It returns group counts and reason frequencies only. Fee reviews can overlap booking exceptions and must stay separate. Omit manual receipts, expenses, attendance and all customer identifiers from this read.
+
+A local transaction fixture matched the website report, rejected staff and foreign access, and checked date filtering. Expense and manual receipt recovery fixtures also passed. Next validate the reason counts and populations in the isolated Android reader. All seven launch gates OPEN.

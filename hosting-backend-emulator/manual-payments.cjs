@@ -54,9 +54,9 @@ async function manual(db,actor,body){
     if(!owner)return denied;
     if(!exact(body,[...fields,'from','to'])||!body.from||!body.to||
        !require('./financial-report.cjs').validRange(body.from,body.to))return invalid;
-  }else if(action==='report'){
+  }else if(action==='report'||action==='reconciliationSummary'){
     if(!owner)return denied;
-    if(Object.hasOwn(body,'vat')){
+    if(action==='report'&&Object.hasOwn(body,'vat')){
       if(!['unknown','none','0','5','20'].includes(body.vat))return invalid;
       fields.push('vat');
     }
@@ -141,9 +141,12 @@ async function manual(db,actor,body){
       write=m.grants.includes('PAYMENTS_RECORD');
     }
     if((action==='record'&&!write)||(action==='void'&&!owner))return denied;
-    const [appointments,orders,entries]=await Promise.all(['appointments','practiceOrders','manualReceipts']
-      .map(name=>tx.get(business.collection(name).limit(501))));
-    if([appointments,orders,entries].some(s=>s.size>500))return {status:503};
+    const compact=action==='reconciliationSummary';
+    const collections=['appointments','practiceOrders'];
+    if(!compact)collections.push('manualReceipts');
+    const snapshotsRead=await Promise.all(collections.map(name=>tx.get(business.collection(name).limit(501))));
+    if(snapshotsRead.some(s=>s.size>500))return {status:503};
+    const [appointments,orders,entries]=snapshotsRead;
     let activity,customerVisits,reportDay;
     if(['attendance','report','loyalty','redeem','setRewards'].includes(action)){
       const {activity:build}=require('./appointment-activity.cjs');
@@ -164,24 +167,37 @@ async function manual(db,actor,body){
       reportDay=today;
       customerVisits=visits.map((v,i)=>({...v,source:hash(slug+':appointment:'+appointments.docs[i].id)}));
     }
-    if(action==='report'){
+    if(action==='report'||compact){
+      const finance=require('./financial-report.cjs');
+      const sales=orders.docs.map(doc=>({...doc.data(),orderCreated:doc.createTime.toMillis(),reference:doc.id.slice(0,8),source:hash(slug+':order:'+doc.id)}));
+      const fulfilled=sales.filter(o=>o.status==='fulfilled');
+      const checks=fulfilled.length?await tx.getAll(...fulfilled.map(o=>business.collection('practiceSettlements').doc(o.source))):[];
+      const statements=new Map(checks.map(d=>[d.id,d.data()]));
+      const settlements=finance.settlements(sales,statements,body.from,body.to);
+      const booked=appointments.docs.map(doc=>({...doc.data(),version:doc.updateTime,
+        source:hash(slug+':appointment:'+doc.id)}));
+      const snapshots=booked.length?await tx.getAll(...booked.map(v=>business.collection('practiceBookingReviews').doc(v.source))):[];
+      const reviews=new Map(snapshots.map(d=>[d.id,d.data()]));
+      const appointmentPayments=finance.appointmentPayments(booked,reviews,body.from,body.to);
+      if(compact){
+        const groups=finance.reconciliationSummary(appointmentPayments,settlements);
+        const bookingReasons={};
+        for(const {reason} of appointmentPayments.exceptions)bookingReasons[reason]=(bookingReasons[reason]??0)+1;
+        const orderReasons=Object.fromEntries(settlements.outstanding.map(({status,count})=>[status,count]));
+        // Fee checks can overlap a flagged visit. Never add these populations together.
+        return {status:200,body:{slug,synthetic:true,verified:false,from:body.from,to:body.to,
+          groups,bookingReasons,orderReasons}};
+      }
       const snapshot=await tx.get(expenses.limit(501));
       if(snapshot.size>500)return {status:503};
       const costs=snapshot.docs.map(doc=>{
         const {day,amount,input,category,voided}=doc.data();
         return {key:doc.id,day,amount,input,category,voided};
       });
-      const sales=orders.docs.map(doc=>({...doc.data(),orderCreated:doc.createTime.toMillis(),reference:doc.id.slice(0,8),source:hash(slug+':order:'+doc.id)}));
-      const finance=require('./financial-report.cjs'),receipts=entries.docs.map(doc=>doc.data());
+      const receipts=entries.docs.map(doc=>doc.data());
       const result=finance.report(sales,receipts,body.from,body.to,costs,body.vat);
-      const fulfilled=sales.filter(o=>o.status==='fulfilled');
-      const checks=fulfilled.length?await tx.getAll(...fulfilled.map(o=>business.collection('practiceSettlements').doc(o.source))):[];
-      const statements=new Map(checks.map(d=>[d.id,d.data()]));
-      result.settlements=finance.settlements(sales,statements,body.from,body.to);
-      const booked=customerVisits.map((v,i)=>({...v,version:appointments.docs[i].updateTime}));
-      const snapshots=booked.length?await tx.getAll(...booked.map(v=>business.collection('practiceBookingReviews').doc(v.source))):[];
-      const reviews=new Map(snapshots.map(d=>[d.id,d.data()]));
-      result.appointmentPayments=finance.appointmentPayments(booked,reviews,body.from,body.to);
+      result.settlements=settlements;
+      result.appointmentPayments=appointmentPayments;
       result.combinedPayments=finance.combinedPayments(result.appointmentPayments,result.settlements);
       result.reconciliation=finance.reconciliationSummary(result.appointmentPayments,result.settlements);
       if(result.comparison){
