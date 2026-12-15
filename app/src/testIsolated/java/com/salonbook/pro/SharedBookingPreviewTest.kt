@@ -326,4 +326,90 @@ class SharedBookingPreviewTest {
             else assertNull(visible)
         }
     }
+
+    @Test fun exactCustomerLookupVerifiesIdentityAndScope() {
+        val http = SharedBookingHttp()
+        val id = "client +&?=£"
+        fun match() = directoryPage(0,1,false).also {
+            it.remove("nextCursor")
+            it.getJSONArray("customers").getJSONObject(0).put("id",id)
+        }
+        val result = http.lookupCustomer("kody-blends",id,{true}) { path ->
+            assertEquals("business-customers?slug=kody-blends&customerId=client+%2B%26%3F%3D%C2%A3",path)
+            match()
+        }
+        assertEquals(1,result.getJSONArray("customers").length())
+        for (bad in listOf(match().put("slug","demo-boustio"),match().put("extra",true),
+            match().also { it.getJSONArray("customers").getJSONObject(0).put("id","other") },
+            match().also { it.getJSONArray("customers").put(JSONObject().put("id","other").put("label","Other")) })) {
+            assertTrue(runCatching { http.lookupCustomer("kody-blends",id,{true}) { bad } }.isFailure)
+        }
+        for (invalid in listOf(" ","a/b","a\nb","x".repeat(129))) {
+            assertThrows(IllegalArgumentException::class.java) {
+                http.lookupCustomer("kody-blends",invalid,{true}) { error("Unexpected read") }
+            }
+        }
+    }
+
+    @Test fun exactLookupClearsOnTimeoutAndSessionChangeThenRecovers() {
+        val http = SharedBookingHttp()
+        var session = "kody-blends" to "test"
+        var visible: JSONObject? = body()
+        var calls = 0
+        val preview = EmployeeReadPreview({session},{true}) { _,slug,token ->
+            http.lookupCustomer(slug,"00000",{session==(slug to token)}) {
+                when (++calls) {
+                    1 -> throw java.net.SocketTimeoutException()
+                    2 -> session="kody-blends" to "next"
+                }
+                directoryPage(0,if (calls==3) 0 else 1,false).also { it.remove("nextCursor") }
+            }
+        }
+        repeat(4) { index ->
+            preview.refresh("customers",{visible=null},{visible=it})
+            if (index<2) assertNull(visible) else assertEquals(index-2,visible!!.getJSONArray("customers").length())
+        }
+        assertEquals(4,calls)
+    }
+
+    @Test fun nameFilterSurvivesPaginationAndRejectsUnrelatedResults() {
+        val http = SharedBookingHttp()
+        val prefix = "business-customers?slug=kody-blends&pageSize=100&search=Zo%C3%AB+%26"
+        var reads = 0
+        val matches = http.customerPages("kody-blends","Zoë &",{true}) { path ->
+            assertEquals(prefix+if (reads==0) "" else "&after=00099",path)
+            val page = if (reads++==0) directoryPage(0,100,true) else directoryPage(100,1,false)
+            val rows = page.getJSONArray("customers")
+            repeat(rows.length()) { rows.getJSONObject(it).put("label","ZOe\u0308 & Company") }
+            page
+        }
+        assertEquals(101,matches.getJSONArray("customers").length())
+        assertEquals(2,reads)
+        assertThrows(IllegalStateException::class.java) {
+            http.customerPages("kody-blends","Zoë",{true}) { directoryPage(0,1,false) }
+        }
+        for (bad in listOf(" a ","\nsmith","x".repeat(81))) {
+            assertThrows(IllegalArgumentException::class.java) {
+                http.customerPages("kody-blends",bad,{true}) { error("Unexpected request") }
+            }
+        }
+    }
+
+    @Test fun interruptedSearchRestartsWithOnlyCurrentMatches() {
+        val http = SharedBookingHttp()
+        var visible: JSONObject? = body()
+        var term = "synthetic"
+        val preview = EmployeeReadPreview({"demo-boustio" to "test"},{true}) { _,slug,_ ->
+            http.customerPages(slug,term,{true}) { path ->
+                if ("&after=" in path) throw java.io.IOException()
+                val initial = term=="synthetic"
+                directoryPage(0,if (initial) 100 else 0,initial).put("slug",slug)
+            }
+        }
+        preview.refresh("customers",{visible=null},{visible=it})
+        assertNull(visible)
+        term="unmatched"
+        preview.refresh("customers",{visible=null},{visible=it})
+        assertEquals(0,visible!!.getJSONArray("customers").length())
+    }
 }

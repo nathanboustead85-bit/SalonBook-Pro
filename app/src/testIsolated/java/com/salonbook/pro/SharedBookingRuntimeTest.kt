@@ -28,6 +28,25 @@ class SharedBookingRuntimeTest {
             val allowed = mode=="both" || mode==route
             refresh()
             assertEquals(allowed,displayed!=null)
+            if (route=="customers") {
+                val id = displayed?.getJSONArray("customers")?.getJSONObject(0)?.getString("id") ?: "missing"
+                val term = displayed?.getJSONArray("customers")?.getJSONObject(0)?.getString("label")?.take(80) ?: "missing"
+                val search = EmployeeReadPreview({session},{online}) { _,slug,token ->
+                    http.searchCustomers(slug,token,term) { online && session == (slug to token) }
+                }
+                search.refresh(route,{displayed=null},{displayed=it})
+                assertEquals(allowed,displayed!=null)
+                if (allowed) {
+                    val rows = displayed!!.getJSONArray("customers")
+                    assertTrue((0 until rows.length()).any { rows.getJSONObject(it).getString("id")==id })
+                }
+                val lookup = EmployeeReadPreview({session},{online}) { _,slug,token ->
+                    http.customer(slug,token,id) { online && session == (slug to token) }
+                }
+                lookup.refresh(route,{displayed=null},{displayed=it})
+                assertEquals(allowed,displayed!=null)
+                if (allowed) assertEquals(1,displayed!!.getJSONArray("customers").length())
+            }
             online=false
             refresh()
             assertNull(displayed)

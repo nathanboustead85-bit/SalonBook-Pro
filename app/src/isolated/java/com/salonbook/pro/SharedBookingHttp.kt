@@ -116,15 +116,56 @@ internal class SharedBookingHttp {
         CalendarRows.validate(data,date)
         return data
     }
-    fun customers(slug: String, token: String, active: () -> Boolean): JSONObject {
+    fun customers(slug: String, token: String, active: () -> Boolean): JSONObject =
+        customerPages(slug,null,active) { directoryRead(it,token) }
+
+    fun searchCustomers(slug: String, token: String, search: String, active: () -> Boolean): JSONObject =
+        customerPages(slug,search,active) { directoryRead(it,token) }
+
+    private fun directoryRead(path: String, token: String): JSONObject {
+        val (status,raw) = request(path,token)
+        check(status == 200)
+        return JSONObject(raw)
+    }
+
+    internal fun customerPages(slug: String, search: String?, active: () -> Boolean,
+                               read: (String) -> JSONObject): JSONObject {
         require(slug in setOf("kody-blends","demo-boustio"))
-        val path = "business-customers?slug="+URLEncoder.encode(slug,"UTF-8")+"&pageSize=100"
-        return collectCustomers(slug,active) { cursor ->
-            val suffix = cursor?.let { "&after="+URLEncoder.encode(it,"UTF-8") }.orEmpty()
-            val (status,raw) = request(path+suffix,token)
-            check(status == 200)
-            JSONObject(raw)
+        fun normalize(value: String) =
+            java.text.Normalizer.normalize(value,java.text.Normalizer.Form.NFKC).trim().lowercase()
+        val term = search?.let {
+            require(it.trim().length>=2 && it.length<=80 && it.none { c -> c.isISOControl() })
+            normalize(it).also { normalized -> require(normalized.isNotBlank()) }
         }
+        val filter = search?.let { "&search="+URLEncoder.encode(it,"UTF-8") }.orEmpty()
+        val path = "business-customers?slug=$slug&pageSize=100"+filter
+        val result = collectCustomers(slug,active) { cursor ->
+            val suffix = cursor?.let { "&after="+URLEncoder.encode(it,"UTF-8") }.orEmpty()
+            read(path+suffix)
+        }
+        if (term!=null) {
+            val rows = result.getJSONArray("customers")
+            for (i in 0 until rows.length()) {
+                check(normalize(rows.getJSONObject(i).getString("label")).contains(term))
+            }
+        }
+        return result
+    }
+
+    fun customer(slug: String, token: String, id: String, active: () -> Boolean): JSONObject =
+        lookupCustomer(slug,id,active) { directoryRead(it,token) }
+
+    internal fun lookupCustomer(slug: String, id: String, active: () -> Boolean,
+                                read: (String) -> JSONObject): JSONObject {
+        require(slug in setOf("kody-blends","demo-boustio"))
+        require(id.isNotBlank() && id.length<=128 && '/' !in id && id.none { it.isISOControl() })
+        val path = "business-customers?slug=$slug&customerId="+URLEncoder.encode(id,"UTF-8")
+        check(active())
+        val data = parseCustomers(read(path),slug)
+        val rows = data.getJSONArray("customers")
+        check(rows.length()==0 || (rows.length()==1 && rows.getJSONObject(0).getString("id")==id))
+        check(active())
+        return data
     }
 
     // Publish only a complete traversal. The emulator caps the source at 5,000 appointments.
