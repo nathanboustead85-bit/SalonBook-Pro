@@ -2403,3 +2403,27 @@ test('import previews cannot impersonate receipts or return unexpected fields',a
     }
   }
 });
+
+test('import history and undo require owner-scoped approval and matching batch evidence',()=>{
+  const {historyEntry,snapshot}=require('./import-management.cjs');
+  const token='01234567-89ab-4def-abcd-123456789012',now=1800000000000;
+  for(const [kind,counts,manifest,field] of [
+    ['diary',{customers:1,appointments:0,synthetic:true},{contacts:[snapshot({id:'a'.repeat(64)})],visits:[]},'contacts'],
+    ['catalogue',{services:0,staff:1},{services:[],staff:[snapshot({id:'staff-'+'a'.repeat(32)})]},'staff']
+  ]){
+    const summary={slug:'test',issues:[],...counts};
+    const result={...summary,approved:true};
+    const row={kind,uid:'owner',approvedAt:now-10,summary,result,manifest};
+    const read=(patch={},id=token)=>historyEntry(id,{...row,...patch},'test','owner',now);
+    assert.equal(read().canUndo,true);
+    assert.equal(read({manifest:undefined}).canUndo,false);
+    assert.equal(read({undoneAt:now,undoneBy:'owner'}).canUndo,false);
+    assert.equal(read({},'other'),null);
+    for(const patch of [{uid:'other'},{approvedAt:now+1},{undoneAt:now-20},{undoneAt:now,undoneBy:'other'},
+      {result:{...result,extra:'private'}},{result:{...result,approved:false}},{summary:{...summary,slug:'other'}},
+      {kind:'unknown'},{manifest:{...manifest,[field]:[]}},{manifest:{...manifest,[field]:[...manifest[field],...manifest[field]]}},
+      {manifest:{...manifest,[field]:[{id:'bad',signature:'bad'}]}}]){
+      assert.equal(read(patch),null);
+    }
+  }
+});

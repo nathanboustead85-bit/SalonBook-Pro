@@ -39,9 +39,33 @@ function catalogue(profile,rows,token){
   }
   return {services,staff,issues};
 }
+function historyEntry(token,row,slug,uid,now){
+  if(!row||row.uid!==uid||typeof token!=='string'||!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(token)||
+     replayApproval(row,slug)?.status!==200||row.approvedAt>now)return null;
+  const {approvedAt,undoneAt,manifest,result:r}=row;
+  const undone=Object.hasOwn(row,'undoneAt');
+  if(undone?(!Number.isSafeInteger(undoneAt)||undoneAt<approvedAt||undoneAt>now||row.undoneBy!==uid):
+      Object.hasOwn(row,'undoneBy'))return null;
+  const catalogue=Object.hasOwn(r,'staff');
+  if(manifest!==undefined){
+    if(!manifest||row.kind!==(catalogue?'catalogue':'diary'))return null;
+    const groups=catalogue?
+      [['staff',r.staff,/^staff-[a-f0-9]{32}$/],['services',r.services,/^service-[a-f0-9]{32}$/]]:
+      [['contacts',r.customers,/^[a-f0-9]{64}$/],['visits',r.appointments??0,/^synthetic-[a-f0-9]{64}$/]];
+    for(const [key,count,pattern] of groups){
+      const items=manifest[key];
+      if(!Array.isArray(items)||items.length!==count||
+         items.some(item=>typeof item?.id!=='string'||!pattern.test(item.id)||
+           typeof item.signature!=='string'||!/^[a-f0-9]{64}$/.test(item.signature))||
+         new Set(items.map(item=>item.id)).size!==count)return null;
+    }
+  }
+  return {token,approvedAt,undone,undoneAt:undoneAt??null,canUndo:!!manifest&&!undone,
+    customers:r.customers??0,appointments:r.appointments??0,staff:r.staff??0,services:r.services??0};
+}
 async function undo(tx,business,profile,session,prior,uid){
   const slug=business.id;
-  if(!prior?.approvedAt||prior.uid!==uid||!prior.manifest)return conflict;
+  if(!historyEntry(session.id,prior,slug,uid,Date.now())||!prior.manifest)return conflict;
   if(prior.undoneAt)return ok({slug,undone:true});
   const manifest=prior.manifest;
   const bookings=await tx.get(business.collection('appointments').limit(501));
@@ -146,12 +170,9 @@ async function manage(db,business,uid,body){
     if(p?.syntheticOwner!==uid||p.business?.slug!==slug||p.business.acceptingBookings!==false||
        plan.data()?.businessId!==slug||!entitlement(plan.data(),slug,now).commercialAccess)return denied;
     if(action==='history'){
-      const history=(await tx.get(sessions.orderBy('approvedAt','desc').limit(50))).docs.map(doc=>{
-        const row=doc.data(),r=row.result;
-        return {token:doc.id,approvedAt:row.approvedAt,undone:!!row.undoneAt,undoneAt:row.undoneAt??null,
-          canUndo:row.uid===uid&&!!row.manifest&&!row.undoneAt,
-          customers:r.customers??0,appointments:r.appointments??0,staff:r.staff??0,services:r.services??0};
-      });
+      const docs=(await tx.get(sessions.orderBy('approvedAt','desc').limit(50))).docs;
+      const history=docs.map(doc=>historyEntry(doc.id,doc.data(),slug,uid,now));
+      if(history.includes(null))return conflict;
       return ok({slug,history});
     }
     if(action==='undo')return undo(tx,business,p,session,prior,uid);
@@ -183,4 +204,4 @@ async function manage(db,business,uid,body){
   });
   return mutate?withLease(db,slug,run):run();
 }
-module.exports={manage,snapshot,restore,activePreview,replayApproval};
+module.exports={manage,historyEntry,snapshot,restore,activePreview,replayApproval};
