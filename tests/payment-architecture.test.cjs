@@ -819,3 +819,47 @@ test('Shop retries and reconciliation reject substituted lines at the same total
   assert.equal(reader.report(owner,'connect').paidMinor,2499);
   assert.equal(JSON.stringify(reader.report(owner,'connect')).includes('mask'),false);
 });
+
+test('Shop checkout pauses for early payment evidence and stays closed after settlement or refund',t=>{
+  const {open,deliver}=diskFixture(t);
+  const app=open(true),order={id:'9'.repeat(64),businessId:'A',status:'pending',total:2499,
+    lines:[{id:'care',quantity:1,price:2499}]};
+  const initial=app.prepareShop(staff,order);
+  assert.deepEqual(open().prepareShop(staff,order),initial);
+  const {source}=app.reconcileShop(owner,order);
+  const event=appointmentEvent('shop',source,2499);
+  assert.equal(deliver(app,event),'queued');
+  const worker=open();
+  const closed=()=>assert.throws(()=>worker.prepareShop(staff,order));
+  closed();
+  assert.equal(worker.reconcileShop(owner,order).review,'awaiting_binding');
+  worker.bind(owner,source,'pi_shop');
+  closed();
+  assert.equal(deliver(open(),event),'duplicate');
+  const pending=app.refund(owner,source,'return',2499);
+  closed();
+  deliver(worker,{id:'evt_return',type:'refund.updated',data:{object:{id:'re_return',currency:'gbp',
+    payment_intent:'pi_shop',metadata:pending.metadata,amount:2499,status:'succeeded'}}});
+  closed();
+  assert.equal(open().reconcileShop(owner,order).review,'refunded');
+  assert.equal(app.report(owner,'connect').paidMinor,2499);
+  assert.equal(app.report(owner,'connect').netBeforeFeesMinor,0);
+});
+
+test('Appointment recovery distinguishes an unbound delivery from a confirmed failed attempt',t=>{
+  const {open,deliver}=diskFixture(t);
+  const app=open(true),deposit=app.prepareAppointment(staff,visit,'deposit');
+  const event=appointmentEvent('deposit',deposit.reference,1500,false);
+  assert.equal(deliver(app,event),'queued');
+  const worker=open();
+  const before=worker.reconcileAppointment(owner,visit);
+  assert.equal(before.parts.deposit.status,'awaiting_binding');
+  assert.equal(before.reviewRequired,true);
+  assert.equal(before.servicePaidMinor,0);
+  for(const part of ['deposit','balance'])assert.throws(()=>worker.prepareAppointment(staff,visit,part));
+  app.bind(owner,deposit.reference,'pi_deposit');
+  assert.equal(worker.reconcileAppointment(owner,visit).reviewRequired,false);
+  assert.deepEqual(worker.prepareAppointment(staff,visit,'deposit'),deposit);
+  assert.equal(deliver(worker,appointmentEvent('deposit',deposit.reference,1500)),'paid');
+  assert.equal(app.reconcileAppointment(owner,visit).outstandingMinor,5000);
+});

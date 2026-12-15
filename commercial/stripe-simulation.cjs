@@ -83,6 +83,10 @@ function engine({businessId,owner,account,customer,billingSecret,connectSecret,c
     const old=jobs.get(key);
     if(old){
       check(old.kind===kind&&old.amountMinor===amountMinor);
+      // A signed delivery can outlive the response that supplied the intent ID.
+      // Resolve the binding before issuing any further checkout instructions.
+      check(!old.inbox?.length);
+      if(old.basketDigest||old.visit)check(['pending','failed'].includes(old.status));
       return old.request;
     }
     const request=Object.freeze({simulation:true,currency:'gbp',amountMinor,
@@ -106,14 +110,15 @@ function engine({businessId,owner,account,customer,billingSecret,connectSecret,c
       const job=jobs.get('connect:'+reference);
       if(job)check(job.visit?.source===source&&job.visit.totalMinor===totalMinor&&job.visit.depositMinor===depositMinor);
       const paid=['paid','partially_refunded','refunded'].includes(job?.status);
-      parts[part]={reference,status:job?.status??'absent',requestedMinor:job?.amountMinor??0,
+      parts[part]={reference,status:job?.inbox?.length?'awaiting_binding':job?.status??'absent',requestedMinor:job?.amountMinor??0,
         paidMinor:paid?job.amountMinor:0,refundedMinor:job?.refunded??0,pendingRefundMinor:job?.pendingRefund?.amount??0};
     }
     const {deposit,balance,tip}=parts;
     const servicePaidMinor=deposit.paidMinor+balance.paidMinor;
     const serviceRefundMinor=deposit.refundedMinor+balance.refundedMinor;
     const cancelled=visit.status==='cancelled';
-    const review=cancelled||serviceRefundMinor>0||deposit.pendingRefundMinor>0||balance.pendingRefundMinor>0||tip.pendingRefundMinor>0;
+    const awaitingBinding=Object.values(parts).some(part=>part.status==='awaiting_binding');
+    const review=awaitingBinding||cancelled||serviceRefundMinor>0||deposit.pendingRefundMinor>0||balance.pendingRefundMinor>0||tip.pendingRefundMinor>0;
     return {simulation:true,source,parts,totalMinor,servicePaidMinor,serviceRefundMinor,
       outstandingMinor:cancelled?0:totalMinor-servicePaidMinor,
       serviceNetMinor:servicePaidMinor-serviceRefundMinor,tipNetMinor:tip.paidMinor-tip.refundedMinor,
