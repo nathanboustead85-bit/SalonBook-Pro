@@ -143,6 +143,60 @@ async function measureRoutes(auth,shoppers){
   const mixed=await mixedTraffic(sessions,history);
   return {sessions:sessions.length,elapsedMs,crossShopChecks:sessions.length,mixed};
 }
+// Replay existing synthetic orders only. A retry must never reserve stock or write another order.
+async function recoveryTraffic(db,shoppers,shops){
+  const readOnly={
+    collection:name=>db.collection(name),
+    runTransaction:fn=>db.runTransaction(tx=>fn({get:ref=>tx.get(ref)}))
+  };
+  const times={lookup:[],retry:[],changed:[],foreign:[]};
+  const modes=Object.keys(times);
+  let cursor=0,active=0,peak=0;
+  async function worker(){
+    while(cursor<shoppers.length){
+      const index=cursor++,user=shoppers[index];
+      const {uid,key,id,total}=user;
+      const actor={uid,firebase:{sign_in_provider:'password'}};
+      for(let offset=0;offset<modes.length;offset++){
+        // Rotate the first action so all four operations run concurrently.
+        const mode=modes[(index+offset)%modes.length];
+        const slug=mode==='foreign'?shops[(index+1)%shops.length].slug:user.shop.slug;
+        const action=mode==='lookup'||mode==='foreign'?'checkOrder':'checkout';
+        const items=[{id:'sample',quantity:mode==='changed'?2:1,price:total}];
+        const start=performance.now();
+        peak=Math.max(peak,++active);
+        const {status,body}=await access(readOnly,{slug,action,key,items,method:'collection'},actor);
+        active--;
+        times[mode].push(performance.now()-start);
+        if(mode==='changed'){
+          assert.equal(status,409);
+          continue;
+        }
+        assert.equal(status,200);
+        const summary={slug,name:slug,synthetic:true,acceptingOrders:false};
+        if(mode==='foreign'){
+          assert.notEqual(slug,user.shop.slug);
+          assert.deepEqual(body,{...summary,found:false,lookupId:id});
+        }else{
+          assert.deepEqual(body,{...summary,id,total,status:'pending',method:'collection'});
+        }
+      }
+    }
+  }
+  const start=performance.now();
+  const results=await Promise.allSettled(Array.from({length:limit},worker));
+  const elapsed=performance.now()-start;
+  const failure=results.find(r=>r.status==='rejected');
+  if(failure)throw failure.reason;
+  const operations={};
+  for(const [mode,samples] of Object.entries(times)){
+    samples.sort((a,b)=>a-b);
+    assert.equal(samples.length,users);
+    const at=q=>Number(samples[Math.ceil(q*samples.length)-1].toFixed(2));
+    operations[mode]={count:samples.length,p50Ms:at(.5),p95Ms:at(.95),p99Ms:at(.99)};
+  }
+  return {users:shoppers.length,peak,elapsedMs:Math.round(elapsed),operations};
+}
 async function measure(db,auth){
   localOnly();
   const run=randomUUID(),now=Date.now();
@@ -152,7 +206,8 @@ async function measure(db,auth){
   });
   const shoppers=Array.from({length:users},(_,index)=>{
     const uid='customer-'+run+'-'+index;
-    return {uid,id:digest(uid),shop:shops[index%stores],total:1000+index};
+    const key=randomUUID();
+    return {uid,key,id:digest(JSON.stringify([uid,key])),shop:shops[index%stores],total:1000+index};
   });
   // Create-only writes in the disposable demo project. Exclude fixture setup from timings.
   for(const {owner,slug,ref} of shops){
@@ -167,6 +222,7 @@ async function measure(db,auth){
     for(const user of shoppers.filter(u=>u.shop.slug===slug)){
       batch.create(ref.collection('practiceOrders').doc(user.id),{customer:user.uid,
         status:'pending',total:user.total,createdAt:now,method:'collection',
+        signature:JSON.stringify(['collection',[['sample',1,user.total]]]),
         lines:[{name:'Sample',quantity:1,price:user.total}],costs:{internal:10}});
     }
     await batch.commit();
@@ -214,6 +270,7 @@ async function measure(db,auth){
   }
   const first=await sample();
   const repeats=[await sample(),await sample()];
+  const recovery=await recoveryTraffic(db,shoppers,shops);
   for(let i=0;i<stores;i++){
     const other=shops[(i+1)%stores];
     const response=await access(db,{slug:other.slug,action:'history'},
@@ -288,7 +345,7 @@ async function measure(db,auth){
   assert.equal(refreshed.history[0].id,lateId);
   assert.deepEqual(refreshed.history.slice(1),before.history.slice(0,-1));
   const routes=auth?await measureRoutes(auth,shoppers):undefined;
-  return {pagedOrders:seen.length,stableAfterInsert:true,routes,stores,crossShopChecks:stores,...first,repeats};
+  return {pagedOrders:seen.length,stableAfterInsert:true,recovery,routes,stores,crossShopChecks:stores,...first,repeats};
 }
 module.exports={measure};
 
