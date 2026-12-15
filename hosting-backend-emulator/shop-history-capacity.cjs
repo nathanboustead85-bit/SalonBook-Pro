@@ -220,11 +220,11 @@ function dispatchPhases(sent,dispatch,entered){
   assert.ok(sent<=dispatch&&dispatch<=entered+0.5);
   return {clientDispatch:dispatch-sent,dispatchToHandler:Math.max(0,entered-dispatch)};
 }
-async function historyRamp(sessions,history,measureTiming=false){
+async function historyRamp(sessions,history,measureTiming=false,repeat=false){
   assert.equal(sessions.length,users);
   const steps=[];
   // Only issue the next group once every response passed ownership and amount checks.
-  for(const size of [200,500,users]){
+  for(const size of repeat?[users]:[200,500,users]){
     const samples=[];
     const capture=sample=>samples.push(sample);
     const read=measureTiming?(token,slug,status)=>history(token,slug,status,capture):history;
@@ -359,21 +359,24 @@ async function measureRoutes(auth,shoppers){
   const sustained=await sustainedHistory(all,history);
   sustained.requests=requests-beforeSurge;
   const surge=sustained.waves[0];
-  const beforeRamp=requests;
-  const ramp=await withDispatchClock(clock=>historyRamp(all,(token,slug,status,capture)=>
-    shopRequest(token,slug,status,{action:'history'},capture,clock),true));
-  ramp.requests=requests-beforeRamp;
-  // Same authenticated read through the Functions emulator, without Hosting.
-  // The second pass has warmer caches. Keep samples separate, never subtract percentiles.
-  const direct=(token,slug,status,capture,clock)=>shopRequest(token,slug,status,{action:'history'},capture,clock,true);
+  // Validate the direct Functions path before including it in timed comparisons.
+  const direct=(token,slug,status)=>shopRequest(token,slug,status,{action:'history'},null,null,true);
   assert.deepEqual(await direct('invalid',sessions[0].slug,401),{error:'Unavailable'});
   const foreign=await direct(sessions[0].idToken,sessions[1].slug,200);
   assert.equal(foreign.slug,sessions[1].slug);
   assert.deepEqual(foreign.history,[]);
-  const beforeDirect=requests;
-  const functionsRamp=await withDispatchClock(clock=>historyRamp(all,(token,slug,status,capture)=>
-    direct(token,slug,status,capture,clock),true));
-  functionsRamp.requests=requests-beforeDirect;
+  async function timedRoute(useFunctions,repeat=false){
+    const before=requests;
+    const result=await withDispatchClock(clock=>historyRamp(all,(token,slug,status,capture)=>
+      shopRequest(token,slug,status,{action:'history'},capture,clock,useFunctions),true,repeat));
+    result.requests=requests-before;
+    return result;
+  }
+  // Reverse the order for the 1,000-session repeat to expose order and warm-up effects.
+  const ramp=await timedRoute(false);
+  const functionsRamp=await timedRoute(true);
+  const functionsRepeat=await timedRoute(true,true);
+  const hostingRepeat=await timedRoute(false,true);
   // Reuse one late session per shop without another sign-in. Check its own
   // receipt, then verify that switching storefronts reveals no order history.
   const tail=all.slice(-stores),postStart=performance.now(),priorRequests=requests;
@@ -412,7 +415,7 @@ async function measureRoutes(auth,shoppers){
     missing++;
   }));
   const singleShop={sessions:crowd.length,requests:requests-baseline,missing,elapsedMs:Math.round(performance.now()-singleStart)};
-  return {sessions:sessions.length,elapsedMs,crossShopChecks:sessions.length,mixed,recovery,authenticated,surge,sustained,ramp,functionsRamp,afterLoad,singleShop};
+  return {sessions:sessions.length,elapsedMs,crossShopChecks:sessions.length,mixed,recovery,authenticated,surge,sustained,ramp,functionsRamp,functionsRepeat,hostingRepeat,afterLoad,singleShop};
 }
 // Replay existing synthetic orders only. A retry must never reserve stock or write another order.
 async function recoveryTraffic(db,shoppers,shops){

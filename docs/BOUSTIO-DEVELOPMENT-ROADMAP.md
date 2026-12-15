@@ -1137,3 +1137,9 @@ Local syntax checks and a synthetic transaction fixture passed for duplicate sub
 [Owner comparison reader ff83ca1](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/ff83ca1401adb4807e0fd6771db34181186b2bdd) awaits [Android verification](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49587434387). The native emulator scenario now loses both expense and void replies, retries the original keys and rejects a changed amount. Confirm the original day and the subsequent comparison, test unrelated accounts and sign-out, then verify a single voided expense with its original owner and amount.
 
 Compilation, Node syntax, 23 local JVM tests and the synthetic expense transaction fixture passed. Hosted native execution remains pending. Next confirm the stored correction marker and review route timings. All seven gates OPEN.
+
+### Repeat the 1,000-session comparison in reverse order
+
+[Expense recovery b45b3ac](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/b45b3ac9159ac1244bce1ef7546a036a8c73965b) is under [native verification](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49587640319). The [first emulator route comparison](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49586290416/job/152691049251) passed 82 backend cases. At 1,000 concurrent clients the Hosting route p95 was 4,767.45 ms, followed by 3,596.43 ms for Functions directly. The second pass may benefit from warm caches.
+
+Repeat the highest load through Functions then Hosting, retaining both timing distributions and checking the same 20 businesses and 1,000 sessions. Local verification passed seven focused tests and 5,400 timed requests against a simulated loopback handler. Next inspect all four hosted samples, including post-load isolation. These checks cover synthetic order history only. All seven gates OPEN.

@@ -2349,9 +2349,11 @@ test('isolated history reads for 1000 synthetic shoppers across 20 businesses',a
   assert.ok(surge.elapsedMs>0&&surge.p50Ms>=0&&surge.p50Ms<=surge.p95Ms&&
     surge.p95Ms<=surge.p99Ms&&surge.p99Ms<=surge.maxMs&&Number.isFinite(surge.maxMs));
   assert.notStrictEqual(metrics.routes.ramp,metrics.routes.functionsRamp);
-  for(const ramp of [metrics.routes.ramp,metrics.routes.functionsRamp]){
-    assert.equal(ramp.requests,1700);
-    assert.deepEqual(ramp.steps.map(s=>s.sessions),[200,500,1000]);
+  for(const [path,sizes] of [['ramp',[200,500,1000]],['functionsRamp',[200,500,1000]],
+    ['functionsRepeat',[1000]],['hostingRepeat',[1000]]]){
+    const ramp=metrics.routes[path];
+    assert.equal(ramp.requests,sizes.reduce((total,n)=>total+n,0));
+    assert.deepEqual(ramp.steps.map(s=>s.sessions),sizes);
     for(const step of ramp.steps){
       assert.equal(step.sessions,step.clientPeak);
       assert.equal(step.timing.count,step.sessions);
@@ -2663,6 +2665,11 @@ test('authenticated history ramp stops at the first failed step and drains in-fl
   assert.equal(calls,1700);
   assert.equal(peak,1000);
   assert.doesNotMatch(JSON.stringify(ramp),/private-|user-|row-|tenant-/);
+  calls=peak=0;
+  const repeat=await historyRamp(sessions,read,false,true);
+  assert.deepEqual(repeat.steps.map(s=>s.clientPeak),[1000]);
+  assert.equal(calls,1000);
+  assert.equal(active,0);
   calls=peak=0;
   await assert.rejects(historyRamp(sessions,async(token,slug)=>{
     const result=await read(token,slug);
