@@ -26,38 +26,7 @@ function resultId(attempt){
   return attempt===1?'refundResult':'refundResult-'+attempt;
 }
 
-// A missing partial amount must never turn into a full-order refund.
-async function approvedAmount(tx,doc,owner){
-  const {returnCase:item,customer,lines,total}=doc.data();
-  const events=doc.ref.collection('returnEvents');
-  const [request,decision,queue]=(await tx.getAll(...['request','decision','queueRefund']
-    .map(id=>events.doc(id)))).map(snapshot=>snapshot.data());
-  const requireMatch=ok=>{if(!ok)throw Error('Return evidence incomplete');};
-  requireMatch([item.requestedAt,item.reviewedAt,item.queuedAt].every(at=>Number.isSafeInteger(at)&&at>0));
-  requireMatch(request?.actor===customer&&customer&&request.status==='requested'&&
-    request.at===item.requestedAt&&request.kind===item.kind&&['refund','return'].includes(item.kind)&&
-    decision?.actor===owner&&decision.status==='approved'&&decision.kind===item.kind&&
-    decision.at===item.reviewedAt&&queue?.actor===owner&&queue.action==='queueRefund'&&queue.at===item.queuedAt);
-  const {isDeepStrictEqual}=require('node:util');
-  const fields=['quantities','selected','reason','amount'];
-  const partial=fields.some(k=>Object.hasOwn(request,k)||Object.hasOwn(item,k));
-  let amount=total;
-  if(partial){
-    requireMatch(fields.every(k=>Object.hasOwn(request,k)&&isDeepStrictEqual(request[k],item[k]))&&
-      Array.isArray(item.quantities)&&item.quantities.length===lines.length);
-    const selected=[];
-    amount=0;
-    for(const [i,line] of lines.entries()){
-      const quantity=item.quantities[i];
-      requireMatch(Number.isSafeInteger(quantity)&&quantity>=0&&quantity<=line.quantity);
-      if(quantity)selected.push({...line,quantity});
-      amount+=quantity*line.price;
-    }
-    requireMatch(isDeepStrictEqual(item.selected,selected)&&amount===item.amount);
-  }
-  requireMatch(Number.isSafeInteger(amount)&&amount>0&&amount<=total&&queue.amount===amount);
-  return amount;
-}
+const {approvedAmount}=require('./return-evidence.cjs');
 
 // The owner must identify the failed attempt. A stale command cannot advance a later failure.
 async function retryShopRefund(db,auth,simulation,token,slug,id,expected){

@@ -231,12 +231,19 @@ async function access(db,body,actor){
       if(actor.previewBusiness||actor.uid!==state.owner)return denied;
       const ref=orders.doc(body.id),doc=await tx.get(ref),order=doc.data(),item=order?.returnCase;
       if(order?.status!=='fulfilled'||item?.status!=='approved')return conflict;
+      const {approvedAmount,ReturnEvidenceError}=require('./return-evidence.cjs');
+      let amount;
+      try{
+        amount=await approvedAmount(tx,doc,actor.uid,action==='requestRefundRetry');
+      }catch(error){
+        if(error instanceof ReturnEvidenceError)return conflict;
+        throw error;
+      }
       if(action==='requestRefundRetry'){
         if(!item.queuedAt||!['failed','cancelled'].includes(item.refundStatus)||
            (item.refundAttempt??1)!==body.attempt)return conflict;
         const audit=ref.collection('returnEvents');
         const prior=(await tx.get(audit.doc(body.attempt===1?'refundResult':'refundResult-'+body.attempt))).data();
-        const amount=item.amount??order.total;
         if(!prior?.requestKey||prior.refundStatus!==item.refundStatus||prior.amount!==amount||
            prior.at!==item.refundAt)return conflict;
         if(!item.retryRequestedAt){
@@ -266,10 +273,10 @@ async function access(db,body,actor){
         const statement=(await tx.get(business.collection('practiceSettlements').doc(source))).data();
         const match=require('./financial-report.cjs').settlements([{...order,source,orderCreated:doc.createTime.toMillis()}],
           new Map([[source,statement]]),'','');
-        if(!match.matched||match.gross-match.refunds<(item.amount??order.total))return conflict;
+        if(!match.matched||match.gross-match.refunds<amount)return conflict;
       }
       const next={...item,[field]:at};
-      tx.create(ref.collection('returnEvents').doc(action),{actor:actor.uid,at,action,amount:item.amount??order.total});
+      tx.create(ref.collection('returnEvents').doc(action),{actor:actor.uid,at,action,amount});
       tx.update(ref,{returnCase:next});
       return {status:200,body:{...summary,returnCase:next}};
     }

@@ -1211,6 +1211,13 @@ test('customer booking and employee calendar enforce independent identities and 
           await shop(staff,403,stock);
           await shop(buyer,403,queue);
           await shop(owner,409,queue);
+          const returnRef=ref.collection('practiceOrders').doc(id);
+          const approved=(await returnRef.get()).data().returnCase;
+          const {selected,...incomplete}=approved;
+          await returnRef.update({returnCase:incomplete});
+          await shop(owner,409,stock);
+          assert.equal((await returnRef.collection('returnEvents').doc('restockReturn').get()).exists,false);
+          await returnRef.update({returnCase:approved});
           const before=cleared.products.find(p=>p.id==='oil').stock;
           const responses=await Promise.all([shop(owner,200,stock),shop(owner,200,stock)]);
           assert.deepEqual(responses[0],responses[1]);
@@ -1250,6 +1257,11 @@ test('customer booking and employee calendar enforce independent identities and 
           deliver('evt_return_statement','fixture.shop_statement',{id:'txn_returns',payment_intent:'pi_returns',refunded:0,fee:50,net:1950});
           await reviewOrder(...args,{saveSnapshot:true});
           await assert.rejects(processQueuedRefund(...args));
+          const stockedCase=(await returnRef.get()).data().returnCase;
+          await returnRef.update({returnCase:{...stockedCase,amount:2000}});
+          await shop(owner,409,queue);
+          assert.equal((await returnRef.collection('returnEvents').doc('queueRefund').get()).exists,false);
+          await returnRef.update({returnCase:stockedCase});
           const queued=await Promise.all([shop(owner,200,queue),shop(owner,200,queue)]);
           assert.deepEqual(queued[0],queued[1]);
           const queuedOrder=business.collection('practiceOrders').doc(id);
