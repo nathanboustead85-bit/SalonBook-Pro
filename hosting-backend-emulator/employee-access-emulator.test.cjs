@@ -449,6 +449,37 @@ test('customer booking and employee calendar enforce independent identities and 
         assert.equal(result.invoices.reduce((sum,row)=>sum+row.amountMinor,0),7497);
         assert.equal(result.history.length,8);
         assert.deepEqual((await plan.get()).data(),trial);
+        // An invoice may have multiple failed collection attempts before one successful payment.
+        assert.equal(await advanceFixture(db,slug,boundary(trial.endsAt,3)),'created');
+        const fourth=(await ledger.get()).data();
+        const cycle4={id:fourth.invoice};
+        const fail4=sign('evt_cycle4_a',false,{...cycle4,attempt_count:1});
+        await receiveFixture(db,slug,...fail4);
+        const unpaid=await overview();
+        await api(owner,200,{action:'recover',version:unpaid.version});
+        for(const attempt_count of [null,-1,'2',2.5,Number.MAX_SAFE_INTEGER+1]){
+          await assert.rejects(receiveFixture(db,slug,...sign('evt_cycle4_b',false,{...cycle4,attempt_count})));
+        }
+        const retry4=sign('evt_cycle4_b',false,{...cycle4,attempt_count:2});
+        assert.equal((await receiveFixture(db,slug,...retry4)).duplicate,false);
+        assert.equal((await receiveFixture(db,slug,...retry4)).duplicate,true);
+        const retried=await overview();
+        assert.equal(retried.recoveryRequested,true);
+        assert.deepEqual(retried.history.slice(0,2).map(r=>r.attemptCount),[2,1]);
+        assert.equal(retried.invoices.length,4);
+        assert.equal(retried.invoices.filter(r=>r.status==='paid').length,3);
+        assert.equal(await advanceFixture(db,slug,boundary(trial.endsAt,4)),'unsettled');
+        const paid4=sign('evt_cycle4_paid',true,{...cycle4,attempt_count:3});
+        await receiveFixture(db,slug,...paid4);
+        assert.equal((await receiveFixture(db,slug,...fail4)).status,'paid');
+        await assert.rejects(receiveFixture(db,slug,...sign('evt_cycle4_late',false,cycle4)));
+        const settled=await overview();
+        assert.equal(settled.recoveryRequested,false);
+        assert.deepEqual(settled.invoices.map(r=>r.cycle),[4,3,2,1]);
+        assert.equal(settled.invoices.reduce((sum,r)=>sum+r.amountMinor,0),9996);
+        assert.equal(settled.history[0].attemptCount,3);
+        assert.deepEqual((await plan.get()).data(),trial);
+
         assert.deepEqual((await api(other,200,{slug:second,action:'overview'})).invoices,[]);
       }
       const shop=(account,status,fields={})=>request('business-shop',account.token,status,{slug,action:'read',...fields});

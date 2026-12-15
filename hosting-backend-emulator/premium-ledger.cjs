@@ -54,6 +54,7 @@ async function manage(tx,{ledger,plan},trial,current,uid,action,version){
     ['pending','failed','paid'].includes(row.status)).map(row=>({
       reference:hash(trial.businessId+':'+row.invoice).slice(0,12),
       cycle:row.cycle??1,periodStart:row.periodStart??current.trialEndsAt,
+      ...(Number.isSafeInteger(row.attemptCount)?{attemptCount:row.attemptCount}:{}),
       at:row.at,status:row.status,amountMinor:row.amountMinor??current.amountMinor,revision:row.revision??1
     })).sort((a,b)=>b.revision-a.revision);
   // Newest revision wins. A failed attempt and its recovery share one invoice.
@@ -172,6 +173,8 @@ async function receiveFixture(db,slug,raw,signature,secret){
   const paid=event.type==='invoice.paid';
   requireValid((paid||event.type==='invoice.payment_failed')&&event.account===undefined&&
     /^evt_[A-Za-z0-9_]+$/.test(event.id)&&invoice.object==='invoice');
+  const counted=Object.hasOwn(invoice,'attempt_count');
+  if(counted)requireValid(Number.isSafeInteger(invoice.attempt_count)&&invoice.attempt_count>=0);
   const receipt=db.collection('syntheticBillingEvents').doc(event.id);
   const digest=hash(raw);
   return db.runTransaction(async tx=>{
@@ -186,9 +189,12 @@ async function receiveFixture(db,slug,raw,signature,secret){
       return {duplicate:true,...summary(state)};
     }
     requireValid(state.invoice===invoice.id);
-    requireValid(state.status==='pending'||(state.status==='failed'&&paid));
+    // Multiple signed collection attempts can belong to one still-unpaid invoice.
+    // Only a paid transition may resolve its open recovery request.
+    requireValid(state.status==='pending'||state.status==='failed');
     const status=paid?'paid':'failed',revision=state.revision+1;
     const transition={slug,status,revision,invoice:state.invoice,at:now,event:event.id,
+      ...(counted?{attemptCount:invoice.attempt_count}:{}),
       cycle:state.cycle??1,periodStart:state.periodStart??state.trialEndsAt,amountMinor:state.amountMinor};
     if(paid&&state.status==='failed'){
       const review=ledger.collection('recovery').doc(state.invoice);
