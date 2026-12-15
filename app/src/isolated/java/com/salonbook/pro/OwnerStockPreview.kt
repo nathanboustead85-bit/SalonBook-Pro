@@ -30,7 +30,8 @@ internal class OwnerStockPreview(
             check(data.get("synthetic")==true && data.get("acceptingOrders")==false)
             val revision = data.get("revision") as Int
             check(revision >= 0)
-            val held = if (data.has("reserved")) data.getJSONObject("reserved") else JSONObject()
+            // An empty map confirms no reservations. An omitted map tells us nothing.
+            val held = data.getJSONObject("reserved")
             val products = data.getJSONArray("products")
             check(products.length() <= 200)
             val ids = mutableSetOf<String>()
@@ -45,7 +46,7 @@ internal class OwnerStockPreview(
                 val sale = if (product.has("salePrice")) product.get("salePrice") as Int else null
                 check(sale == null || sale in 1 until price)
                 val available = product.get("stock") as Int
-                val reserved = if (held.has(id)) held.get(id) as Int else 0
+                val reserved = if (held.has(id)) (held.get(id) as Int).also { check(it > 0) } else 0
                 check(available in 0..9999 && reserved in 0..(9999-available))
                 val threshold = product.get("threshold") as Int
                 check(threshold in 0..9999)

@@ -245,4 +245,29 @@ class EmployeeReadPreviewTest {
         reader.refresh({shown=null},{shown=it})
         assertNull(shown)
     }
+
+    @Test fun missingReservationsCannotMasqueradeAsZeroAfterARefresh() {
+        val slug = "test-"+"d".repeat(32)
+        val item = JSONObject().put("id","care").put("name","Care").put("price",950)
+            .put("stock",3).put("threshold",2).put("visible",true)
+        val data = JSONObject().put("slug",slug).put("owner",true).put("synthetic",true)
+            .put("acceptingOrders",false).put("listed",true).put("revision",3)
+            .put("products",org.json.JSONArray().put(item)).put("reserved",JSONObject().put("care",2))
+        val reader = OwnerStockPreview({slug to "owner"},{true}) { _,_ -> data }
+        var stock: OwnerStock? = null
+        fun refresh() = reader.refresh({stock=null},{stock=it})
+        refresh()
+        assertEquals(2,stock!!.items.single().reserved)
+        data.remove("reserved")
+        refresh()
+        assertNull(stock)
+        for (value in listOf(0,-1,1.5,"2",JSONObject.NULL)) {
+            data.put("reserved",JSONObject().put("care",value))
+            refresh()
+            assertNull(stock)
+        }
+        data.put("reserved",JSONObject())
+        refresh()
+        assertEquals(0,stock!!.items.single().reserved)
+    }
 }
