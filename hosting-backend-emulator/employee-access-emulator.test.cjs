@@ -2575,6 +2575,14 @@ test('import previews cannot impersonate receipts or return unexpected fields',a
     return restore({get:async ref=>({data:()=>ref.name==='importRecovery'?{session}:row})},
       business,'owner','batch',now);
   }
+  for(const approved of [false,true]){
+    const summary={slug:'test',synthetic:true,customers:1,appointments:0,skipped:[2,401]};
+    assert.equal((await read({...summary,customers:398},approved)).status,200);
+    for(const patch of [{customers:399},{skipped:[3,2]},{skipped:[4]},{skipped:[402]},
+      {appointments:150,skipped:Array.from({length:251},(_,i)=>i+2)}]){
+      assert.deepEqual(await read({...summary,...patch},approved),{status:409});
+    }
+  }
   for(const counts of [{services:0,staff:1},{customers:0,appointments:1,synthetic:true,skipped:[2]}]){
     const summary={slug:'test',issues:[],...counts};
     for(const approved of [false,true]){

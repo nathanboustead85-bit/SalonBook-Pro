@@ -152,8 +152,12 @@ function validSummary(summary,slug){
      !(summary.customers>0||summary.appointments>0))return false;
   if(!has('skipped'))return true;
   const skipped=summary.skipped;
-  return Array.isArray(skipped)&&skipped.length<400&&new Set(skipped).size===skipped.length&&
-    skipped.every(n=>Number.isSafeInteger(n)&&n>=2&&n<=401);
+  if(!Array.isArray(skipped))return false;
+  // A visit may also create a contact. A skipped row contributes neither.
+  const visits=summary.appointments??0;
+  const lastRow=1+Math.min(400,summary.customers+visits+skipped.length);
+  return Math.max(summary.customers,visits)+skipped.length<=400&&
+    skipped.every((n,i)=>Number.isSafeInteger(n)&&n>=2&&n<=lastRow&&(!i||n>skipped[i-1]));
 }
 // History can describe an undone batch. Active recovery must never revive it.
 function replayApproval(row,slug,recovered=false,now=Date.now()){

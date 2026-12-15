@@ -1239,3 +1239,9 @@ A signed fixture statement after conflicting payment identifiers previously yiel
 [Conflicting statement protection](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/87608277ad6c81774dfc3693746bd7098d16113f) passed [35 payment contracts](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49596429208). [Owner retry verification](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49595296039) passed 83 backend cases.
 
 Preserve intent_mismatch as a distinct unresolved Shop reason. The website explains which provider reference to check before a retry or refund. Android accepts the same reason while rejecting unknown values. The original order value remains separate from unverified payouts. Local settlement regression, 16 finance cases and 12 JVM tests passed. Offline Chromium rendered the settlement panel at 320, 390, 768 and 1280 pixels without horizontal overflow. Next verify hosted results and continue Smart Import recovery checks. All seven gates OPEN.
+
+### Smart Import skipped row recovery
+
+[Owner exception reasons](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/57ea7f50a23ac9ce20dfd8cc299084f9f3257c42) · [verification](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49597628835)
+
+A recovery fixture returned 399 new contacts plus two skipped rows for a file limited to 400 records. Reject impossible totals, unordered skips and references beyond the last possible row on preview and approval recovery. A visit can create a contact on the same row. Preserve that overlap and the header offset. Eight local import recovery cases passed, including the valid 400-row boundary. Replayed diary and catalogue replies also passed locally. Next verify hosted checks and compare receipts with the submitted batch size. All seven gates OPEN.
