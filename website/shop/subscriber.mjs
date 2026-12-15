@@ -445,6 +445,13 @@ async function post(url,body,headers={}){
   return fetch(url,{method:'POST',headers:{'Content-Type':'application/json',...headers},
     body:JSON.stringify(body),credentials:'omit',redirect:'error',cache:'no-store',signal:AbortSignal.timeout(12000)})
 }
+// Match the emulator's order document ID even when the first response is lost.
+async function receiptId(uid,orderKey){
+  const bytes=new TextEncoder().encode(JSON.stringify([uid,orderKey]))
+  const hash=await crypto.subtle.digest('SHA-256',bytes)
+  return Array.from(new Uint8Array(hash),byte=>byte.toString(16).padStart(2,'0')).join('')
+}
+let pendingReceipt=null
 form.onsubmit=async event=>{
   event.preventDefault()
   if(busy||!cart.size||location.origin!=='http://127.0.0.1:5000')return
@@ -460,10 +467,14 @@ form.onsubmit=async event=>{
       {email:byId('email').value,password,returnSecureToken:true})
     if(attempt!==checkoutGeneration)return
     if(!auth.ok){result.textContent='Check your test sign-in details.';return}
-    const {idToken}=await auth.json()
+    const {idToken,localId}=await auth.json()
     if(attempt!==checkoutGeneration)return
-    if(!idToken)throw Error()
+    if(!idToken||typeof localId!=='string'||!localId)throw Error()
+    const expected=await receiptId(localId,key)
+    if(attempt!==checkoutGeneration)return
+    if(lookupOnly&&pendingReceipt!==expected)throw Error()
     const items=Array.from(cart.values(),({item,quantity})=>({id:item.id,price:item.price,quantity}))
+    pendingReceipt=expected
     checking=true
     const response=await post('/api/business-shop',{action:lookupOnly?'checkOrder':'checkout',slug,key,items,method:method.value},
       {Authorization:'Bearer '+idToken,'X-Boustio-Synthetic':'emulator-test'})
@@ -474,11 +485,13 @@ form.onsubmit=async event=>{
     if(data.slug!==slug||data.synthetic!==true||data.acceptingOrders!==false)throw Error()
     if(attempt!==checkoutGeneration)return
     if(lookupOnly&&data.found===false){
+      if(['id','method','total','status'].some(field=>Object.hasOwn(data,field)))throw Error()
       checking=false
       result.textContent='No matching order found. Review your basket before retrying. No order was placed by this check.'
       return
     }
-    if(data.method!==method.value||typeof data.id!=='string'||!data.id||
+    if(data.method!==method.value||data.id!==expected||Object.hasOwn(data,'found')||
+       !['pending','fulfilled','cancelled'].includes(data.status)||
        data.total!==items.reduce((total,line)=>total+line.price*line.quantity,0))throw Error()
     checking=false
     result.textContent='Practice order '+data.id.slice(0,8)+' · '+methodLabel(method.value)+' · '+data.status+' · '+pounds(data.total)
@@ -490,7 +503,7 @@ form.onsubmit=async event=>{
     if(attempt===checkoutGeneration)result.textContent=checking?
       'Order unconfirmed. Re-enter your test password to check this order without placing it again.':
       'Sign-in unavailable. No order sent.'
-  }finally{if(attempt===checkoutGeneration){busy=false;render()}}
+  }finally{if(attempt===checkoutGeneration){if(!checking)pendingReceipt=null;busy=false;render()}}
 }
 const tracking=byId('tracking'),lookup=byId('lookup'),receipts=byId('receipts')
 let generation=0,timeout
@@ -702,5 +715,5 @@ lookup.onsubmit=async event=>{
   }catch{if(current===generation)receipts.textContent='Unable to load orders. Check your test sign-in.'}
   finally{if(current===generation)lookup.querySelector('button').disabled=false}
 }
-window.addEventListener('pagehide',()=>{linkedShop=null;details.close();checkoutGeneration++;busy=false;checking=false;key=crypto.randomUUID();clearHistory();tracking.open=false;form.reset();cart.clear();render();basket.hidden=true;result.textContent=''})
+window.addEventListener('pagehide',()=>{linkedShop=null;details.close();checkoutGeneration++;pendingReceipt=null;busy=false;checking=false;key=crypto.randomUUID();clearHistory();tracking.open=false;form.reset();cart.clear();render();basket.hidden=true;result.textContent=''})
 window.addEventListener('pageshow',load)

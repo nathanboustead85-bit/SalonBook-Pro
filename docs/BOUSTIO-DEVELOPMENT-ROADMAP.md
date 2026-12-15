@@ -359,3 +359,7 @@ Practice imports accept five-digit Excel date serials with an optional all-zero 
 ### Subscriber shop · adjusting quantities in product details
 
 A customer can remove one unit at a time from a product's details without leaving their comparison. The item subtotal and basket update together. Removing the last unit returns keyboard focus to Add to basket. The same quantity limits and pending order protections apply throughout the practice shop.
+
+### Subscriber shop · checking practice receipts
+
+The storefront checks the receipt ID against the signed-in emulator account and the original order key. A different account cannot look up the pending order. Unknown statuses, contradictory lookup results and mismatched receipts leave the basket locked for another status check. A clean missing-order response releases it for review. No payment or dispatch occurs.

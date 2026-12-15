@@ -15,9 +15,21 @@ async function check(){
     const errors=[]
     page.on('pageerror',e=>errors.push(e.message))
     page.setDefaultTimeout(5000)
+    const calls=[]
+    let reply,account
     await page.route('**/*',route=>{
       const url=new URL(route.request().url())
+      if(url.origin==='http://127.0.0.1:9099'&&url.pathname.endsWith('accounts:signInWithPassword'))
+        return route.fulfill({json:{idToken:'synthetic',localId:account}})
       if(url.origin!==origin)return route.abort()
+      if(url.pathname==='/api/business-shop'){
+        const request=route.request().postDataJSON()
+        calls.push(request)
+        const id=require('node:crypto').createHash('sha256').update(JSON.stringify(['practice-user',request.key])).digest('hex')
+        if(reply==='absent')return route.fulfill({json:{slug,synthetic:true,acceptingOrders:false,found:false}})
+        return reply===null?route.abort():route.fulfill({json:{slug,synthetic:true,acceptingOrders:false,
+          id,status:'pending',method:'collection',total:1250,...reply}})
+      }
       if(url.pathname==='/api/shop-preview'&&url.searchParams.get('slug')===slug)
         return route.fulfill({json:{synthetic:true,slug,acceptingOrders:false,name:'Willow Studio',
           welcome:'Explore our hair care collection',headerStyle:'lagoon',products}})
@@ -125,6 +137,47 @@ async function check(){
       assert.equal(await page.isVisible('#compareSaved'),false)
       assert.equal(await notes.count(),0)
       assert.equal(await page.locator('#basketLink').textContent(),'Basket (1)')
+      account='practice-user'
+      calls.length=0
+      await page.fill('#email','shopper@example.test')
+      const submit=async response=>{
+        reply=response
+        await page.fill('#password','practice-only')
+        await page.click('#checkout button')
+        await page.waitForSelector('#checkout button:enabled',{state:'attached'})
+      }
+      await submit(null)
+      assert.match(await page.textContent('#result'),/Order unconfirmed/)
+      account='other-user'
+      await submit('absent')
+      assert.equal(calls.length,1)
+      assert.equal(await page.textContent('#checkout button'),'Check order status')
+      account='practice-user'
+      for(const invalid of [{id:'f'.repeat(64)},{status:'unknown'},{status:null},{found:false},{total:1251}]){
+        await submit(invalid)
+        assert.equal(await page.textContent('#checkout button'),'Check order status')
+        assert.equal(await page.textContent('#total'),'Total £12.50')
+        assert.ok(await page.locator('#email').evaluate(el=>el.readOnly))
+        assert.ok(await page.locator('.basketControls button').first().isDisabled())
+      }
+      if(process.env.SHOP_SCREENSHOTS){
+        await page.locator('#basket').scrollIntoViewIfNeeded()
+        await page.screenshot({path:'screenshots/recovery-'+width+'.png'})
+      }
+      await submit({})
+      assert.match(await page.textContent('#result'),/Practice order .*pending/)
+      assert.equal(await page.textContent('#total'),'Your basket is empty.')
+      assert.equal(calls.length,7)
+      assert.equal(calls[0].action,'checkout')
+      for(const lookup of calls.slice(1))assert.deepEqual(lookup,{...calls[0],action:'checkOrder'})
+      await cards.first().getByText('Add to basket').click()
+      await page.fill('#email','shopper@example.test')
+      await submit(null)
+      await submit('absent')
+      assert.match(await page.textContent('#result'),/No matching order found/)
+      assert.equal(await page.textContent('#checkout button'),'Place practice order')
+      assert.ok(await page.locator('.basketControls button').first().isEnabled())
+      assert.equal(calls.at(-1).key,calls.at(-2).key)
       await page.reload()
       await budget.waitFor()
       assert.equal(await page.locator('#savedCount').textContent(),'Saved only (0)')
