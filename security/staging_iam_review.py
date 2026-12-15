@@ -323,6 +323,10 @@ def audit(post, start, end):
         if code != 200 or "error" in page or not isinstance(entries, list):
             break
         for entry in entries:
+            # A split LogEntry can omit status or delegation fields. Without
+            # reassembly even an apparently successful fragment is inconclusive.
+            if isinstance(entry, dict) and "split" in entry:
+                return report
             payload = field(entry, "protoPayload") or {}
             if (not isinstance(payload, dict) or not payload or not field(entry, "timestamp")
                     or entry.get("logName") != log_name):

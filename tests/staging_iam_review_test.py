@@ -292,7 +292,9 @@ class Review(unittest.TestCase):
             "resourceName": "projects/-/serviceAccounts/" + review.WRITER}}
         missing = dict(valid)
         del missing["logName"]
-        for entries in ([missing], [valid, missing], [dict(valid, logName=None)]):
+        fragment = dict(valid, split={"uid": "synthetic", "index": 0, "totalSplits": 2})
+        for entries in ([missing], [valid, missing], [dict(valid, logName=None)],
+                        [fragment], [valid, fragment], [dict(valid, split=None)]):
             report = review.audit(lambda *_: (200, {"entries": entries}),
                                   "2026-12-15T07:40:33Z", "2026-12-15T08:00:00Z")
             self.assertFalse(review.signing_observed(report))

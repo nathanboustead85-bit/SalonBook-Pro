@@ -1429,3 +1429,9 @@ Three regressions failed before the change. In the isolated client, a connectivi
 [Account change safeguards](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/c067db1b57011eabb4096bfdb9b0e2cbb096ee1e) · [Android workflow](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49617838217) · [Read-side APK passed](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49617502001)
 
 The previous parser treated two concatenated JSON objects as a valid booking receipt. Reject trailing payloads and control characters across isolated HTTP reads. On an incomplete or malformed booking response, require a calendar refresh and keep private response text out of the error. Local JVM tests passed 44/44 including malformed length, truncation, duplicate responses, missing fields, whitespace and single-send assertions. Next check hosted Android results and the pending integration roadmap. All seven gates OPEN.
+
+### Firebase case 10480510 · Split signing audit entries
+
+A synthetic SignBlob log fragment with caller and target but no status previously counted as success. Until fragments can be reassembled, any split entry leaves the review UNVERIFIED, including mixed pages and malformed split metadata. Offline IAM suite passed 23/23 after reproducing the failure. Runtime isolation and actual signing dependencies remain unverified. All seven gates OPEN.
+
+[Android reply validation](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/47c381fa298be8c48eacee7f4cbb7960a2fcbf15) · [Android checks](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49618223066) · [Onboarded booking recovery passed](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49615519045). Next verify hosted IAM and Android checks and review website protection coverage in isolation.
