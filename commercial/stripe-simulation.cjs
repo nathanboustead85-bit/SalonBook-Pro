@@ -53,7 +53,8 @@ function engine({businessId,owner,account,customer,billingSecret,connectSecret,c
         state.trial=trial=startTrial(null,businessId,clock());
         record('billing',customer,'trial',actor.uid);
       }
-      check(!trial.cancelAtEnd);
+      // Checkout uses whole seconds. Never reissue a trial that has already ended there.
+      check(!trial.cancelAtEnd&&Math.floor(trial.endsAt/1000)*1000>clock());
       return {simulation:true,endpoint:'/v1/checkout/sessions',mode:'subscription',customer,
         idempotencyKey:hash('billing:'+businessId+':'+customer),
         price_data:{currency:'gbp',unit_amount:plan.amountMinor,recurring:{interval:plan.interval}},
@@ -61,8 +62,12 @@ function engine({businessId,owner,account,customer,billingSecret,connectSecret,c
     }
     check(trial);
     if(action==='cancel'&&!trial.cancelAtEnd){
-      state.trial=trial=cancel(trial,clock());
-      record('billing',customer,'cancel_at_period_end',actor.uid);
+      // The portal remains available after expiry. A no-op is not a cancellation.
+      const next=cancel(trial,clock());
+      if(next.cancelAtEnd){
+        state.trial=trial=next;
+        record('billing',customer,'cancel_at_period_end',actor.uid);
+      }
     }
     return {simulation:true,endpoint:'/v1/billing_portal/sessions',customer,action};
   }

@@ -769,3 +769,25 @@ test('Reconciliation reads committed state while a separate payment writer is in
   assert.equal(request.amount,100);
   assert.equal(open().reconcileShop(owner,order).review,'refund_pending');
 });
+
+test('Premium checkout cannot replay an expired trial or falsely confirm cancellation',()=>{
+  let now=1800000000789;
+  const app=simulation({businessId:'A',owner:'owner',account:'acct_A',customer:'cus_A',
+    billingSecret:randomBytes(32),connectSecret:randomBytes(32),clock:()=>now});
+  const checkout=app.billing(owner,'subscribe');
+  now=checkout.subscription_data.trial_end*1000-1000;
+  assert.deepEqual(app.billing(owner,'subscribe'),checkout);
+  const before=app.report(owner,'billing');
+  now+=1000;
+  assert.throws(()=>app.billing(owner,'subscribe'),/Rejected simulation/);
+  for(const elapsed of [789,86400000]){
+    now+=elapsed;
+    assert.throws(()=>app.billing(owner,'subscribe'),/Rejected simulation/);
+    for(const action of ['cancel','invoice_history','payment_method_update']){
+      assert.equal(app.billing(owner,action).endpoint,'/v1/billing_portal/sessions');
+      assert.throws(()=>app.billing(staff,action));
+    }
+    assert.deepEqual(app.report(owner,'billing'),before);
+  }
+  app.prepare(owner,{...snapshot,id:'renewal',kind:'invoice'});
+});
