@@ -167,7 +167,9 @@ exports.previewApi=onRequest({region:'us-central1'},async (req,res)=>{
       const c=(await tx.get(ref)).data();
       if(!c||c.business.slug!==slug||c.business.acceptingBookings!==false)return {status:404};
       const appointments=ref.collection('appointments');
-      const rows=await tx.get(exact?appointments.where('owner','==',customerId).where('synthetic','==',true).limit(1):appointments.limit(paged?5001:501));
+      // Keep appointment details out of the directory read, including exact lookups.
+      const source=exact?appointments.where('owner','==',customerId).where('synthetic','==',true).limit(1):appointments.limit(paged?5001:501);
+      const rows=await tx.get(source.select('owner','synthetic'));
       if(!exact&&rows.size>(paged?5000:500))return {status:503};
       let ids=[...new Set(rows.docs.map(d=>d.data()).filter(a=>a.synthetic===true&&typeof a.owner==='string').map(a=>a.owner))];
       if(paged)ids=ids.sort().filter(id=>after===undefined||id>after);

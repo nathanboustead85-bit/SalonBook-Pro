@@ -1832,7 +1832,8 @@ test('customer booking and employee calendar enforce independent identities and 
         const i=offset+j,id='directory-unique-'+i;
         await auth.createUser({uid:id,email:id+'@example.test',displayName:'Synthetic customer '+i});
         expected.add(id);
-        writes.set(collection.doc('directory-capacity-'+i),{synthetic:true,owner:id});
+        writes.set(collection.doc('directory-capacity-'+i),{synthetic:true,owner:id,
+          notes:'Sentinel8472 appointment fixture',contact:'sentinel8472@example.test',label:'Never a directory label'});
       }));
       await writes.commit();
     }
@@ -1843,6 +1844,10 @@ test('customer booking and employee calendar enforce independent identities and 
     do{
       const page=await request(directory+'&pageSize=100'+(uniqueCursor?'&after='+encodeURIComponent(uniqueCursor):''),reader.token,200);
       assert.ok(page.customers.length<=100);
+      for(const row of page.customers){
+        assert.deepEqual(Object.keys(row).sort(),['id','label']);
+        assert.notEqual(row.label,'Never a directory label');
+      }
       unique.push(...page.customers.map(row=>row.id));
       assert.ok(page.nextCursor===null||page.nextCursor!==uniqueCursor);
       assert.equal(page.nextCursor,unique.length<expected.size?page.customers.at(-1).id:null);
@@ -1882,6 +1887,9 @@ test('customer booking and employee calendar enforce independent identities and 
     await request(directory+'&pageSize=10&search=a',reader.token,400);
     await request(directory+'&pageSize=10&search=abc&search=def',reader.token,400);
     await request(searchPath,foreign.token,403);
+    const privateSearch=await request(directory+'&pageSize=100&search=sentinel8472',reader.token,200);
+    assert.deepEqual(privateSearch.customers,[]);
+    assert.equal(privateSearch.nextCursor,null);
     console.log('DIRECTORY_NAME_SEARCH_VERIFIED '+matches.length+' matches '+searchPages+' pages '+(Date.now()-searchStart)+'ms');
     await business.collection('memberships').doc(reader.uid).update({active:false});
     await request(searchPath,reader.token,403);
