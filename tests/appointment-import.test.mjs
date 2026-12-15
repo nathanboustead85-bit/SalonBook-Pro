@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {scheduleIssues} from '../website/business-setup/import.mjs'
+import {scheduleIssues,mapped,parse,readiness} from '../website/business-setup/import.mjs'
 
 const services=[{name:'Cut',durationMinutes:45}]
 const first={name:'Practice Client',email:'test@example.test',phone:'07700900000',
@@ -47,4 +47,31 @@ test('A shared conflict is reported once and a separate customer conflict stays 
     {record:252,reason:'Reschedule the staff overlap with record 1'},
     {record:252,reason:'Reschedule the customer overlap with record 251'}
   ])
+})
+
+const columns={name:0,email:1,date:2,start:3,service:4,staff:5}
+async function appointment(date,start,sep=';',ext='csv'){
+  const table=[['Name','Email','Date','Start','Service','Staff'],
+    ['Practice','practice@example.test',date,start,'Cut','Alex']]
+  const text=table.map(row=>row.join(sep)).join('\r\n')
+  return mapped(await parse(new File([text],'practice.'+ext)),columns)[0]
+}
+
+test('Excel integral serials and localised times produce the same appointment',async()=>{
+  const noon=await appointment('2030-01-01','12:00')
+  assert.deepEqual(await appointment('47484.0','0,5'),noon)
+  assert.deepEqual(await appointment('47484,00','0.50','\t','tsv'),noon)
+  assert.deepEqual(await appointment('"47484,0"','"0,5"',','),noon)
+  assert.equal((await appointment('47484','0')).start,'00:00')
+  assert.equal((await appointment('47484','0,989583333333333')).start,'23:45')
+})
+
+test('fractional dates and ambiguous or sub-minute time values are rejected',async()=>{
+  for(const date of ['47484.5','47484,01','47484.0000000000000001','47484,','47484e0'])
+    await assert.rejects(appointment(date,'12:00'),{importField:'date',record:1})
+  for(const start of ['1','0,','0,5.0','0,5001','0,999999999999999','5e-1'])
+    await assert.rejects(appointment('47484',start),{importField:'start time',record:1})
+  await assert.rejects(appointment('47484','0,5',','))
+  const offGrid=await appointment('47484','0,1')
+  assert.equal(readiness([offGrid])[0].reason,'Choose a quarter-hour start')
 })

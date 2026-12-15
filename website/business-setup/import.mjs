@@ -156,7 +156,9 @@ function appointmentFields(row,format,number){
   }
   if(row.date){
     let value=row.date
-    if(/^\d{5}$/.test(value))value=new Date((Number(value)-25569)*86400000).toISOString().slice(0,10)
+    // Check the text before conversion so a tiny time fraction cannot round to zero.
+    const serial=/^(\d{5})(?:[.,]0+)?$/.exec(value)
+    if(serial)value=new Date((Number(serial[1])-25569)*86400000).toISOString().slice(0,10)
     const parts=/^(\d{1,2})([./-])(\d{1,2})\2(\d{4})$/.exec(value)
     if(parts){
       if(!['dmy','mdy'].includes(format))invalid('date format')
@@ -169,8 +171,9 @@ function appointmentFields(row,format,number){
   }
   if(row.start){
     let mins
-    if(/^0\.\d+$/.test(row.start)){
-      const raw=Number(row.start)*1440
+    if(/^0(?:[.,]\d+)?$/.test(row.start)){
+      // The file parser has already separated fields and handled CSV quoting.
+      const raw=Number(row.start.replace(',','.'))*1440
       mins=Math.round(raw)
       if(Math.abs(raw-mins)>=0.00001||mins>=1440)invalid('start time')
     }else{

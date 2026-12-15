@@ -351,3 +351,7 @@ Remove a saved item directly from the comparison even when filters hide its prod
 ### Smart Import · Excel CSV separator declarations
 
 Practice CSV imports recognise an optional first line of `sep=;` or `sep=,` before the column names. The declaration does not count towards the 1,000-record limit. The header must match the declared separator and contain at least two columns. Quoted values, Unicode decoding and formula checks use the existing import rules. TSV and XLSX formats remain unchanged.
+
+### Smart Import · Excel appointment dates and times
+
+Practice imports accept five-digit Excel date serials with an optional all-zero decimal part. A non-zero fraction in the date column requires correction so time information cannot be silently discarded. Start times accept zero for midnight and fractions of a day using a decimal point or comma. Quote decimal commas in comma-separated CSV files. Existing whole-minute checks, quarter-hour scheduling rules and server availability checks still apply.
