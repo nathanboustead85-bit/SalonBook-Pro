@@ -139,6 +139,8 @@ exports.previewApi=onRequest({region:'us-central1'},async (req,res)=>{
         if(Object.keys(body).length!==keys.length||keys.some(k=>k==='revision'?!Number.isInteger(body[k]):typeof body[k]!=='string'))return fail(400);
         result=await tx.manage(body,uid,{uid,business:claims.previewBusiness});
       }
+      // Membership denials must use the same generic error as a business scope denial.
+      if(result.status===403)return fail(403);
       // A fresh cancellation increments the revision. Zero can only acknowledge an existing cancellation.
       if(req.path==='/api/business-manage'&&body.action==='cancel'&&result.status===200&&result.revision===0){
         if(body.revision!==0)return fail(409);
