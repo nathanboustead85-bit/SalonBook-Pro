@@ -498,3 +498,35 @@ class Review(unittest.TestCase):
         self.assertEqual(run([[start, review.ADMIN, target, 7]])[0], 1)
         self.assertEqual(run([event]*1001)[0], 1)
         self.assertEqual(run([])[0], 1)
+
+
+    def test_requested_signing_chain_is_separate_from_runtime_delegation(self):
+        start, end = "2026-12-15T07:40:33Z", "2026-12-15T09:40:33Z"
+        prefix = "projects/-/serviceAccounts/"
+        middle = "relay@example.iam.gserviceaccount.com"
+
+        def collect(chain, caller=review.ADMIN, delegation=None):
+            auth = {"principalEmail": caller}
+            if delegation is not None:
+                auth["serviceAccountDelegationInfo"] = [delegation]
+            payload = {"serviceName": "iamcredentials.googleapis.com", "methodName": "SignBlob",
+                       "authenticationInfo": auth, "resourceName": prefix + review.WRITER,
+                       "request": {"delegates": chain, "payload": "PRIVATE"}}
+            entry = {"timestamp": start, "protoPayload": payload, "logName": DATA_LOG}
+            report = review.audit(lambda *_: (200, {"entries": [entry]}), start, end)
+            self.assertNotIn("PRIVATE", json.dumps(report))
+            return report
+
+        valid = collect([prefix + middle])
+        self.assertTrue(review.signing_observed(valid))
+        self.assertEqual(valid["events"][0]["requestedDelegates"], [middle])
+        self.assertEqual(valid["events"][0]["delegates"], [])
+        requested = collect([prefix + review.ADMIN], middle)
+        self.assertFalse(review.signing_observed(requested))
+        self.assertTrue(requested["events"][0]["adminRequestedDelegate"])
+        for chain in (None, {}, "PRIVATE", ["PRIVATE"], [middle], [prefix + middle] * 2,
+                      [prefix + review.WRITER], [prefix + "serviceAccount:" + middle]):
+            self.assertFalse(review.signing_observed(collect(chain)))
+        ambiguous = {"firstPartyPrincipal": {"principalEmail": review.ADMIN},
+                     "thirdPartyPrincipal": {"thirdPartyClaims": {"sub": "PRIVATE"}}}
+        self.assertFalse(review.signing_observed(collect([], middle, ambiguous)))

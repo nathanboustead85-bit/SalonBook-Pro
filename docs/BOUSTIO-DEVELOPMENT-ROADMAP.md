@@ -1099,3 +1099,11 @@ Measure each request from start to Undici sending headers and from there to emul
 [Client dispatch diagnostics b2e218f](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/b2e218fbee4c3dc90cc630271a5682c3c16b205c) await [hosted verification](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49584405541). The local Smart Import regression reproduced an inconsistent receipt returning 200 when the recorded preview expired at approval. Recovery, replay and history now validate any recorded expiry against the approval timestamp. Valid receipts remain recoverable after expiry. Preserve existing support for older completed receipts without an expiry field.
 
 Seven focused tests and both isolated diary and catalogue lifecycle fixtures passed. Next verify hosted import and recovery tests and check the manual audit marker. All seven launch gates OPEN.
+
+### Case 10480510 • distinguish requested and runtime signing identities
+
+[Approval window fix 06e73d9](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/06e73d91d35e6adcac025a102818f0cc25273a74) awaits [backend checks](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49584765984). [Receipt recovery backend](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49583709589) passed 79 cases.
+
+When a SignBlob log carries request.delegates, keep its ordered service accounts separate from the runtime caller's delegation chain. A requested intermediary alone cannot establish a Firebase Admin caller. Reject malformed resources, repeated intermediaries, target duplication and conflicting third-party delegation evidence. A redacted or absent request chain cannot establish that no intermediary exists.
+
+22 isolated review tests passed, including payload redaction. No protected verification, IAM changes or cloud activity triggered by the tests. Signing dependencies remain UNVERIFIED. Next confirm hosted offline tests and native receipt evidence. All seven launch gates OPEN.

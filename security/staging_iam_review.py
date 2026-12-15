@@ -283,6 +283,8 @@ def identity(value):
 def audit_principal(record, delegated=False):
     # An opaque subject and an email may refer to the same identity, but without
     # a verified mapping that pairing is insufficient evidence for attribution.
+    if delegated and "thirdPartyPrincipal" in record:
+        return "UNRESOLVED"
     source = record.get("firstPartyPrincipal", {}) if delegated else record
     if not isinstance(source, dict):
         return "UNRESOLVED"
@@ -338,6 +340,18 @@ def audit(post, start, end):
             if not isinstance(auth, dict):
                 return report
             caller = audit_principal(auth)
+            # SignBlob request delegates are intermediate signers, distinct from
+            # the delegation history of the credential making this request.
+            requested = request.get("delegates", [])
+            if not isinstance(requested, list):
+                return report
+            intermediates = []
+            for resource in requested:
+                account = identity(resource)
+                if (account == "UNRESOLVED" or resource != "projects/-/serviceAccounts/" + account
+                        or account == target or account in intermediates):
+                    return report
+                intermediates.append(account)
             chain = auth.get("serviceAccountDelegationInfo", [])
             if not isinstance(chain, list) or any(not isinstance(d, dict) for d in chain):
                 return report
@@ -368,6 +382,7 @@ def audit(post, start, end):
                 "signingMethod": payload.get("serviceName") == "iamcredentials.googleapis.com"
                 and payload.get("methodName") in ("SignBlob", "google.iam.credentials.v1.IAMCredentials.SignBlob"),
                 "caller": caller, "target": target, "delegates": delegates,
+                "requestedDelegates": intermediates, "adminRequestedDelegate": ADMIN in intermediates,
                 "adminCaller": caller == ADMIN, "adminDelegate": ADMIN in delegates,
                 "adminTarget": target == ADMIN, "statusCode": result if type(result) is int else None})
         token = page.get("nextPageToken")
