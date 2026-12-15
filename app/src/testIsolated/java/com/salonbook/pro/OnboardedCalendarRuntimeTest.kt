@@ -19,7 +19,7 @@ class OnboardedCalendarRuntimeTest {
         var snapshot: JSONObject? = null
         val reader = OnboardedCalendarReader(slug,{token},{online})
         fun refresh() = reader.refresh({snapshot=null},{snapshot=it})
-        fun post(route:String, body:JSONObject, expected:Int, actor:String=customer):JSONObject {
+        fun post(route:String, body:JSONObject, expected:Int, actor:String=customer, discard:Boolean=false):JSONObject {
             val c = URL("http://127.0.0.1:5000/api/"+route).openConnection() as HttpURLConnection
             try {
                 c.instanceFollowRedirects=false; c.useCaches=false
@@ -29,6 +29,7 @@ class OnboardedCalendarRuntimeTest {
                 c.setRequestProperty("Content-Type","application/json")
                 SharedBookingHttp().writeSubmission(c,body.toString())
                 assertEquals(expected,c.responseCode)
+                if (discard || expected >= 400) return JSONObject()
                 return JSONObject(SharedBookingHttp().readReceipt(c.inputStream,c.getHeaderField("Content-Length")))
             } finally { c.disconnect() }
         }
@@ -137,13 +138,27 @@ class OnboardedCalendarRuntimeTest {
         val cart = action("checkout").put("method","collection").put("key",java.util.UUID.randomUUID().toString())
             .put("items",org.json.JSONArray().put(line))
         fun reserve() = post("business-shop",cart,200,buyer)
-        val order = reserve()
+        fun lookup() = post("business-shop",JSONObject(cart.toString()).put("action","checkOrder"),200,buyer)
+        assertFalse(lookup().getBoolean("found"))
+        verifyStock(2,4,0)
+        // Disconnect before consuming the response and recover by the original basket key.
+        post("business-shop",cart,200,buyer,discard=true)
+        val order = lookup()
         assertEquals(1950,order.getInt("total"))
         assertEquals("pending",order.getString("status"))
         verifyStock(3,2,2)
         assertEquals(order.getString("id"),reserve().getString("id"))
         verifyStock(3,2,2)
         manage(action("resolve").put("revision",stock!!.revision).put("status","cancelled").put("id",order.getString("id")))
+        verifyStock(4,4,0)
+        val changed = JSONObject(cart.toString())
+        changed.getJSONArray("items").getJSONObject(0).put("quantity",1)
+        post("business-shop",changed,409,buyer)
+        for (late in listOf(lookup(),reserve())) {
+            assertEquals(order.getString("id"),late.getString("id"))
+            assertEquals("cancelled",late.getString("status"))
+            assertEquals(1950,late.getInt("total"))
+        }
         verifyStock(4,4,0)
         shopSession = separate to requireNotNull(owner)
         assertNull(inventory())

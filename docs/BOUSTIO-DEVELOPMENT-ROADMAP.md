@@ -941,3 +941,9 @@ The isolated Android reader uses the existing authenticated Shop route and check
 The [import runtime job](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49569116312/job/152629453265) confirmed the website import, Android recovery and guarded undo. The [stock reader cda0a94](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/cda0a9432206c0d3d48c40599d28c83a6288a087) passed its [isolated APK build](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49570229304).
 
 Added a native test for a £9.75 offer, one collection order for two items, replay with the same key and cancellation. Check Android quantities and the underlying emulator documents independently. Keep the buyer separate from both owners. The local transaction fixture showed two available and two reserved, then four available and none reserved. Node syntax and 18 JVM tests passed. Next confirm the native job and exercise delayed checkout replies. No live payments or real records. Seven launch gates OPEN.
+
+### Recovery after losing the checkout response
+
+The [reservation test 19da676](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/19da67631714f7be7fdb7276eb4c286422240891) is under [Android verification](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49571096462). The [owner switch workflow](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49568477225) passed.
+
+Extend the isolated Android scenario to discard the successful checkout response body. Check the original key before and after checkout, reject a changed basket with HTTP 409 and ensure a late retry cannot reopen a cancelled reservation. Local transaction fixture retained revision 4 and four available items. Kotlin compilation and 18 JVM tests passed. Next check the independent emulator order count and stock after replay. All seven gates OPEN.
