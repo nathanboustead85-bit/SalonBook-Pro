@@ -159,13 +159,18 @@ const {getAuth}=require('firebase-admin/auth');
  console.log('Employee permission lifecycle and rejected transaction integrity passed');
  const onboard=await sign('signUp',{email:'native-onboard-owner@example.test',password});
  const ownerLogin=await sign('signInWithPassword',{email:'native-onboard-owner@example.test',password});
- async function setup(body){
-  const r=await fetch('http://127.0.0.1:5000/api/business-setup',{method:'POST',headers:{Authorization:'Bearer '+ownerLogin.idToken,'Content-Type':'application/json','X-Boustio-Synthetic':'emulator-test'},body:JSON.stringify(body)});
+ async function setup(body,login=ownerLogin){
+  const r=await fetch('http://127.0.0.1:5000/api/business-setup',{method:'POST',headers:{Authorization:'Bearer '+login.idToken,'Content-Type':'application/json','X-Boustio-Synthetic':'emulator-test'},body:JSON.stringify(body)});
   assert.ok([200,201].includes(r.status));return r.json();
  }
  await setup({name:'Native test salon'});
  const completed=await setup({action:'complete',service:'Haircut',duration:30,hours:['09:00','17:00']});
  assert.match(completed.setup.slug,/^test-[a-f0-9]{32}$/);
- const native=spawnSync('gradle',['--no-daemon',':app:testIsolatedDebugUnitTest','--tests','com.salonbook.pro.OnboardedCalendarRuntimeTest','--rerun-tasks'],{stdio:'inherit',env:{...process.env,BOUSTIO_ONBOARD_OWNER:ownerLogin.idToken,BOUSTIO_ONBOARD_CUSTOMER:c.idToken,BOUSTIO_ONBOARD_SLUG:completed.setup.slug,BOUSTIO_TEST_DATE:date}});
+ const alternate=await setupSession('native-onboard-alternate@example.test');
+ await setup({name:'Alternate practice salon'},alternate);
+ const separate=await setup({action:'complete',service:'Styling',duration:45,hours:['09:00','17:00']},alternate);
+ assert.match(separate.setup.slug,/^test-[a-f0-9]{32}$/);
+ assert.notEqual(completed.setup.slug,separate.setup.slug);
+ const native=spawnSync('gradle',['--no-daemon',':app:testIsolatedDebugUnitTest','--tests','com.salonbook.pro.OnboardedCalendarRuntimeTest','--rerun-tasks'],{stdio:'inherit',env:{...process.env,BOUSTIO_ONBOARD_OWNER:ownerLogin.idToken,BOUSTIO_ALTERNATE_OWNER:alternate.idToken,BOUSTIO_ALTERNATE_SLUG:separate.setup.slug,BOUSTIO_ONBOARD_CUSTOMER:c.idToken,BOUSTIO_ONBOARD_SLUG:completed.setup.slug,BOUSTIO_TEST_DATE:date}});
  assert.equal(native.status,0);
 })().catch(e=>{console.error(e.message);process.exitCode=1;});

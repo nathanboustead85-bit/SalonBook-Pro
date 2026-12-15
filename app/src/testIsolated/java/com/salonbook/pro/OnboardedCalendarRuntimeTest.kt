@@ -45,6 +45,25 @@ class OnboardedCalendarRuntimeTest {
         refresh();assertEquals("10:00",snapshot!!.getJSONArray("appointments").getJSONObject(0).getString("start"))
         post("synthetic-manage",JSONObject().put("slug",slug).put("id",id).put("action","cancel").put("revision",1),200)
         refresh();assertEquals("cancelled",snapshot!!.getJSONArray("appointments").getJSONObject(0).getString("status"))
+        // A different valid owner also gets HTTP 200. The previous view must still clear.
+        val alternate = requireNotNull(System.getenv("BOUSTIO_ALTERNATE_OWNER"))
+        val separate = requireNotNull(System.getenv("BOUSTIO_ALTERNATE_SLUG"))
+        assertNotEquals(slug,separate)
+        token=alternate
+        refresh()
+        assertNull(snapshot)
+        val second = OnboardedCalendarReader(separate,{token},{online})
+        second.refresh({snapshot=null},{snapshot=it})
+        assertEquals(separate,snapshot!!.getString("slug"))
+        assertEquals(0,snapshot!!.getJSONArray("appointments").length())
+        token=owner
+        second.refresh({snapshot=null},{snapshot=it})
+        assertNull(snapshot)
+        refresh()
+        val restored = snapshot!!.getJSONArray("appointments")
+        assertEquals(1,restored.length())
+        assertEquals(id,restored.getJSONObject(0).getString("id"))
+        assertEquals(2,restored.getJSONObject(0).getInt("revision"))
         token=customer;refresh();assertNull(snapshot)
         token=null;refresh();assertNull(snapshot)
     }
