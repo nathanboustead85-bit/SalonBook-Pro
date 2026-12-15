@@ -1806,6 +1806,63 @@ def subscriber_page(browser, width, height):
     page.close()
 
 
+def management_recovery(browser,width,height):
+    page=browser.new_page(viewport={"width":width,"height":height})
+    page.set_default_timeout(4000)
+    base="http://127.0.0.1:5000"
+    headers={"Access-Control-Allow-Origin":base,"Access-Control-Allow-Headers":"content-type",
+             "Access-Control-Allow-Methods":"POST"}
+    visit=dict(id="synthetic-visit",service="Cut and finish",staff="Alex",date="2026-12-10",
+               serviceId="cut",staffId="alex",start="10:00",status="confirmed",revision=2)
+    def fixture(route):
+        path=urlparse(route.request.url).path
+        if path=="/manage/":
+            return route.fulfill(path=root/"manage/index.html")
+        if path.endswith("signInWithPassword"):
+            return route.fulfill(headers=headers,json=dict(localId="buyer",idToken="practice",expiresIn="3600"))
+        if path=="/api/customer-history":
+            if submitted and scenario=="offline":
+                return route.fulfill(status=503,json={})
+            row=visit.copy()
+            if submitted:
+                row.update(revision=3,start="11:00")
+                if scenario=="wrong time":
+                    row.update(start="12:00")
+                if scenario=="other":
+                    row.update(id="synthetic-other")
+                if scenario=="cancel":
+                    row.update(status="cancelled",start="10:00")
+            return route.fulfill(json=dict(previewOnly=True,acceptingBookings=False,appointments=[row]))
+        if path=="/api/availability":
+            return route.fulfill(json=dict(previewOnly=True,acceptingBookings=False,slots=["11:00"]))
+        if path=="/api/synthetic-manage":
+            assert not submitted
+            submitted.append(route.request.post_data_json)
+            return route.fulfill(json=dict(synthetic=True,acceptingBookings=False,revision=2 if scenario=="stale" else 3))
+        return route.abort()
+    page.route("**/*",fixture)
+    for scenario in ("offline","wrong time","other","stale","move","cancel"):
+        submitted=[]
+        page.goto(base+"/manage/?slug=kody-blends")
+        page.fill("#email","buyer@example.test")
+        page.fill("#password","practice")
+        page.click("#login")
+        action="Cancel" if scenario=="cancel" else "Reschedule"
+        page.get_by_text(action+" preview",exact=True).click()
+        page.get_by_text("Confirm "+action.lower()+" test appointment",exact=True).click()
+        if scenario=="stale":
+            expect(page.locator("#preview")).to_contain_text("Change not confirmed")
+        else:
+            expected={"offline":"History unavailable","move":"Test appointment rescheduled",
+                      "cancel":"Test appointment cancelled"}.get(scenario,"Change not confirmed")
+            expect(page.locator("#status")).to_contain_text(expected,timeout=2500)
+        assert len(submitted)==1 and submitted[0]["revision"]==2 and submitted[0]["action"]==action.lower()
+        if scenario=="wrong time":
+            layout(page,width)
+            page.screenshot(path=out/f"history-recovery-{width}.png",full_page=True)
+    page.close()
+
+
 def visit_summary(browser,width,height):
     page=browser.new_page(viewport={"width":width,"height":height})
     page.set_default_timeout(4000)
@@ -2173,6 +2230,7 @@ with sync_playwright() as p:
         storefront(browser, *size)
         subscriber_page(browser, *size)
         booking_checkout(browser, *size)
+        management_recovery(browser,*size)
         visit_summary(browser,*size)
         payment_preference(browser, *size)
         premium_controls(browser, *size)

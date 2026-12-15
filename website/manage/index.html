@@ -53,6 +53,7 @@ if(/^test-[a-f0-9]{32}$/.test($('business').value)){
  summary.onclick=()=>{if(g===generation)showPayment(a,g);};card.append(summary);
 }
 $('history').append(card);}
+return data.appointments;
 }catch{if(g===generation)$('status').textContent='History unavailable — retrying automatically';}finally{if(g===generation&&token)scheduleHistory();}}
 function scheduleHistory(){clearTimeout(poll);if(token&&navigator.onLine&&!document.hidden)poll=setTimeout(()=>{if(!$('preview').hidden||loading){scheduleHistory();return;}load();},5000);}
 async function paymentData(slug,id,g,selection={}){
@@ -175,7 +176,23 @@ function openManagement(a,action,g){
  }
  confirm.onclick=async()=>{if(!current()||busy||confirm.disabled)return;busy=true;confirm.disabled=true;back.disabled=true;if(date){date.disabled=true;time.disabled=true;}
  const body={slug,id:a.id,action:action.toLowerCase(),revision:a.revision,...(date?{date:date.value,start:time.value}:{})};
- try{const r=await fetch('/api/synthetic-manage',{method:'POST',headers:{Authorization:'Bearer '+token,'X-Boustio-Synthetic':'emulator-test','Content-Type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.timeout(10000)});if(!current())return;if(r.status===401){clear('Session expired — start a new test session');return;}if(!r.ok)throw Error();const data=await r.json();if(!current())return;if(data.synthetic!==true||data.acceptingBookings!==false)throw Error();await load();if(token&&generation===g+1)$('status').textContent=action==='Cancel'?'Test appointment cancelled':'Test appointment rescheduled';}catch{if(current()) {msg.textContent='Change not confirmed — refresh history before retrying';back.disabled=false;}}};
+ try{const r=await fetch('/api/synthetic-manage',{method:'POST',redirect:'error',cache:'no-store',headers:{Authorization:'Bearer '+token,'X-Boustio-Synthetic':'emulator-test','Content-Type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.timeout(10000)});if(!current())return;if(r.status===401){clear('Session expired — start a new test session');return;}if(!r.ok)throw Error();const data=await r.json();if(!current())return;
+ if(r.status!==200||data.synthetic!==true||data.acceptingBookings!==false||
+    !Number.isSafeInteger(body.revision)||body.revision<0||
+    !Number.isSafeInteger(data.revision)||data.revision<1||
+    (action==='Cancel'?data.revision<body.revision:data.revision!==body.revision+1))throw Error();
+ const rows=await load();
+ if(!rows||!token||generation!==g+1)return;
+ const matches=rows.filter(row=>row.id===body.id);
+ const updated=matches[0];
+ if(matches.length!==1||updated.revision!==data.revision||
+    (action==='Cancel'?updated.status!=='cancelled':
+      updated.status!=='confirmed'||updated.date!==body.date||updated.start!==body.start)){
+   $('status').textContent='Change not confirmed — refresh history before retrying';
+   return;
+ }
+ $('status').textContent=action==='Cancel'?'Test appointment cancelled':'Test appointment rescheduled';
+ }catch{if(current()) {msg.textContent='Change not confirmed — refresh history before retrying';back.disabled=false;}}};
  panel.append(confirm,back);
 }
 $('signin').onclick=async()=>{if(!local)return;clear('Starting test session');const g=generation;try{const r=await fetch('http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/accounts:signUp?key=demo-key',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({returnSecureToken:true}),signal:AbortSignal.timeout(10000)});if(!r.ok)throw Error();const a=await r.json();if(g!==generation)return;await session(a.idToken,Number(a.expiresIn)||3600,a.refreshToken);}catch{if(g===generation)clear('Session unavailable — retry');}};
