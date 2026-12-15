@@ -1185,3 +1185,9 @@ Use an isolated imported service and owner deposit settings. Discard the approva
 [Android deposit recovery c84e0ba](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/c84e0ba7e5782fc540699d5c0ee214cc71bc7930) awaits [native runtime checks](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49591637708). [Deposit protection](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49590810637) passed 82 backend tests. A local failure showed that an incomplete preview carrying approval metadata could still proceed. Reject partial approval metadata and validate stored import type, group sizes, IDs and signature format consistently on recovery, approval replay, history and undo. Older completed receipts without manifests remain readable without undo.
 
 Eight focused cases and both diary and catalogue recovery fixtures passed locally. Next verify the hosted regression and the Android override audit marker. All seven gates OPEN.
+
+### Check Shop refund attempts against recorded settlement history
+
+[Smart Import manifest checks 0a2dfb3](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/0a2dfb3c8168f188fd819f3de66df91cd9ebb67b) await [hosted verification](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49592220103). A synthetic return was previously counted as reconciled when the supplied attempt list was invalid. For statements carrying attempts, verify each successful amount and timestamp against refund history, validate terminal statuses and reject totals beyond the remaining payment. Keep failed and cancelled attempts out of returned funds. Retain stock evidence and compatibility with older statements lacking the attempt field.
+
+The new regression, 16 local finance cases and 34 isolated payment contracts passed. Next check hosted reconciliation and recovery of partial refunds under retries. All seven launch gates OPEN.

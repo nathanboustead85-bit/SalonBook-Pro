@@ -369,6 +369,26 @@ function productMargins(inPeriod,byOrder){
   });
 }
 
+// Legacy statements may predate attempt tracking. When supplied, each successful
+// attempt must account for exactly one refund and no failed attempt can add cash.
+function refundAttemptsMatch(statement){
+  if(!Object.hasOwn(statement,'refundAttempts'))return true;
+  const {refundAttempts,refundHistory,refundedMinor,paidMinor}=statement;
+  if(!Array.isArray(refundAttempts)||!Array.isArray(refundHistory))return false;
+  const timestamp=n=>Number.isSafeInteger(n)&&n>0&&n<=8640000000000000;
+  let index=0,total=0;
+  for(const attempt of refundAttempts){
+    if(!attempt||!['succeeded','failed','canceled'].includes(attempt.status)||
+       !timestamp(attempt.requestedAt)||!timestamp(attempt.resolvedAt)||attempt.requestedAt>attempt.resolvedAt||
+       !Number.isSafeInteger(attempt.amountMinor)||attempt.amountMinor<=0||attempt.amountMinor>paidMinor-total)return false;
+    if(attempt.status!=='succeeded')continue;
+    const event=refundHistory[index++];
+    if(!event||event.at!==attempt.resolvedAt||event.amountMinor!==attempt.amountMinor)return false;
+    total+=attempt.amountMinor;
+  }
+  return index===refundHistory.length&&total===refundedMinor;
+}
+
 function settlements(orders,snapshots,from,to){
   const cases=[],inPeriod=[],byOrder=new Map();
   const result={details:[],orders:0,matched:0,gross:0,refunds:0,fees:0,net:0,oldest:null};
@@ -394,7 +414,7 @@ function settlements(orders,snapshots,from,to){
        s.paidMinor<=0||s.review!==(s.refundedMinor===0?'paid':s.refundedMinor===s.paidMinor?'refunded':'partially_refunded')||
        ![s.checkedAt,s.paidMinor,s.feeMinor,s.refundedMinor,s.netSettlementMinor].every(Number.isSafeInteger)||
        s.checkedAt<=0||s.feeMinor<0||s.feeMinor>s.paidMinor||s.refundedMinor<0||s.refundedMinor>s.paidMinor||
-       s.netSettlementMinor!==s.paidMinor-s.refundedMinor-s.feeMinor)continue;
+       s.netSettlementMinor!==s.paidMinor-s.refundedMinor-s.feeMinor||!refundAttemptsMatch(s))continue;
     Object.assign(item,{status:s.review,gross:s.paidMinor,refunds:s.refundedMinor,fees:s.feeMinor,net:s.netSettlementMinor});
     result.matched++;
     result.oldest=Math.min(result.oldest??s.checkedAt,s.checkedAt);

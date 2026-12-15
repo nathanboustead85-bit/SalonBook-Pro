@@ -2164,6 +2164,18 @@ test('Shop return history reconciles only matching confirmed refunds and separat
   const result=report();
   assert.equal(result.net,950);
   assert.equal(result.returns.reconciled,1000);
+  const attempt={requestedAt:stamp-500,resolvedAt:stamp,amountMinor:1000,status:'succeeded'};
+  const failed={...attempt,status:'failed',requestedAt:stamp-900,resolvedAt:stamp-750};
+  assert.equal(report({},{refundAttempts:[failed,attempt]}).net,950);
+  for(const refundAttempts of [null,[],[failed],[attempt,attempt],[{...attempt,amountMinor:1}],
+    [{...attempt,status:'pending',resolvedAt:null}],[{...attempt,resolvedAt:stamp+1}],
+    [{...attempt,requestedAt:stamp+1}],[{...attempt,status:'other'}]]){
+    const inconsistent=report({},{refundAttempts});
+    assert.equal(inconsistent.matched,0);
+    assert.equal(inconsistent.net,null);
+    assert.equal(inconsistent.returns.reconciled,0);
+    assert.equal(inconsistent.returns.restocked,1);
+  }
   assert.equal(result.returns.restocked,1);
   assert.equal(result.returns.unresolved,0);
   assert.deepEqual(result.returns.details[0].lines,[{name:'Oil',quantity:1}]);
