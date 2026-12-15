@@ -1,3 +1,4 @@
+const webReceipt=require('./isolated-web-receipt.cjs');
 const {test}=require('node:test'),a=require('node:assert/strict');
 const {initializeApp,deleteApp}=require('firebase-admin/app');
 const {getAuth}=require('firebase-admin/auth');
@@ -37,10 +38,7 @@ test('customer booking transaction to Android calendar over isolated HTTP', {tim
  const selection=JSON.parse(Buffer.concat(chunks));a.equal(selection.slug,'demo-boustio');a.equal(selection.service,'cut');a.equal(selection.staff,'staff');a.equal(selection.date,date);a.equal(selection.start,'10:00');
  const command={...draft,appointmentId:'new-fixture',requestId:selection.key,startTime:selection.start};
  browserReceipt=await send(customer,command);a.deepEqual(await send(customer,command),browserReceipt);
- // The Android adapter uses a stable fixture ID. The web endpoint returns the synthetic booking key.
- a.equal(browserReceipt.appointmentId,command.appointmentId);
- a.match(command.requestId,/^[a-zA-Z0-9-]{1,80}$/);
- return reply({synthetic:true,acceptingBookings:false,id:'synthetic-'+command.requestId});
+ return reply(webReceipt(command,browserReceipt));
  }
  res.writeHead(404);res.end();
  }catch(e){res.writeHead(400);res.end();}

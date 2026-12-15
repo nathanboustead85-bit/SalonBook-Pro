@@ -1,3 +1,4 @@
+const webReceipt=require('./isolated-web-receipt.cjs');
 const {test}=require('node:test'),a=require('node:assert/strict'),http=require('node:http');
 const {initializeApp,deleteApp}=require('firebase-admin/app');
 const {getAuth}=require('firebase-admin/auth');
@@ -33,7 +34,7 @@ test('real Android token reads owner booking calendar',{timeout:600000},async()=
  a.equal(req.headers['x-boustio-synthetic'],'emulator-test');const token=req.headers.authorization.slice(7);a.equal((await auth.verifyIdToken(token,true)).uid,customer.uid);
  const chunks=[];for await(const chunk of req)chunks.push(chunk);const v=JSON.parse(Buffer.concat(chunks));a.equal(v.slug,'demo-boustio');a.equal(v.service,'cut');a.equal(v.staff,'staff');a.equal(v.date,date);a.equal(v.start,'10:00');
  const cmd={businessId:b,actorId:customer.uid,action:'create',appointmentId:'browser-fixture',requestId:v.key,expectedRevision:0,serviceId:'cut',staffId:'staff',date,startTime:v.start};
- receipt=await send(token,cmd);a.deepEqual(await send(token,cmd),receipt);return reply({synthetic:true,acceptingBookings:false,id:receipt.appointmentId});
+ receipt=await send(token,cmd);a.deepEqual(await send(token,cmd),receipt);return reply(webReceipt(cmd,receipt));
  }res.writeHead(404);res.end();
  }catch(e){res.writeHead(400);res.end();}});
  await new Promise((resolve,reject)=>{web.once('error',reject);web.listen(5000,'127.0.0.1',resolve);});
@@ -52,7 +53,10 @@ test('real Android token reads owner booking calendar',{timeout:600000},async()=
  if(reads===3)await send(ownerToken,{businessId:b,actorId:b,action:'cancel',appointmentId:'browser-fixture',requestId:'cancel',expectedRevision:2});
  const rows=await db.runTransaction(async tx=>{const cat=(await tx.get(root.collection('catalogue').doc('current'))).data();a.equal(cat.business.ownerUid,claims.uid);const snap=await tx.get(root.collection('appointments').limit(501));a(snap.size<=500);return snap.docs.map(doc=>{const d=doc.data();a.equal(d.businessId,b);return {id:doc.id,date:d.date,start:time(d.startMinute),end:time(d.endMinute),service:'Cut',staff:'Staff',status:d.status,revision:d.revision};});},{readOnly:true});
  reads++;reply(200,{synthetic:true,acceptingBookings:false,appointments:rows});
- }catch{reply(503,{});}
+ }catch{
+   console.error('Isolated calendar failed at read '+(reads+1));
+   reply(503,{});
+ }
  });
  await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(8765,'127.0.0.1',resolve);});
  await new Promise((resolve,reject)=>{const child=spawn('gradle',['--no-daemon',':staging-android:connectedDebugAndroidTest','-PfirebaseEmulatorInstrumentation','-Pandroid.testInstrumentationRunnerArguments.class=uk.co.boustio.staging.FirebaseEmulatorIdentityTest'],{stdio:'inherit'});child.once('error',reject);child.once('exit',code=>code===0?resolve():reject(Error('Instrumentation failed '+code)));});
