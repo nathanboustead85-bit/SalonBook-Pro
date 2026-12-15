@@ -37,7 +37,10 @@ test('customer booking transaction to Android calendar over isolated HTTP', {tim
  const selection=JSON.parse(Buffer.concat(chunks));a.equal(selection.slug,'demo-boustio');a.equal(selection.service,'cut');a.equal(selection.staff,'staff');a.equal(selection.date,date);a.equal(selection.start,'10:00');
  const command={...draft,appointmentId:'new-fixture',requestId:selection.key,startTime:selection.start};
  browserReceipt=await send(customer,command);a.deepEqual(await send(customer,command),browserReceipt);
- return reply({synthetic:true,acceptingBookings:false,id:browserReceipt.appointmentId});
+ // The Android adapter uses a stable fixture ID. The web endpoint returns the synthetic booking key.
+ a.equal(browserReceipt.appointmentId,command.appointmentId);
+ a.match(command.requestId,/^[a-zA-Z0-9-]{1,80}$/);
+ return reply({synthetic:true,acceptingBookings:false,id:'synthetic-'+command.requestId});
  }
  res.writeHead(404);res.end();
  }catch(e){res.writeHead(400);res.end();}
@@ -72,7 +75,7 @@ test('customer booking transaction to Android calendar over isolated HTTP', {tim
  }catch(e){failure=e;res.writeHead(503);res.end();}
  });
  await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(0,'127.0.0.1',resolve);});
- await new Promise((resolve,reject)=>{const child=spawn('gradle',['--no-daemon',':staging-android:testDebugUnitTest','--tests','*LoopbackGatewayTest','--rerun-tasks'],{env:{...process.env,BOUSTIO_LOOPBACK_PORT:String(server.address().port),BOUSTIO_TRANSACTION_REVISIONS:'1'},stdio:'inherit'});child.once('error',reject);child.once('exit',code=>code===0?resolve():reject(Error('Android transaction test failed '+code)));});
+ await new Promise((resolve,reject)=>{const child=spawn('gradle',['--no-daemon',':staging-android:testDebugUnitTest','--tests','*LoopbackGatewayTest','--rerun-tasks'],{env:{...process.env,BOUSTIO_LOOPBACK_PORT:String(server.address().port),BOUSTIO_TRANSACTION_REVISIONS:'1'},stdio:'inherit'});child.once('error',reject);child.once('exit',code=>code===0?resolve():reject(failure||Error('Android transaction test failed '+code)));});
  if(failure)throw failure;
  a.equal(refresh,5);a.equal((await root.collection('appointments').get()).size,2);a.equal((await root.collection('bookingRequests').get()).size,4);
  }finally{if(browser)await browser.close();for(const s of [server,bridge,web])if(s)await new Promise(resolve=>s.close(resolve));await deleteApp(app);}
