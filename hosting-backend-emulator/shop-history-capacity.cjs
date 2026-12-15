@@ -241,8 +241,28 @@ async function measure(db,auth){
   assert.equal(legacy.body.history.length,51);
   assert.ok(legacy.body.history.every(item=>!Object.hasOwn(item.returnCase,'actor')&&
     !Object.hasOwn(item.lines[0],'cost')&&!Object.hasOwn(item.returnCase.selected[0],'cost')));
+  // A purchase committed after page one must not displace an older order on page two.
+  const before=(await historyPage(shops[0],reader,null)).body;
+  const previous=await historyPage(shops[0],reader,before.nextCursor);
+  const lateId=digest(run+'-newer');
+  const purchase=db.batch();
+  purchase.create(shops[0].ref.collection('practiceOrders').doc(lateId),{
+    customer:reader.uid,status:'pending',total:700,createdAt:now+1,
+    lines:[{name:'New sample',quantity:1,price:700}]
+  });
+  await purchase.commit();
+  const resumed=await historyPage(shops[0],reader,before.nextCursor);
+  assert.deepEqual(resumed,previous);
+  const last=(await historyPage(shops[0],reader,resumed.body.nextCursor)).body;
+  assert.equal(last.nextCursor,null);
+  const original=[...before.history,...resumed.body.history,...last.history].map(o=>o.id);
+  assert.deepEqual(original.sort(),ids);
+  const refreshed=(await historyPage(shops[0],reader,null)).body;
+  assert.equal(refreshed.history.length,25);
+  assert.equal(refreshed.history[0].id,lateId);
+  assert.deepEqual(refreshed.history.slice(1),before.history.slice(0,-1));
   const routes=auth?await measureRoutes(auth,shoppers):undefined;
-  return {pagedOrders:seen.length,routes,stores,crossShopChecks:stores,...first,repeats};
+  return {pagedOrders:seen.length,stableAfterInsert:true,routes,stores,crossShopChecks:stores,...first,repeats};
 }
 module.exports={measure};
 
