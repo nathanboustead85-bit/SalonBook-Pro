@@ -1013,3 +1013,9 @@ Discard successful preview, approval and undo response bodies. Recover the previ
 Add a separate wave of 100 simultaneous client requests from five distinct synthetic accounts per store. Validate each response and measure aggregate latency before rechecking post-load isolation. Keep the existing 1,000 authenticated shopper exercise in groups of 20 and the direct handler burst. Local fixture checks rejected duplicate users, missing tenants, mismatched receipts and private fields. Await emulator timings. This does not establish production capacity or 1,000 simultaneous authenticated users.
 
 [Android import recovery 11bbbf8](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/11bbbf86a2caf5c1566171a1f407fdc6aaad4cff) is under [native verification](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49576529837/job/152656008030). Next check that job and measure request concurrency. All seven gates OPEN.
+
+### Premium invoice recovery reporting
+
+The isolated owner Billing report counts pending, failed, paid and recovered invoices from the existing ledger. Failed totals count each invoice once regardless of retries. Recovered amounts are a subset of paid revenue. No customer payment totals or staff reports receive this breakdown. All 33 local contracts passed including restart, replay and tenant separation. No external provider calls.
+
+[Concurrent history test 00e358d](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/00e358dd3142307f0ebcdffdc71fb9143cca8c17) is under [emulator verification](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49576913192/job/152657352388). The preceding nine batched runs of 1,000 authenticated reads in groups of 20 had median elapsed time 5.569 seconds against 7.634 seconds in four earlier runs. This comparison describes isolated runs only. Next collect the separate surge timings and check interrupted import receipts. All seven gates remain OPEN.

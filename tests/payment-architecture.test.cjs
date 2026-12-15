@@ -217,6 +217,7 @@ test('Restart recovers signed events, a pending partial refund and separate Bill
   assert.equal(deliver(recovered,event),'duplicate');
   assert.equal(recovered.report(owner,'connect').netBeforeFeesMinor,1999);
   assert.equal(recovered.report(owner,'billing').paidMinor,0);
+  assert.equal(recovered.report(owner,'billing').collections.failedMinor,0);
   assert.equal(recovered.report(owner,'connect').history.filter(x=>x.status==='refund_requested').length,1);
 });
 
@@ -575,12 +576,15 @@ test('Billing recovery survives reopening and a stale worker retry without dupli
   const recovered=open();
   assert.deepEqual(recovered.billing(owner,'subscribe'),initial);
   assert.equal(recovered.report(owner,'billing').paidMinor,0);
+  assert.equal(recovered.report(owner,'billing').collections.failedMinor,2499);
   assert.equal(deliver(recovered,'success',3,true),'paid');
   assert.equal(deliver(worker,'success',3,true),'duplicate');
   assert.throws(()=>deliver(first,'failure3',3));
   assert.throws(()=>deliver(worker,'success',4,true));
   const final=open();
-  const {history,paidMinor}=final.report(owner,'billing');
+  const {history,paidMinor,collections}=final.report(owner,'billing');
+  assert.equal(collections.recoveredMinor,2499);
+  assert.equal(collections.failedMinor,0);
   assert.equal(paidMinor,2499);
   assert.deepEqual(history.filter(entry=>entry.id===invoice.id&&entry.attemptCount)
     .map(entry=>[entry.status,entry.attemptCount]),[['failed',1],['failed',2],['paid',3]]);
@@ -1039,4 +1043,29 @@ test('A mismatched early payment stays visible after binding and prevents a seco
   assert.ok(worker.prepareShop(staff,independent));
   assert.equal(worker.reconcileShop(owner,independent).review,'pending');
   assert.equal(worker.report(owner,'billing').paidMinor,0);
+});
+
+test('Premium recovery counts invoices once and separates outstanding amounts from recovered revenue',()=>{
+  const {app,send}=fixture();
+  app.billing(owner,'subscribe');
+  for(const id of ['a','b','c','d'])app.prepare(owner,{...snapshot,id,kind:'invoice'});
+  const post=(id,event,paid=false)=>send('billing',{id:event,type:paid?'invoice.paid':'invoice.payment_failed',
+    data:{object:{id,customer:'cus_A',currency:'gbp',amount_due:2499,paid,amount_paid:paid?2499:0}}});
+  const read=()=>app.report(owner,'billing');
+  assert.equal(post('a','a_failed'),'failed');
+  assert.equal(post('a','a_retry'),'failed');
+  assert.equal(post('a','a_retry'),'duplicate');
+  assert.equal(post('b','b_failed'),'failed');
+  assert.equal(post('c','c_paid',true),'paid');
+  assert.deepEqual(read().collections,{pendingInvoices:1,failedInvoices:2,failedMinor:4998,
+    recoveredInvoices:0,recoveredMinor:0,paidInvoices:1});
+  assert.equal(read().paidMinor,2499);
+  assert.equal(post('a','a_paid',true),'paid');
+  assert.equal(post('a','a_paid',true),'duplicate');
+  assert.deepEqual(read().collections,{pendingInvoices:1,failedInvoices:1,failedMinor:2499,
+    recoveredInvoices:1,recoveredMinor:2499,paidInvoices:2});
+  assert.equal(read().paidMinor,4998);
+  assert.equal(app.report(owner,'connect').collections,undefined);
+  assert.throws(()=>app.report({...staff,grants:['PAYMENTS_READ']},'billing'));
+  assert.throws(()=>app.report({...owner,businessId:'other'},'billing'));
 });
