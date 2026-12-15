@@ -29,4 +29,64 @@ class EmployeeReadPreviewTest {
             reader.refresh(route,{shown=null},{shown=it});assertNull(shown)
         }
     }
+
+    @Test fun aLateResponseOrFailureCannotReplaceANewerRead() {
+        for (route in listOf("calendar","customers")) for (fail in listOf(false,true)) {
+            var shown: JSONObject? = null
+            var latest = false
+            lateinit var reader: EmployeeReadPreview
+            fun refresh() = reader.refresh(route,{ shown=null },{ shown=it })
+            reader = EmployeeReadPreview({ "kody-blends" to "test" },{ true }) { _,slug,_ ->
+                val old = !latest
+                if (old) {
+                    latest = true
+                    refresh()
+                    if (fail) error("Interrupted")
+                }
+                JSONObject().put("slug",slug).put("previewOnly",true).put("acceptingBookings",false)
+                    .put(if (route=="calendar") "appointments" else "customers",org.json.JSONArray())
+                    .put("old",old)
+            }
+            refresh()
+            assertEquals(false,shown?.get("old"))
+        }
+    }
+
+    @Test fun noStaleOwnerPreferenceAfterSwitchOfflineOrFailure() {
+        var session: Pair<String,String>? = "a" to "first"
+        var online = true
+        var shown: String? = "stale"
+        var mode = "switch"
+        var reads = 0
+        val preview = OwnerPreferencePreview({session},{online}) { token ->
+            reads++
+            when (mode) {
+                "switch" -> session = "b" to "second"
+                "offline" -> online = false
+                "lost" -> session = null
+                "failed" -> error("Unavailable")
+            }
+            if (token == "first") "stripe" else "cash"
+        }
+        fun refresh() = preview.refresh({shown=null},{shown=it})
+        refresh()
+        assertNull(shown)
+        mode = "normal"
+        refresh()
+        assertEquals("cash",shown)
+        mode = "failed"
+        refresh()
+        assertNull(shown)
+        mode = "offline"
+        refresh()
+        assertNull(shown)
+        refresh()
+        assertEquals(4,reads)
+        online = true
+        mode = "lost"
+        refresh()
+        refresh()
+        assertNull(shown)
+        assertEquals(5,reads)
+    }
 }

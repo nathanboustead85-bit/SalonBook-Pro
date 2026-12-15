@@ -78,6 +78,18 @@ class SharedBookingRuntimeTest {
         assertEquals(201,web("business-setup",JSONObject().put("name","Other Studio"),other).first)
         assertEquals("later",http.paymentPreference(other))
         assertEquals("square",http.paymentPreference(salon))
+        var ownerSession: Pair<String,String>? = "salon" to salon
+        val choices = OwnerPreferencePreview({ownerSession},{true},http::paymentPreference)
+        var shownChoice: String? = null
+        fun refreshChoice() = choices.refresh({shownChoice=null},{shownChoice=it})
+        refreshChoice()
+        assertEquals("square",shownChoice)
+        ownerSession = "other" to other
+        refreshChoice()
+        assertEquals("later",shownChoice)
+        ownerSession = null
+        refreshChoice()
+        assertNull(shownChoice)
         val first=web("synthetic-booking",payload("09:00","native-membership"))
         assertEquals(201,first.first)
         assertTrue(http.calendar(slug,date,business).getJSONArray("appointments").toString().contains(first.second.getString("id")))

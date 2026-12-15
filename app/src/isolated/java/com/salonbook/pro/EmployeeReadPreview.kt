@@ -8,20 +8,57 @@ internal class EmployeeReadPreview(
     private val online: () -> Boolean,
     private val read: (String,String,String) -> JSONObject
 ) {
+    private val calendar = SessionRead<JSONObject>(session,online)
+    private val customers = SessionRead<JSONObject>(session,online)
+
     fun refresh(route: String, clear: () -> Unit, render: (JSONObject) -> Unit) {
-        clear()
-        require(route in setOf("calendar","customers"))
-        val before = session() ?: return
-        if (!online()) return
-        try {
-            val data = read(route,before.first,before.second)
-            if (session() != before || !online()) return
-            check(data.getString("slug")==before.first)
+        val current = when (route) {
+            "calendar" -> calendar
+            "customers" -> customers
+            else -> { clear(); throw IllegalArgumentException("Unknown route") }
+        }
+        current.refresh(clear,render) { (slug,token) ->
+            val data = read(route,slug,token)
+            check(data.getString("slug")==slug)
             check(data.get("previewOnly")==true && data.get("acceptingBookings")==false)
             data.getJSONArray(if(route=="calendar") "appointments" else "customers")
-            render(data)
-        } catch (e: Exception) {
-            clear()
+            data
         }
     }
+}
+
+// One instance per view. Never hold the lock during a network read.
+internal class SessionRead<T : Any>(
+    private val session: () -> Pair<String,String>?,
+    private val online: () -> Boolean
+) {
+    private var latest: Any? = null
+
+    fun refresh(clear: () -> Unit, render: (T) -> Unit, load: (Pair<String,String>) -> T?) {
+        val request = Any()
+        val before = synchronized(this) {
+            latest = request
+            clear()
+            session()
+        } ?: return
+        if (!online()) return
+        try {
+            val value = load(before) ?: return
+            synchronized(this) {
+                if (latest === request && session() == before && online()) render(value)
+            }
+        } catch (e: Exception) {
+            synchronized(this) { if (latest === request) clear() }
+        }
+    }
+}
+
+internal class OwnerPreferencePreview(
+    session: () -> Pair<String,String>?,
+    online: () -> Boolean,
+    private val read: (String) -> String?
+) {
+    private val current = SessionRead<String>(session,online)
+    fun refresh(clear: () -> Unit, render: (String) -> Unit) =
+        current.refresh(clear,render) { (_,token) -> read(token) }
 }
