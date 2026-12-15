@@ -3041,3 +3041,24 @@ test('dispatch clock pairs overlapping requests and rejects missing or ambiguous
     })),/Expected one HTTP dispatch/);
   }
 });
+
+test('Refund approval and queue must follow the original request even when both audit copies agree',async()=>{
+  const {approvedAmount,ReturnEvidenceError}=require('./return-evidence.cjs');
+  const read=(requestedAt,reviewedAt,queuedAt)=>{
+    const returnCase={kind:'return',status:'approved',requestedAt,reviewedAt,queuedAt};
+    const doc={data:()=>({customer:'buyer',lines:[{price:500,quantity:2}],total:1000,returnCase}),
+      ref:{collection:()=>({doc:id=>id})}};
+    const audit={
+      request:{actor:'buyer',at:requestedAt,kind:'return',status:'requested'},
+      decision:{actor:'owner',at:reviewedAt,kind:'return',status:'approved'},
+      queueRefund:{actor:'owner',at:queuedAt,amount:1000,action:'queueRefund'}
+    };
+    return approvedAmount({getAll:(...ids)=>ids.map(id=>({data:()=>audit[id]}))},doc,'owner');
+  };
+  assert.equal(await read(1,2,3),1000);
+  assert.equal(await read(2,2,2),1000);
+  const invalid=8640000000000001;
+  for(const times of [[3,2,4],[1,3,2],[1,2,invalid],[1,invalid,invalid],[invalid,invalid,invalid]]){
+    await assert.rejects(read(...times),ReturnEvidenceError);
+  }
+});

@@ -1369,3 +1369,9 @@ A saved partial return with a substituted amount was accepted in customer histor
 [Partial return checks](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/64802adecc381466870c1ae1c1c80b1f184cbf2e) · [Return workflow](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49613137290) · [Basket backend passed](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49612354736)
 
 Nine local negative cases initially accepted inconsistent outcome evidence. On replay check the existing outcome against its owner, amount, request key, timestamp and unique terminal simulation event. Repeat the check inside the settlement transaction and reject mismatches before any writes. Local results were 10 outcome cases, 13 request and retry evidence cases and 35 payment architecture cases passed. The hosted regression corrupts then restores only a synthetic audit fixture and checks that the settlement is unchanged. Next verify hosted outcomes and inspect the chronological integrity of the original approval and queue. All seven gates OPEN.
+
+### Refund request, decision and queue chronology
+
+[Outcome replay](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/2b50bf97d0a28cff85bd2067c34205b7d94e585b) · [Worker workflow](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49613798782) · [Receipt backend passed](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49612754981)
+
+Four synthetic cases previously accepted reversed or unrepresentable evidence timestamps when the order and audit agreed. Require request ≤ approval ≤ queue within the supported epoch range, allowing equal milliseconds. The new regression and 18 worker, 10 outcome replay and 35 payment tests passed locally. No provider contact. Next check the previous attempt and retry request timing and hosted results. All seven gates OPEN.
