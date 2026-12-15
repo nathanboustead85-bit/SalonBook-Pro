@@ -863,3 +863,60 @@ test('Appointment recovery distinguishes an unbound delivery from a confirmed fa
   assert.equal(deliver(worker,appointmentEvent('deposit',deposit.reference,1500)),'paid');
   assert.equal(app.reconcileAppointment(owner,visit).outstandingMinor,5000);
 });
+
+test('Separate refund workers share one reservation across retries and competing operations',{timeout:30000},async t=>{
+  const {Worker}=require('node:worker_threads');
+  const {once}=require('node:events');
+  const {file,open,config,storage,deliver}=diskFixture(t);
+  const app=open(true);
+  const order={id:'5'.repeat(64),businessId:'A',status:'pending',total:2499,
+    lines:[{id:'care',price:2499,quantity:1}]};
+  app.prepareShop(owner,order);
+  const {source}=app.reconcileShop(owner,order);
+  app.bind(owner,source,'pi_shop');
+  deliver(app,appointmentEvent('shop',source,2499));
+  const {clock,...options}=config;
+  const workers=['first','second','first','second'].map(operation=>new Worker(`
+    const {workerData:data,parentPort}=require('node:worker_threads');
+    const {persistentSimulation}=require(data.module);
+    const config={...data.options,clock:()=>1800000000000};
+    for(const field of ['billingSecret','connectSecret'])config[field]=Buffer.from(config[field]);
+    const api=persistentSimulation(config,data.file,Buffer.from(data.storage));
+    parentPort.once('message',()=>{
+      try{
+        const request=api.refund(data.actor,data.source,data.operation,1500);
+        parentPort.postMessage({operation:data.operation,key:request.idempotencyKey});
+      }catch(error){
+        if(error.message!=='Rejected simulation')throw error;
+        parentPort.postMessage(null);
+      }finally{api.close();}
+    });
+    parentPort.postMessage('ready');
+  `,{eval:true,workerData:{file,options,storage,actor:owner,operation,source,
+    module:require.resolve('../commercial/stripe-simulation.cjs')}}));
+  try{
+    await Promise.all(workers.map(async worker=>assert.deepEqual(await once(worker,'message'),['ready'])));
+    const replies=workers.map(async worker=>{
+      const [[response],[code]]=await Promise.all([once(worker,'message'),once(worker,'exit')]);
+      assert.equal(code,0);
+      return response;
+    });
+    for(const worker of workers)worker.postMessage('start');
+    const accepted=(await Promise.all(replies)).filter(Boolean);
+    assert.equal(accepted.length,2);
+    assert.deepEqual(accepted[0],accepted[1]);
+    const reader=open(),winner=accepted[0];
+    const request=reader.refund(owner,source,winner.operation,1500);
+    assert.equal(request.idempotencyKey,winner.key);
+    assert.equal(reader.report(owner,'connect').pendingRefundMinor,1500);
+    assert.equal(reader.reconcileShop(owner,order).refundAttempts.length,1);
+    const event={id:'evt_workers',type:'refund.updated',data:{object:{id:'re_workers',currency:'gbp',
+      payment_intent:'pi_shop',metadata:request.metadata,amount:1500,status:'succeeded'}}};
+    assert.equal(deliver(app,event),'partially_refunded');
+    assert.equal(deliver(reader,event),'duplicate');
+    const report=open().report(owner,'connect');
+    assert.equal(report.pendingRefundMinor,0);
+    assert.equal(report.refundableMinor,999);
+    assert.equal(report.refundedMinor,1500);
+  }finally{await Promise.all(workers.map(worker=>worker.terminate()));}
+});
