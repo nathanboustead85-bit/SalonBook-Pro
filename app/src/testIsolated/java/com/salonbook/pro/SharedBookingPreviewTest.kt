@@ -24,4 +24,26 @@ class SharedBookingPreviewTest {
         val client=SharedBookingPreview({"demo-boustio" to "test"},{true}) { _,_,_ -> fail("Cross-business transport invoked"); 500 to "" }
         assertThrows(IllegalArgumentException::class.java){client.submit("business-manage",body())}
     }
+
+    @Test fun rejectsUnrelatedOrMissingBookingReceipts() {
+        val payload = body().put("key","fixture-1")
+        for (id in listOf(null, "synthetic-other", "invalid", 42)) {
+            val client = SharedBookingPreview({"kody-blends" to "test"},{true}) { _,_,_ ->
+                200 to JSONObject().put("synthetic",true).put("acceptingBookings",false)
+                    .put("id",id).toString()
+            }
+            assertThrows(IllegalStateException::class.java){client.submit("business-booking",payload)}
+        }
+    }
+
+    @Test fun refusesCancelledReplayAndAcceptsOnlyMatchingRetry() {
+        val payload = body().put("key","fixture-1")
+        var status = 410
+        val client = SharedBookingPreview({"kody-blends" to "test"},{true}) { _,_,_ ->
+            status to """{"synthetic":true,"acceptingBookings":false,"id":"synthetic-fixture-1"}"""
+        }
+        assertThrows(IllegalStateException::class.java){client.submit("business-booking",payload)}
+        status = 200
+        assertEquals("synthetic-fixture-1",client.submit("business-booking",payload).getString("id"))
+    }
 }

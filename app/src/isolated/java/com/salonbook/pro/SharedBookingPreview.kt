@@ -13,11 +13,25 @@ internal class SharedBookingPreview(
         val before = session() ?: error("Test session required")
         require(body.getString("slug") == before.first)
         check(online()) { "Offline; no change submitted" }
+        val bookingKey = if (route == "business-booking" && body.has("key")) {
+            val key = body.opt("key")
+            require(key is String && key.matches(Regex("[a-zA-Z0-9-]{1,80}")))
+            key
+        } else null
         val (status, raw) = transport(route, before.second, body.toString())
         check(session() == before && online()) { "Session or connection changed; reconcile before retrying" }
         check(status == 200 || status == 201) { "Change not confirmed; refresh calendar" }
         val receipt = JSONObject(raw)
         check(receipt.get("synthetic") == true && receipt.get("acceptingBookings") == false)
+        if (route == "business-booking") {
+            val id = receipt.opt("id")
+            check(id is String && id.matches(Regex("synthetic-[a-zA-Z0-9-]{1,80}"))) {
+                "Missing booking receipt. Refresh the calendar."
+            }
+            check(bookingKey == null || id == "synthetic-" + bookingKey) {
+                "Unexpected booking receipt. Refresh the calendar."
+            }
+        }
         return receipt
     }
 }
