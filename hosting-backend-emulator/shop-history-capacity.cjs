@@ -112,7 +112,7 @@ async function mixedTraffic(sessions,history){
 // One emulator password identity per shopper. No tokens, URLs or response bodies in test output.
 // Client-side concurrency is distinct from server worker capacity.
 async function historySurge(sessions,history,samples=[]){
-  assert.equal(sessions.length,100);
+  assert.ok([100,200,500,users].includes(sessions.length));
   for(const field of ['uid','idToken','id']){
     assert.ok(sessions.every(s=>typeof s[field]==='string'&&s[field].length>0));
     assert.equal(new Set(sessions.map(s=>s[field])).size,sessions.length);
@@ -120,7 +120,7 @@ async function historySurge(sessions,history,samples=[]){
   const shops=new Map();
   for(const {slug} of sessions)shops.set(slug,(shops.get(slug)||0)+1);
   assert.equal(shops.size,stores);
-  assert.ok([...shops.values()].every(n=>n===5));
+  assert.ok([...shops.values()].every(n=>n===sessions.length/stores));
   let active=0,clientPeak=0,requests=0;
   const start=performance.now();
   const results=await Promise.allSettled(sessions.map(async({slug,idToken,id,total})=>{
@@ -139,7 +139,13 @@ async function historySurge(sessions,history,samples=[]){
   const elapsedMs=Math.round(performance.now()-start);
   assert.equal(active,0);
   // Report aggregate failures only. Never print credentials or raw receipts.
-  assert.equal(results.filter(r=>r.status!=='fulfilled').length,0,'History surge failures');
+  const failed=results.filter(r=>r.status!=='fulfilled');
+  if(failed.length){
+    const timeouts=failed.filter(r=>r.reason?.name==='TimeoutError').length;
+    const error=new Error('History surge failures');
+    error.code='HISTORY_READS_'+sessions.length+'_FAILED_'+failed.length+'_TIMEOUTS_'+timeouts;
+    throw error;
+  }
   const times=results.map(r=>r.value).sort((a,b)=>a-b);
   samples.push(...times);
   return {sessions:sessions.length,businesses:shops.size,clientPeak,requests,elapsedMs,...latencySummary(times)};
@@ -161,6 +167,15 @@ async function sustainedHistory(sessions,history){
   // Compute percentiles over all individual requests, never over wave percentiles.
   return {sessions:users,clientPeak:Math.max(...waves.map(w=>w.clientPeak)),elapsedMs,waves,
     ...latencySummary(samples.sort((a,b)=>a-b))};
+}
+async function historyRamp(sessions,history){
+  assert.equal(sessions.length,users);
+  const steps=[];
+  // Only issue the next group once every response passed ownership and amount checks.
+  for(const size of [200,500,users]){
+    steps.push(await historySurge(sessions.slice(0,size),history));
+  }
+  return {steps};
 }
 async function measureRoutes(auth,shoppers){
   localOnly();
@@ -267,6 +282,9 @@ async function measureRoutes(auth,shoppers){
   const sustained=await sustainedHistory(all,history);
   sustained.requests=requests-beforeSurge;
   const surge=sustained.waves[0];
+  const beforeRamp=requests;
+  const ramp=await historyRamp(all,history);
+  ramp.requests=requests-beforeRamp;
   // Reuse one late session per shop without another sign-in. Check its own
   // receipt, then verify that switching storefronts reveals no order history.
   const tail=all.slice(-stores),postStart=performance.now(),priorRequests=requests;
@@ -305,7 +323,7 @@ async function measureRoutes(auth,shoppers){
     missing++;
   }));
   const singleShop={sessions:crowd.length,requests:requests-baseline,missing,elapsedMs:Math.round(performance.now()-singleStart)};
-  return {sessions:sessions.length,elapsedMs,crossShopChecks:sessions.length,mixed,recovery,authenticated,surge,sustained,afterLoad,singleShop};
+  return {sessions:sessions.length,elapsedMs,crossShopChecks:sessions.length,mixed,recovery,authenticated,surge,sustained,ramp,afterLoad,singleShop};
 }
 // Replay existing synthetic orders only. A retry must never reserve stock or write another order.
 async function recoveryTraffic(db,shoppers,shops){
@@ -538,7 +556,7 @@ async function measure(db,auth){
   const routes=auth?await measureRoutes(auth,shoppers):undefined;
   return {pagedOrders:seen.length,stableAfterInsert:true,recovery,burst,afterBurst,routes,stores,crossShopChecks:stores,...first,repeats};
 }
-module.exports={measure,shopTimings,historySurge,sustainedHistory};
+module.exports={measure,shopTimings,historySurge,sustainedHistory,historyRamp};
 
 if(require.main===module){
   localOnly();

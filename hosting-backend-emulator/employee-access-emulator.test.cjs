@@ -2329,6 +2329,16 @@ test('isolated history reads for 1000 synthetic shoppers across 20 businesses',a
   assert.equal(surge.clientPeak,100);
   assert.ok(surge.elapsedMs>0&&surge.p50Ms>=0&&surge.p50Ms<=surge.p95Ms&&
     surge.p95Ms<=surge.p99Ms&&surge.p99Ms<=surge.maxMs&&Number.isFinite(surge.maxMs));
+  const ramp=metrics.routes.ramp;
+  assert.equal(ramp.requests,1700);
+  assert.deepEqual(ramp.steps.map(s=>s.sessions),[200,500,1000]);
+  for(const step of ramp.steps){
+    assert.equal(step.sessions,step.clientPeak);
+    assert.equal(step.sessions,step.requests);
+    assert.equal(step.businesses,20);
+    assert.ok(step.elapsedMs>0&&step.p50Ms>=0&&step.p50Ms<=step.p95Ms&&
+      step.p95Ms<=step.p99Ms&&step.p99Ms<=step.maxMs&&Number.isFinite(step.maxMs));
+  }
   const sustained=metrics.routes.sustained;
   assert.equal(sustained.sessions,1000);
   assert.equal(sustained.requests,1000);
@@ -2588,4 +2598,33 @@ test('sustained Shop traffic uses 1000 distinct sessions and stops after an inco
   }),/History surge failures/);
   assert.equal(active,0);
   assert.equal(calls.size,200);
+});
+
+test('authenticated history ramp stops at the first failed step and drains in-flight reads',async()=>{
+  const {historyRamp}=require('./shop-history-capacity.cjs');
+  const sessions=Array.from({length:1000},(_,i)=>({uid:'user-'+i,idToken:'private-'+i,id:'row-'+i,
+    slug:'tenant-'+i%20,total:2000+i}));
+  let calls=0,active=0,peak=0;
+  async function read(token,slug){
+    calls++;
+    peak=Math.max(peak,++active);
+    await new Promise(resolve=>setImmediate(resolve));
+    active--;
+    const {id,total}=sessions[Number(token.slice(8))];
+    return {slug,history:[{id,total,status:'pending'}]};
+  }
+  const ramp=await historyRamp(sessions,read);
+  assert.deepEqual(ramp.steps.map(s=>s.clientPeak),[200,500,1000]);
+  assert.equal(calls,1700);
+  assert.equal(peak,1000);
+  assert.doesNotMatch(JSON.stringify(ramp),/private-|user-|row-|tenant-/);
+  calls=peak=0;
+  await assert.rejects(historyRamp(sessions,async(token,slug)=>{
+    const result=await read(token,slug);
+    if(token==='private-270')throw Error('private-270');
+    return result;
+  }),error=>error.message.includes('History surge failures')&&!error.message.includes('private-270'));
+  assert.equal(peak,500);
+  assert.equal(calls,700);
+  assert.equal(active,0);
 });
