@@ -2273,6 +2273,13 @@ test('Shop return history reconciles only matching confirmed refunds and separat
   const attempt={requestedAt:stamp-500,resolvedAt:stamp,amountMinor:1000,status:'succeeded'};
   const failed={...attempt,status:'failed',requestedAt:stamp-900,resolvedAt:stamp-750};
   assert.equal(report({},{refundAttempts:[failed,attempt]}).net,950);
+  for(const checkedAt of [0,1.5,8640000000000001,Number.MAX_SAFE_INTEGER]){
+    const invalid=report({},{checkedAt});
+    assert.equal(invalid.matched,0);
+    assert.equal(invalid.net,null);
+    assert.equal(invalid.oldest,null);
+    assert.equal(invalid.details[0].status,'invalid');
+  }
   for(const refundAttempts of [null,[],[failed],[attempt,attempt],[{...attempt,amountMinor:1}],
     [{...attempt,status:'pending',resolvedAt:null}],[{...attempt,resolvedAt:stamp+1}],
     [{...attempt,requestedAt:stamp+1}],[{...attempt,status:'other'}]]){
@@ -2331,6 +2338,12 @@ test('Appointment reviews exclude changed bookings and separate tips, refunds an
     refunds:500,tips:200,outstanding:0,review:true};
   const read=(patch={},v=visit)=>appointmentPayments([v],new Map([['a',{...r,...patch}]]),'2026-12-02','2026-12-02');
   assert.equal(read().tips,200);
+  for(const checkedAt of [0,1.5,8640000000000001,Number.MAX_SAFE_INTEGER]){
+    const invalid=read({checkedAt});
+    assert.equal(invalid.matched,0);
+    assert.equal(invalid.oldest,null);
+    assert.equal(invalid.exceptions[0].reason,'invalid');
+  }
   const event=(kind,amountMinor)=>({kind,amountMinor,at:1000});
   const history=[event('deposit',1500),event('balance',5000),event('balance',-500),event('tip',300),event('tip',-100)];
   assert.equal(read({transactions:history}).matched,1);

@@ -1,4 +1,5 @@
 'use strict';
+const timestamp=n=>Number.isSafeInteger(n)&&n>0&&n<=8640000000000000;
 const uk=new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/London',year:'numeric',month:'2-digit',day:'2-digit'});
 // Round only after forming the exact ratio of pennies or record counts.
 // Halfway values round away from zero, including negative changes.
@@ -279,7 +280,6 @@ module.exports={validRange,report,date,customerInsights};
 // Never add these amounts to sales or subtract them from settlement net again.
 function returnActivity(cases,byOrder){
   const report={requested:0,reconciled:0,restocked:0,unresolved:0,details:[]};
-  const timestamp=n=>Number.isSafeInteger(n)&&n>0&&n<=8640000000000000;
   for(const {order,item,statement} of cases){
     const c=order.returnCase;
     const row={ref:item.ref,day:item.day,status:'inconsistent'};
@@ -375,7 +375,6 @@ function refundAttemptsMatch(statement,allowPending=false){
   if(!Object.hasOwn(statement,'refundAttempts'))return true;
   const {refundAttempts,refundHistory,refundedMinor,paidMinor}=statement;
   if(!Array.isArray(refundAttempts)||!Array.isArray(refundHistory))return false;
-  const timestamp=n=>Number.isSafeInteger(n)&&n>0&&n<=8640000000000000;
   let index=0,total=0;
   for(const [position,attempt] of refundAttempts.entries()){
     if(!attempt||!timestamp(attempt.requestedAt)||
@@ -417,8 +416,8 @@ function settlements(orders,snapshots,from,to){
     }
     if(s.paidMinor!==order.total||
        s.paidMinor<=0||s.review!==(s.refundedMinor===0?'paid':s.refundedMinor===s.paidMinor?'refunded':'partially_refunded')||
-       ![s.checkedAt,s.paidMinor,s.feeMinor,s.refundedMinor,s.netSettlementMinor].every(Number.isSafeInteger)||
-       s.checkedAt<=0||s.feeMinor<0||s.feeMinor>s.paidMinor||s.refundedMinor<0||s.refundedMinor>s.paidMinor||
+       ![s.paidMinor,s.feeMinor,s.refundedMinor,s.netSettlementMinor].every(Number.isSafeInteger)||
+       !timestamp(s.checkedAt)||s.feeMinor<0||s.feeMinor>s.paidMinor||s.refundedMinor<0||s.refundedMinor>s.paidMinor||
        s.netSettlementMinor!==s.paidMinor-s.refundedMinor-s.feeMinor||!refundAttemptsMatch(s))continue;
     Object.assign(item,{status:s.review,gross:s.paidMinor,refunds:s.refundedMinor,fees:s.feeMinor,net:s.netSettlementMinor});
     result.matched++;
@@ -468,7 +467,7 @@ function appointmentPayments(visits,reviews,from,to){
     if(r.simulation!==true||r.source!==visit.source||!r.version){exclude('invalid');continue;}
     if(!visit.version.isEqual(r.version)){exclude('stale');continue;}
     if(
-       !Number.isSafeInteger(r.checkedAt)||r.checkedAt<=0||typeof r.review!=='boolean'||
+       !timestamp(r.checkedAt)||typeof r.review!=='boolean'||
        ![...keys,'total'].every(k=>Number.isSafeInteger(r[k])&&r[k]>=0&&r[k]<=99999999)){exclude('invalid');continue;}
     const paid=r.deposit+r.balance;
     if(!historyMatches(r)||!r.total||paid>r.total||r.refunds>paid||r.outstanding!==(visit.status==='cancelled'?0:r.total-paid)){exclude('invalid');continue;}
@@ -510,7 +509,7 @@ function historyMatches(r){
   const refunded={deposit:0,balance:0,tip:0};
   for(const t of r.transactions){
     if(!t||!['deposit','balance','tip'].includes(t.kind)||!Number.isSafeInteger(t.amountMinor)||
-       !t.amountMinor||!Number.isSafeInteger(t.at)||t.at<=0||t.at>8640000000000000)return false;
+       !t.amountMinor||!timestamp(t.at))return false;
     const {kind,amountMinor}=t;
     if(amountMinor>0){
       if(paid[kind])return false;
