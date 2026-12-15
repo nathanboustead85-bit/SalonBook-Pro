@@ -226,7 +226,30 @@ async function measureRoutes(auth,shoppers){
     assert.deepEqual(foreign.history,[]);
   }));
   const afterLoad={sessions:tail.length,requests:requests-priorRequests,elapsedMs:Math.round(performance.now()-postStart)};
-  return {sessions:sessions.length,elapsedMs,crossShopChecks:sessions.length,mixed,recovery,authenticated,afterLoad};
+  // Concentrate one wave on a single storefront. A neighbour's key must
+  // behave like a missing order even when both customers bought here.
+  const crowd=all.filter(session=>session.slug===all[0].slug);
+  assert.equal(crowd.length,users/stores);
+  assert.equal(new Set(crowd.map(session=>session.key)).size,crowd.length);
+  const singleStart=performance.now(),baseline=requests;
+  const lookup=(token,{slug,key,total})=>shopRequest(token,slug,200,{
+    action:'checkOrder',key,method:'collection',items:[{id:'sample',price:total,quantity:1}]
+  });
+  await Promise.all(crowd.map(async session=>{
+    const {idToken,slug,id,total}=session;
+    assert.deepEqual(await lookup(idToken,session),
+      {slug,name:slug,synthetic:true,acceptingOrders:false,id,total,status:'pending',method:'collection'});
+  }));
+  let missing=0;
+  await Promise.all(crowd.map(async({uid,idToken,slug},index)=>{
+    const neighbour=crowd[(index+1)%crowd.length];
+    const lookupId=digest(JSON.stringify([uid,neighbour.key]));
+    assert.deepEqual(await lookup(idToken,neighbour),
+      {slug,name:slug,synthetic:true,acceptingOrders:false,found:false,lookupId});
+    missing++;
+  }));
+  const singleShop={sessions:crowd.length,requests:requests-baseline,missing,elapsedMs:Math.round(performance.now()-singleStart)};
+  return {sessions:sessions.length,elapsedMs,crossShopChecks:sessions.length,mixed,recovery,authenticated,afterLoad,singleShop};
 }
 // Replay existing synthetic orders only. A retry must never reserve stock or write another order.
 async function recoveryTraffic(db,shoppers,shops){

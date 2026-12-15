@@ -2291,6 +2291,11 @@ test('isolated history reads for 1000 synthetic shoppers across 20 businesses',a
   assert.equal(metrics.routes.afterLoad.sessions,20);
   assert.equal(metrics.routes.afterLoad.requests,40);
   assert.ok(metrics.routes.afterLoad.elapsedMs>0);
+  const single=metrics.routes.singleShop;
+  assert.equal(single.sessions,50);
+  assert.equal(single.requests,100);
+  assert.equal(single.missing,50);
+  assert.ok(single.elapsedMs>0);
   const traffic=metrics.routes.authenticated;
   assert.equal(traffic.sessions,1000);
   assert.equal(traffic.requests,1000);
