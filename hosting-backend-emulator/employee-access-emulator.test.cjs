@@ -318,6 +318,19 @@ test('customer booking and employee calendar enforce independent identities and 
         const undo={action:'undo',token:proposed.token};
         await send(undo,403,other);
         await send({...undo,slug:second},409,other);
+        const depositRef=ref.collection('practiceSettings').doc('deposit');
+        const policyFixture={version:1,percent:25,rules:[
+          {scope:'service:'+catalogue.services.at(-1).id,mode:'fixed',value:500}
+        ]};
+        await depositRef.create(policyFixture);
+        try{
+          await send(undo,409);
+          assert.deepEqual((await ref.get()).data(),catalogue);
+          assert.deepEqual((await depositRef.get()).data(),policyFixture);
+          assert.equal((await send(restoreCatalogue)).approved,true);
+        }finally{
+          await depositRef.delete();
+        }
         const visit={name:'Import Test',email:'link@example.test',date,start:'12:00',service:row.service,staff:row.staff};
         async function add(rows){
           const {token}=await send({action:'preview',rows});

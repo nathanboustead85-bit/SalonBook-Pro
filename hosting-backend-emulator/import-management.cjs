@@ -79,6 +79,11 @@ async function undo(tx,business,profile,session,prior,uid){
       }
     }
     if(bookings.docs.some(doc=>services.has(doc.data().serviceId)||staff.has(doc.data().staffId)))return conflict;
+    // Keep owner pricing usable. Removing a service must never orphan its deposit rule.
+    if(services.size){
+      const policy=await require('./shop-reconciliation.cjs').depositPolicy(tx,business);
+      if(policy.rules.some(rule=>rule.scope.startsWith('service:')&&services.has(rule.scope.slice(8))))return conflict;
+    }
     const kept=profile.staff.filter(m=>!staff.has(m.id));
     if(kept.some(m=>m.serviceIds.some(id=>services.has(id))))return conflict;
     tx.update(business,{staff:kept,services:profile.services.filter(s=>!services.has(s.id))});
