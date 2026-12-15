@@ -1125,3 +1125,9 @@ Repeat the same 200, 500 and 1,000 authenticated Shop history reads on the loopb
 [Hosting and Functions comparison 79b9694](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/79b969437e5ac716ec4091bd457b4914f380b34d) is under [backend verification](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49586290416). The owner-only expenseSummary request uses existing website calculations for a bounded date selection and the preceding equal-length period. Read expense documents only after owner and subscription checks. Return GBP categories and trends without individual records, IDs, actors or customer information. Reject invalid dates, unsupported fields and malformed stored costs.
 
 Local syntax checks and a synthetic transaction fixture passed for duplicate submissions, owner isolation, comparison dates, voids and field minimisation. Next verify the hosted result and reconcile category and trend totals on Android. All seven launch gates OPEN.
+
+### Android owner expense comparison checks
+
+[Summary endpoint 2da75f3](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/2da75f3bba5d7fbb4733e708be9c5819c1fcb55a) awaits [emulator checks](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49586971143). The isolated Android owner reader validates current and preceding date bounds, checks signed differences and independently reconciles both category and time series amounts with the totals in GBP pence. Clear the view on session changes, disconnects or contradictory responses. No individual expense records are required.
+
+23 local JVM tests passed including large totals and the UK clock change. Next test website expense retries, date comparisons and correction history through the native emulator. All seven gates remain OPEN.

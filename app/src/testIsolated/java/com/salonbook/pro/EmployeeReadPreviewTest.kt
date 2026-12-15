@@ -375,4 +375,60 @@ class EmployeeReadPreviewTest {
         switch=true
         assertNull(read())
     }
+
+    @Test fun expenseComparisonRequiresMatchingWindowsAndIndependentTotals() {
+        val slug = "test-"+"a".repeat(32)
+        val start = java.time.LocalDate.parse("2026-03-28")
+        val end = start.plusDays(1)
+        val data = JSONObject().put("slug",slug).put("currency","GBP").put("verified",false).put("synthetic",true)
+            .put("from",start.toString()).put("to",end.toString()).put("priorFrom","2026-03-26")
+            .put("priorTo","2026-03-27").put("amount",3000000000L).put("prior",300)
+        val rent = JSONObject().put("category","Rent").put("count",31).put("amount",3000000000L)
+            .put("prior",0).put("change",3000000000L)
+        val fees = JSONObject().put("category","Fees").put("count",0).put("amount",0)
+            .put("prior",300).put("change",-300)
+        data.put("categories",org.json.JSONArray().put(rent).put(fees))
+        fun interval(day:String,priorDay:String,amount:Long,prior:Long) =
+            JSONObject().put("from",day).put("to",day).put("priorFrom",priorDay).put("priorTo",priorDay)
+                .put("amount",amount).put("prior",prior).put("difference",amount-prior)
+        val last = interval("2026-03-29","2026-03-27",0,300)
+        data.put("trend",org.json.JSONArray().put(interval("2026-03-28","2026-03-26",3000000000L,0)).put(last))
+        var session: Pair<String,String>? = slug to "token"
+        var online = true
+        var visible: OwnerExpenses? = null
+        val reader = OwnerExpensePreview({session},{online}) { _,_,_,_ -> data }
+        fun read(): OwnerExpenses? {
+            reader.refresh(start,end,{visible=null},{visible=it})
+            return visible
+        }
+        assertEquals(2999999700L,requireNotNull(read()).totals.change)
+        assertEquals(-300L,read()!!.categories.getValue("Fees").change)
+        fun reject(row:JSONObject,key:String,bad:Any) {
+            val old=row.get(key)
+            row.put(key,bad)
+            assertNull(read())
+            row.put(key,old)
+            assertNotNull(read())
+        }
+        reject(data,"slug","other")
+        reject(data,"verified",true)
+        reject(data,"prior",200)
+        reject(data,"from","2026-03-27")
+        reject(fees,"category","Rent")
+        reject(rent,"count",1)
+        reject(rent,"amount","3000000000")
+        reject(fees,"change",300)
+        reject(last,"priorFrom","2026-03-26")
+        reject(last,"difference",0)
+        last.put("prior",200).put("difference",-200)
+        assertNull(read())
+        last.put("prior",300).put("difference",-300)
+        assertNotNull(read())
+        online=false
+        assertNull(read())
+        online=true
+        assertNotNull(read())
+        session=null
+        assertNull(read())
+    }
 }
