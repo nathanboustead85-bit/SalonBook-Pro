@@ -347,3 +347,7 @@ Save two or more products in one practice shop to compare unit prices and availa
 ### Subscriber shop · editing saved comparisons
 
 Remove a saved item directly from the comparison even when filters hide its product card. Undo restores the most recent comparison removal until the next change to saved items or a reload. Filters, basket and checkout remain untouched. Keyboard focus moves to Undo removal and returns to the comparison heading on restore.
+
+### Smart Import · Excel CSV separator declarations
+
+Practice CSV imports recognise an optional first line of `sep=;` or `sep=,` before the column names. The declaration does not count towards the 1,000-record limit. The header must match the declared separator and contain at least two columns. Quoted values, Unicode decoding and formula checks use the existing import rules. TSV and XLSX formats remain unchanged.

@@ -28,3 +28,31 @@ test('Reject malformed text, unmarked UTF-16, nulls and oversized files',async()
     Buffer.alloc(1048577)])await assert.rejects(read(bytes))
   assert.deepEqual(await read('\ufeff'+csv),await read(csv))
 })
+
+test('Excel separator declarations leave the real header and quoted values intact',async()=>{
+  const expected=await read(csv)
+  for(const sep of [',',';']){
+    const body='Name'+sep+'Email\r\n"Zoë, 李"'+sep+'practice@example.test'
+    for(const eol of ['\r\n','\n','\r']){
+      const text='SeP='+sep+eol+body
+      for(const data of [text,'\ufeff'+text,utf16(text),utf16(text,true)])
+        assert.deepEqual(await read(data),expected)
+    }
+  }
+  assert.deepEqual(await read('sep=,Email\nA,a@example.test'),[['sep=','Email'],['A','a@example.test']])
+})
+
+test('declared CSV dialect cannot override TSV or bypass header and cell checks',async()=>{
+  for(const text of ['sep=;\n'+csv,'sep=,\nName;Email\nA;a@example.test',
+    'sep=|\nName|Email\nA|a@example.test','sep=,\nsep=,\n'+csv,
+    'sep=;\nName;Email\n"  =1";practice@example.test','sep=,\nName,Email\nA,a,b',
+    'sep=;\nName\nA','sep=;\n'+Array(34).fill('Name').join(';')+'\nA;B'])
+    await assert.rejects(read(text))
+  await assert.rejects(read('sep=,\n'+csv,'tsv'))
+})
+
+test('separator declarations do not consume a contact or increase the import limit',async()=>{
+  const table='sep=;\nName;Email\n'+'A;a@example.test\n'.repeat(1000)
+  assert.equal((await read(table)).length,1001)
+  await assert.rejects(read(table+'B;b@example.test'))
+})

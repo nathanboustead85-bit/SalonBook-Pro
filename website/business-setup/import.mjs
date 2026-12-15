@@ -1,7 +1,14 @@
 // Values only. Never fetch workbook relationships or execute spreadsheet expressions.
 function check(ok){if(!ok)throw Error('Invalid or unsupported file')}
 function csv(text,separator){
-  // Infer CSV dialect only from the header. Quoted separators are data.
+  // Excel may declare the dialect on a line before the actual CSV header.
+  // Only consume a complete directive at the start of a CSV, never in TSV.
+  const declaration=separator===null&&/^sep=([,;])(?:\r\n|\r|\n)/i.exec(text)
+  if(declaration){
+    separator=declaration[1]
+    text=text.slice(declaration[0].length)
+  }
+  // Otherwise infer the dialect from the header. Quoted separators are data.
   const separators=[',',';','\t']
   const result=[]
   let row=[],field='',quoted=false,closed=false
@@ -19,7 +26,11 @@ function csv(text,separator){
       else{
         check(separator||!row.some(Boolean))
         if(c==='\r'&&text[i+1]==='\n')i++
-        if(row.some(Boolean))result.push(row)
+        if(row.some(Boolean)){
+          if(declaration&&!result.length)check(row.length>=2)
+          check(result.length<1001)
+          result.push(row)
+        }
         row=[]
       }
     }else if(c==='"'&&!field&&!closed)quoted=true
