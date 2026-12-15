@@ -5,6 +5,7 @@ import unittest
 from unittest.mock import patch
 from security import staging_iam_review as review
 
+DATA_LOG = "projects/boustio-staging/logs/cloudaudit.googleapis.com%2Fdata_access"
 ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -77,7 +78,7 @@ class Review(unittest.TestCase):
             if len(calls) == 1:
                 return 200, {"nextPageToken": "page2"}
             self.assertEqual(body["pageToken"], "page2")
-            return 200, {"entries": [{"timestamp": "2026-12-01T12:00:00Z", "protoPayload": {
+            return 200, {"entries": [{"logName": DATA_LOG, "timestamp": "2026-12-01T12:00:00Z", "protoPayload": {
                 "authenticationInfo": {"principalEmail": review.ADMIN,
                     "serviceAccountDelegationInfo": [{"firstPartyPrincipal": {"principalEmail": review.WRITER}}]},
                 "resourceName": "projects/-/serviceAccounts/" + review.WRITER,
@@ -94,7 +95,7 @@ class Review(unittest.TestCase):
         self.assertEqual(event["statusCode"], 7)
 
     def test_signing_evidence_requires_successful_admin_call(self):
-        event = {"timestamp": "2026-12-15T07:50:00.123456789Z", "protoPayload": {
+        event = {"logName": DATA_LOG, "timestamp": "2026-12-15T07:50:00.123456789Z", "protoPayload": {
             "serviceName": "iamcredentials.googleapis.com",
             "methodName": "google.iam.credentials.v1.IAMCredentials.SignBlob",
             "authenticationInfo": {"principalEmail": review.ADMIN},
@@ -235,6 +236,7 @@ class Review(unittest.TestCase):
                 "authenticationInfo": {"principalEmail": review.ADMIN}, "resourceName": name}
 
         def collect(payload, **fields):
+            fields.setdefault("logName", DATA_LOG)
             event = dict(timestamp="2026-12-15T07:50:00Z", protoPayload=payload, **fields)
             return review.audit(lambda *_: (200, {"entries": [event]}),
                                 "2026-12-15T07:40:33Z", "2026-12-15T08:00:00Z")
@@ -263,7 +265,7 @@ class Review(unittest.TestCase):
         def observed(auth):
             payload = {"serviceName": "iamcredentials.googleapis.com", "methodName": "SignBlob",
                        "authenticationInfo": auth, "resourceName": "projects/-/serviceAccounts/" + review.WRITER}
-            entry = {"timestamp": "2026-12-15T07:50:00Z", "protoPayload": payload}
+            entry = {"logName": DATA_LOG, "timestamp": "2026-12-15T07:50:00Z", "protoPayload": payload}
             evidence = review.audit(lambda *_: (200, {"entries": [entry]}),
                                     "2026-12-15T07:40:33Z", "2026-12-15T08:00:00Z")
             self.assertNotIn("DO_NOT_EXPORT", json.dumps(evidence))
@@ -280,3 +282,17 @@ class Review(unittest.TestCase):
         self.assertTrue(observed({"principalEmail": review.WRITER,
             "serviceAccountDelegationInfo": [{"firstPartyPrincipal": {"principalEmail": review.ADMIN},
                                                "principalSubject": subject}]}))
+
+
+    def test_incomplete_log_source_cannot_prove_delivery(self):
+        valid = {"logName": DATA_LOG, "timestamp": "2026-12-15T07:50:00Z", "protoPayload": {
+            "serviceName": "iamcredentials.googleapis.com", "methodName": "SignBlob",
+            "authenticationInfo": {"principalEmail": review.ADMIN},
+            "resourceName": "projects/-/serviceAccounts/" + review.WRITER}}
+        missing = dict(valid)
+        del missing["logName"]
+        for entries in ([missing], [valid, missing], [dict(valid, logName=None)]):
+            report = review.audit(lambda *_: (200, {"entries": entries}),
+                                  "2026-12-15T07:40:33Z", "2026-12-15T08:00:00Z")
+            self.assertFalse(review.signing_observed(report))
+            self.assertEqual(report["coverage"], "UNVERIFIED")

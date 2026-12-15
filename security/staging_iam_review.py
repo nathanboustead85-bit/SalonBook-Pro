@@ -267,7 +267,7 @@ def audit(post, start, end):
         for entry in entries:
             payload = field(entry, "protoPayload") or {}
             if (not isinstance(payload, dict) or not payload or not field(entry, "timestamp")
-                    or entry.get("logName", log_name) != log_name):
+                    or entry.get("logName") != log_name):
                 return report
             auth = field(payload, "authenticationInfo") or {}
             target = identity(field(payload, "resourceName"))
