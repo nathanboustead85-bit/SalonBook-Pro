@@ -1087,6 +1087,24 @@ test('customer booking and employee calendar enforce independent identities and 
         await payments(owner,200,expense);
         await payments(owner,200,expense);
         await payments(owner,409,{...expense,amount:900});
+        const summaryQuery={action:'expenseSummary',from:expense.day,to:expense.day};
+        await payments(staff,403,summaryQuery);
+        await payments(other,403,summaryQuery);
+        await payments(owner,400,{...summaryQuery,from:''});
+        await payments(owner,400,{...summaryQuery,from:'2026-02-30'});
+        await payments(owner,400,{...summaryQuery,includeRecords:true});
+        const compact=await payments(owner,200,summaryQuery);
+        assert.equal(compact.amount,1200);
+        assert.equal(compact.prior,0);
+        assert.deepEqual(compact.categories,[{category:'Rent',amount:1200,count:1,share:100,prior:0,change:1200}]);
+        assert.deepEqual(compact.trend,[{from:expense.day,to:expense.day,priorFrom:'2026-12-12',
+          priorTo:'2026-12-12',amount:1200,prior:0,difference:1200,percent:null}]);
+        assert.deepEqual(Object.keys(compact).sort(),['amount','categories','currency','from','prior','priorFrom',
+          'priorTo','slug','synthetic','to','trend','verified']);
+        assert.equal((await payments(other,200,{...summaryQuery,slug:second})).amount,0);
+        const nextDay=await payments(owner,200,{...summaryQuery,from:'2026-12-14',to:'2026-12-14'});
+        assert.equal(nextDay.prior,1200);
+        assert.equal(nextDay.trend[0].percent,-100);
         const withCost=await payments(owner,200,{...report,vat:'20'});
         assert.equal(withCost.summary.income,6150);
         assert.equal(withCost.summary.expenses,1200);
@@ -1099,6 +1117,7 @@ test('customer booking and employee calendar enforce independent identities and 
         await payments(owner,200,remove);
         await payments(owner,200,remove);
         await payments(owner,409,expense);
+        assert.deepEqual((await payments(owner,200,summaryQuery)).categories,[]);
         assert.equal((await payments(owner,200,report)).summary.expenses,0);
         const audit=(await ref.collection('practiceExpenses').doc(expense.key).get()).data();
         assert.equal(audit.voidedBy,owner.uid);

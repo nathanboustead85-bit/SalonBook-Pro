@@ -1,6 +1,7 @@
 'use strict';
 const {createHash}=require('node:crypto');
 const {entitlement}=require('../commercial/subscription-entitlements.cjs');
+const expenseCategories=['Rent','Utilities','Payroll','Marketing','Software','Fees','Other'];
 const methods=['existing','stripe','square','sumup','paypal','worldpay','other','cash','bank'];
 const hash=value=>createHash('sha256').update(value).digest('hex');
 const denied={status:403},invalid={status:400},conflict={status:409};
@@ -30,7 +31,7 @@ async function manual(db,actor,body){
     if(action==='expense'){
       if(!exact(body,[...fields,'key','day','category','amount','input'])||
          !require('./financial-report.cjs').date(body.day)||!positive(amount)||
-         !['Rent','Utilities','Payroll','Marketing','Software','Fees','Other'].includes(body.category)||
+         !expenseCategories.includes(body.category)||
          !(body.input===null||Number.isSafeInteger(body.input)&&body.input>=0&&body.input<=amount))return invalid;
     }else if(!exact(body,[...fields,'key','reason'])||!['duplicate','incorrect'].includes(reason))return invalid;
   }else if(action==='loyalty'||action==='redeem'||action==='setRewards'){
@@ -49,6 +50,10 @@ async function manual(db,actor,body){
     if(!owner)return denied;
     if(!exact(body,[...fields,'key','version','outcome'])||typeof body.key!=='string'||!/^[a-f0-9]{64}$/.test(body.key)||
        !Number.isSafeInteger(version)||version<0||!['attended','missed','unknown'].includes(body.outcome))return invalid;
+  }else if(action==='expenseSummary'){
+    if(!owner)return denied;
+    if(!exact(body,[...fields,'from','to'])||!body.from||!body.to||
+       !require('./financial-report.cjs').validRange(body.from,body.to))return invalid;
   }else if(action==='report'){
     if(!owner)return denied;
     if(Object.hasOwn(body,'vat')){
@@ -95,6 +100,22 @@ async function manual(db,actor,body){
       return {status:200,body:{slug,synthetic:true,services,...policy}};
     }
     const expenses=business.collection('practiceExpenses');
+    if(action==='expenseSummary'){
+      const snapshot=await tx.get(expenses.limit(501));
+      if(snapshot.size>500)return {status:503};
+      const costs=snapshot.docs.map(doc=>doc.data());
+      const finance=require('./financial-report.cjs');
+      if(costs.some(e=>!finance.date(e.day)||!positive(e.amount)||typeof e.voided!=='boolean'||
+        !expenseCategories.includes(e.category)))return {status:503};
+      // Use the same UK calendar intervals as the website without reading orders or visits.
+      const result=finance.report([],[],body.from,body.to,costs);
+      if(!result.comparison)return invalid;
+      const {from:priorFrom,to:priorTo,expenseTrend}=result.comparison;
+      const categories=result.expenseCategories;
+      const prior=categories.reduce((sum,row)=>sum+row.prior,0);
+      return {status:200,body:{synthetic:true,verified:false,slug,currency:'GBP',from:body.from,to:body.to,
+        priorFrom,priorTo,amount:result.summary.expenses,prior,categories,trend:expenseTrend}};
+    }
     if(action==='expense'||action==='voidExpense'){
       const ref=expenses.doc(body.key);
       const old=(await tx.get(ref)).data();
