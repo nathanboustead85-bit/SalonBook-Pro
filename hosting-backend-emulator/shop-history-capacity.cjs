@@ -176,6 +176,17 @@ function historyTiming(header,elapsed){
   // Includes queueing, local transport, response parsing and client scheduling.
   return {handler,shop,outside:elapsed-handler};
 }
+// Same-host emulator only. Split each request before computing percentiles.
+function historyPhases(header,entered,sent,received,end){
+  const timing=historyTiming(header,end-sent);
+  assert.ok([sent,received,end].every(Number.isFinite)&&sent<=received&&received<=end);
+  assert.ok(typeof entered==='string'&&/^\d{13}\.\d{3}$/.test(entered));
+  const before=Number(entered)-sent;
+  const after=received-Number(entered)-timing.handler;
+  // Permit sub-millisecond timer rounding between Node processes.
+  assert.ok(before>=-0.5&&after>=-0.5);
+  return {...timing,beforeHandler:Math.max(0,before),afterHandlerToHeaders:Math.max(0,after),body:end-received};
+}
 async function historyRamp(sessions,history,measureTiming=false){
   assert.equal(sessions.length,users);
   const steps=[];
@@ -188,7 +199,7 @@ async function historyRamp(sessions,history,measureTiming=false){
     if(measureTiming){
       assert.equal(samples.length,size);
       step.timing={count:size};
-      for(const field of ['handler','shop','outside']){
+      for(const field of ['handler','shop','outside','beforeHandler','afterHandlerToHeaders','body']){
         step.timing[field]=latencySummary(samples.map(s=>s[field]).sort((a,b)=>a-b));
       }
     }
@@ -228,10 +239,12 @@ async function measureRoutes(auth,shoppers){
         ...(capture?{'X-Boustio-Timings':'history'}:{})},
       body:JSON.stringify({...request,slug})
     });
+    const received=performance.now();
     assert.equal(response.status,status);
     assert.equal(response.headers.get('cache-control'),'no-store');
     const body=await response.json();
-    if(capture)capture(historyTiming(response.headers.get('server-timing'),performance.now()-sent));
+    if(capture)capture(historyPhases(response.headers.get('server-timing'),response.headers.get('x-boustio-entered'),
+      performance.timeOrigin+sent,performance.timeOrigin+received,performance.timeOrigin+performance.now()));
     return body;
   }
   const history=(token,slug,status,capture)=>shopRequest(token,slug,status,{action:'history'},capture);
@@ -579,7 +592,7 @@ async function measure(db,auth){
   const routes=auth?await measureRoutes(auth,shoppers):undefined;
   return {pagedOrders:seen.length,stableAfterInsert:true,recovery,burst,afterBurst,routes,stores,crossShopChecks:stores,...first,repeats};
 }
-module.exports={measure,shopTimings,historySurge,sustainedHistory,historyRamp,historyTiming};
+module.exports={measure,shopTimings,historySurge,sustainedHistory,historyRamp,historyTiming,historyPhases};
 
 if(require.main===module){
   localOnly();

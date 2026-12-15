@@ -70,6 +70,8 @@ exports.previewApi=onRequest({region:'us-central1'},async (req,res)=>{
       if(!publicView&&!read&&result.status===200&&req.body?.action==='history'&&
          req.get('X-Boustio-Timings')==='history'){
         const end=performance.now();
+        // Both processes share the emulator host clock. Report only on opt-in synthetic history reads.
+        res.set('X-Boustio-Entered',(performance.timeOrigin+started).toFixed(3));
         res.set('Server-Timing','handler;dur='+(end-started).toFixed(2)+', shop;dur='+(end-shopStarted).toFixed(2));
       }
       return result.status===200?res.json(result.body):fail(result.status);

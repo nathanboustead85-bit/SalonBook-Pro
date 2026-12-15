@@ -2335,7 +2335,7 @@ test('isolated history reads for 1000 synthetic shoppers across 20 businesses',a
   for(const step of ramp.steps){
     assert.equal(step.sessions,step.clientPeak);
     assert.equal(step.timing.count,step.sessions);
-    for(const field of ['handler','shop','outside']){
+    for(const field of ['handler','shop','outside','beforeHandler','afterHandlerToHeaders','body']){
       const times=step.timing[field];
       assert.ok(times.p50Ms>=0&&times.p50Ms<=times.p95Ms&&times.p95Ms<=times.p99Ms&&times.p99Ms<=times.maxMs);
     }
@@ -2642,4 +2642,18 @@ test('history timing separates handler work from elapsed time and rejects incomp
     'handler;dur=20, shop;dur=10','handler;dur=NaN, shop;dur=0','handler;dur=2, shop;dur=-1']){
     assert.throws(()=>historyTiming(header,18.5));
   }
+});
+
+test('same-host latency split rejects absent clocks and impossible phase ordering',()=>{
+  const {historyPhases}=require('./shop-history-capacity.cjs');
+  const origin=1800000000000;
+  const split=(stamp,headers=30,end=32)=>historyPhases('handler;dur=10, shop;dur=4',
+    stamp,origin,origin+headers,origin+end);
+  assert.deepEqual(split('1800000000012.000'),{
+    handler:10,shop:4,outside:22,beforeHandler:12,afterHandlerToHeaders:8,body:2
+  });
+  for(const stamp of [null,'','invalid','1799999999999.000','1800000000021.000']){
+    assert.throws(()=>split(stamp));
+  }
+  assert.throws(()=>split('1800000000012.000',33));
 });
