@@ -586,3 +586,27 @@ test('Billing recovery survives reopening and a stale worker retry without dupli
     .map(entry=>[entry.status,entry.attemptCount]),[['failed',1],['failed',2],['paid',3]]);
   assert.equal(final.report(owner,'connect').paidMinor,0);
 });
+
+test('Shop totals require independent statements for every paid order across restarts',t=>{
+  const {open,deliver}=diskFixture(t);
+  const app=open(true);
+  for(const id of ['first','second']){
+    app.prepare(owner,{...snapshot,id});
+    app.bind(owner,id,'pi_'+id);
+    assert.equal(deliver(app,appointmentEvent(id,id,2499)),'paid');
+  }
+  const report=()=>open().report(owner,'connect').shop;
+  const post=(id,transaction)=>deliver(app,{id:'evt_post_'+id,type:'fixture.shop_statement',
+    data:{object:{id:transaction,currency:'gbp',payment_intent:'pi_'+id,metadata:{reference:id},
+      amount:2499,refunded:0,fee:57,net:2442}}});
+  assert.equal(post('first','txn_first'),'matched');
+  assert.throws(()=>post('second','txn_first'));
+  assert.deepEqual(report(),{paidOrders:2,missingStatements:1,feeMinor:null,netSettlementMinor:null});
+  assert.equal(post('second','txn_second'),'matched');
+  assert.deepEqual(report(),{paidOrders:2,missingStatements:0,feeMinor:114,netSettlementMinor:4884});
+  const pending=app.refund(owner,'second','retry',500);
+  assert.equal(report().netSettlementMinor,null);
+  deliver(app,{id:'evt_failed',type:'refund.updated',data:{object:{id:'re_failed',currency:'gbp',
+    payment_intent:'pi_second',metadata:pending.metadata,amount:500,status:'failed'}}});
+  assert.deepEqual(report(),{paidOrders:2,missingStatements:0,feeMinor:114,netSettlementMinor:4884});
+});
