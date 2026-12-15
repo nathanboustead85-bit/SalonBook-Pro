@@ -268,4 +268,18 @@ const {getAuth}=require('firebase-admin/auth');
   }
  }
  console.log('Verified reconciliation reads left synthetic appointments and payment review collections unchanged');
+ const restoredCatalogue=(await reviewBusiness.get()).data();
+ assert.deepEqual(restoredCatalogue.services.map(s=>s.name),['Haircut']);
+ assert.deepEqual(restoredCatalogue.staff.map(s=>s.id),['initial-staff']);
+ const batches=await reviewBusiness.collection('practiceImports').where('kind','==','catalogue').get();
+ assert.equal(batches.size,1);
+ const batch=batches.docs[0].data();
+ assert.equal(batch.undoneBy,ownerLogin.localId);
+ assert.ok(batch.undoneAt>=batch.approvedAt);
+ const keptPolicy=reviewBusiness.collection('practiceSettings').doc('deposit');
+ assert.deepEqual((await keptPolicy.get()).data(),{version:2,percent:25,rules:[]});
+ const savedOverride=(await keptPolicy.collection('audit').doc('1').get()).data();
+ assert.equal(savedOverride.actor,ownerLogin.localId);
+ assert.deepEqual(savedOverride.rules,[{scope:'service:'+batch.manifest.services[0].id,mode:'fixed',value:800}]);
+ console.log('Verified Smart Import undo preserves the deposit override until explicitly cleared');
 })().catch(e=>{console.error(e.message);process.exitCode=1;});

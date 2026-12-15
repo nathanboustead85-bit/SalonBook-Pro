@@ -344,6 +344,36 @@ class OnboardedCalendarRuntimeTest {
             reviewSession=null
             assertNull(exceptions(null))
         }
+        run {
+            val addition=JSONObject().put("service","Practice colour").put("staff","Practice stylist")
+                .put("duration","45").put("price","32.50")
+            fun catalogue(action:String)=JSONObject().put("slug",slug).put("action",action)
+                .put("rows",org.json.JSONArray().put(addition))
+            val key=post("smart-import",catalogue("catalogPreview"),200,owner).getString("token")
+            post("smart-import",catalogue("catalogApprove").put("token",key),200,owner,discard=true)
+            assertTrue(post("smart-import",catalogue("catalogRecover"),200,owner).getBoolean("approved"))
+            val query=JSONObject().put("slug",slug).put("action","depositPolicy")
+            val services=post("manual-payments",query,200,owner).getJSONArray("services")
+            assertEquals(2,services.length())
+            val added=(0 until services.length()).map { services.getJSONObject(it) }
+                .single { it.getString("name")=="Practice colour" }.getString("id")
+            val edit=JSONObject().put("slug",slug).put("action","setDeposit").put("version",0)
+                .put("percent",25).put("rules",org.json.JSONArray().put(rule("service:"+added,"fixed",800)))
+            post("manual-payments",edit,200,owner)
+            policySession=slug to owner
+            val revert=JSONObject().put("action","undo").put("slug",slug).put("token",key)
+            post("smart-import",revert,409,owner)
+            assertEquals(800,requireNotNull(terms()).estimatePence(added,3250,null))
+            assertEquals(625,requireNotNull(terms()).estimatePence("initial-service",2500,null))
+            post("manual-payments",edit.put("version",1).put("rules",org.json.JSONArray()),200,owner)
+            post("smart-import",revert,200,owner,discard=true)
+            assertTrue(post("smart-import",revert,200,owner).getBoolean("undone"))
+            val retained=requireNotNull(terms())
+            assertNull(retained.estimatePence(added,3250,null))
+            assertEquals(625,retained.estimatePence("initial-service",2500,null))
+            policySession=null
+            assertNull(terms())
+        }
         token=customer;refresh();assertNull(snapshot)
         token=null;refresh();assertNull(snapshot)
     }
