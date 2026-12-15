@@ -1075,6 +1075,11 @@ def premium_controls(browser, width, height):
     expect(page.locator("#migrationDownload")).to_be_hidden()
     with page.expect_download() as template:
         page.click("#templateFile")
+    upload_file("sterling.csv", "Service;Duration;Price;Staff\r\nPractice styling;45 mins;£32.50;Test Stylist".encode())
+    page.click("#smartPreview")
+    expect(page.locator("#smartRows")).to_contain_text("£32.50")
+    layout(page,width)
+    page.locator("#smart").screenshot(path=out / f"sterling-{width}.png")
     upload_file("catalogue.csv", template.value.path().read_bytes())
     page.click("#smartPreview")
     expect(page.locator("#smartRows")).to_contain_text("£32.50")

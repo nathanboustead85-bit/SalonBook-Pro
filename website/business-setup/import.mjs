@@ -229,12 +229,30 @@ function mapRows(table,columns,staged,format){
   })
 }
 
+// Keep unsupported values intact so the server can flag the original record.
+function serviceMinutes(value){
+  const hours=/^([0-9])\s*(?:hours?|hrs?|h)(?:\s*([0-5]?[0-9])\s*(?:minutes?|mins?|m))?$/i.exec(value)
+  if(hours)return String(Number(hours[1])*60+Number(hours[2]??0))
+  return /^(\d{1,3})\s*(?:minutes?|mins?|m)$/i.exec(value)?.[1]??value
+}
+
+function sterling(value){
+  const marked=/^(?:£|GBP)\s*([\d,.]+)$/i.exec(value)??/^([\d,.]+)\s+GBP$/i.exec(value)
+  if(!marked||!/^(?:\d{1,6}|[1-9]\d{0,2},\d{3})(?:\.\d{1,2})?$/.test(marked[1]))return value
+  return marked[1].replace(',','')
+}
+
 export function catalogue(table,columns){
   check(table.length<=101)
   const keys=['service','duration','price','staff']
   const indexes=keys.map(k=>columns[k])
   check(indexes.every(i=>Number.isInteger(i)&&i>=0&&i<table[0].length)&&new Set(indexes).size===4)
-  return table.slice(1).map(row=>Object.fromEntries(keys.map(k=>[k,row[columns[k]]??''])))
+  return table.slice(1).map(row=>{
+    const record=Object.fromEntries(keys.map(k=>[k,row[columns[k]]??'']))
+    record.duration=serviceMinutes(record.duration)
+    record.price=sterling(record.price)
+    return record
+  })
 }
 
 // Mirror optional profile checks before sending any part of a staged file.

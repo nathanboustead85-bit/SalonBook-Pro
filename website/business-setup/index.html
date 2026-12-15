@@ -253,7 +253,7 @@ main button:disabled{color:#465f5e;background:#e2eeec}
 <p>Use synthetic records with @example.test emails only. Choose CSV (comma or semicolon), TSV or a single-sheet, values-only Excel workbook. CSV and TSV support UTF-8 and UTF-16 with a byte order mark. Up to 1 MB. Use up to 1,000 contacts per practice business, 400 mixed rows including at most 150 appointments, or 100 catalogue rows. Split large mixed batches if prompted.</p>
 <p>For appointments, include a future date, start time (14:30 or 2:30 PM), service and professional matching this business. Check the converted dates and times before approval.</p>
 <label>Import type<select id="smartType"><option value="diary">Customers and appointments</option><option value="appointments">Appointments · 151–500 rows</option><option value="catalogue">Services, prices and staff</option></select></label>
-<small id="catalogInfo" hidden>One service and professional per row. Use minutes and GBP prices. New staff inherit business hours. No login or permissions are created.</small>
+<small id="catalogInfo" hidden>One service and professional per row. Use minutes or labelled durations such as 1 hr 30 mins. Enter GBP prices as 32.50 or £32.50. New staff inherit business hours. No login or permissions are created.</small>
 <button id="templateFile">Download CSV template</button>
 <p>Use fictional numbers 07700 900000–900999 and synthetic notes only. After an interruption, reselect the same file and mapping, then check recovery.</p>
 <label>Practice file<input id="smartFile" type="file" accept=".csv,.tsv,.xlsx"></label>

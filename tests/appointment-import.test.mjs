@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {scheduleIssues,mapped,parse,readiness,inspectContacts,contactStage} from '../website/business-setup/import.mjs'
+import {catalogue,scheduleIssues,mapped,parse,readiness,inspectContacts,contactStage} from '../website/business-setup/import.mjs'
 
 const services=[{name:'Cut',durationMinutes:45}]
 const first={name:'Practice Client',email:'test@example.test',phone:'07700900000',
@@ -100,5 +100,22 @@ test('appointment checks use the same preferred name and note rules as staged co
     const issues=readiness([first,{...later,notes,preferredName:'É'.repeat(61)}])
     assert.deepEqual(issues.map(i=>i.record),[2,2])
     assert.ok(!JSON.stringify(issues).includes(notes))
+  }
+})
+
+test('catalogue imports explicit GBP amounts and whole duration units without rounding',async()=>{
+  const file=new File(['Service;Duration;Price;Staff\r\nCut;1 hr 30 mins;£32.50;Pat\r\nColour;2 hours;GBP 1,200.00;Alex\r\nTrim;45 minutes;15.5 GBP;Sam'],'menu.csv')
+  const table=await parse(file)
+  const rows=catalogue(table,{service:0,duration:1,price:2,staff:3})
+  assert.deepEqual(rows.map(r=>[r.duration,r.price]),[['90','32.50'],['120','1200.00'],['45','15.5']])
+  assert.equal(table[1][2],'£32.50')
+})
+
+test('catalogue leaves ambiguous formats for server validation',()=>{
+  const columns={service:0,duration:1,price:2,staff:3}
+  for(const [duration,price] of [['1:30','£3,25'],['1h 65m','10 USD'],['1.5 hours','£3.255'],
+    ['1h 5','£3,000,0'],['-5m','£-8'],['30 seconds','€50'],['60mins extra','£3 GBP']]){
+    assert.deepEqual(catalogue([Object.keys(columns),['Cut',duration,price,'Pat']],columns),
+      [{service:'Cut',duration,price,staff:'Pat'}])
   }
 })
