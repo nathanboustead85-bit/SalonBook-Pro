@@ -2244,8 +2244,9 @@ function checkImportApproval(rows,data,allowSkips){
   // Every dated row creates a visit, but repeat visits may share a customer.
   const visits=rows.filter(row=>row.date).length;
   const imported=rows.length-skipped.size;
+  const identities=new Set(rows.map(row=>row.email.trim().toLowerCase()));
   if(!imported||data.appointments!==visits||!count(data.customers)||
-     data.customers<imported-visits||data.customers>imported)throw Error();
+     data.customers<imported-visits||data.customers>Math.min(imported,identities.size))throw Error();
 }
 function importOutcome(rows,data,status,skipped){
   // Retain only aggregate counts, never the source rows, file name or approval token.

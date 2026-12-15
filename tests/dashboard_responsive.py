@@ -531,6 +531,12 @@ def premium_controls(browser, width, height):
                 index=body["appointmentBatch"]
                 assert len(body["rows"])==[150,1][index]
                 assert body["rows"][0]["email"]==f"visit{index*150}@example.test"
+                if body["action"]=="recover":
+                    attempts_by_batch.append(index)
+                    visits=len(body["rows"])
+                    customers=visits if len(attempts_by_batch)==1 else len({r["email"].strip().lower() for r in body["rows"]})
+                    return route.fulfill(json=dict(slug=slug,synthetic=True,customers=customers,
+                        appointments=visits,issues=[],approved=True))
                 if body["action"]=="approve":
                     assert body["token"]==f"diary{index}"
                 return route.fulfill(json=dict(slug=slug,synthetic=True,customers=len(body["rows"]),
@@ -1114,6 +1120,24 @@ def premium_controls(browser, width, height):
     expect(page.locator("#smartApprove")).to_be_hidden()
     layout(page,width)
     page.locator("#readiness").screenshot(path=out / f"import-availability-{width}.png")
+    # A repeat visitor can create two appointments but only one new customer.
+    attempts_by_batch=[]
+    repeated=visits.copy()
+    repeated[2]=repeated[2].replace("visit1@", "VISIT0@")
+    upload_file("repeated.csv","\n".join(repeated).encode())
+    expect(page.locator("#stageNumber option")).to_have_count(2)
+    page.click("#resumeBatches")
+    expect(page.locator("#smartStatus")).to_contain_text("Recovery interrupted",timeout=2500)
+    expect(page.locator("#migrationCount")).to_have_text("0 of 151 source rows confirmed")
+    expect(page.locator("#smartApprove")).to_be_hidden()
+    assert attempts_by_batch==[0]
+    page.click("#resumeBatches")
+    expect(page.locator("#migrationCount")).to_have_text("151 of 151 source rows confirmed")
+    assert attempts_by_batch==[0,0,1]
+    with page.expect_download() as repeat_report:
+        page.click("#migrationDownload")
+    assert "Total,All rows accounted for,151,150,151,0,0,0" in repeat_report.value.path().read_text()
+    page.locator("#migration").screenshot(path=out / f"repeat-recovery-{width}.png")
     upload_file("appointments.csv","\n".join(visits).encode())
     page.click("#smartPreview")
     expect(page.locator("#smartRows li")).to_have_count(150)
