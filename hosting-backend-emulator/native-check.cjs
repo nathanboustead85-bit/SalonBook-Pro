@@ -197,24 +197,27 @@ const {getAuth}=require('firebase-admin/auth');
  console.log('Verified isolated manual receipt and void recovery against two audit records');
  const imported=db.collection('previewBusinesses').doc(separate.setup.slug);
  const approved=await imported.collection('practiceImports').where('kind','==','diary').get();
- assert.equal(approved.size,1);
- const receipt=approved.docs[0].data();
- assert.equal((await imported.collection('practiceImports').get()).size,1);
+ assert.equal(approved.size,2);
+ assert.equal((await imported.collection('practiceImports').get()).size,2);
  const pointers=await imported.collection('importRecovery').get();
- assert.equal(pointers.size,1);
- assert.equal(pointers.docs[0].id,receipt.digest);
- assert.equal(pointers.docs[0].data().session,approved.docs[0].id);
- assert.equal(receipt.uid,alternate.localId);
- assert.equal(receipt.result.approved,true);
- assert.equal(receipt.result.appointments,1);
- assert.equal(receipt.result.customers,1);
- assert.equal(receipt.undoneBy,alternate.localId);
- assert.ok(Number.isSafeInteger(receipt.undoneAt)&&receipt.undoneAt>=receipt.approvedAt);
+ assert.equal(pointers.size,2);
+ assert.deepEqual(approved.docs.map(doc=>doc.data().result.appointments).sort(),[0,1]);
+ for(const session of approved.docs){
+  const receipt=session.data();
+  assert.equal(pointers.docs.find(doc=>doc.id===receipt.digest)?.data().session,session.id);
+  assert.equal(receipt.uid,alternate.localId);
+  assert.equal(receipt.result.approved,true);
+  assert.equal(receipt.result.customers,1);
+  if(receipt.result.appointments===0)assert.deepEqual(receipt.result.skipped,[3]);
+  assert.equal(receipt.undoneBy,alternate.localId);
+  assert.ok(Number.isSafeInteger(receipt.undoneAt)&&receipt.undoneAt>=receipt.approvedAt);
+ }
  for(const collection of ['appointments','importContacts']){
   assert.equal((await imported.collection(collection).limit(1).get()).empty,true);
  }
  console.log('Verified isolated website import, Android calendar recovery and guarded undo');
- console.log('Recovered lost import preview, approval and undo replies against one session');
+ console.log('Recovered lost import preview, approval and undo replies against one session per batch');
+ console.log('Verified Android staged contact recovery, duplicate skip and undo');
  const orders=await imported.collection('practiceOrders').get();
  assert.equal(orders.size,1);
  const order=orders.docs[0].data();
