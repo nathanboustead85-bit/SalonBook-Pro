@@ -1395,7 +1395,8 @@ test('customer booking and employee calendar enforce independent identities and 
           const {amount:approvedAmount,...missingAmount}=approvedCase;
           assert.equal(approvedAmount,1000);
           for(const corrupted of [missingAmount,{...approvedCase,amount:2000},
-              {...approvedCase,quantities:[2]},{...approvedCase,selected:[]}]){
+              {...approvedCase,quantities:[2]},{...approvedCase,selected:[]},
+              {...approvedCase,refundAttempt:2},{...approvedCase,retryRequestedAt:Date.now()}]){
             await queuedOrder.update({returnCase:corrupted});
             await assert.rejects(processQueuedRefund(...args),/Return evidence/);
             assert.equal(sim.report(actor,'connect').pendingRefundMinor,0);
@@ -1424,7 +1425,13 @@ test('customer booking and employee calendar enforce independent identities and 
             await shop(other,403,command);
             await shop(owner,400,{...command,amount:1});
             await shop(owner,409,{...command,attempt:attempt+1});
-            if(attempt===1)await retryShopRefund(...args,attempt);
+            if(attempt===1){
+              const priorRef=queuedOrder.collection('returnEvents').doc('refundResult');
+              await priorRef.update({actor:other.uid});
+              await assert.rejects(retryShopRefund(...args,attempt),/Review refund/);
+              await priorRef.update({actor:owner.uid});
+              await retryShopRefund(...args,attempt);
+            }
             else {
               assert.equal((await shop(owner,200,command)).retryRequested,true);
               assert.equal((await shop(owner,200,command)).retryRequested,true);
