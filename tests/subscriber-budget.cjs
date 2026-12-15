@@ -15,6 +15,7 @@ async function check(){
     const errors=[]
     page.on('pageerror',e=>errors.push(e.message))
     page.setDefaultTimeout(5000)
+    const cursors=[]
     const calls=[]
     let reply,account,failCatalogue=false
     await page.route('**/*',route=>{
@@ -24,6 +25,17 @@ async function check(){
       if(url.origin!==origin)return route.abort()
       if(url.pathname==='/api/business-shop'){
         const request=route.request().postDataJSON()
+        if(request.action==='history'){
+          cursors.push(request.cursor)
+          if(cursors.length===2)return route.fulfill({status:503,json:{}})
+          const history=Array.from({length:request.cursor?1:25},(_,i)=>({
+            id:(request.cursor?26:i+1).toString(16).padStart(64,'0'),total:1250,
+            createdAt:1797321600000-i*1000,status:i?'fulfilled':'pending',
+            lines:[{name:'Silk shampoo',quantity:1,price:1250}]
+          }))
+          return route.fulfill({json:{slug,synthetic:true,name:'Willow Studio',acceptingOrders:false,
+            history,nextCursor:request.cursor?null:history.at(-1).id}})
+        }
         calls.push(request)
         const id=require('node:crypto').createHash('sha256').update(JSON.stringify(['practice-user',request.key])).digest('hex')
         if(reply==='absent')return route.fulfill({json:{slug,synthetic:true,acceptingOrders:false,found:false}})
@@ -200,6 +212,31 @@ async function check(){
       await page.reload()
       await budget.waitFor()
       assert.equal(await page.locator('#savedCount').textContent(),'Saved only (0)')
+      cursors.length=0
+      await page.locator('#tracking summary').click()
+      await page.fill('#lookup input[type=email]','shopper@example.test')
+      await page.fill('#lookup input[type=password]','practice')
+      await page.click('#lookup button')
+      const orders=page.locator('#receipts > section')
+      await page.getByText('Show outstanding orders (1)',{exact:true}).click()
+      assert.equal(await orders.count(),25)
+      assert.equal(await page.locator('#receipts > section:visible').count(),1)
+      const older=page.getByRole('button',{name:'Show older orders'})
+      await older.scrollIntoViewIfNeeded()
+      assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
+      if(process.env.SHOP_SCREENSHOTS)await page.locator('#receipts').screenshot({path:'screenshots/older-'+width+'.png'})
+      if(process.env.SHOP_SCREENSHOTS)await page.screenshot({path:'screenshots/history-page-'+width+'.png',fullPage:true})
+      await older.click()
+      await page.getByText('Retry older orders',{exact:true}).click()
+      await orders.nth(25).waitFor()
+      assert.equal(await orders.count(),26)
+      assert.deepEqual(cursors,[null,'19'.padStart(64,'0'),'19'.padStart(64,'0')])
+      assert.equal(await page.locator('#receipts > section:visible').count(),2)
+      assert.equal(await older.count(),0)
+      await page.getByText('Show all orders',{exact:true}).click()
+      assert.equal(await page.locator('#receipts > section:visible').count(),26)
+      await page.locator('#tracking summary').click()
+      await orders.first().waitFor({state:'detached'})
       console.log(width,'passed')
     }
     assert.deepEqual(errors,[])

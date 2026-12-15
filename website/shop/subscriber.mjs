@@ -705,27 +705,72 @@ lookup.onsubmit=async event=>{
     if(!auth.ok)throw Error()
     const {idToken}=await auth.json()
     if(!idToken||current!==generation)throw Error()
-    const response=await post('/api/business-shop',{action:'history',slug},
-      {Authorization:'Bearer '+idToken,'X-Boustio-Synthetic':'emulator-test'})
-    if(!response.ok)throw Error()
-    const data=await response.json()
-    if(current!==generation||!tracking.open)return
-    if(data.slug!==slug||data.synthetic!==true||data.acceptingOrders!==false)throw Error()
-    const cards=data.history.map(order=>receiptCard(order,data.name,idToken,current))
-    receipts.replaceChildren(...cards)
-    const outstanding=data.history.filter(order=>order.status==='pending').length
-    if(outstanding&&outstanding<cards.length){
-      const toggle=element('button','Show outstanding orders ('+outstanding+')')
-      toggle.type='button'
-      let onlyOpen=false
-      toggle.onclick=()=>{
-        onlyOpen=!onlyOpen
-        cards.forEach((card,i)=>{card.hidden=onlyOpen&&data.history[i].status!=='pending'})
-        toggle.textContent=onlyOpen?'Show all orders':'Show outstanding orders ('+outstanding+')'
+    const more=element('button','Show older orders')
+    const toggle=element('button','')
+    const note=element('p','')
+    more.type=toggle.type='button'
+    const loaded=new Map()
+    let cursor=null,onlyOpen=false
+    const active=()=>current===generation&&tracking.open
+    function filter(){
+      let open=0
+      for(const {card,pending} of loaded.values()){
+        if(pending)open++
+        card.hidden=onlyOpen&&!pending
       }
-      receipts.prepend(toggle)
+      toggle.hidden=!open||open===loaded.size
+      toggle.textContent=onlyOpen?'Show all orders':'Show outstanding orders ('+open+')'
+      note.textContent=!loaded.size?'No orders at this shop yet.':
+        cursor?loaded.size+' orders loaded'+(toggle.hidden?'': ' · Filter covers these orders only'):''
+      note.hidden=!note.textContent
     }
-    if(!data.history.length)receipts.textContent='No orders at this shop yet.'
+    toggle.onclick=()=>{onlyOpen=!onlyOpen;filter()}
+    async function page(){
+      const response=await post('/api/business-shop',{action:'history',slug,cursor},
+        {Authorization:'Bearer '+idToken,'X-Boustio-Synthetic':'emulator-test'})
+      if(!response.ok)throw Error()
+      const data=await response.json()
+      if(!active())return
+      if(data.slug!==slug||data.synthetic!==true||data.acceptingOrders!==false||
+        !Array.isArray(data.history)||data.history.length>25)throw Error()
+      const next=data.nextCursor
+      if(next!==null&&(typeof next!=='string'||!/^[a-f0-9]{64}$/.test(next)||
+          data.history.length!==25||next!==data.history.at(-1).id))throw Error()
+      const ids=new Set()
+      const batch=data.history.map(order=>{
+        if(loaded.has(order.id)||ids.has(order.id))throw Error()
+        ids.add(order.id)
+        return {id:order.id,card:receiptCard(order,data.name,idToken,current),pending:order.status==='pending'}
+      })
+      if(!cursor)receipts.replaceChildren(toggle,note,more)
+      for(const item of batch){
+        loaded.set(item.id,item)
+        receipts.insertBefore(item.card,note)
+      }
+      cursor=next
+      more.hidden=!cursor
+      filter()
+      return batch
+    }
+    more.onclick=async()=>{
+      if(!active()||more.disabled||!cursor)return
+      more.disabled=true
+      more.textContent='Loading older orders…'
+      try{
+        const batch=await page()
+        if(!active())return
+        more.disabled=false
+        more.textContent='Show older orders'
+        const first=batch.find(item=>!item.card.hidden)?.card
+        const target=first||(more.hidden?toggle:more)
+        if(first)first.tabIndex=-1
+        target.focus()
+      }catch{
+        if(active())more.textContent='Retry older orders'
+      }finally{if(active())more.disabled=false}
+    }
+    await page()
+    if(!active())return
     timeout=setTimeout(clearHistory,120000)
     void showRewards(current,idToken)
   }catch{if(current===generation)receipts.textContent='Unable to load orders. Check your test sign-in.'}
