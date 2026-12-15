@@ -1,4 +1,5 @@
 'use strict';
+const {advanceDays}=require('./booking-revisions.cjs');
 const {createHash,randomUUID}=require('node:crypto');
 const {withLease}=require('./booking-lease.cjs');
 const {entitlement}=require('../commercial/subscription-entitlements.cjs');
@@ -201,7 +202,7 @@ async function processImport(db,uid,body){
     if(!require('./import-management.cjs').matchesPreview(prior,fingerprint,summary))return conflict;
     const locks=[...result.days].sort().map(id=>business.collection('bookingLocks').doc(id));
     const guards=locks.length?await tx.getAll(...locks):[];
-    guards.forEach(g=>tx.set(g.ref,{revision:(g.data()?.revision||0)+1}));
+    if(!advanceDays(tx,guards))return conflict;
     for(const [id,p] of result.contacts)tx.create(contacts.doc(id),{...p,synthetic:true,batch:token});
     for(const [id,a] of result.visits)tx.create(appointments.doc(id),{...a,batch:token});
     const response={...summary,approved:true};

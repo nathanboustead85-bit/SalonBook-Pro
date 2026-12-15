@@ -1,4 +1,5 @@
 'use strict';
+const {advanceDays}=require('./booking-revisions.cjs');
 const {createHash,randomUUID}=require('node:crypto');
 const {withLease}=require('./booking-lease.cjs');
 const {entitlement}=require('../commercial/subscription-entitlements.cjs');
@@ -118,7 +119,7 @@ async function undo(tx,business,profile,session,prior,uid){
     const locks=new Set([...visits].map(id=>{const a=docs.get(id).data();return a.staffId+'_'+a.date;}));
     const refs=[...locks].sort().map(id=>business.collection('bookingLocks').doc(id));
     const guards=refs.length?await tx.getAll(...refs):[];
-    for(const g of guards)tx.set(g.ref,{revision:(g.data()?.revision||0)+1});
+    if(!advanceDays(tx,guards))return conflict;
     for(const id of visits)tx.delete(docs.get(id).ref);
     for(const doc of people)tx.delete(doc.ref);
   }

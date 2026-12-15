@@ -1,3 +1,4 @@
+const {advanceDays}=require('./booking-revisions.cjs');
 const {forBusiness}=require('./business-queue.cjs');
 const {withLease}=require('./booking-lease.cjs');
 function serialise(db,slug,work){
@@ -79,7 +80,7 @@ async function book(input,uid,actor=null){
    if(!['required','full'].includes(mode)||checkout!==[mode,version,totalMinor,depositMinor].join(':'))return {status:412};
    agreed={...quote,choice:checkout,selectedMinor:mode==='full'?totalMinor:depositMinor};
  }
- tx.set(lock,{revision:(guard.data()?.revision||0)+1});
+ if(!advanceDays(tx,[guard]))return {status:409};
  tx.create(id,{synthetic:true,serviceId:service,staffId:staff,date,start,end:label(end),status:'confirmed',owner:uid,revision:0,...(agreed?{checkout:agreed}:{})});
  return {status:201,id:id.id};
  });
@@ -104,7 +105,7 @@ async function manage(input,uid,businessScope=null){
  const oldLock=ref.collection('bookingLocks').doc(a.staffId+'_'+a.date);
  if(action==='cancel'){
  const guard=await tx.get(oldLock);
- tx.set(oldLock,{revision:(guard.data()?.revision||0)+1});
+ if(!advanceDays(tx,[guard]))return {status:409};
  tx.update(doc,{status:'cancelled',revision:rev+1});
  return {status:200,revision:rev+1};
  }
@@ -121,7 +122,7 @@ async function manage(input,uid,businessScope=null){
  const records=await tx.get(ref.collection('appointments').where('date','==',date));
  const blocks=[...(m.weeklyBreaks||[]).filter(x=>x.day===day),...(m.timeOff||[]).filter(x=>x.date===date),...records.docs.filter(x=>x.id!==id).map(x=>x.data()).filter(x=>x.staffId===a.staffId&&x.status!=='cancelled')];
  if(blocks.some(x=>!(minutes(x.start)<minutes(x.end))||t<minutes(x.end)&&end>minutes(x.start)))return {status:409};
- locks.forEach((x,i)=>tx.set(x,{revision:(guards[i].data()?.revision||0)+1}));
+ if(!advanceDays(tx,guards))return {status:409};
  tx.update(doc,{date,start,end:label(end),revision:rev+1});
  return {status:200,revision:rev+1};
  });

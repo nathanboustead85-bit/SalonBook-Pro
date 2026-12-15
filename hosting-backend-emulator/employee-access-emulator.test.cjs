@@ -2520,6 +2520,19 @@ test('isolated history reads for 1000 synthetic shoppers across 20 businesses',a
   console.log(stdout.trim());
 });
 
+test('calendar day revisions reject a damaged move before either day is written',()=>{
+  const {advanceDays}=require('./booking-revisions.cjs');
+  const writes=[],tx={set:(...args)=>writes.push(args)};
+  const day=(ref,data)=>({ref,data:()=>data});
+  const start=day('old',{revision:9});
+  for(const revision of [undefined,null,'2',false,1.5,-1,Number.MAX_SAFE_INTEGER]){
+    assert.equal(advanceDays(tx,[start,day('new',{revision})]),false);
+    assert.equal(writes.length,0);
+  }
+  assert.ok(advanceDays(tx,[start,day('new',undefined)]));
+  assert.deepEqual(writes,[['old',{revision:10},{merge:true}],['new',{revision:1},{merge:true}]]);
+});
+
 test('import recovery requires a valid unexpired preview or a completed receipt',async()=>{
   const {restore}=require('./import-management.cjs');
   const now=1800000000000,session='01234567-89ab-4def-abcd-123456789012';

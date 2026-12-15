@@ -1257,3 +1257,9 @@ Recovery previously accepted a summary claiming two new contacts for one submitt
 [Source matching](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/d43e8dad95d91d9fef17225cb7f8466bd9ca78d6) · [backend verification](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49598620387). The [payment reference backend run](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49597628835) passed 84 tests.
 
 Extend the Android runtime scenario after diary undo. Lose the contact preview, approval and undo replies, require one saved contact with row three skipped, reject recovery and approval at a different batch position and check that the calendar remains empty. The emulator must preserve one recovery pointer per batch and both undo receipts. Local Kotlin compilation, JavaScript syntax and synthetic in-memory batch replay passed. Next confirm the native runtime marker on GitHub Actions. All seven gates OPEN.
+
+### Calendar revision checks across booking and import transactions
+
+[Android import recovery scenario](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/fa675761f8a8ddca4bbfc99525cfdb23fb9e0d25) · [runtime checks](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49599273171). [Skipped row backend verification](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49597982556) passed 84 cases.
+
+The local import fixture previously accepted a string revision and appended a digit to it. Validate every affected day before staging any revision changes. New days start at one. Reject malformed or exhausted counters and preserve other stored fields. Local create, cross-day reschedule, cancellation, import approval, undo and staged recovery checks passed, including an invalid second day leaving the first unchanged. Next verify these paths in hosted emulators. All seven gates OPEN.
