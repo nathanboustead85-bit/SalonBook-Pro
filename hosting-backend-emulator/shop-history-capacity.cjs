@@ -14,6 +14,61 @@ function localOnly(){
   assert.equal(process.env.FIRESTORE_EMULATOR_HOST,'127.0.0.1:8080');
   assert.equal(process.env.FIREBASE_AUTH_EMULATOR_HOST,'127.0.0.1:9099');
 }
+// Five separate businesses each receive two competing bookings and two shop reads.
+async function mixedTraffic(sessions,history){
+  localOnly();
+  const monday=new Date();
+  monday.setUTCDate(monday.getUTCDate()+14+(8-monday.getUTCDay())%7);
+  const date=monday.toISOString().slice(0,10);
+  async function request(token,path,body){
+    const response=await fetch('http://127.0.0.1:5000/api/'+path,{
+      method:body?'POST':'GET',redirect:'error',signal:AbortSignal.timeout(30000),
+      headers:{'Content-Type':'application/json','X-Boustio-Synthetic':'emulator-test',Authorization:'Bearer '+token},
+      body:body&&JSON.stringify(body)
+    });
+    assert.equal(response.headers.get('cache-control'),'no-store');
+    return {status:response.status,data:await response.json()};
+  }
+  assert.equal(sessions.length,20);
+  const groups=sessions.slice(0,5).map(({slug},i)=>{
+    const contenders=[sessions[i],sessions[i+5]].map(({idToken},j)=>({
+      token:idToken,input:{slug,service:'cut',staff:'stylist',date,start:'11:00',key:'attempt-'+j+'-'+i}
+    }));
+    return {slug,contenders,reader:sessions[i+10]};
+  });
+  const book=({token,input})=>request(token,'synthetic-booking',input);
+  const start=performance.now();
+  const results=await Promise.allSettled(groups.flatMap(({slug,contenders,reader},i)=>[
+    ...contenders.map(book),history(sessions[i].idToken,slug,200),history(reader.idToken,slug,200)
+  ]));
+  const elapsedMs=Math.round(performance.now()-start);
+  const failure=results.find(result=>result.status==='rejected');
+  if(failure)throw failure.reason;
+  for(const [i,{slug,contenders}] of groups.entries()){
+    const [first,second,own,other]=results.slice(4*i,4*i+4).map(r=>r.value);
+    assert.deepEqual([first.status,second.status].sort(),[201,409]);
+    assert.deepEqual(own.history.map(order=>order.id),[sessions[i].id]);
+    assert.deepEqual(other.history.map(order=>order.id),[]);
+    const winningIndex=first.status===201?0:1;
+    const winner=contenders[winningIndex],loser=contenders[1-winningIndex];
+    const id='synthetic-'+winner.input.key;
+    assert.equal([first,second][winningIndex].data.id,id);
+    assert.equal([first,second][1-winningIndex].data.id,undefined);
+    const replay=await book(winner);
+    assert.equal(replay.status,200);
+    assert.equal(replay.data.id,id);
+    const collision=await book({...winner,token:loser.token});
+    assert.equal(collision.status,409);
+    assert.equal(collision.data.id,undefined);
+    for(const actor of contenders){
+      const response=await request(actor.token,'customer-history?slug='+slug);
+      assert.equal(response.status,200);
+      assert.deepEqual(response.data.appointments.map(a=>[a.id,a.status,a.revision]),
+        actor===winner?[[id,'confirmed',0]]:[]);
+    }
+  }
+  return {elapsedMs,attempts:10,shopReads:10,confirmed:5,conflicts:5,replays:5,foreignRetries:5};
+}
 // One emulator password identity per shop. No tokens, URLs or response bodies in test output.
 async function measureRoutes(auth,shoppers){
   localOnly();
@@ -59,7 +114,8 @@ async function measureRoutes(auth,shoppers){
     assert.equal(result.slug,other.slug);
     assert.ok(Array.isArray(result.history)&&result.history.length===0);
   }
-  return {sessions:sessions.length,elapsedMs,crossShopChecks:sessions.length};
+  const mixed=await mixedTraffic(sessions,history);
+  return {sessions:sessions.length,elapsedMs,crossShopChecks:sessions.length,mixed};
 }
 async function measure(db,auth){
   localOnly();
@@ -75,7 +131,11 @@ async function measure(db,auth){
   // Create-only writes in the disposable demo project. Exclude fixture setup from timings.
   for(const {owner,slug,ref} of shops){
     const batch=db.batch(),privateData=ref.collection('privatePreview');
-    batch.create(ref,{syntheticOwner:owner,business:{slug,name:slug,published:true,acceptingBookings:false}});
+    batch.create(ref,{syntheticOwner:owner,
+      services:[{id:'cut',active:true,name:'Cut',durationMinutes:30,price:25}],
+      staff:[{id:'stylist',active:true,name:'Stylist',serviceIds:['cut']}],
+      workingHours:{monday:{open:'09:00',close:'17:00'}},
+      business:{slug,name:slug,published:true,acceptingBookings:false}});
     batch.create(privateData.doc('subscription'),startTrial(null,slug,now));
     batch.create(privateData.doc('shop'),{owner,business:slug,synthetic:true,listed:true,revision:0,products:[]});
     for(const user of shoppers.filter(u=>u.shop.slug===slug)){
