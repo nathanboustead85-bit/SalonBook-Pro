@@ -430,3 +430,31 @@ class Review(unittest.TestCase):
             result = review.inspect_scope(fixture, review.ROOT, "1035453677284")
             self.assertEqual(result["writerBinding"], "UNVERIFIED")
             self.assertEqual(result["denyReview"], "NONE_LISTED")
+
+    def test_signing_requires_consistent_status_and_cloud_timestamp(self):
+        event = {"logName": DATA_LOG, "timestamp": "2026-12-15T07:50:00Z",
+                 "protoPayload": {"serviceName": "iamcredentials.googleapis.com",
+                                  "methodName": "SignBlob",
+                                  "authenticationInfo": {"principalEmail": review.ADMIN},
+                                  "resourceName": "projects/-/serviceAccounts/" + review.WRITER}}
+
+        def observed(status, stamp=event["timestamp"]):
+            entry = copy.deepcopy(event)
+            entry["timestamp"] = stamp
+            entry["protoPayload"]["status"] = status
+            report = review.audit(lambda *_: (200, {"entries": [entry]}),
+                                  "2026-12-15T07:40:33Z", "2026-12-15T08:00:00Z")
+            self.assertNotIn("PRIVATE_MESSAGE", json.dumps(report))
+            return review.signing_observed(report)
+
+        for status in ({}, {"code": 0}, {"code": 0, "message": "", "details": []}):
+            self.assertTrue(observed(status))
+        for status in ({"code": 0, "message": "PRIVATE_MESSAGE"}, {"code": 0, "details": [{}]},
+                       {"code": 0, "details": None}, {"code": 0, "message": False}):
+            with self.subTest(status=status):
+                self.assertFalse(observed(status))
+        for stamp in ("20261215T075000Z", "2026-12-15T07:50Z", "2026-12-15T07:50:00.1234567890Z",
+                      "2026-12-15T07:50:00+00:00:00"):
+            with self.subTest(stamp=stamp):
+                self.assertFalse(observed({}, stamp))
+        self.assertTrue(observed({}, "2026-12-15T08:50:00.321+01:00"))

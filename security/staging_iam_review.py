@@ -291,6 +291,14 @@ def audit_principal(record, delegated=False):
     return values[0] if values and len(set(values)) == 1 else "UNRESOLVED"
 
 
+# Cloud Logging timestamps use RFC 3339 with at most nanosecond precision.
+# datetime.fromisoformat also accepts abbreviated and compact forms.
+LOG_TIMESTAMP = re.compile(
+    r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}"
+    r"(?:\.[0-9]{1,9})?(?:Z|[+-](?:[01][0-9]|2[0-3]):[0-5][0-9])"
+)
+
+
 def audit(post, start, end):
     # Include other callers so a target, delegated identity and actual caller remain distinguishable.
     log_name = f"projects/{PROJECT}/logs/cloudaudit.googleapis.com%2Fdata_access"
@@ -337,6 +345,10 @@ def audit(post, start, end):
             status = field(payload, "status")
             result = status.get("code", None if status else 0) if isinstance(status, dict) else (
                 0 if "status" not in payload else None)
+            if isinstance(status, dict) and result == 0 and (
+                    status.get("message", "") != "" or status.get("details", []) != []):
+                # A conflicting error payload makes success inconclusive. Never export it.
+                return report
             # A nominally successful status cannot override contrary IAM evidence.
             # Preserve denied attempts for review without counting them as success.
             if "authorizationInfo" in payload:
@@ -352,7 +364,7 @@ def audit(post, start, end):
                     return report
             stamp = field(entry, "timestamp")
             report["events"].append({
-                "timestamp": stamp if isinstance(stamp, str) and re.fullmatch(r"[0-9TZ:.+-]+", stamp) else None,
+                "timestamp": stamp if isinstance(stamp, str) and LOG_TIMESTAMP.fullmatch(stamp) else None,
                 "signingMethod": payload.get("serviceName") == "iamcredentials.googleapis.com"
                 and payload.get("methodName") in ("SignBlob", "google.iam.credentials.v1.IAMCredentials.SignBlob"),
                 "caller": caller, "target": target, "delegates": delegates,
