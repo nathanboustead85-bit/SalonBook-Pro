@@ -202,7 +202,9 @@ async function measure(db,auth){
   const ids=Array.from({length:51},(_,i)=>digest(run+'-page-'+i));
   for(const id of ids){
     seed.create(shops[0].ref.collection('practiceOrders').doc(id),{customer:reader.uid,
-      status:'pending',total:500,createdAt:now,lines:[{name:'Sample',quantity:1,price:500}]});
+      status:'fulfilled',total:500,createdAt:now,lines:[{name:'Sample',quantity:1,price:500,cost:10}],
+      returnCase:{kind:'return',status:'requested',requestedAt:now,actor:'internal-only',
+        selected:[{name:'Sample',quantity:1,price:500,cost:10}],quantities:[1],amount:500,reason:'Damaged'}});
   }
   await seed.commit();
   const seen=[];
@@ -211,6 +213,13 @@ async function measure(db,auth){
     const {body,status}=await historyPage(shops[0],reader,cursor);
     assert.equal(status,200);
     assert.equal(body.history.length,size);
+    for(const receipt of body.history){
+      assert.equal(receipt.lines[0].cost,undefined);
+      assert.equal(receipt.returnCase.actor,undefined);
+      assert.equal(receipt.returnCase.selected[0].cost,undefined);
+      assert.equal(receipt.returnCase.selected[0].price,500);
+      assert.equal(receipt.returnCase.reason,'Damaged');
+    }
     seen.push(...body.history.map(o=>o.id));
     cursor=body.nextCursor;
     if(size===25){
@@ -221,6 +230,17 @@ async function measure(db,auth){
   }
   assert.equal(cursor,null);
   assert.deepEqual(seen.sort(),ids.sort());
+  const retry=await access(db,{slug:shops[0].slug,action:'requestReturn',id:ids[0],
+    kind:'return',quantities:[1],reason:'Damaged'},reader);
+  assert.equal(retry.status,200);
+  assert.equal(retry.body.returnCase.actor,undefined);
+  assert.equal(retry.body.returnCase.selected[0].cost,undefined);
+  assert.deepEqual(retry.body.returnCase.quantities,[1]);
+  const legacy=await access(db,{slug:shops[0].slug,action:'history'},reader);
+  assert.equal(legacy.status,200);
+  assert.equal(legacy.body.history.length,51);
+  assert.ok(legacy.body.history.every(item=>!Object.hasOwn(item.returnCase,'actor')&&
+    !Object.hasOwn(item.lines[0],'cost')&&!Object.hasOwn(item.returnCase.selected[0],'cost')));
   const routes=auth?await measureRoutes(auth,shoppers):undefined;
   return {pagedOrders:seen.length,routes,stores,crossShopChecks:stores,...first,repeats};
 }

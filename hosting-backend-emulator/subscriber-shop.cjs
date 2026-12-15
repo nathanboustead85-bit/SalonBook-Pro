@@ -60,6 +60,20 @@ function valuation(state,reserved){
   return totals;
 }
 // Only timestamps belong in customer history. Actor IDs remain in the private audit.
+// Project only customer-facing values. Future internal fields stay private by default.
+function receiptLine({id,name,quantity,price}){
+  return {...(id!==undefined?{id}:{}),name,quantity,price};
+}
+function receiptReturn(item){
+  const result={};
+  for(const key of ['kind','status','requestedAt','reviewedAt','restockedAt','queuedAt',
+    'refundStatus','refundAt','refundAttempt','retryRequestedAt','amount','reason']){
+    if(Object.hasOwn(item,key)&&['string','number'].includes(typeof item[key]))result[key]=item[key];
+  }
+  if(Array.isArray(item.selected))result.selected=item.selected.map(receiptLine);
+  if(Array.isArray(item.quantities)&&item.quantities.every(units))result.quantities=item.quantities;
+  return result;
+}
 function progress(order){
   const {preparingAt,readyAt}=order;
   return {...(preparingAt?{preparingAt}:{}),...(readyAt?{readyAt}:{})};
@@ -270,7 +284,7 @@ async function access(db,body,actor){
       if(!order||(request&&order.customer!==actor.uid))return denied;
       if(order.status!=='fulfilled')return conflict;
       const prior=order.returnCase;
-      const respond=returnCase=>({status:200,body:{...summary,returnCase}});
+      const respond=returnCase=>({status:200,body:{...summary,returnCase:receiptReturn(returnCase)}});
       let detail={};
       if(specific){
         const {quantities,reason}=body;
@@ -330,7 +344,7 @@ async function access(db,body,actor){
               history:complete?events.map(({at,amountMinor})=>({at,amountMinor})):null};
           }
         }
-        return {id:doc.id,...progress(doc.data()),...(doc.data().returnCase?{returnCase:doc.data().returnCase}:{}),...(payment?{payment}:{}),...(method?{method}:{}),lines,total,status,createdAt,resolvedAt:resolvedAt??null};
+        return {id:doc.id,...progress(doc.data()),...(doc.data().returnCase?{returnCase:receiptReturn(doc.data().returnCase)}:{}),...(payment?{payment}:{}),...(method?{method}:{}),lines:lines.map(receiptLine),total,status,createdAt,resolvedAt:resolvedAt??null};
       });
       if(!paged)history.sort((a,b)=>b.createdAt-a.createdAt||a.id.localeCompare(b.id));
       const nextCursor=paged&&rows.docs.length>limit?page[limit-1].id:null;
