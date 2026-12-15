@@ -26,6 +26,39 @@ function resultId(attempt){
   return attempt===1?'refundResult':'refundResult-'+attempt;
 }
 
+// A missing partial amount must never turn into a full-order refund.
+async function approvedAmount(tx,doc,owner){
+  const {returnCase:item,customer,lines,total}=doc.data();
+  const events=doc.ref.collection('returnEvents');
+  const [request,decision,queue]=(await tx.getAll(...['request','decision','queueRefund']
+    .map(id=>events.doc(id)))).map(snapshot=>snapshot.data());
+  const requireMatch=ok=>{if(!ok)throw Error('Return evidence incomplete');};
+  requireMatch([item.requestedAt,item.reviewedAt,item.queuedAt].every(at=>Number.isSafeInteger(at)&&at>0));
+  requireMatch(request?.actor===customer&&customer&&request.status==='requested'&&
+    request.at===item.requestedAt&&request.kind===item.kind&&['refund','return'].includes(item.kind)&&
+    decision?.actor===owner&&decision.status==='approved'&&decision.kind===item.kind&&
+    decision.at===item.reviewedAt&&queue?.actor===owner&&queue.action==='queueRefund'&&queue.at===item.queuedAt);
+  const {isDeepStrictEqual}=require('node:util');
+  const fields=['quantities','selected','reason','amount'];
+  const partial=fields.some(k=>Object.hasOwn(request,k)||Object.hasOwn(item,k));
+  let amount=total;
+  if(partial){
+    requireMatch(fields.every(k=>Object.hasOwn(request,k)&&isDeepStrictEqual(request[k],item[k]))&&
+      Array.isArray(item.quantities)&&item.quantities.length===lines.length);
+    const selected=[];
+    amount=0;
+    for(const [i,line] of lines.entries()){
+      const quantity=item.quantities[i];
+      requireMatch(Number.isSafeInteger(quantity)&&quantity>=0&&quantity<=line.quantity);
+      if(quantity)selected.push({...line,quantity});
+      amount+=quantity*line.price;
+    }
+    requireMatch(isDeepStrictEqual(item.selected,selected)&&amount===item.amount);
+  }
+  requireMatch(Number.isSafeInteger(amount)&&amount>0&&amount<=total&&queue.amount===amount);
+  return amount;
+}
+
 // The owner must identify the failed attempt. A stale command cannot advance a later failure.
 async function retryShopRefund(db,auth,simulation,token,slug,id,expected){
   if(typeof id!=='string'||!/^[a-f0-9]{64}$/.test(id)||!Number.isSafeInteger(expected)||expected<1||
@@ -38,7 +71,7 @@ async function retryShopRefund(db,auth,simulation,token,slug,id,expected){
     const audit=doc.ref.collection('returnEvents');
     const prior=(await tx.get(audit.doc(resultId(expected)))).data();
     const result=simulation.reconcileShop(actor,{businessId:slug,id,status,total,lines});
-    const amount=item.amount??total;
+    const amount=await approvedAmount(tx,doc,actor.uid);
     const terminal=item.refundStatus==='failed'?'refund_failed':'refund_canceled';
     if(!prior?.requestKey||prior.refundStatus!==item.refundStatus||prior.amount!==amount||
        prior.at!==item.refundAt||!['paid','partially_refunded'].includes(result.review)||
@@ -53,14 +86,14 @@ async function retryShopRefund(db,auth,simulation,token,slug,id,expected){
 
 async function processQueuedRefund(db,auth,simulation,token,slug,id){
   if(typeof id!=='string'||!/^[a-f0-9]{64}$/.test(id))throw Error('Forbidden');
-  const [actor,source,amount,attempt,retryRequested]=await withOwner(db,auth,token,slug,'practiceOrders',id,(tx,business,doc,actor)=>{
+  const [actor,source,amount,attempt,retryRequested]=await withOwner(db,auth,token,slug,'practiceOrders',id,async(tx,business,doc,actor)=>{
     const {returnCase:item,status,total,lines}=doc.data();
     if(status!=='fulfilled'||item?.status!=='approved'||!item.queuedAt)throw Error('Not queued');
     const result=simulation.reconcileShop(actor,{businessId:slug,id,status,total,lines});
     if(result.review==='amount_mismatch')throw Error('Amount changed');
     const attempt=item.refundAttempt??1;
     if(!Number.isSafeInteger(attempt)||attempt<1)throw Error('Invalid attempt');
-    return [actor,result.source,item.amount??total,attempt,!!item.retryRequestedAt];
+    return [actor,result.source,await approvedAmount(tx,doc,actor.uid),attempt,!!item.retryRequestedAt];
   });
   if(retryRequested){
     await retryShopRefund(db,auth,simulation,token,slug,id,attempt);
@@ -69,11 +102,12 @@ async function processQueuedRefund(db,auth,simulation,token,slug,id){
   const request=simulation.refund(actor,source,attempt===1?'shop-return':'shop-return-'+attempt,amount);
   const event=simulation.report(actor,'connect').history.find(e=>e.id===source&&e.requestKey===request.idempotencyKey&&
     ['partially_refunded','refunded','refund_failed','refund_canceled'].includes(e.status));
-  await withOwner(db,auth,token,slug,'practiceOrders',id,(tx,business,doc,who)=>{
+  await withOwner(db,auth,token,slug,'practiceOrders',id,async(tx,business,doc,who)=>{
     // Commit the settlement, return outcome and audit together, including on recovery.
     const order=doc.data(),item=order.returnCase;
     if((item?.refundAttempt??1)!==attempt||item?.status!=='approved'||!item.queuedAt||(item.amount??order.total)!==amount)
       throw Error('Return changed');
+    if(await approvedAmount(tx,doc,who.uid)!==amount)throw Error('Return changed');
     const result=reconcileOrder(tx,business,doc,who,simulation,slug,true);
     if(result.source!==source||result.review==='amount_mismatch')throw Error('Order changed');
     if(!event||item.refundStatus)return;

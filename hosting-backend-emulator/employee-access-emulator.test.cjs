@@ -1252,7 +1252,19 @@ test('customer booking and employee calendar enforce independent identities and 
           await assert.rejects(processQueuedRefund(...args));
           const queued=await Promise.all([shop(owner,200,queue),shop(owner,200,queue)]);
           assert.deepEqual(queued[0],queued[1]);
+          const queuedOrder=business.collection('practiceOrders').doc(id);
+          const approvedCase=(await queuedOrder.get()).data().returnCase;
+          const {amount:approvedAmount,...missingAmount}=approvedCase;
+          assert.equal(approvedAmount,1000);
+          for(const corrupted of [missingAmount,{...approvedCase,amount:2000},
+              {...approvedCase,quantities:[2]},{...approvedCase,selected:[]}]){
+            await queuedOrder.update({returnCase:corrupted});
+            await assert.rejects(processQueuedRefund(...args),/Return evidence/);
+            assert.equal(sim.report(actor,'connect').pendingRefundMinor,0);
+          }
+          await queuedOrder.update({returnCase:approvedCase});
           let refund=await processQueuedRefund(...args);
+          assert.equal(refund.amount,1000);
           await assert.rejects(retryShopRefund(...args,1),/Retry unavailable/);
           for(const [attempt,status] of [[1,'failed'],[2,'canceled']]){
             deliver('evt_unsuccessful_'+attempt,'refund.updated',{id:'re_unsuccessful_'+attempt,
