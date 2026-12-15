@@ -1928,6 +1928,27 @@ def booking_checkout(browser, width, height):
     page.locator("#paymentReview").screenshot(path=out/f"checkout-{width}.png")
     page.select_option("#paymentChoice","full")
     expect(page.locator("#dueLater")).to_have_text("£0.00")
+    # Expire the session after final slot lookup but before submission.
+    page.evaluate("""() => {
+        const send=window.fetch, now=Date.now
+        window.fetch=async (url,options)=>{
+            const response=await send(url,options)
+            if(String(url).startsWith('/api/availability?')){
+                window.fetch=send
+                Date.now=()=>now()+3600001
+            }
+            return response
+        }
+    }""")
+    page.click("#testConfirm")
+    expect(page.locator("#testResult")).to_contain_text("Session expired")
+    expect(page.locator("#testConfirm")).to_be_disabled()
+    assert not attempts
+    page.locator("#testBooking").screenshot(path=out/f"expired-{width}.png")
+    page.fill("#testPassword","practice")
+    page.click("#testLogin")
+    expect(page.locator("#dueNow")).to_be_visible()
+    page.select_option("#paymentChoice","full")
     page.click("#testConfirm")
     expect(page.locator("#testResult")).to_contain_text("terms changed")
     expect(page.locator("#testConfirm")).to_be_disabled()
