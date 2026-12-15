@@ -100,7 +100,9 @@ function period(orders,entries,from,to,expenses=[],vat='unknown',dailyProfit){
     contribute(e.day,-e.amount);
     m.expenses+=e.amount;
     if(vat==='none')continue;
-    if(e.input===null||vat==='unknown')m.input=null;
+    // Older or damaged records can lack usable input VAT. Keep the expense
+    // in pre-VAT profit, but never infer a credit or propagate NaN.
+    if(vat==='unknown'||!Number.isSafeInteger(e.input)||e.input<0||e.input>e.amount)m.input=null;
     else if(m.input!==null)m.input+=e.input;
   }
   function finish(m){

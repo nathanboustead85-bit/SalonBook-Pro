@@ -3286,3 +3286,25 @@ test('attendance and deposit revisions stop before unsafe audit writes',async t=
     }
   }
 });
+
+test('unusable input VAT stays unknown without losing expense and pre-VAT comparisons',()=>{
+  const {report}=require('./financial-report.cjs');
+  const prior={day:'2026-11-30',amount:600,input:100};
+  const expense={day:'2026-12-01',amount:900};
+  const run=(row,vat='20')=>report([],[],'2026-12-01','2026-12-01',
+    [prior,row,{...expense,input:0,amount:100}],vat);
+  for(const row of [expense,...[null,'100',-1,901,0.5,NaN].map(input=>({...expense,input}))]){
+    const r=run(row);
+    assert.equal(r.summary.input,null);
+    assert.equal(r.summary.balance,null);
+    assert.equal(r.summary.net,null);
+    assert.equal(r.monthly[0].net,null);
+    assert.equal(r.summary.beforeVat,-1000);
+    assert.equal(r.comparison.profitDrivers.beforeVat,-400);
+    const change=r.comparison.changes.find(c=>c.key==='net');
+    assert.deepEqual([change.prior,change.value,change.difference,change.percent],[-500,null,null,null]);
+    assert.equal(run(row,'none').summary.net,-1000);
+  }
+  assert.equal(run({...expense,input:0}).summary.net,-1000);
+  assert.equal(run({...expense,input:150}).summary.net,-850);
+});
