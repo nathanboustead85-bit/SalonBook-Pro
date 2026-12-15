@@ -69,13 +69,23 @@ class OnboardedCalendarRuntimeTest {
             assertEquals(separate,snapshot!!.getString("slug"))
             return snapshot!!.getJSONArray("appointments")
         }
-        val preview = submitBatch(batch("preview"))
+        // Simulate losing each successful response body without retrying the write.
+        fun loseReply(body:JSONObject) = post("smart-import",body,200,alternate,discard=true)
+        loseReply(batch("preview"))
+        val preview = submitBatch(batch("recover"))
+        assertTrue(preview.getBoolean("recovered"))
+        assertFalse(preview.has("approved"))
         assertEquals(1,preview.getInt("appointments"))
         assertEquals(0,importedRows().length())
         val approval = preview.getString("token")
         val commit = batch("approve").put("token",approval)
-        assertTrue(submitBatch(commit).getBoolean("approved"))
-        assertTrue(submitBatch(batch("recover")).getBoolean("recovered"))
+        loseReply(commit)
+        val recovered = submitBatch(batch("recover"))
+        assertTrue(recovered.getBoolean("recovered"))
+        assertTrue(recovered.getBoolean("approved"))
+        assertEquals(1,recovered.getInt("appointments"))
+        assertEquals(1,recovered.getInt("customers"))
+        assertFalse(recovered.has("token"))
         assertTrue(submitBatch(commit).getBoolean("approved"))
         val visits = importedRows()
         assertEquals(1,visits.length())
@@ -94,7 +104,26 @@ class OnboardedCalendarRuntimeTest {
         assertEquals(id,snapshot!!.getJSONArray("appointments").getJSONObject(0).getString("id"))
         token=alternate
         val undo = JSONObject().put("slug",separate).put("action","undo").put("token",approval)
+        fun importHistory(): JSONObject {
+            val history = submitBatch(JSONObject().put("slug",separate).put("action","history")).getJSONArray("history")
+            assertEquals(1,history.length())
+            return history.getJSONObject(0).also {
+                assertEquals(approval,it.getString("token"))
+                assertEquals(1,it.getInt("appointments"))
+                assertEquals(1,it.getInt("customers"))
+            }
+        }
+        assertTrue(importHistory().getBoolean("canUndo"))
+        post("smart-import",undo,403,requireNotNull(owner))
+        assertEquals(1,importedRows().length())
+        loseReply(undo)
+        val undone = importHistory()
+        assertTrue(undone.getBoolean("undone"))
+        assertFalse(undone.getBoolean("canUndo"))
         assertTrue(submitBatch(undo).getBoolean("undone"))
+        assertEquals(undone.getLong("undoneAt"),importHistory().getLong("undoneAt"))
+        post("smart-import",batch("recover"),409,alternate)
+        post("smart-import",commit,409,alternate)
         assertEquals(0,importedRows().length())
         token=owner
         second.refresh({snapshot=null},{snapshot=it})

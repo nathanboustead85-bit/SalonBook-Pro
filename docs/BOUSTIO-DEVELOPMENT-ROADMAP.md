@@ -1001,3 +1001,9 @@ The local Connect simulator previously accepted contradictory signed success fie
 [Outcome validation ee2f806](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/ee2f8066e2d8e3a25c0513bdc0f018345d1cad37) passed [31 payment contract tests](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49575291617/job/152651542524). [Undo recovery backend](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49574249373) passed including 69 emulator tests.
 
 Reproduced a conflicting early payment disappearing behind a later failure on a different bound intent. Read the existing audit to retain a per-reference review hold across restarts. Prevent repeat checkout for that order or visit without crediting the mismatched amount. Other orders can proceed. All 32 local payment tests passed. The simulator has no automatic clearance of payment disputes. Next verify CI and preview integrity. All seven gates OPEN.
+
+### Android recovery from interrupted Smart Import responses
+
+Discard successful preview, approval and undo response bodies. Recover the preview token and approved totals, deny a second owner, and check that repeating undo preserves the original timestamp. Neither recovery nor approval may reopen the import. Independently verify one emulator session and its matching recovery pointer. Local diary and catalogue transaction checks passed along with 20 JVM tests and Node syntax. Next verify the native job.
+
+[Preview integrity](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49574812727/job/152649840177) passed 70 backend emulator tests. [Payment conflict handling 8b84e6e](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/8b84e6ef66a4ead73ad5788f4b6dabd3c6eac830) passed [32 isolated contracts](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49575704017/job/152653017450). No provider calls. Seven launch gates OPEN.
