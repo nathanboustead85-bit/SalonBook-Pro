@@ -1535,6 +1535,25 @@ def check_private_fetches(page):
     assert all(row == ["error", "omit", "no-store"] for row in policies)
 
 
+def delayed_login(page, button, message, expected):
+    # Advance the clock while the emulator response is in flight.
+    page.evaluate("""() => {
+        const send=window.fetch
+        window.beforeLogin=Date.now
+        window.fetch=async (url, options)=>{
+            const response=await send(url, options)
+            if(String(url).includes('signInWithPassword')){
+                window.fetch=send
+                Date.now=()=>window.beforeLogin()+3600001
+            }
+            return response
+        }
+    }""")
+    page.click(button)
+    expect(page.locator(message)).to_have_text(expected, timeout=2500)
+    page.evaluate("Date.now=window.beforeLogin; delete window.beforeLogin")
+
+
 def payment_preference(browser, width, height):
     page = browser.new_page(viewport={"width": width, "height": height})
     observe_private_fetches(page)
@@ -1562,6 +1581,8 @@ def payment_preference(browser, width, height):
     page.route("**/*", fixture)
     page.goto(base + "/business-setup/")
     choice = page.locator("#preference")
+    expect(choice).to_be_disabled()
+    delayed_login(page, "#login", "#status", "Sign in unavailable")
     expect(choice).to_be_disabled()
     page.click("#login")
     expect(choice).to_be_enabled()
@@ -2185,6 +2206,8 @@ def booking_checkout(browser, width, height):
     page.fill("#date",page.locator("#date").get_attribute("min"))
     page.select_option("#time","10:00")
     page.fill("#testEmail","buyer@example.test")
+    delayed_login(page, "#testLogin", "#testResult", "Sign-in unavailable")
+    expect(page.locator("#testConfirm")).to_be_disabled()
     page.fill("#testPassword","practice")
     page.click("#testLogin")
     expect(page.locator("#dueNow")).to_have_text("£16.25")

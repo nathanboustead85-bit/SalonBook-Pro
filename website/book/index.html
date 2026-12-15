@@ -280,13 +280,15 @@ function ready(){$("paymentChoice").disabled=testBusy;confirm.disabled=(!testAtt
 $("testBooking").hidden=!localTest;
 $("testLogin").onclick=async()=>{
  if(!localTest||testBusy)return;
- const session=++testSession;testToken="";testUid="";testExpiry=0;testAttempt=null;resetQuote();ready();
+ const started=Date.now(),session=++testSession;testToken="";testUid="";testExpiry=0;testAttempt=null;resetQuote();ready();
  const email=$("testEmail").value.trim(),password=$("testPassword").value;$("testPassword").value="";
  try{const r=await fetch("http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=demo-key",{method:"POST",cache:"no-store",redirect:"error",credentials:"omit",headers:{"Content-Type":"application/json"},body:JSON.stringify({email,password,returnSecureToken:true}),signal:AbortSignal.timeout(10000)});if(!r.ok)throw Error();const a=await r.json();if(session!==testSession)return;
  if(typeof a.localId!=="string"||!a.localId.trim()||typeof a.idToken!=="string"||!/^[^\s]+$/.test(a.idToken)||
     !["number","string"].includes(typeof a.expiresIn)||!/^\d+$/.test(String(a.expiresIn)))throw Error();
  const seconds=Number(a.expiresIn);
  if(!Number.isSafeInteger(seconds)||seconds<1||seconds>3600)throw Error();
+ const expires=started+seconds*1000;
+ if(Date.now()>=expires)throw Error();
  testUid=a.localId;
  try{testAttempt=restoreAttempt();}
  catch(error){
@@ -295,7 +297,7 @@ $("testLogin").onclick=async()=>{
      "Unable to verify the pending booking. Check My appointments before trying again.";
    return;
  }
- testToken=a.idToken;testExpiry=Date.now()+seconds*1000;
+ testToken=a.idToken;testExpiry=expires;
  result.textContent=testAttempt?"Pending booking recovered — retry to confirm.":"Test account signed in";}catch{if(session===testSession)result.textContent="Sign-in unavailable";}finally{if(session===testSession&&priced)quoteBooking();ready();}
 };
 confirm.onclick=async()=>{
