@@ -2,7 +2,7 @@
 // Each Functions emulator worker has its own queue. An atomic create serialises workers.
 // Transactions remain authoritative if a process stalls longer than the lease.
 const {setTimeout:wait}=require('node:timers/promises');
-async function withLease(db,slug,work){
+async function withLease(db,slug,work,onContention){
   if(process.env.FIRESTORE_EMULATOR_HOST!=='127.0.0.1:8080'||
      process.env.GCLOUD_PROJECT!=='demo-boustio-backend')throw Error('Emulator required');
   const ref=db.collection('syntheticBookingLeases').doc(slug);
@@ -12,6 +12,7 @@ async function withLease(db,slug,work){
     try{
       lease=await ref.create({expiresAt:Date.now()+30000});
     }catch(error){
+      if(onContention&&[10,'ABORTED','aborted'].includes(error.code))return onContention(error);
       if(error.code!==6&&error.code!=='ALREADY_EXISTS')throw error;
       const current=await ref.get();
       if(current.exists&&current.data().expiresAt<=Date.now()){
@@ -25,7 +26,9 @@ async function withLease(db,slug,work){
     try{return await work();}
     finally{await release(ref,lease.writeTime);}
   }
-  throw Error('Busy booking emulator');
+  const busy=Error('Busy booking emulator');
+  if(onContention)return onContention(busy);
+  throw busy;
 }
 async function release(ref,version){
   if(!version)return 'failed';

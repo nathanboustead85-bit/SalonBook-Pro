@@ -1,7 +1,9 @@
 const {forBusiness}=require('./business-queue.cjs');
 const {withLease}=require('./booking-lease.cjs');
 function serialise(db,slug,work){
- return forBusiness(slug,()=>withLease(db,slug,work));
+ return forBusiness(slug,()=>withLease(db,slug,
+   ()=>runWithContentionRecovery(db,work),
+   error=>confirmConflict(db,work,error)));
 }
 const {getFirestore}=require('firebase-admin/firestore');
 const {createHash}=require('node:crypto');
@@ -33,7 +35,7 @@ async function book(input,uid,actor=null){
  const d=new Date(date+'T00:00:00Z');
  if(!Number.isFinite(+d)||d.toISOString().slice(0,10)!==date||date<=new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/London',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date()))return {status:400};
  const db=getFirestore(),ref=db.collection('previewBusinesses').doc(slug),id=ref.collection('appointments').doc('synthetic-'+key),lock=ref.collection('bookingLocks').doc(staff+'_'+date);
- return serialise(db,slug,()=>runWithContentionRecovery(db,async (tx,checking)=>{
+ return serialise(db,slug,async (tx,checking)=>{
  const [business,existing,guard]=await Promise.all([tx.get(ref),tx.get(id),tx.get(lock)]);
  if(actor!==null&&!(await allowed(tx,ref,actor,'CREATE')))return {status:403};
  const c=business.data();
@@ -80,7 +82,7 @@ async function book(input,uid,actor=null){
  tx.set(lock,{revision:(guard.data()?.revision||0)+1});
  tx.create(id,{synthetic:true,serviceId:service,staffId:staff,date,start,end:label(end),status:'confirmed',owner:uid,revision:0,...(agreed?{checkout:agreed}:{})});
  return {status:201,id:id.id};
- }));
+ });
 }
 async function manage(input,uid,businessScope=null){
  if(process.env.FIRESTORE_EMULATOR_HOST!=='127.0.0.1:8080')throw Error('Emulator required');
@@ -88,7 +90,7 @@ async function manage(input,uid,businessScope=null){
  const owner=uid;
  if(!valid(slug)||!/^synthetic-[a-zA-Z0-9-]{1,80}$/.test(id)||typeof owner!=='string'||!owner||!['cancel','reschedule'].includes(action)||!Number.isInteger(revision)||revision<0)return {status:400};
  const db=getFirestore(),ref=db.collection('previewBusinesses').doc(slug),doc=ref.collection('appointments').doc(id);
- return serialise(db,slug,()=>runWithContentionRecovery(db,async (tx,checking)=>{
+ return serialise(db,slug,async (tx,checking)=>{
  const [business,snap]=await Promise.all([tx.get(ref),tx.get(doc)]);
  if(businessScope!==null&&!(await allowed(tx,ref,businessScope,action==='cancel'?'CANCEL':'AMEND')))return {status:403};
  const c=business.data(),a=snap.data();
@@ -122,6 +124,6 @@ async function manage(input,uid,businessScope=null){
  locks.forEach((x,i)=>tx.set(x,{revision:(guards[i].data()?.revision||0)+1}));
  tx.update(doc,{date,start,end:label(end),revision:rev+1});
  return {status:200,revision:rev+1};
- }));
+ });
 }
 module.exports={book,manage,allowed};

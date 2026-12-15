@@ -48,3 +48,54 @@ test('failed final cleanup preserves both success and original operation error',
   await assert.rejects(f.run(()=>{throw Error('operation failed');}),/operation failed/);
   assert.deepEqual(f.deletes,['ours','ours']);
 });
+
+test('lease contention only confirms conflicts on a fresh read-only snapshot',async()=>{
+  const {confirmConflict}=require('./confirm-conflict.cjs');
+  const abort=Object.assign(Error('contention'),{code:10});
+  let reads=0,writes=0;
+  const ref={create:async()=>{throw abort;}};
+  const db={
+    collection:()=>({doc:()=>ref}),
+    runTransaction:async(work,options)=>{
+      assert.equal(options.readOnly,true);
+      reads++;
+      return work({get:async()=>true,create:()=>{writes++;}});
+    }
+  };
+  const attempt=work=>withLease(db,'sample',()=>{writes++;},
+    error=>confirmConflict(db,work,error));
+  const conflict=await attempt(async(tx,checking)=>{
+    assert.equal(checking,true);
+    assert.equal(tx.create,undefined);
+    assert.ok(await tx.get(ref));
+    return {status:409};
+  });
+  assert.deepEqual(conflict,{status:409});
+  for(const status of [200,201,403,503]){
+    await assert.rejects(attempt(()=>({status})),error=>error===abort);
+  }
+  await assert.rejects(attempt(tx=>tx.create()),error=>error===abort);
+  assert.equal(reads,6);
+  assert.equal(writes,0);
+  ref.create=async()=>{throw Object.assign(Error('unavailable'),{code:14});};
+  await assert.rejects(attempt(()=>({status:409})),/unavailable/);
+  assert.equal(reads,6);
+});
+
+test('an occupied lease reaching its deadline performs no writes or cleanup',async t=>{
+  let clock=1000,checks=0;
+  t.mock.method(Date,'now',()=>clock);
+  const ref={
+    create:async()=>{throw Object.assign(Error('occupied'),{code:6});},
+    get:async()=>{clock+=8500;return {exists:true,data:()=>({expiresAt:31000})};},
+    delete:async()=>assert.fail('active lease deleted')
+  };
+  const db={collection:()=>({doc:()=>ref})};
+  const result=await withLease(db,'sample',()=>assert.fail('write attempted'),error=>{
+    assert.match(error.message,/Busy booking emulator/);
+    checks++;
+    return {status:409};
+  });
+  assert.equal(result.status,409);
+  assert.equal(checks,1);
+});

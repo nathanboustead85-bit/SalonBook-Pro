@@ -46,7 +46,10 @@ async function mixedTraffic(sessions,history){
   if(failure)throw failure.reason;
   for(const [i,{slug,contenders}] of groups.entries()){
     const [first,second,own,other]=results.slice(4*i,4*i+4).map(r=>r.value);
-    assert.deepEqual([first.status,second.status].sort(),[201,409]);
+    const statuses=[first.status,second.status].sort();
+    // Log only numeric outcomes on failure, never booking data or authentication.
+    if(statuses[0]!==201||statuses[1]!==409)console.error('Competing booking HTTP statuses',...statuses);
+    assert.deepEqual(statuses,[201,409]);
     assert.deepEqual(own.history.map(order=>order.id),[sessions[i].id]);
     assert.deepEqual(other.history.map(order=>order.id),[]);
     const winningIndex=first.status===201?0:1;
