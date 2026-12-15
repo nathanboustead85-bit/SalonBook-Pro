@@ -57,6 +57,23 @@ const {getAuth}=require('firebase-admin/auth');
   assert.equal(visit.revision,revision);
   assert.equal(visit.status,'confirmed');
  }
+ // Check the emulator directly after both successful responses were discarded.
+ // Count matching appointments as well as checking the expected document ID.
+ const lostDay=targetDay.toISOString().slice(0,10);
+ const onDay=await nativeVisits.where('date','==',lostDay).get();
+ const matching=onDay.docs.filter(doc=>{
+  const visit=doc.data();
+  return visit.owner===c.localId&&visit.start==='14:00';
+ });
+ assert.equal(matching.length,1);
+ assert.equal(matching[0].id,'synthetic-native-lost-response');
+ const recoveredVisit=matching[0].data();
+ assert.equal(recoveredVisit.synthetic,true);
+ assert.equal(recoveredVisit.staffId,'kb-staff-001');
+ assert.equal(recoveredVisit.serviceId,'kb-service-001');
+ assert.equal(recoveredVisit.status,'cancelled');
+ assert.equal(recoveredVisit.revision,1);
+ console.log('Lost booking and cancellation replies verified against one stored emulator appointment');
  // Separate synthetic employee and date; retain every existing native test.
  const employee=await auth.createUser({email:'native-employee@example.test',password});
  await auth.setCustomUserClaims(employee.uid,{previewBusiness:'kody-blends'});
