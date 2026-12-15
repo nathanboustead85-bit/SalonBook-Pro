@@ -1227,3 +1227,9 @@ Only acknowledge a replayed request if the existing retry receipt matches the ow
 [Shop retry receipt check](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/1c3d1bba417f280914c03a82d35a83030bfdbb58) · [workflow](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49595296039). [Interrupted settlement recovery](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49594142037) passed all 83 backend cases.
 
 A conflicting early payment identifier could still permit a simulated refund after a later successful payment. Reproduced against reopened SQLite state. Block full and partial refund initiation for the affected reference, retain payment totals and exclude it from refundable money. Independent orders remain refundable. Local results include 35 payment contracts, 16 financial tests and 13 refund audit checks passing. Next verify hosted restart coverage and review conflicting callback handling. Synthetic fixtures only. All seven gates OPEN.
+
+### Settlement reporting during payment identity review
+
+[Refund protection](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/5eaaf4ea353670dfb970ee282d7318502e4ba86a) passed [payment contracts](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49596088921). [Shop retry worker](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49594992354) passed 83 hosted backend cases.
+
+A signed fixture statement after conflicting payment identifiers previously yielded £24.49 of apparent Shop settlement in the regression. Retain both signed statement events and reject duplicate delivery, while withholding disputed Shop and appointment fees and net settlement in detail and aggregate reports. The missing statement count includes statements unusable for reconciliation. All 35 local contracts passed after the fix. Next check hosted contracts and verify downstream reporting remains consistent. All seven gates OPEN.

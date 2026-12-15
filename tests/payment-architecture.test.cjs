@@ -1058,6 +1058,11 @@ test('A paid intent with conflicting early evidence cannot initiate a refund aft
     open().bind(owner,reference,'pi_'+part);
     assert.equal(deliver(open(),appointmentEvent(part,reference,amount)),'paid');
     const worker=open();
+    const statement={id:'evt_disputed_'+part,type:part==='shop'?'fixture.shop_statement':'fixture.appointment_statement',
+      data:{object:{id:'txn_disputed_'+part,payment_intent:'pi_'+part,amount,currency:'gbp',
+        metadata:{reference},refunded:0,fee:50,net:amount-50}}};
+    deliver(worker,statement);
+    assert.equal(deliver(open(),statement),'duplicate');
     assert.throws(()=>worker.refund(owner,reference,'return',500));
     assert.throws(()=>worker.refund(owner,reference));
   }
@@ -1065,6 +1070,16 @@ test('A paid intent with conflicting early evidence cannot initiate a refund aft
   assert.equal(recovered.reconcileShop(owner,order).review,'intent_mismatch');
   assert.equal(recovered.reconcileAppointment(owner,visit).parts.deposit.status,'intent_mismatch');
   const report=recovered.report(owner,'connect');
+  assert.equal(recovered.reconcileShop(owner,order).netSettlementMinor,null);
+  const appointment=recovered.reconcileAppointment(owner,visit);
+  assert.deepEqual(appointment.unreconciledParts,['deposit']);
+  assert.equal(appointment.appointmentFeeMinor,null);
+  assert.equal(report.history.filter(e=>e.status==='statement_matched').length,2);
+  for(const group of [report.shop,report.appointments]){
+    assert.equal(group.missingStatements,1);
+    assert.equal(group.netSettlementMinor,null);
+    assert.equal(group.feeMinor,null);
+  }
   assert.equal(report.paidMinor,3999);
   assert.equal(report.refundableMinor,0);
   const independent={...order,id:'f'.repeat(64)};

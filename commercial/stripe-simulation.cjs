@@ -150,7 +150,7 @@ function engine({businessId,owner,account,customer,billingSecret,connectSecret,c
     const references=new Map(Object.entries(result.parts).map(([kind,p])=>[p.reference,kind]));
     // Missing or stale signed statements must never contribute a partial settlement.
     const posted=Object.entries(result.parts).filter(([,p])=>p.paidMinor>0)
-      .map(([kind,p])=>[kind,settlement(jobs.get('connect:'+p.reference))]);
+      .map(([kind,p])=>[kind,p.status==='intent_mismatch'?null:settlement(jobs.get('connect:'+p.reference))]);
     result.unreconciledParts=posted.filter(([,statement])=>!statement).map(([kind])=>kind);
     const total=field=>result.unreconciledParts.length?null:
       posted.reduce((sum,[,statement])=>sum+statement[field],0);
@@ -248,7 +248,7 @@ function engine({businessId,owner,account,customer,billingSecret,connectSecret,c
       order.status==='cancelled'&&paid>refunded?'cancelled_with_funds':
       order.status==='fulfilled'&&!paid?'fulfilled_without_payment':
       job?.inbox?.length?'awaiting_binding':job?.status??'unmatched';
-    const posted=review==='amount_mismatch'?null:settlement(job);
+    const posted=['amount_mismatch','intent_mismatch'].includes(review)?null:settlement(job);
     const attempts=new Map(),refundHistory=[];
     for(const entry of audit){
       if(entry.lane!=='connect'||entry.id!==source)continue;
@@ -448,6 +448,8 @@ function engine({businessId,owner,account,customer,billingSecret,connectSecret,c
         }else collections.pendingInvoices++;
         continue;
       }
+      // Keep signed statements in history, but withhold settlement totals during identity review.
+      const conflicting=disputed.has(key.slice('connect:'.length));
       if(paid&&(job.kind==='shop'||job.visit)){
         const group=job.visit?appointments:shop;
         if(job.visit){
@@ -457,14 +459,14 @@ function engine({businessId,owner,account,customer,billingSecret,connectSecret,c
           appointments[field]+=job.amountMinor-(job.refunded??0);
           check(Number.isSafeInteger(appointments[field]));
         }else shop.paidOrders++;
-        const posted=settlement(job);
+        const posted=conflicting?null:settlement(job);
         if(posted){
           group.feeMinor+=posted.fee;
           group.netSettlementMinor+=posted.net;
           check(Number.isSafeInteger(group.feeMinor)&&Number.isSafeInteger(group.netSettlementMinor));
         }else group.missingStatements++;
       }
-      if(paid&&!disputed.has(key.slice('connect:'.length)))
+      if(paid&&!conflicting)
         refundableMinor+=job.amountMinor-(job.refunded??0)-(job.pendingRefund?.amount??0);
       refundedMinor+=job.refunded??0;
       pendingRefundMinor+=job.pendingRefund?.amount??0;
