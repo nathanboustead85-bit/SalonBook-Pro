@@ -2154,6 +2154,11 @@ test('Settlement totals require complete snapshots and UK fulfilment dates',()=>
     refundedMinor:1500,netSettlementMinor:-50,checkedAt:order.resolvedAt+1};
   const read=(patch={},orders=[order])=>settlements(orders,new Map([['a',{...snapshot,...patch}]]),'2026-06-02','2026-06-02');
   assert.equal(read().net,-50);
+  const conflict=read({review:'intent_mismatch'});
+  assert.equal(conflict.net,null);
+  assert.equal(conflict.matched,0);
+  assert.equal(conflict.details[0].status,'intent_mismatch');
+  assert.deepEqual(conflict.outstanding,[{status:'intent_mismatch',count:1,orderValue:1500}]);
   const mixed=read({privateId:'secret'},[order,{...order,source:'b',reference:'bc123456'}]);
   assert.equal(mixed.net,null);
   assert.deepEqual(mixed.details,[

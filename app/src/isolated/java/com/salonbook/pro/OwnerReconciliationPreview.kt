@@ -14,7 +14,7 @@ internal data class OwnerReconciliation(
     companion object {
         private val common = setOf("missing","stale","invalid")
         private val bookingTypes = common + setOf("cancelled","flagged")
-        private val orderTypes = common + setOf("refund_pending","amount_mismatch",
+        private val orderTypes = common + setOf("refund_pending","amount_mismatch","intent_mismatch",
             "fulfilled_without_payment","awaiting_binding")
 
         private fun JSONObject.population(key:String): ReviewPopulation {

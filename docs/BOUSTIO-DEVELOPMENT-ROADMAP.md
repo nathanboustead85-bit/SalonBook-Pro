@@ -1233,3 +1233,9 @@ A conflicting early payment identifier could still permit a simulated refund aft
 [Refund protection](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/5eaaf4ea353670dfb970ee282d7318502e4ba86a) passed [payment contracts](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49596088921). [Shop retry worker](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49594992354) passed 83 hosted backend cases.
 
 A signed fixture statement after conflicting payment identifiers previously yielded £24.49 of apparent Shop settlement in the regression. Retain both signed statement events and reject duplicate delivery, while withholding disputed Shop and appointment fees and net settlement in detail and aggregate reports. The missing statement count includes statements unusable for reconciliation. All 35 local contracts passed after the fix. Next check hosted contracts and verify downstream reporting remains consistent. All seven gates OPEN.
+
+### Payment reference conflicts in owner reports
+
+[Conflicting statement protection](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/87608277ad6c81774dfc3693746bd7098d16113f) passed [35 payment contracts](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49596429208). [Owner retry verification](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49595296039) passed 83 backend cases.
+
+Preserve intent_mismatch as a distinct unresolved Shop reason. The website explains which provider reference to check before a retry or refund. Android accepts the same reason while rejecting unknown values. The original order value remains separate from unverified payouts. Local settlement regression, 16 finance cases and 12 JVM tests passed. Offline Chromium rendered the settlement panel at 320, 390, 768 and 1280 pixels without horizontal overflow. Next verify hosted results and continue Smart Import recovery checks. All seven gates OPEN.

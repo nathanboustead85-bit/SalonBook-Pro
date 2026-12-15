@@ -412,7 +412,7 @@ function settlements(orders,snapshots,from,to){
     if(s.orderCreated!==order.orderCreated||s.resolvedAt!==order.resolvedAt||s.orderMinor!==order.total){
       item.status='stale';continue;
     }
-    if(['refund_pending','amount_mismatch','fulfilled_without_payment','awaiting_binding'].includes(s.review)){
+    if(['refund_pending','amount_mismatch','intent_mismatch','fulfilled_without_payment','awaiting_binding'].includes(s.review)){
       item.status=s.review;continue;
     }
     if(s.paidMinor!==order.total||
