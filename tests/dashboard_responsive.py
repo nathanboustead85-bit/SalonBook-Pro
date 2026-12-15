@@ -1437,6 +1437,13 @@ def payment_preference(browser, width, height):
 
 
 def subscriber_page(browser, width, height):
+    import hashlib
+    import json
+
+    def order_id(key):
+        signature = json.dumps(["buyer", key], separators=(",", ":"))
+        return hashlib.sha256(signature.encode()).hexdigest()
+
     page = browser.new_page(viewport={"width": width, "height": height})
     slug = "test-" + "a" * 32
     base = "http://127.0.0.1:5000"
@@ -1456,7 +1463,7 @@ def subscriber_page(browser, width, height):
         if url == "http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=demo-key":
             return route.fulfill(headers={"Access-Control-Allow-Origin": base,
                 "Access-Control-Allow-Methods": "POST", "Access-Control-Allow-Headers": "content-type"},
-                json={"idToken": "practice"})
+                json={"idToken": "practice", "localId": "buyer"})
         if url == base + "/api/business-shop":
             payload = route.request.post_data_json
             if payload["action"] in ("myRewards", "joinRewards", "leaveRewards"):
@@ -1502,7 +1509,7 @@ def subscriber_page(browser, width, height):
             assert payload["method"] == "delivery" and "address" not in payload
             assert payload["items"] == [{"id": "care", "price": 1200, "quantity": 1}]
             return route.fulfill(json={"slug": slug, "synthetic": True, "acceptingOrders": False,
-                "id": "abc12345", "method": "delivery", "status": "pending", "total": 1200})
+                "id": order_id(payload["key"]), "method": "delivery", "status": "pending", "total": 1200})
         if url == base + "/api/shop-preview?slug=" + slug:
             return route.fulfill(json={"slug": slug, "name": "Sample Cuts", "headerStyle":header_style, **({"logo":logo_pixels} if header_style=="pearl" else {}), "synthetic": True, "welcome": "Our salon favourites", "collectionTitle": "Winter essentials", "delivery": True,
                 "acceptingOrders": False, "products": [
@@ -1667,12 +1674,13 @@ def subscriber_page(browser, width, height):
     expect(page.locator("article").first.locator("button[data-stock]")).to_be_disabled()
     page.get_by_role("button",name="View details for Hydrating shampoo").click()
     expect(page.locator("#detailAdd")).to_be_disabled()
+    expect(page.locator("#detailRemove")).to_be_disabled()
     page.click("#closeDetails")
     layout(page,width)
     page.locator("#basket").screenshot(path=out / f"order-recovery-{width}.png")
     page.fill("#password", "practice")
     page.get_by_text("Check order status", exact=True).click()
-    expect(page.locator("#result")).to_contain_text("abc12345")
+    expect(page.locator("#result")).to_contain_text(order_id(attempts[0]["key"])[:8])
     assert len(attempts) == 2
     expect(page.locator("#checkout")).to_be_hidden()
     page.click("#tracking summary")
