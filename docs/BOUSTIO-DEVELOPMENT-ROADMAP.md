@@ -1107,3 +1107,9 @@ Seven focused tests and both isolated diary and catalogue lifecycle fixtures pas
 When a SignBlob log carries request.delegates, keep its ordered service accounts separate from the runtime caller's delegation chain. A requested intermediary alone cannot establish a Firebase Admin caller. Reject malformed resources, repeated intermediaries, target duplication and conflicting third-party delegation evidence. A redacted or absent request chain cannot establish that no intermediary exists.
 
 22 isolated review tests passed, including payload redaction. No protected verification, IAM changes or cloud activity triggered by the tests. Signing dependencies remain UNVERIFIED. Next confirm hosted offline tests and native receipt evidence. All seven launch gates OPEN.
+
+### Automatic Premium invoice recovery in the Stripe simulation
+
+[Signing identity checks 58884fe](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/58884fe93dfca3217d2e93e42c784dad4ab3c7eb) passed [offline readiness](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49585174874) and [prerequisites](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49585175041). The protected cloud job was skipped. [Native runtime evidence](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49583709640/job/152681793841) confirms manual receipt and void recovery with exactly two audit records.
+
+A local regression showed an incompatible manual invoice could be counted by the automatic renewal simulation. Reject explicit manual collection, zero attempts, inconsistent attempted flags and overpayment before recording a failure or recovery. Preserve compatibility with minimal fixtures and leave Connect state untouched. All 34 isolated payment tests passed. Next verify hosted payment tests and review the client dispatch sample. No Stripe API calls or live services. All seven gates OPEN.

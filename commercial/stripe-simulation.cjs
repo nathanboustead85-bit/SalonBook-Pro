@@ -346,7 +346,11 @@ function engine({businessId,owner,account,customer,billingSecret,connectSecret,c
       check(!Object.hasOwn(obj,'status')||obj.status===(status==='paid'?'paid':'open'));
       check(!Object.hasOwn(obj,'amount_remaining')||obj.amount_remaining===(status==='paid'?0:job.amountMinor));
       check(obj.amount_due===job.amountMinor);
-      if(Object.hasOwn(obj,'attempt_count'))check(Number.isSafeInteger(obj.attempt_count)&&obj.attempt_count>=0);
+      // This fixture models automatic renewal of one exact Premium invoice.
+      if(Object.hasOwn(obj,'collection_method'))check(obj.collection_method==='charge_automatically');
+      if(Object.hasOwn(obj,'attempted'))check(obj.attempted===true);
+      if(Object.hasOwn(obj,'amount_overpaid'))check(obj.amount_overpaid===0);
+      if(Object.hasOwn(obj,'attempt_count'))check(Number.isSafeInteger(obj.attempt_count)&&obj.attempt_count>0);
       if(status==='paid')check(obj.paid===true&&obj.amount_paid===job.amountMinor);
       // Partial invoice receipts need separate reconciliation outside this fixture.
       else check(obj.paid===false&&(!Object.hasOwn(obj,'amount_paid')||obj.amount_paid===0));

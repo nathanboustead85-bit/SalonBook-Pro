@@ -1069,3 +1069,27 @@ test('Premium recovery counts invoices once and separates outstanding amounts fr
   assert.throws(()=>app.report({...staff,grants:['PAYMENTS_READ']},'billing'));
   assert.throws(()=>app.report({...owner,businessId:'other'},'billing'));
 });
+
+test('Premium automatic renewal rejects incompatible collection evidence before recording a retry',()=>{
+  const {app,send}=fixture();
+  app.billing(owner,'subscribe');
+  app.prepare(owner,{...snapshot,kind:'invoice'});
+  const separate=app.report(owner,'connect');
+  for(const paid of [false,true]){
+    const invoice={id:snapshot.id,customer:'cus_A',currency:'gbp',amount_due:2499,paid,
+      amount_paid:paid?2499:0,amount_overpaid:0,attempted:true,attempt_count:paid?2:1,
+      collection_method:'charge_automatically'};
+    const post=patch=>send('billing',{id:paid?'evt_paid':'evt_failed',
+      type:paid?'invoice.paid':'invoice.payment_failed',data:{object:{...invoice,...patch}}});
+    const before=app.report(owner,'billing');
+    for(const patch of [{collection_method:'send_invoice'},{collection_method:null},
+      {attempted:false},{attempted:'true'},{attempt_count:0},{amount_overpaid:1},{amount_overpaid:'0'}]){
+      assert.throws(()=>post(patch),/Rejected simulation/);
+      assert.deepEqual(app.report(owner,'billing'),before);
+    }
+    assert.equal(post({}),paid?'paid':'failed');
+    assert.equal(post({}),'duplicate');
+    assert.deepEqual(app.report(owner,'connect'),separate);
+  }
+  assert.equal(app.report(owner,'billing').collections.recoveredMinor,2499);
+});
