@@ -19,16 +19,17 @@ class OnboardedCalendarRuntimeTest {
         var snapshot: JSONObject? = null
         val reader = OnboardedCalendarReader(slug,{token},{online})
         fun refresh() = reader.refresh({snapshot=null},{snapshot=it})
-        fun post(route:String, body:JSONObject, expected:Int):JSONObject {
+        fun post(route:String, body:JSONObject, expected:Int, actor:String=customer):JSONObject {
             val c = URL("http://127.0.0.1:5000/api/"+route).openConnection() as HttpURLConnection
             try {
+                c.instanceFollowRedirects=false; c.useCaches=false
                 c.requestMethod="POST"; c.doOutput=true; c.connectTimeout=5000; c.readTimeout=5000
-                c.setRequestProperty("Authorization","Bearer "+customer)
+                c.setRequestProperty("Authorization","Bearer "+actor)
                 c.setRequestProperty("X-Boustio-Synthetic","emulator-test")
                 c.setRequestProperty("Content-Type","application/json")
-                c.outputStream.use{it.write(body.toString().toByteArray())}
+                SharedBookingHttp().writeSubmission(c,body.toString())
                 assertEquals(expected,c.responseCode)
-                return JSONObject(c.inputStream.bufferedReader().use{it.readText()})
+                return JSONObject(SharedBookingHttp().readReceipt(c.inputStream,c.getHeaderField("Content-Length")))
             } finally { c.disconnect() }
         }
         refresh(); assertEquals(slug,snapshot!!.getString("slug"))
@@ -56,6 +57,44 @@ class OnboardedCalendarRuntimeTest {
         second.refresh({snapshot=null},{snapshot=it})
         assertEquals(separate,snapshot!!.getString("slug"))
         assertEquals(0,snapshot!!.getJSONArray("appointments").length())
+        // Use the website's practice import endpoint and read the result from Android.
+        val source = JSONObject().put("name","Practice Client").put("email","practice@example.test")
+            .put("date",date).put("start","11:00").put("service","Styling").put("staff","Test professional")
+        fun batch(action: String) = JSONObject().put("slug",separate).put("action",action)
+            .put("rows",org.json.JSONArray().put(source))
+        fun submitBatch(body: JSONObject) = post("smart-import",body,200,alternate)
+        fun importedRows(): org.json.JSONArray {
+            second.refresh({snapshot=null},{snapshot=it})
+            assertEquals(separate,snapshot!!.getString("slug"))
+            return snapshot!!.getJSONArray("appointments")
+        }
+        val preview = submitBatch(batch("preview"))
+        assertEquals(1,preview.getInt("appointments"))
+        assertEquals(0,importedRows().length())
+        val approval = preview.getString("token")
+        val commit = batch("approve").put("token",approval)
+        assertTrue(submitBatch(commit).getBoolean("approved"))
+        assertTrue(submitBatch(batch("recover")).getBoolean("recovered"))
+        assertTrue(submitBatch(commit).getBoolean("approved"))
+        val visits = importedRows()
+        assertEquals(1,visits.length())
+        val imported = visits.getJSONObject(0)
+        assertEquals("Styling",imported.getString("service"))
+        assertEquals("Test professional",imported.getString("staff"))
+        assertEquals(date,imported.getString("date"))
+        assertEquals("11:00",imported.getString("start"))
+        assertEquals("11:45",imported.getString("end"))
+        assertEquals("confirmed",imported.getString("status"))
+        for (field in listOf("owner","name","email","phone","notes","batch"))
+            assertFalse(imported.has(field))
+        token=owner
+        refresh()
+        assertEquals(1,snapshot!!.getJSONArray("appointments").length())
+        assertEquals(id,snapshot!!.getJSONArray("appointments").getJSONObject(0).getString("id"))
+        token=alternate
+        val undo = JSONObject().put("slug",separate).put("action","undo").put("token",approval)
+        assertTrue(submitBatch(undo).getBoolean("undone"))
+        assertEquals(0,importedRows().length())
         token=owner
         second.refresh({snapshot=null},{snapshot=it})
         assertNull(snapshot)

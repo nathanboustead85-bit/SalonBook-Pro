@@ -173,4 +173,19 @@ const {getAuth}=require('firebase-admin/auth');
  assert.notEqual(completed.setup.slug,separate.setup.slug);
  const native=spawnSync('gradle',['--no-daemon',':app:testIsolatedDebugUnitTest','--tests','com.salonbook.pro.OnboardedCalendarRuntimeTest','--rerun-tasks'],{stdio:'inherit',env:{...process.env,BOUSTIO_ONBOARD_OWNER:ownerLogin.idToken,BOUSTIO_ALTERNATE_OWNER:alternate.idToken,BOUSTIO_ALTERNATE_SLUG:separate.setup.slug,BOUSTIO_ONBOARD_CUSTOMER:c.idToken,BOUSTIO_ONBOARD_SLUG:completed.setup.slug,BOUSTIO_TEST_DATE:date}});
  assert.equal(native.status,0);
+ // Verify the Android scenario ran even if the Gradle task skipped its test.
+ const imported=db.collection('previewBusinesses').doc(separate.setup.slug);
+ const approved=await imported.collection('practiceImports').where('kind','==','diary').get();
+ assert.equal(approved.size,1);
+ const receipt=approved.docs[0].data();
+ assert.equal(receipt.uid,alternate.localId);
+ assert.equal(receipt.result.approved,true);
+ assert.equal(receipt.result.appointments,1);
+ assert.equal(receipt.result.customers,1);
+ assert.equal(receipt.undoneBy,alternate.localId);
+ assert.ok(Number.isSafeInteger(receipt.undoneAt)&&receipt.undoneAt>=receipt.approvedAt);
+ for(const collection of ['appointments','importContacts']){
+  assert.equal((await imported.collection(collection).limit(1).get()).empty,true);
+ }
+ console.log('Verified isolated website import, Android calendar recovery and guarded undo');
 })().catch(e=>{console.error(e.message);process.exitCode=1;});
