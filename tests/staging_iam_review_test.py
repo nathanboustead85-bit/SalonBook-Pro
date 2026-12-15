@@ -395,3 +395,38 @@ class Review(unittest.TestCase):
         result = inspect(name=binding["role"])
         self.assertEqual(result["writerBinding"], "MATCH")
         self.assertEqual(result["writerRoleIdentity"], "MISMATCH")
+
+    def test_reviewer_permissions_require_an_unambiguous_response(self):
+        def check(status, response):
+            def fixture(url, body):
+                if url == review.LOG_ACCESS:
+                    self.assertEqual(body, {"permissions": review.PRIVATE})
+                    return status, response
+                return 403, {}
+            return review.static_review(fixture)
+
+        complete = {"permissions": list(reversed(review.PRIVATE))}
+        self.assertEqual(check(200, complete)["loggingAccess"], "OBSERVED")
+        partial = check(200, {"permissions": review.PRIVATE[:1]})
+        self.assertEqual(partial["loggingPermissionsObserved"], review.PRIVATE[:1])
+        self.assertEqual(partial["loggingAccess"], "UNVERIFIED")
+        for code, reply in [(403, complete), (200, {**complete, "error": {}}), (200, None),
+                            (200, {"permissions": dict.fromkeys(review.PRIVATE, False)}),
+                            (200, {"permissions": review.PRIVATE * 2}),
+                            (200, {"permissions": review.PRIVATE + ["unexpected"]}),
+                            (200, {"permissions": review.PRIVATE + [{}]}),
+                            (200, {"permissions": None})]:
+            with self.subTest(code=code, reply=reply):
+                report = check(code, reply)
+                self.assertEqual(report["loggingAccess"], "UNVERIFIED")
+                self.assertEqual(report["loggingPermissionsObserved"], [])
+
+    def test_malformed_policy_members_cannot_hide_other_checks(self):
+        for member in [None, {}, [], "", " ", 7]:
+            def fixture(url, body):
+                if url.endswith("getIamPolicy"):
+                    return 200, {"etag": "fixture", "bindings": [{"members": [member]}]}
+                return 200, {}
+            result = review.inspect_scope(fixture, review.ROOT, "1035453677284")
+            self.assertEqual(result["writerBinding"], "UNVERIFIED")
+            self.assertEqual(result["denyReview"], "NONE_LISTED")

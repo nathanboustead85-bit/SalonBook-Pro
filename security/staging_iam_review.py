@@ -93,8 +93,13 @@ def inspect_scope(post, scope, number):
     if code != 200 or not isinstance(policy, dict) or "error" in policy or not policy.get("etag"):
         return result
     bindings = policy.get("bindings", [])
-    if not isinstance(bindings, list) or any(not isinstance(field(b, "members"), list) for b in bindings):
+    if not isinstance(bindings, list):
         return result
+    for binding in bindings:
+        members = field(binding, "members")
+        if (not isinstance(members, list) or not members or
+                any(not isinstance(member, str) or not member.strip() for member in members)):
+            return result
     direct = [b for b in bindings if "serviceAccount:" + WRITER in b["members"]]
     broad = [b for b in bindings if set(b["members"]) & {"allUsers", "allAuthenticatedUsers"}]
     result.update(directBindings=len(direct), publicBindings=len(broad),
@@ -150,7 +155,12 @@ def static_review(post):
         if kind in ("folder", "organization") and isinstance(number, str) and number.isdigit():
             scopes.append(inspect_scope(post, kind + "s/" + number, number))
     status, access = post(LOG_ACCESS, {"permissions": PRIVATE})
-    visible = access.get("permissions", []) if status == 200 else []
+    # Only accept a unique subset of the two requested permissions.
+    visible = (access.get("permissions", []) if status == 200 and
+               isinstance(access, dict) and "error" not in access else [])
+    if (not isinstance(visible, list) or any(p not in PRIVATE for p in visible)
+            or len(set(visible)) != len(visible)):
+        visible = []
     ancestry_complete = (bool(ancestors) and len(ancestors) == len(scopes)
                          and len({s["scope"] for s in scopes}) == len(scopes)
                          and any(field(field(a, "resourceId"), "type") == "project" and
