@@ -178,7 +178,8 @@ async function processImport(db,uid,body){
     if(commit){
       if(!prior||prior.digest!==digest||prior.uid!==uid)return conflict;
       if(prior.undoneAt)return conflict;
-      if(prior.approvedAt)return {status:200,body:prior.result};
+      const receipt=require('./import-management.cjs').replayApproval(prior,slug);
+      if(receipt)return receipt;
       if(!require('./import-management.cjs').activePreview(prior.expiresAt,now))return conflict;
     }
     const [people,bookings]=await Promise.all([tx.get(contacts.limit(1001)),tx.get(appointments.limit(501))]);

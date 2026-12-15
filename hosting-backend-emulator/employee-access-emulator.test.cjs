@@ -194,6 +194,11 @@ test('customer booking and employee calendar enforce independent identities and 
         await send(approve,409);
         assert.equal((await contacts.get()).size,0);
         await clash.update({status:'cancelled'});
+        // A partial receipt must neither confirm a save nor allow a second write.
+        const partialDiary=await send(preview);
+        await ref.collection('practiceImports').doc(partialDiary.token).update({result:{approved:true,slug}});
+        await send({...preview,action:'recover'},409);
+        await send({...preview,action:'approve',token:partialDiary.token},409);
         const malformed=await send(preview);
         await ref.collection('practiceImports').doc(malformed.token).update({expiresAt:'invalid'});
         await send({...preview,action:'recover'},409);
@@ -262,6 +267,11 @@ test('customer booking and employee calendar enforce independent identities and 
           assert.ok(check.issues.length);
           assert.equal(check.token,undefined);
         }
+        // A partial receipt must neither confirm a save nor allow a second write.
+        const partialCatalogue=await send(preview);
+        await ref.collection('practiceImports').doc(partialCatalogue.token).update({result:{approved:true,slug}});
+        await send({...preview,action:'catalogRecover'},409);
+        await send({...preview,action:'catalogApprove',token:partialCatalogue.token},409);
         const invalidSession=await send(preview);
         await ref.collection('practiceImports').doc(invalidSession.token).update({expiresAt:'invalid'});
         await send({...preview,action:'catalogRecover'},409);
@@ -2155,7 +2165,7 @@ test('isolated history reads for 1000 synthetic shoppers across 20 businesses',a
 test('import recovery requires a valid unexpired preview or a completed receipt',async()=>{
   const {restore}=require('./import-management.cjs');
   const now=1800000000000,session='01234567-89ab-4def-abcd-123456789012';
-  const business={collection:name=>({doc:id=>({name,id})})};
+  const business={id:'test',collection:name=>({doc:id=>({name,id})})};
   const row={uid:'sample',digest:'matched',summary:{slug:'test',customers:1}};
   const check=async(pointer=session)=>restore({get:async ref=>({data:()=>ref.name==='importRecovery'?
     {session:pointer}:row})},business,'sample','matched',now);
@@ -2172,4 +2182,27 @@ test('import recovery requires a valid unexpired preview or a completed receipt'
   assert.equal((await check()).body.approved,true);
   row.undoneAt=now;
   assert.equal((await check()).status,409);
+});
+
+test('approval recovery rejects changed counts, foreign receipts and incomplete saves',async()=>{
+  const {restore}=require('./import-management.cjs');
+  const now=1800000000000,session='01234567-89ab-4def-abcd-123456789012';
+  const business={id:'test',collection:name=>({doc:id=>({name,id})})};
+  for(const counts of [{customers:1,appointments:2,skipped:[4],synthetic:true},{staff:1,services:2}]){
+    const summary={slug:'test',...counts,issues:[]};
+    const result={approved:true,...summary};
+    const check=async changes=>{
+      const row={uid:'sample',digest:'matched',summary,approvedAt:now-1,result,...changes};
+      return restore({get:async ref=>({data:()=>ref.name==='importRecovery'?{session}:row})},
+        business,'sample','matched',now);
+    };
+    for(const changes of [{result:null},{result:{...result,approved:false}},{summary:null},
+      {result:{...result,slug:'other'}},{result:{...result,issues:[{row:2}]}},
+      {result:{...result,[Object.keys(counts)[0]]:7}},{result:{...result,token:'unexpected'}},
+      {approvedAt:'invalid'},{approvedAt:0,expiresAt:now+1000},
+      {approvedAt:undefined,expiresAt:now+1000},{uid:'other'},{digest:'unexpected'}]){
+      assert.deepEqual(await check(changes),{status:409});
+    }
+    assert.deepEqual((await check({})).body,{synthetic:true,...result,recovered:true});
+  }
 });
