@@ -15,7 +15,10 @@ async function withLease(db,slug,work){
       if(error.code!==6&&error.code!=='ALREADY_EXISTS')throw error;
       const current=await ref.get();
       if(current.exists&&current.data().expiresAt<=Date.now()){
-        await release(ref,current.updateTime);
+        // If cleanup fails persistently, avoid a tight read/write loop until the deadline.
+        const result=await release(ref,current.updateTime);
+        if(result==='failed')throw Error('Booking emulator lease cleanup unavailable');
+        if(result==='replaced')await wait(60);
       }else await wait(60+Math.floor(Math.random()*60));
       continue;
     }
@@ -25,10 +28,15 @@ async function withLease(db,slug,work){
   throw Error('Busy booking emulator');
 }
 async function release(ref,version){
-  try{await ref.delete({lastUpdateTime:version});}
-  catch{
+  if(!version)return 'failed';
+  try{
+    await ref.delete({lastUpdateTime:version});
+    return 'released';
+  }catch(error){
+    if([5,9,'NOT_FOUND','FAILED_PRECONDITION'].includes(error?.code))return 'replaced';
     // Never mask a completed operation or remove a replacement lease.
     // A failed cleanup expires automatically on a subsequent acquisition.
+    return 'failed';
   }
 }
 module.exports={withLease};

@@ -1,3 +1,4 @@
+require('./booking-lease-recovery.test.cjs');
 require('../tests/payment-architecture.test.cjs');
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
