@@ -1489,6 +1489,15 @@ test('customer booking and employee calendar enforce independent identities and 
               assert.equal((await shop(owner,200,command)).retryRequested,true);
               const requestRef=queuedOrder.collection('returnEvents').doc('requestRetry-'+attempt);
               const savedRequest=(await requestRef.get()).data();
+              const savedCase=(await queuedOrder.get()).data().returnCase;
+              for(const at of [savedCase.refundAt-1,8640000000000001]){
+                await requestRef.update({at});
+                await queuedOrder.update({'returnCase.retryRequestedAt':at});
+                await shop(owner,409,command);
+                await assert.rejects(processQueuedRefund(...args),/Return evidence/);
+              }
+              await queuedOrder.update({returnCase:savedCase});
+              await requestRef.set(savedRequest);
               await requestRef.update({amount:savedRequest.amount+1});
               await shop(owner,409,command);
               await assert.rejects(processQueuedRefund(...args),/Return evidence/);

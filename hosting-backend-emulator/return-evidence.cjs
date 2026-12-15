@@ -1,4 +1,5 @@
 'use strict';
+const timestamp=at=>Number.isSafeInteger(at)&&at>0&&at<=8640000000000000;
 class ReturnEvidenceError extends Error {}
 // A missing partial amount must never turn into a full-order refund.
 async function approvedAmount(tx,doc,owner,requireQueue=true){
@@ -7,7 +8,6 @@ async function approvedAmount(tx,doc,owner,requireQueue=true){
   const [request,decision,queue]=(await tx.getAll(...['request','decision','queueRefund']
     .map(id=>events.doc(id)))).map(snapshot=>snapshot.data());
   const requireMatch=ok=>{if(!ok)throw new ReturnEvidenceError('Return evidence incomplete');};
-  const timestamp=at=>Number.isSafeInteger(at)&&at>0&&at<=8640000000000000;
   // Equal milliseconds are possible when the emulator processes consecutive steps.
   requireMatch(timestamp(item.requestedAt)&&timestamp(item.reviewedAt)&&item.requestedAt<=item.reviewedAt);
   requireMatch(request?.actor===customer&&customer&&request.status==='requested'&&
@@ -42,4 +42,4 @@ async function approvedAmount(tx,doc,owner,requireQueue=true){
   return amount;
 }
 
-module.exports={approvedAmount,ReturnEvidenceError};
+module.exports={approvedAmount,ReturnEvidenceError,timestamp};

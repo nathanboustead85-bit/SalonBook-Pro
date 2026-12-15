@@ -275,7 +275,7 @@ async function access(db,body,actor){
       if(actor.previewBusiness||actor.uid!==state.owner)return denied;
       const ref=orders.doc(body.id),doc=await tx.get(ref),order=doc.data(),item=order?.returnCase;
       if(order?.status!=='fulfilled'||item?.status!=='approved')return conflict;
-      const {approvedAmount,ReturnEvidenceError}=require('./return-evidence.cjs');
+      const {approvedAmount,ReturnEvidenceError,timestamp}=require('./return-evidence.cjs');
       let amount;
       try{
         amount=await approvedAmount(tx,doc,actor.uid,action==='requestRefundRetry');
@@ -289,15 +289,16 @@ async function access(db,body,actor){
         const audit=ref.collection('returnEvents');
         const prior=(await tx.get(audit.doc(body.attempt===1?'refundResult':'refundResult-'+body.attempt))).data();
         if(!prior?.requestKey||prior.actor!==actor.uid||prior.refundStatus!==item.refundStatus||prior.amount!==amount||
-           !Number.isSafeInteger(prior.at)||prior.at<=0||prior.at!==item.refundAt)return conflict;
+           !timestamp(prior.at)||prior.at<item.queuedAt||prior.at!==item.refundAt)return conflict;
         const requestRef=audit.doc('requestRetry-'+body.attempt);
         const request=(await tx.get(requestRef)).data();
         if(Object.hasOwn(item,'retryRequestedAt')){
-          if(!Number.isSafeInteger(item.retryRequestedAt)||item.retryRequestedAt<=0||
+          if(!timestamp(item.retryRequestedAt)||item.retryRequestedAt<prior.at||
              request?.actor!==actor.uid||request.at!==item.retryRequestedAt||request.amount!==amount)return conflict;
         }else{
           if(request)return conflict;
           const at=Date.now();
+          if(at<prior.at)return conflict;
           tx.create(requestRef,{actor:actor.uid,at,amount});
           tx.update(ref,{'returnCase.retryRequestedAt':at});
         }

@@ -26,7 +26,7 @@ function resultId(attempt){
   return attempt===1?'refundResult':'refundResult-'+attempt;
 }
 
-const {approvedAmount}=require('./return-evidence.cjs');
+const {approvedAmount,timestamp}=require('./return-evidence.cjs');
 
 // The owner must identify the failed attempt. A stale command cannot advance a later failure.
 async function retryShopRefund(db,auth,simulation,token,slug,id,expected){
@@ -48,8 +48,11 @@ async function retryShopRefund(db,auth,simulation,token,slug,id,expected){
        result.paidMinor-result.refundedMinor<amount||
        !simulation.report(actor,'connect').history.some(e=>e.id===result.source&&e.requestKey===prior.requestKey&&
          e.status===terminal&&e.at===prior.at&&e.amountMinor===amount))throw Error('Review refund');
+    await refundOutcome(tx,doc,actor,simulation,result.source,expected,amount);
     const {refundStatus,refundAt,retryRequestedAt,...queued}=item;
-    tx.create(audit.doc('retry-'+expected),{actor:actor.uid,at:Date.now(),amount,previous:refundStatus});
+    const at=Date.now();
+    if(at<(retryRequestedAt??refundAt))throw Error('Return evidence incomplete');
+    tx.create(audit.doc('retry-'+expected),{actor:actor.uid,at,amount,previous:refundStatus});
     tx.update(doc.ref,{returnCase:{...queued,refundAttempt:expected+1}});
   });
 }
@@ -59,23 +62,26 @@ async function retryEvidence(tx,doc,actor,simulation,source,attempt,amount){
   const events=doc.ref.collection('returnEvents'),item=doc.data().returnCase;
   if(Object.hasOwn(item,'retryRequestedAt')){
     const request=(await tx.get(events.doc('requestRetry-'+attempt))).data();
-    if(!Number.isSafeInteger(item.retryRequestedAt)||item.retryRequestedAt<=0||
+    if(!timestamp(item.retryRequestedAt)||!timestamp(item.refundAt)||item.retryRequestedAt<item.refundAt||
        request?.actor!==actor.uid||request.amount!==amount||request.at!==item.retryRequestedAt)
       throw Error('Return evidence incomplete');
   }
-  if(attempt===1)return;
+  if(attempt===1)return item.queuedAt;
   const [retry,prior]=(await tx.getAll(events.doc('retry-'+(attempt-1)),events.doc(resultId(attempt-1))))
     .map(snapshot=>snapshot.data());
-  if(retry?.actor!==actor.uid||retry.amount!==amount||!Number.isSafeInteger(retry.at)||retry.at<=0||
+  if(retry?.actor!==actor.uid||retry.amount!==amount||!timestamp(retry.at)||
+     !timestamp(prior?.at)||prior.at<item.queuedAt||retry.at<prior.at||
+     (item.refundAt!=null&&item.refundAt<retry.at)||
      prior?.actor!==actor.uid||prior.amount!==amount||!prior.requestKey||prior.refundStatus!==retry.previous||
      !['failed','cancelled'].includes(retry.previous)||
      !simulation.report(actor,'connect').history.some(e=>e.id===source&&e.requestKey===prior.requestKey&&
        e.status===(retry.previous==='failed'?'refund_failed':'refund_canceled')&&e.at===prior.at&&e.amountMinor===amount))
     throw Error('Return evidence incomplete');
+  return retry.at;
 }
 
 // A replay must agree with both the terminal simulation event and the stored audit.
-async function refundOutcome(tx,doc,actor,simulation,source,attempt,amount,key){
+async function refundOutcome(tx,doc,actor,simulation,source,attempt,amount,key,earliest){
   const item=doc.data().returnCase;
   const saved=(await tx.get(doc.ref.collection('returnEvents').doc(resultId(attempt)))).data();
   const recorded=Object.hasOwn(item,'refundStatus')||Object.hasOwn(item,'refundAt');
@@ -86,8 +92,7 @@ async function refundOutcome(tx,doc,actor,simulation,source,attempt,amount,key){
     ['partially_refunded','refunded','refund_failed','refund_canceled'].includes(e.status));
   if(!events.length&&!recorded)return null;
   const event=events[0];
-  if(events.length!==1||event.amountMinor!==amount||!Number.isSafeInteger(event.at)||
-     event.at<=0||event.at>8640000000000000)throw Error('Refund outcome inconsistent');
+  if(events.length!==1||event.amountMinor!==amount||!timestamp(event.at)||event.at<(earliest??item.queuedAt))throw Error('Refund outcome inconsistent');
   const refundStatus=event.status==='refund_canceled'?'cancelled':event.status==='refund_failed'?'failed':'confirmed';
   if(recorded&&(saved.actor!==actor.uid||saved.requestKey!==requestKey||saved.at!==event.at||
      saved.amount!==amount||saved.refundStatus!==refundStatus||item.refundStatus!==refundStatus||
@@ -121,8 +126,8 @@ async function processQueuedRefund(db,auth,simulation,token,slug,id){
     if((item?.refundAttempt??1)!==attempt||item?.status!=='approved'||!item.queuedAt||(item.amount??order.total)!==amount)
       throw Error('Return changed');
     if(await approvedAmount(tx,doc,who.uid)!==amount)throw Error('Return changed');
-    await retryEvidence(tx,doc,who,simulation,source,attempt,amount);
-    const event=await refundOutcome(tx,doc,who,simulation,source,attempt,amount,request.idempotencyKey);
+    const earliest=await retryEvidence(tx,doc,who,simulation,source,attempt,amount);
+    const event=await refundOutcome(tx,doc,who,simulation,source,attempt,amount,request.idempotencyKey,earliest);
     const result=await reconcileOrder(tx,business,doc,who,simulation,slug,true);
     if(result.source!==source||result.review==='amount_mismatch')throw Error('Order changed');
     if(!event||item.refundStatus)return;

@@ -1375,3 +1375,9 @@ Nine local negative cases initially accepted inconsistent outcome evidence. On r
 [Outcome replay](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/2b50bf97d0a28cff85bd2067c34205b7d94e585b) · [Worker workflow](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49613798782) · [Receipt backend passed](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49612754981)
 
 Four synthetic cases previously accepted reversed or unrepresentable evidence timestamps when the order and audit agreed. Require request ≤ approval ≤ queue within the supported epoch range, allowing equal milliseconds. The new regression and 18 worker, 10 outcome replay and 35 payment tests passed locally. No provider contact. Next check the previous attempt and retry request timing and hosted results. All seven gates OPEN.
+
+### Shop retry sequence validation
+
+[Approval timing](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/73c9bcb082a0599431675888b05abd1e31ade3db) · [Approval workflow](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49614063429)
+
+Three additional negative fixtures initially accepted an earlier retry, an out-of-range retry or a failed event predating its queue entry. Verify the recorded failure against the queue and simulated outcome, require valid retry request and execution times, and check the new outcome against its attempt before recording a settlement. The local owner request harness passed 10 cases, the worker passed 21, the outcome replay passed 10, approval timing passed one and the payment suite passed 35. Basket and history tests also passed. Next verify these hosted workflows, then review the analogous appointment refund evidence path. Seven gates OPEN.
