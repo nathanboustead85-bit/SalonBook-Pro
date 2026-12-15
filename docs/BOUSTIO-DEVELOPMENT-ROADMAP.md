@@ -393,3 +393,9 @@ Previous revision [61ee06e](https://github.com/nathanboustead85-bit/SalonBook-Pr
 The browser now flags invalid preferred names and restricted notes using the server rules before sending a contact or appointment batch. Errors contain record numbers and fixed guidance. Both skip modes blocked a synthetic issue in row 1,000 before batch one. All 16 local import tests passed. The 1,000-row test does not measure concurrent user capacity.
 
 Cross-day booking verification for [b73f21d](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/b73f21d84fb909eac91404760ad6fd1b9f41d539) is tracked in [shared Android](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49527044522), [backend](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49527044504) and [readiness](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49527044507). Check all results before treating it as complete. Next inspect shop recovery across interruptions.
+
+### Subscriber shop · refresh after an interrupted catalogue load
+
+Retry loading shop fetches only the current shop's catalogue. A confirmed practice receipt stays visible if the refresh fails. A retry cannot resubmit the order, and a late response from an older page view is ignored. Local Chromium at 375, 820 and 1440 pixels verified that the checkout request count stayed fixed and keyboard focus returned to search.
+
+[Smart Import c423cf4](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/c423cf45c71a525bff83bb974844491ec69055ae) passed [dashboard](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49527464175) and [browser](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49527464172) checks. Track [backend](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49527464107) independently. Next validate sandbox webhook input and recovery. Live processing stays disabled.

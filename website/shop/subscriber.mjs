@@ -182,7 +182,12 @@ window.addEventListener('hashchange',event=>{
   }
   openLinkedProduct()
 })
-async function load(){
+let catalogueGeneration=0
+const retryShop=document.getElementById('retryShop')
+retryShop.onclick=()=>load(true)
+async function load(retrying=false){
+  const current=++catalogueGeneration
+  retryShop.hidden=true
   linkedShop=null
   if(!slug||location.origin!=='http://127.0.0.1:5000')return
   document.querySelector('.mark').textContent='B'
@@ -201,6 +206,7 @@ async function load(){
     const response=await fetch('/api/shop-preview?slug='+slug,{cache:'no-store',credentials:'omit',redirect:'error',signal:AbortSignal.timeout(10000)})
     if(!response.ok)throw Error()
     const data=await response.json()
+    if(current!==catalogueGeneration)return
     if(data.synthetic!==true||data.slug!==slug||data.acceptingOrders!==false||!Array.isArray(data.products))throw Error()
     const cards=data.products.map((item,index)=>{
       const card=document.createElement('article')
@@ -264,7 +270,17 @@ async function load(){
     browse(data.products,cards,data.collectionTitle,item=>showProduct(data,item))
     linkedShop=data
     openLinkedProduct()
-  }catch{status.textContent='This shop is unavailable.'}
+    if(retrying===true&&!details.open){
+      if(data.products.length)byId('query').focus()
+      else book.focus()
+    }
+  }catch{
+    if(current!==catalogueGeneration)return
+    status.textContent=result.textContent.startsWith('Practice order ')?
+      'Your practice order is recorded. Retry to refresh products only.':'This shop is unavailable.'
+    retryShop.hidden=false
+    if(retrying===true)retryShop.focus()
+  }
 }
 const byId=id=>document.getElementById(id)
 const basket=byId('basket'),form=byId('checkout'),result=byId('result')
@@ -715,5 +731,5 @@ lookup.onsubmit=async event=>{
   }catch{if(current===generation)receipts.textContent='Unable to load orders. Check your test sign-in.'}
   finally{if(current===generation)lookup.querySelector('button').disabled=false}
 }
-window.addEventListener('pagehide',()=>{linkedShop=null;details.close();checkoutGeneration++;pendingReceipt=null;busy=false;checking=false;key=crypto.randomUUID();clearHistory();tracking.open=false;form.reset();cart.clear();render();basket.hidden=true;result.textContent=''})
+window.addEventListener('pagehide',()=>{catalogueGeneration++;linkedShop=null;details.close();checkoutGeneration++;pendingReceipt=null;busy=false;checking=false;key=crypto.randomUUID();clearHistory();tracking.open=false;form.reset();cart.clear();render();basket.hidden=true;result.textContent=''})
 window.addEventListener('pageshow',load)

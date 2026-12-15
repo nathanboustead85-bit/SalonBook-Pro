@@ -16,7 +16,7 @@ async function check(){
     page.on('pageerror',e=>errors.push(e.message))
     page.setDefaultTimeout(5000)
     const calls=[]
-    let reply,account
+    let reply,account,failCatalogue=false
     await page.route('**/*',route=>{
       const url=new URL(route.request().url())
       if(url.origin==='http://127.0.0.1:9099'&&url.pathname.endsWith('accounts:signInWithPassword'))
@@ -29,6 +29,10 @@ async function check(){
         if(reply==='absent')return route.fulfill({json:{slug,synthetic:true,acceptingOrders:false,found:false}})
         return reply===null?route.abort():route.fulfill({json:{slug,synthetic:true,acceptingOrders:false,
           id,status:'pending',method:'collection',total:1250,...reply}})
+      }
+      if(url.pathname==='/api/shop-preview'&&failCatalogue){
+        failCatalogue=false
+        return route.fulfill({status:503,json:{}})
       }
       if(url.pathname==='/api/shop-preview'&&url.searchParams.get('slug')===slug)
         return route.fulfill({json:{synthetic:true,slug,acceptingOrders:false,name:'Willow Studio',
@@ -164,9 +168,24 @@ async function check(){
         await page.locator('#basket').scrollIntoViewIfNeeded()
         await page.screenshot({path:'screenshots/recovery-'+width+'.png'})
       }
+      failCatalogue=true
       await submit({})
       assert.match(await page.textContent('#result'),/Practice order .*pending/)
       assert.equal(await page.textContent('#total'),'Your basket is empty.')
+      const retry=page.getByRole('button',{name:'Retry loading shop'})
+      await retry.waitFor()
+      assert.match(await page.textContent('.notice'),/practice order is recorded/)
+      assert.equal(await cards.count(),0)
+      assert.equal(await page.isVisible('#checkout'),false)
+      if(process.env.SHOP_SCREENSHOTS){
+        await retry.scrollIntoViewIfNeeded()
+        await page.screenshot({path:'screenshots/retry-shop-'+width+'.png',fullPage:true})
+      }
+      await retry.press('Enter')
+      await budget.waitFor()
+      assert.ok(!await retry.isVisible())
+      assert.equal(await page.evaluate(()=>document.activeElement.id),'query')
+      assert.match(await page.textContent('#result'),/Practice order .*pending/)
       assert.equal(calls.length,7)
       assert.equal(calls[0].action,'checkout')
       for(const lookup of calls.slice(1))assert.deepEqual(lookup,{...calls[0],action:'checkOrder'})
