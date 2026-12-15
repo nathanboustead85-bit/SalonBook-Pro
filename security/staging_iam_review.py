@@ -33,6 +33,7 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
 
 CRM = "https://cloudresourcemanager.googleapis.com"
 ROOT = "projects/" + PROJECT
+WRITER_ROLE = ROOT + "/roles/BoustioStagingBookingWriter"
 FULL = "//cloudresourcemanager.googleapis.com/" + ROOT
 IAM = "https://iam.googleapis.com"
 ANCESTRY = CRM + "/v1/" + ROOT + ":getAncestry"
@@ -85,9 +86,11 @@ def inspect_scope(post, scope, number):
     dc, deny = post(IAM + "/v2/policies/cloudresourcemanager.googleapis.com%2F" + attachment + "/denypolicies", None)
     result = {"scope": scope, "policyStatus": code, "denyStatus": dc, "denyReview": "UNVERIFIED",
               "writerBinding": "UNVERIFIED", "auditConfigs": "UNVERIFIED"}
-    if dc == 200 and "error" not in deny and isinstance(deny.get("policies", []), list):
+    if scope == ROOT:
+        result["writerRoleIdentity"] = "UNVERIFIED"
+    if dc == 200 and isinstance(deny, dict) and "error" not in deny and isinstance(deny.get("policies", []), list):
         result["denyReview"] = "REVIEW_REQUIRED" if deny.get("policies") or deny.get("nextPageToken") else "NONE_LISTED"
-    if code != 200 or "error" in policy or not policy.get("etag"):
+    if code != 200 or not isinstance(policy, dict) or "error" in policy or not policy.get("etag"):
         return result
     bindings = policy.get("bindings", [])
     if not isinstance(bindings, list) or any(not isinstance(field(b, "members"), list) for b in bindings):
@@ -108,18 +111,30 @@ def inspect_scope(post, scope, number):
     binding = direct[0]
     result["exactSyntheticOnly"] = field(binding.get("condition"), "expression") == CEL
     role = binding.get("role", "")
-    if not re.fullmatch(r"projects/boustio-staging/roles/[A-Za-z0-9_.]+", role):
+    if not isinstance(role, str) or not re.fullmatch(r"projects/boustio-staging/roles/[A-Za-z0-9_.]+", role):
         result["writerBinding"] = "MISMATCH"
         return result
     rc, definition = post(IAM + "/v1/" + role, None)
     result["roleStatus"] = rc
-    if rc == 200 and definition.get("name") == role and "includedPermissions" in definition:
-        actual = set(definition["includedPermissions"])
-        result["missing"] = sorted(EXPECTED - actual)
-        result["extraCount"] = len(actual - EXPECTED)
-        exact = (actual == EXPECTED and not definition.get("deleted") and
-                 definition.get("stage") != "DISABLED" and result["exactSyntheticOnly"])
-        result["writerBinding"] = "MATCH" if exact else "MISMATCH"
+    if rc != 200 or not isinstance(definition, dict) or "error" in definition or definition.get("name") != role:
+        return result
+    permissions = definition.get("includedPermissions")
+    if (not isinstance(permissions, list) or not all(isinstance(p, str) and p for p in permissions)
+            or len(set(permissions)) != len(permissions) or type(definition.get("deleted", False)) is not bool):
+        return result
+    # The owner-observed role and lifecycle stage are distinct from permission equality.
+    stage = state(definition.get("stage"))
+    result["roleStage"] = stage
+    if role != WRITER_ROLE or definition.get("deleted") or stage == "DISABLED":
+        result["writerRoleIdentity"] = "MISMATCH"
+    elif stage == "GA":
+        result["writerRoleIdentity"] = "MATCH"
+    actual = set(permissions)
+    result["missing"] = sorted(EXPECTED - actual)
+    result["extraCount"] = len(actual - EXPECTED)
+    exact = (actual == EXPECTED and not definition.get("deleted") and
+             stage != "DISABLED" and result["exactSyntheticOnly"])
+    result["writerBinding"] = "MATCH" if exact else "MISMATCH"
     return result
 
 
@@ -403,6 +418,7 @@ def main():
     return 0 if (checks["hierarchyReturned"] and checks["unexemptedDataReadObserved"]
                  and checks["loggingAccess"] == "OBSERVED"
                  and scopes[0]["writerBinding"] == "MATCH"
+                 and scopes[0]["writerRoleIdentity"] == "MATCH"
                  and all(scope["denyReview"] == "NONE_LISTED" for scope in scopes)
                  and all(scope["writerBinding"] == "NONE_DIRECT" for scope in scopes[1:])
                  and len(last) == 12 and all(r["outcome"] == "MATCH" for r in last)

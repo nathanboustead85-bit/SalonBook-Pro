@@ -364,3 +364,34 @@ class Review(unittest.TestCase):
             result = review.static_review(incomplete)
             self.assertFalse(result["hierarchyReturned"])
             self.assertFalse(result["unexemptedDataReadObserved"])
+
+    def test_writer_role_identity_is_separate_from_permission_equality(self):
+        expected = "projects/boustio-staging/roles/BoustioStagingBookingWriter"
+        role = {"name": expected, "includedPermissions": sorted(review.EXPECTED), "stage": "GA"}
+        binding = {"role": expected, "members": ["serviceAccount:" + review.WRITER],
+                   "condition": {"expression": review.CEL}}
+
+        def inspect(**changes):
+            definition = dict(role, **changes)
+
+            def fixture(url, body):
+                if url.endswith("denypolicies"):
+                    return 200, {}
+                if url.endswith("getIamPolicy"):
+                    return 200, {"etag": "test", "version": 3, "bindings": [binding]}
+                self.assertEqual(url, review.IAM + "/v1/" + binding["role"])
+                return 200, definition
+
+            return review.inspect_scope(fixture, review.ROOT, "1035453677284")
+
+        self.assertEqual(inspect()["writerRoleIdentity"], "MATCH")
+        for patch in ({"stage": None}, {"stage": "DISABLED"}, {"stage": "BETA"},
+                      {"deleted": True}, {"deleted": 0}, {"error": {}},
+                      {"includedPermissions": None}, {"includedPermissions": [None]},
+                      {"includedPermissions": role["includedPermissions"] * 2}):
+            with self.subTest(patch=patch):
+                self.assertNotEqual(inspect(**patch)["writerRoleIdentity"], "MATCH")
+        binding["role"] = expected + "Other"
+        result = inspect(name=binding["role"])
+        self.assertEqual(result["writerBinding"], "MATCH")
+        self.assertEqual(result["writerRoleIdentity"], "MISMATCH")
