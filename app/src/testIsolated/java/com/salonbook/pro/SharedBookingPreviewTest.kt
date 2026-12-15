@@ -109,4 +109,39 @@ class SharedBookingPreviewTest {
             assertTrue(runCatching { http.parsePreference(unsafe) }.isFailure)
         }
     }
+
+    @Test fun interruptedSubmissionRequiresReconciliationWithoutReplaying() {
+        for (route in listOf("business-booking","business-manage")) {
+            var sent = 0
+            val client = SharedBookingPreview({"kody-blends" to "test"},{true}) { _,_,_ ->
+                sent++
+                throw java.net.SocketTimeoutException("private response")
+            }
+            val request = body().put("key","request-1").put("action","cancel").put("revision",0)
+            val failure = assertThrows(IllegalStateException::class.java) { client.submit(route,request) }
+            assertEquals(1,sent)
+            assertTrue(failure.message.orEmpty().contains("Refresh the calendar"))
+            assertFalse(failure.message.orEmpty().contains("private response"))
+        }
+    }
+
+    @Test fun submissionStreamsOnceWithUtf8ByteLength() {
+        val sent = java.io.ByteArrayOutputStream()
+        val request = """{"name":"Zoë","note":"£25"}"""
+        val bytes = request.toByteArray(Charsets.UTF_8)
+        var opened = 0
+        val connection = object : java.net.HttpURLConnection(java.net.URI("http://127.0.0.1:5000/").toURL()) {
+            override fun connect() = Unit
+            override fun disconnect() = Unit
+            override fun usingProxy() = false
+            override fun getOutputStream(): java.io.OutputStream {
+                assertEquals(bytes.size, fixedContentLength)
+                opened++
+                return sent
+            }
+        }
+        SharedBookingHttp().writeSubmission(connection,request)
+        assertEquals(1,opened)
+        assertArrayEquals(bytes,sent.toByteArray())
+    }
 }

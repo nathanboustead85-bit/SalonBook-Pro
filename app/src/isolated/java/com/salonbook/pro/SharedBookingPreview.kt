@@ -20,7 +20,12 @@ internal class SharedBookingPreview(
         } else null
         val revision = body.opt("revision")
         val action = body.opt("action")
-        val (status, raw) = transport(route, before.second, body.toString())
+        val (status, raw) = try {
+            transport(route, before.second, body.toString())
+        } catch (_: java.io.IOException) {
+            // The server may have committed before the transport failed.
+            error("Change unconfirmed. Refresh the calendar before retrying.")
+        }
         check(session() == before && online()) { "Session or connection changed; reconcile before retrying" }
         check(status == 200 || status == 201) { "Change not confirmed; refresh calendar" }
         val receipt = JSONObject(raw)

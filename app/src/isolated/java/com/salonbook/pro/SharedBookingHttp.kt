@@ -22,12 +22,18 @@ internal class SharedBookingHttp {
                 c.requestMethod = "POST"
                 c.doOutput = true
                 c.setRequestProperty("Content-Type", "application/json")
-                c.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+                writeSubmission(c,body)
             }
             val status = c.responseCode
             if (status !in 200..299) return status to ""
             return status to readReceipt(c.inputStream,c.getHeaderField("Content-Length"))
         } finally { c.disconnect() }
+    }
+    internal fun writeSubmission(connection: HttpURLConnection, body: String) {
+        // Avoid buffered POST replay if the server commits then drops the response.
+        val bytes = body.toByteArray(Charsets.UTF_8)
+        connection.setFixedLengthStreamingMode(bytes.size)
+        connection.outputStream.use { it.write(bytes) }
     }
     internal fun readReceipt(input: java.io.InputStream, length: String?): String {
         val output = java.io.ByteArrayOutputStream()
