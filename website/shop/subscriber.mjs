@@ -501,16 +501,44 @@ form.onsubmit=async event=>{
     const items=Array.from(cart.values(),({item,quantity})=>({id:item.id,price:item.price,quantity}))
     pendingReceipt=expected
     checking=true
-    const response=await post('/api/business-shop',{action:lookupOnly?'checkOrder':'checkout',slug,key,items,method:method.value},
+    const send=action=>post('/api/business-shop',{action,slug,key,items,method:method.value},
       {Authorization:'Bearer '+idToken,'X-Boustio-Synthetic':'emulator-test'})
+    let response=await send(lookupOnly?'checkOrder':'checkout')
     if(attempt!==checkoutGeneration)return
-    if(response.status===409){checking=lookupOnly;result.textContent='Order details changed. Check order history before trying again.';return}
+    const conflict=!lookupOnly&&response.status===409
+    if(conflict){
+      // A conflict may be an existing receipt. Never replay checkout to find out.
+      response=await send('checkOrder')
+      if(attempt!==checkoutGeneration)return
+    }
+    if(response.status===409){result.textContent='Order details changed. Check order history before trying again.';return}
     if(!response.ok)throw Error()
     const data=await response.json()
     if(data.slug!==slug||data.synthetic!==true||data.acceptingOrders!==false)throw Error()
     if(attempt!==checkoutGeneration)return
-    if(lookupOnly&&data.found===false){
+    if((lookupOnly||conflict)&&data.found===false){
       if(data.lookupId!==expected||['id','method','total','status'].some(field=>Object.hasOwn(data,field)))throw Error()
+      if(conflict){
+        const previousMethod=method.value
+        await load()
+        if(attempt!==checkoutGeneration)return
+        if(!linkedShop)throw Error()
+        if(previousMethod==='delivery'&&linkedShop.delivery===true)method.value=previousMethod
+        let changed=false,unavailable=false
+        for(const [id,line] of cart){
+          const current=linkedShop.products.find(product=>product.id===id)
+          if(!current?.inStock||!Number.isSafeInteger(current.price)||current.price<=0){
+            unavailable=true
+            continue
+          }
+          if(line.item.price!==current.price)changed=true
+          line.item=current
+        }
+        checking=false
+        result.textContent=(changed?'Prices changed. ':'Order details changed. ')+
+          (unavailable?'Remove unavailable products. ':'')+'Review the total, quantities and fulfilment before placing your order again.'
+        return
+      }
       checking=false
       result.textContent='No matching order found. Review your basket before retrying. No order was placed by this check.'
       return

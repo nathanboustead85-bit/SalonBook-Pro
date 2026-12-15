@@ -1592,6 +1592,18 @@ def subscriber_page(browser, width, height):
                      "lines":[{"name":"Other purchase","quantity":1,"price":500}]}]})
             assert payload["slug"] == slug
             attempts.append(payload)
+            if len(attempts)==8:
+                assert payload["action"]=="checkout" and payload["items"][0]["price"]==1200
+                return route.fulfill(status=409,json={"error":"Unavailable"})
+            if len(attempts)==9:
+                assert payload=={**attempts[7],"action":"checkOrder"}
+                return route.fulfill(json=dict(slug=slug,synthetic=True,acceptingOrders=False,found=False,
+                                               lookupId=order_id(payload["key"])))
+            if len(attempts)==10:
+                assert payload["action"]=="checkout" and payload["items"]==[dict(id="care",quantity=1,price=1500)]
+                assert payload["key"]==attempts[7]["key"]
+                return route.fulfill(json=dict(slug=slug,synthetic=True,acceptingOrders=False,method="collection",
+                                               id=order_id(payload["key"]),total=1500,status="pending"))
             if len(attempts) == 1:
                 assert payload["action"] == "checkout"
                 return route.fulfill(status=503, json={})
@@ -1618,7 +1630,7 @@ def subscriber_page(browser, width, height):
                     {"id": "repair", "picture": "tube", "name": "Conditioner", "description": "Repair & shine", "category": "Treatments",
                      "price": 950, "inStock": False},
                     {"id": "care", **({"photo": "AHVu"*16384} if with_photo else {}), "featured": True, "picture": "pump", "name": "Hydrating shampoo", "description": "Gentle daily care · 250 ml", "category": "Hair care",
-                     "regularPrice": 1500, "price": 1200, "inStock": True}]})
+                     "regularPrice": 1500, "price": 1500 if len(attempts)>=9 else 1200, "inStock": True}]})
         for path, asset in assets.items():
             if url == base + path:
                 return route.fulfill(path=root / "shop" / asset)
@@ -1924,6 +1936,21 @@ def subscriber_page(browser, width, height):
     expect(modal).to_be_hidden()
     expect(page.locator(".notice")).to_contain_text("product is unavailable")
     expect(page.locator("#products article")).to_have_count(2)
+    page.goto(base+"/shop/"+slug)
+    page.locator("article").first.locator("button[data-stock]").click()
+    page.fill("#email","buyer@example.test")
+    page.fill("#password","practice")
+    page.click("#checkout button")
+    expect(page.locator("#result")).to_contain_text("Prices changed",timeout=4000)
+    expect(page.locator("#total")).to_have_text("Total £15.00")
+    expect(page.locator("#password")).to_have_value("")
+    assert len(attempts)==9
+    layout(page,width)
+    page.locator("#basket").screenshot(path=out/f"shop-price-review-{width}.png")
+    page.fill("#password","practice")
+    page.click("#checkout button")
+    expect(page.locator("#result")).to_contain_text("pending · £15.00")
+    assert len(attempts)==10
     page.close()
 
 
