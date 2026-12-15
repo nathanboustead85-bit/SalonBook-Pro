@@ -9,6 +9,17 @@ const {startTrial}=require('../commercial/subscription-lifecycle.cjs');
 const project='demo-boustio-backend';
 const digest=s=>createHash('sha256').update(s).digest('hex');
 const users=1000,stores=20,limit=20;
+// Report anonymous per-store timings in fixture order. Keep identities out of logs.
+function shopTimings(groups){
+  assert.equal(groups.size,stores);
+  return Array.from(groups.values(),values=>{
+    assert.equal(values.length,users/stores);
+    assert.ok(values.every(ms=>Number.isFinite(ms)&&ms>=0));
+    const sorted=[...values].sort((a,b)=>a-b);
+    const at=q=>Number(sorted[Math.ceil(q*sorted.length)-1].toFixed(2));
+    return {count:sorted.length,p50Ms:at(.5),p95Ms:at(.95),maxMs:at(1)};
+  });
+}
 function localOnly(){
   assert.equal(process.env.GCLOUD_PROJECT,project);
   assert.equal(process.env.FIRESTORE_EMULATOR_HOST,'127.0.0.1:8080');
@@ -177,13 +188,15 @@ async function measureRoutes(auth,shoppers){
   if(rejected)throw rejected.reason;
   const recovery={sessions:checks.length,requests:requests-before,elapsedMs:Math.round(performance.now()-recoveryStart)};
   // Repeat the original group after mixed traffic alongside the other 980 shoppers.
-  const samples=[];
+  const samples=[],groups=new Map(all.map(({slug})=>[slug,[]]));
   const waveStart=performance.now(),initial=requests;
   for(let i=0;i<all.length;i+=limit){
     await Promise.all(all.slice(i,i+limit).map(async({idToken,slug,id,total})=>{
       const started=performance.now();
       const result=await history(idToken,slug,200);
-      samples.push(performance.now()-started);
+      const ms=performance.now()-started;
+      samples.push(ms);
+      groups.get(slug).push(ms);
       assert.equal(result.slug,slug);
       assert.equal(result.history.length,1);
       const row=result.history[0];
@@ -196,7 +209,7 @@ async function measureRoutes(auth,shoppers){
   const duration=performance.now()-waveStart;
   samples.sort((a,b)=>a-b);
   const at=q=>Number(samples[Math.ceil(samples.length*q)-1].toFixed(2));
-  const authenticated={sessions:all.length,requests:requests-initial,batchSize:limit,setupMs,
+  const authenticated={sessions:all.length,requests:requests-initial,batchSize:limit,setupMs,byShop:shopTimings(groups),
     elapsedMs:Math.round(duration),p50Ms:at(.5),p95Ms:at(.95),p99Ms:at(.99)};
   // Reuse one late session per shop without another sign-in. Check its own
   // receipt, then verify that switching storefronts reveals no order history.
@@ -423,7 +436,7 @@ async function measure(db,auth){
   const routes=auth?await measureRoutes(auth,shoppers):undefined;
   return {pagedOrders:seen.length,stableAfterInsert:true,recovery,burst,afterBurst,routes,stores,crossShopChecks:stores,...first,repeats};
 }
-module.exports={measure};
+module.exports={measure,shopTimings};
 
 if(require.main===module){
   localOnly();

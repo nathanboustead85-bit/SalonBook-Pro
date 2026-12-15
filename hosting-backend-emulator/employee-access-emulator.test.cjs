@@ -2261,6 +2261,23 @@ test('Shop trend buckets include each fulfilled order once and agree with both t
   assert.ok(sparse.buckets.slice(0,11).every(b=>!b.orders&&!b.gross));
 });
 
+test('shop timings retain a slow storefront and reject incomplete or invalid samples',()=>{
+  const {shopTimings}=require('./shop-history-capacity.cjs');
+  const groups=new Map(Array.from({length:20},(_,i)=>['private-'+i,Array(50).fill(10)]));
+  const last=groups.get('private-19');
+  last.splice(0,3,200,100,100);
+  const rows=shopTimings(groups);
+  assert.deepEqual(rows[0],{count:50,p50Ms:10,p95Ms:10,maxMs:10});
+  assert.deepEqual(rows[19],{count:50,p50Ms:10,p95Ms:100,maxMs:200});
+  assert.equal(JSON.stringify(rows).includes('private-'),false);
+  last[0]=NaN;
+  assert.throws(()=>shopTimings(groups));
+  last.shift();
+  assert.throws(()=>shopTimings(groups));
+  groups.delete('private-19');
+  assert.throws(()=>shopTimings(groups));
+});
+
 test('isolated history reads for 1000 synthetic shoppers across 20 businesses',async()=>{
   // Separate process keeps the Functions emulator marker out of other suites.
   const {execFile}=require('node:child_process');
@@ -2278,6 +2295,11 @@ test('isolated history reads for 1000 synthetic shoppers across 20 businesses',a
   assert.equal(traffic.sessions,1000);
   assert.equal(traffic.requests,1000);
   assert.equal(traffic.batchSize,20);
+  assert.equal(traffic.byShop.length,20);
+  for(const row of traffic.byShop){
+    assert.equal(row.count,50);
+    assert.ok(row.p50Ms>=0&&row.p50Ms<=row.p95Ms&&row.p95Ms<=row.maxMs&&Number.isFinite(row.maxMs));
+  }
   assert.ok(traffic.elapsedMs>0&&traffic.setupMs>=0);
   assert.ok(traffic.p50Ms>=0&&traffic.p50Ms<=traffic.p95Ms&&traffic.p95Ms<=traffic.p99Ms&&Number.isFinite(traffic.p99Ms));
   assert.equal(metrics.routes.recovery.sessions,20);
