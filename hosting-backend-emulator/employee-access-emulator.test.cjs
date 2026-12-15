@@ -2607,6 +2607,30 @@ test('import approvals must fall inside the recorded preview window even on late
   }
 });
 
+test('recovery and approval replay reject contradictory import manifests before returning a receipt',async()=>{
+  const {restore,replayApproval,snapshot}=require('./import-management.cjs');
+  const session='01234567-89ab-4def-abcd-123456789012',now=1800000000000;
+  const business={id:'test',collection:name=>({doc:id=>({name,id})})};
+  for(const [kind,counts,manifest,field] of [
+    ['diary',{customers:1,appointments:0,synthetic:true},{contacts:[snapshot({id:'a'.repeat(64)})],visits:[]},'contacts'],
+    ['catalogue',{services:0,staff:1},{services:[],staff:[snapshot({id:'staff-'+'a'.repeat(32)})]},'staff']
+  ]){
+    const summary={slug:'test',issues:[],...counts};
+    const preview={uid:'owner',digest:'batch',summary,expiresAt:now+5000};
+    const approved={...preview,kind,approvedAt:now,result:{...summary,approved:true},manifest};
+    const recover=row=>restore({get:async ref=>({data:()=>ref.name==='importRecovery'?{session}:row})},
+      business,'owner','batch',now);
+    assert.equal((await recover(approved)).body.approved,true);
+    for(const broken of [{...preview,manifest},{...preview,kind},{...approved,kind:'unknown'},
+      {...approved,manifest:null},{...approved,manifest:{...manifest,[field]:[]}},
+      {...approved,manifest:{...manifest,unknown:[]}},
+      {...approved,manifest:{...manifest,[field]:[{...manifest[field][0],signature:'invalid'}]}}]){
+      assert.deepEqual(replayApproval(broken,'test',false,now),{status:409});
+      assert.deepEqual(await recover(broken),{status:409});
+    }
+  }
+});
+
 test('simultaneous history requests require distinct users and scoped private responses',async()=>{
   const {historySurge}=require('./shop-history-capacity.cjs');
   const sessions=Array.from({length:100},(_,i)=>({slug:'site-'+i%20,id:'receipt-'+i,

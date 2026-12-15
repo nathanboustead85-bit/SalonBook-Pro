@@ -39,16 +39,12 @@ function catalogue(profile,rows,token){
   }
   return {services,staff,issues};
 }
-function historyEntry(token,row,slug,uid,now){
-  if(!row||row.uid!==uid||typeof token!=='string'||!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(token)||
-     approvalReceipt(row,slug)?.status!==200||row.approvedAt>now)return null;
-  const {approvedAt,undoneAt,manifest,result:r}=row;
-  const undone=Object.hasOwn(row,'undoneAt');
-  if(undone?(!Number.isSafeInteger(undoneAt)||undoneAt<approvedAt||undoneAt>now||row.undoneBy!==uid):
-      Object.hasOwn(row,'undoneBy'))return null;
+function consistentManifest(row){
+  const {manifest,result:r}=row;
   const catalogue=Object.hasOwn(r,'staff');
+  if(Object.hasOwn(row,'kind')&&row.kind!==(catalogue?'catalogue':'diary'))return false;
   if(manifest!==undefined){
-    if(!manifest||row.kind!==(catalogue?'catalogue':'diary'))return null;
+    if(!manifest||Object.keys(manifest).length!==2||!Object.hasOwn(row,'kind'))return false;
     const groups=catalogue?
       [['staff',r.staff,/^staff-[a-f0-9]{32}$/],['services',r.services,/^service-[a-f0-9]{32}$/]]:
       [['contacts',r.customers,/^[a-f0-9]{64}$/],['visits',r.appointments??0,/^synthetic-[a-f0-9]{64}$/]];
@@ -57,9 +53,18 @@ function historyEntry(token,row,slug,uid,now){
       if(!Array.isArray(items)||items.length!==count||
          items.some(item=>typeof item?.id!=='string'||!pattern.test(item.id)||
            typeof item.signature!=='string'||!/^[a-f0-9]{64}$/.test(item.signature))||
-         new Set(items.map(item=>item.id)).size!==count)return null;
+         new Set(items.map(item=>item.id)).size!==count)return false;
     }
   }
+  return true;
+}
+function historyEntry(token,row,slug,uid,now){
+  if(!row||row.uid!==uid||typeof token!=='string'||!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(token)||
+     approvalReceipt(row,slug)?.status!==200||row.approvedAt>now)return null;
+  const {approvedAt,undoneAt,manifest,result:r}=row;
+  const undone=Object.hasOwn(row,'undoneAt');
+  if(undone?(!Number.isSafeInteger(undoneAt)||undoneAt<approvedAt||undoneAt>now||row.undoneBy!==uid):
+      Object.hasOwn(row,'undoneBy'))return null;
   return {token,approvedAt,undone,undoneAt:undoneAt??null,canUndo:!!manifest&&!undone,
     customers:r.customers??0,appointments:r.appointments??0,staff:r.staff??0,services:r.services??0};
 }
@@ -159,13 +164,15 @@ function replayApproval(row,slug,recovered=false,now=Date.now()){
 function approvalReceipt(row,slug,recovered=false){
   // The preview is returned to the browser even when there is no approval record.
   if(!validSummary(row.summary,slug))return conflict;
-  if(!Object.hasOwn(row,'approvedAt')&&!Object.hasOwn(row,'result'))return null;
+  if(!Object.hasOwn(row,'approvedAt')&&!Object.hasOwn(row,'result')){
+    return Object.hasOwn(row,'manifest')||Object.hasOwn(row,'kind')?conflict:null;
+  }
   const {summary,result,approvedAt}=row;
   if(!Number.isSafeInteger(approvedAt)||approvedAt<=0||!result||
      // Older receipts may lack expiry. Check recorded windows at approval, even on later retries.
      (Object.hasOwn(row,'expiresAt')&&!activePreview(row.expiresAt,approvedAt))||
      result.approved!==true||
-     digest(result)!==digest({...summary,approved:true}))return conflict;
+     digest(result)!==digest({...summary,approved:true})||!consistentManifest(row))return conflict;
   return ok(recovered?{...result,recovered:true}:result);
 }
 async function restore(tx,business,uid,signature,now){

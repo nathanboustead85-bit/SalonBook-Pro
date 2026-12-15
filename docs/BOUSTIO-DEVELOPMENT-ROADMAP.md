@@ -1179,3 +1179,9 @@ Undo previously returned 200 for a visit linked to a saved booking terms documen
 [Linked appointment protection ef15d5f](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/ef15d5f6070e0c042b9829837d26f76cc4a27623) awaits [emulator verification](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49591190738). The [reconciliation backend run](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49590210492) passed 82 tests including both Shop load orders.
 
 Use an isolated imported service and owner deposit settings. Discard the approval reply, recover the approved import, and confirm that undo fails while Android still sees the £8 override. Only after the owner fixture explicitly clears the override can undo succeed. Recover a lost undo reply and check the original service, default deposit, retained settings audit and batch owner. The local lifecycle fixture, Node syntax and 24 JVM tests passed. Next verify the native audit marker. All seven launch gates OPEN.
+
+### Align Smart Import recovery with history and undo
+
+[Android deposit recovery c84e0ba](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/c84e0ba7e5782fc540699d5c0ee214cc71bc7930) awaits [native runtime checks](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49591637708). [Deposit protection](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49590810637) passed 82 backend tests. A local failure showed that an incomplete preview carrying approval metadata could still proceed. Reject partial approval metadata and validate stored import type, group sizes, IDs and signature format consistently on recovery, approval replay, history and undo. Older completed receipts without manifests remain readable without undo.
+
+Eight focused cases and both diary and catalogue recovery fixtures passed locally. Next verify the hosted regression and the Android override audit marker. All seven gates OPEN.
