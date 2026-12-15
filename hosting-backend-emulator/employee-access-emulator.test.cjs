@@ -2329,20 +2329,22 @@ test('isolated history reads for 1000 synthetic shoppers across 20 businesses',a
   assert.equal(surge.clientPeak,100);
   assert.ok(surge.elapsedMs>0&&surge.p50Ms>=0&&surge.p50Ms<=surge.p95Ms&&
     surge.p95Ms<=surge.p99Ms&&surge.p99Ms<=surge.maxMs&&Number.isFinite(surge.maxMs));
-  const ramp=metrics.routes.ramp;
-  assert.equal(ramp.requests,1700);
-  assert.deepEqual(ramp.steps.map(s=>s.sessions),[200,500,1000]);
-  for(const step of ramp.steps){
-    assert.equal(step.sessions,step.clientPeak);
-    assert.equal(step.timing.count,step.sessions);
-    for(const field of ['handler','shop','outside','beforeHandler','clientDispatch','dispatchToHandler','afterHandlerToHeaders','body']){
-      const times=step.timing[field];
-      assert.ok(times.p50Ms>=0&&times.p50Ms<=times.p95Ms&&times.p95Ms<=times.p99Ms&&times.p99Ms<=times.maxMs);
+  assert.notStrictEqual(metrics.routes.ramp,metrics.routes.functionsRamp);
+  for(const ramp of [metrics.routes.ramp,metrics.routes.functionsRamp]){
+    assert.equal(ramp.requests,1700);
+    assert.deepEqual(ramp.steps.map(s=>s.sessions),[200,500,1000]);
+    for(const step of ramp.steps){
+      assert.equal(step.sessions,step.clientPeak);
+      assert.equal(step.timing.count,step.sessions);
+      for(const field of ['handler','shop','outside','beforeHandler','clientDispatch','dispatchToHandler','afterHandlerToHeaders','body']){
+        const times=step.timing[field];
+        assert.ok(times.p50Ms>=0&&times.p50Ms<=times.p95Ms&&times.p95Ms<=times.p99Ms&&times.p99Ms<=times.maxMs);
+      }
+      assert.equal(step.sessions,step.requests);
+      assert.equal(step.businesses,20);
+      assert.ok(step.elapsedMs>0&&step.p50Ms>=0&&step.p50Ms<=step.p95Ms&&
+        step.p95Ms<=step.p99Ms&&step.p99Ms<=step.maxMs&&Number.isFinite(step.maxMs));
     }
-    assert.equal(step.sessions,step.requests);
-    assert.equal(step.businesses,20);
-    assert.ok(step.elapsedMs>0&&step.p50Ms>=0&&step.p50Ms<=step.p95Ms&&
-      step.p95Ms<=step.p99Ms&&step.p99Ms<=step.maxMs&&Number.isFinite(step.maxMs));
   }
   const sustained=metrics.routes.sustained;
   assert.equal(sustained.sessions,1000);

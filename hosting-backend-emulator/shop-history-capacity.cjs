@@ -263,10 +263,12 @@ async function measureRoutes(auth,shoppers){
   assert.equal(new Set(all.map(s=>s.uid)).size,users);
   const sessions=all.slice(0,stores);
   let requests=0;
-  async function shopRequest(token,slug,status,request,capture,clock){
+  async function shopRequest(token,slug,status,request,capture,clock,direct=false){
+    const url=direct?'http://127.0.0.1:5001/demo-boustio-backend/us-central1/previewApi/api/business-shop':
+      'http://127.0.0.1:5000/api/business-shop';
     const sent=performance.now();
     requests++;
-    const send=()=>fetch('http://127.0.0.1:5000/api/business-shop',{
+    const send=()=>fetch(url,{
       method:'POST',redirect:'error',signal:AbortSignal.timeout(30000),
       headers:{'Content-Type':'application/json','X-Boustio-Synthetic':'emulator-test',Authorization:'Bearer '+token,
         ...(capture?{'X-Boustio-Timings':'history'}:{})},
@@ -361,6 +363,17 @@ async function measureRoutes(auth,shoppers){
   const ramp=await withDispatchClock(clock=>historyRamp(all,(token,slug,status,capture)=>
     shopRequest(token,slug,status,{action:'history'},capture,clock),true));
   ramp.requests=requests-beforeRamp;
+  // Same authenticated read through the Functions emulator, without Hosting.
+  // The second pass has warmer caches. Keep samples separate, never subtract percentiles.
+  const direct=(token,slug,status,capture,clock)=>shopRequest(token,slug,status,{action:'history'},capture,clock,true);
+  assert.deepEqual(await direct('invalid',sessions[0].slug,401),{error:'Unavailable'});
+  const foreign=await direct(sessions[0].idToken,sessions[1].slug,200);
+  assert.equal(foreign.slug,sessions[1].slug);
+  assert.deepEqual(foreign.history,[]);
+  const beforeDirect=requests;
+  const functionsRamp=await withDispatchClock(clock=>historyRamp(all,(token,slug,status,capture)=>
+    direct(token,slug,status,capture,clock),true));
+  functionsRamp.requests=requests-beforeDirect;
   // Reuse one late session per shop without another sign-in. Check its own
   // receipt, then verify that switching storefronts reveals no order history.
   const tail=all.slice(-stores),postStart=performance.now(),priorRequests=requests;
@@ -399,7 +412,7 @@ async function measureRoutes(auth,shoppers){
     missing++;
   }));
   const singleShop={sessions:crowd.length,requests:requests-baseline,missing,elapsedMs:Math.round(performance.now()-singleStart)};
-  return {sessions:sessions.length,elapsedMs,crossShopChecks:sessions.length,mixed,recovery,authenticated,surge,sustained,ramp,afterLoad,singleShop};
+  return {sessions:sessions.length,elapsedMs,crossShopChecks:sessions.length,mixed,recovery,authenticated,surge,sustained,ramp,functionsRamp,afterLoad,singleShop};
 }
 // Replay existing synthetic orders only. A retry must never reserve stock or write another order.
 async function recoveryTraffic(db,shoppers,shops){
