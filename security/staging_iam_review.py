@@ -221,19 +221,25 @@ def identity(value):
     # Never emit log payloads, arbitrary labels, tokens, e-mail addresses of people or URLs.
     if not isinstance(value, str):
         return "UNRESOLVED"
-    value = value.rsplit("/", 1)[-1].removeprefix("serviceAccount:")
-    if re.fullmatch(r"[a-z0-9.-]+@[a-z0-9.-]*gserviceaccount\.com|[0-9]{10,24}", value):
+    if "/" in value:
+        match = re.fullmatch(r"(?://iam\.googleapis\.com/)?projects/[a-z0-9.-]+/serviceAccounts/([^/]+)", value)
+        if not match:
+            return "UNRESOLVED"
+        value = match.group(1)
+    value = value.removeprefix("serviceAccount:")
+    if re.fullmatch(r"[a-z0-9.-]+@(?:[a-z0-9-]+\.)+gserviceaccount\.com|[0-9]{10,24}", value):
         return value
     return "UNRESOLVED"
 
 
 def audit(post, start, end):
     # Include other callers so a target, delegated identity and actual caller remain distinguishable.
+    log_name = f"projects/{PROJECT}/logs/cloudaudit.googleapis.com%2Fdata_access"
     query = {"resourceNames": ["projects/" + PROJECT], "pageSize": 200,
              "orderBy": "timestamp desc", "filter":
              f'timestamp >= "{start}" AND timestamp < "{end}" AND '
              'protoPayload.serviceName="iamcredentials.googleapis.com" AND '
-             f'logName="projects/{PROJECT}/logs/cloudaudit.googleapis.com%2Fdata_access" AND '
+             f'logName="{log_name}" AND '
              '(protoPayload.methodName="SignBlob" OR '
              'protoPayload.methodName="google.iam.credentials.v1.IAMCredentials.SignBlob")'}
     report = {"from": start, "until": end, "admin": ADMIN, "events": [],
@@ -242,25 +248,34 @@ def audit(post, start, end):
     for _ in range(100):
         code, page = post(LOGS, query.copy())
         report["status"] = code
+        if not isinstance(page, dict):
+            return report
         entries = page.get("entries", [])
         if code != 200 or "error" in page or not isinstance(entries, list):
             break
         for entry in entries:
             payload = field(entry, "protoPayload") or {}
-            if not payload or not field(entry, "timestamp"):
+            if (not isinstance(payload, dict) or not payload or not field(entry, "timestamp")
+                    or entry.get("logName", log_name) != log_name):
                 return report
             auth = field(payload, "authenticationInfo") or {}
             caller = identity(field(auth, "principalEmail") or field(auth, "principalSubject"))
             target = identity(field(payload, "resourceName"))
             fallback = identity(field(field(payload, "request"), "name"))
-            if target == "UNRESOLVED":
+            if "resourceName" not in payload:
                 target = fallback
-            chain = field(auth, "serviceAccountDelegationInfo")
+            elif field(payload.get("request"), "name") is not None and target != fallback:
+                target = "UNRESOLVED"
+            if not isinstance(auth, dict):
+                return report
+            chain = auth.get("serviceAccountDelegationInfo", [])
+            if not isinstance(chain, list) or any(not isinstance(d, dict) for d in chain):
+                return report
             delegates = [identity(field(field(d, "firstPartyPrincipal"), "principalEmail")
                                   or field(d, "principalSubject"))
-                         for d in chain if isinstance(d, dict)] if isinstance(chain, list) else []
+                         for d in chain]
             status = field(payload, "status")
-            result = status.get("code", 0) if isinstance(status, dict) else (
+            result = status.get("code", None if status else 0) if isinstance(status, dict) else (
                 0 if "status" not in payload else None)
             stamp = field(entry, "timestamp")
             report["events"].append({

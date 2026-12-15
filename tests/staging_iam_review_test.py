@@ -228,3 +228,33 @@ class Review(unittest.TestCase):
         self.assertEqual(rows[0]["priorStatuses"], [429])
         self.assertTrue(all(r["outcome"] == "UNVERIFIED" for r in rows))
         self.assertTrue(all(not r["priorStatuses"] for r in rows[1:]))
+
+    def test_ambiguous_signing_evidence_stays_unverified(self):
+        name = "projects/-/serviceAccounts/" + review.WRITER
+        base = {"serviceName": "iamcredentials.googleapis.com", "methodName": "SignBlob",
+                "authenticationInfo": {"principalEmail": review.ADMIN}, "resourceName": name}
+
+        def collect(payload, **fields):
+            event = dict(timestamp="2026-12-15T07:50:00Z", protoPayload=payload, **fields)
+            return review.audit(lambda *_: (200, {"entries": [event]}),
+                                "2026-12-15T07:40:33Z", "2026-12-15T08:00:00Z")
+
+        self.assertTrue(review.signing_observed(collect(dict(base, request={"name": name}))))
+        fallback = dict(base, request={"name": name})
+        del fallback["resourceName"]
+        self.assertTrue(review.signing_observed(collect(fallback)))
+        self.assertTrue(review.signing_observed(collect(dict(base, status={}),
+            logName="projects/boustio-staging/logs/cloudaudit.googleapis.com%2Fdata_access")))
+        for chain in ("DO_NOT_EXPORT", {}, None, [None], [42]):
+            auth = dict(base["authenticationInfo"], serviceAccountDelegationInfo=chain)
+            report = collect(dict(base, authenticationInfo=auth))
+            self.assertFalse(review.signing_observed(report))
+            self.assertNotIn("DO_NOT_EXPORT", json.dumps(report))
+        for payload in (dict(base, request={"name": "projects/-/serviceAccounts/" + review.ADMIN}),
+                        dict(base, resourceName="person@fakegserviceaccount.com"),
+                        dict(base, resourceName="https://example.invalid/" + review.WRITER),
+                        dict(base, status={"message": "DO_NOT_EXPORT"}), ["DO_NOT_EXPORT"]):
+            report = collect(payload)
+            self.assertFalse(review.signing_observed(report))
+            self.assertNotIn("DO_NOT_EXPORT", json.dumps(report))
+        self.assertFalse(review.signing_observed(collect(base, logName="other-project")))
