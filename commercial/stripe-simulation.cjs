@@ -283,6 +283,7 @@ function engine({businessId,owner,account,customer,billingSecret,connectSecret,c
     const status=transitions[e.type];
     if(billing){
       check(obj.amount_due===job.amountMinor);
+      if(Object.hasOwn(obj,'attempt_count'))check(Number.isSafeInteger(obj.attempt_count)&&obj.attempt_count>=0);
       if(status==='paid')check(obj.paid===true&&obj.amount_paid===job.amountMinor);
       // Partial invoice receipts need separate reconciliation outside this fixture.
       else check(obj.paid===false&&(!Object.hasOwn(obj,'amount_paid')||obj.amount_paid===0));
@@ -306,10 +307,12 @@ function engine({businessId,owner,account,customer,billingSecret,connectSecret,c
         return 'superseded';
       }
     }
-    check(job.status==='pending'||(job.status==='failed'&&status==='paid'));
+    // A renewal can fail repeatedly. Record each distinct signed delivery without
+    // counting retries as revenue or reopening an invoice that has already been paid.
+    check(job.status==='pending'||(job.status==='failed'&&(billing||status==='paid')));
     job.status=status;
     seen.set(key,digest);
-    record(lane,id,status,e.id);
+    record(lane,id,status,e.id,billing&&Object.hasOwn(obj,'attempt_count')?{attemptCount:obj.attempt_count}:{});
     return status;
   }
   // Explicit operations have stable identities even if the caller loses the response.

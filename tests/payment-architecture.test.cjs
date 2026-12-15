@@ -514,3 +514,29 @@ test('Connect rejects signed malformed UTF-8 and conflicting object mode before 
   assert.equal(deliver(encode(object)),'duplicate');
   assert.equal(app.report(owner,'connect').paidMinor,0);
 });
+
+test('Billing audits distinct collection failures before a single successful renewal',()=>{
+  const {app,send}=fixture();
+  app.billing(owner,'subscribe');
+  app.prepare(owner,{...snapshot,id:'renewal',kind:'invoice'});
+  const object={id:'renewal',customer:'cus_A',amount_due:2499,currency:'gbp',paid:false,amount_paid:0};
+  const failed=(id,attempt_count)=>({id,type:'invoice.payment_failed',data:{object:{...object,attempt_count}}});
+  assert.equal(send('billing',failed('first',1)),'failed');
+  assert.equal(send('billing',failed('second',2)),'failed');
+  assert.equal(send('billing',failed('first',1)),'duplicate');
+  assert.throws(()=>send('billing',failed('second',3)));
+  for(const invalid of [null,'3',3.5,-1,Number.MAX_SAFE_INTEGER+1]){
+    assert.throws(()=>send('billing',failed('third',invalid)));
+  }
+  assert.equal(send('billing',failed('third',3)),'failed');
+  const report=()=>app.report(owner,'billing');
+  assert.equal(report().paidMinor,0);
+  assert.deepEqual(report().history.filter(entry=>entry.status==='failed')
+    .map(entry=>[entry.source,entry.attemptCount]),[['first',1],['second',2],['third',3]]);
+  const paid={id:'collected',type:'invoice.paid',data:{object:{...object,paid:true,amount_paid:2499}}};
+  assert.equal(send('billing',paid),'paid');
+  assert.equal(send('billing',paid),'duplicate');
+  assert.throws(()=>send('billing',failed('late',4)));
+  assert.equal(report().paidMinor,2499);
+  assert.equal(app.report(owner,'connect').paidMinor,0);
+});
