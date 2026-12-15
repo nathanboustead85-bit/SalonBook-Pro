@@ -314,14 +314,28 @@ function showProduct(shop,item){
   heading.tabIndex=-1
   const add=element('button','Add to basket')
   add.id='detailAdd'
-  add.onclick=()=>change(item,1)
+  const actions=element('div','')
+  actions.className='detailActions'
+  const remove=element('button','Remove one')
+  remove.type='button'
+  remove.id='detailRemove'
+  remove.setAttribute('aria-label','Remove one '+item.name+' from basket')
+  add.onclick=()=>{
+    change(item,1)
+    if(add.disabled&&!remove.disabled)remove.focus()
+  }
+  remove.onclick=()=>{
+    change(item,-1)
+    if(remove.hidden&&!add.disabled)add.focus()
+  }
+  actions.append(add,remove)
   const quantity=element('small','')
   quantity.id='detailQuantity'
   quantity.setAttribute('aria-live','polite')
   if(item.category)detailBody.append(element('small',item.category))
   detailBody.append(heading,element('p',item.description),
     element('strong',pounds(item.price)+(item.inStock?' · In stock':' · Sold out')),
-    element('small',shop.delivery?'Collection or practice delivery':'Collection only'),add,quantity)
+    element('small',shop.delivery?'Collection or practice delivery':'Collection only'),actions,quantity)
   const copy=element('button','Copy product preview link')
   copy.type='button'
   copy.className='copyProduct'
@@ -364,6 +378,8 @@ function updateDetail(){
   const n=cart.get(detailItem.id)?.quantity||0
   const limit=atLimit(detailItem)
   byId('detailAdd').disabled=!detailItem.inStock||busy||checking||limit
+  byId('detailRemove').hidden=n===0
+  byId('detailRemove').disabled=!n||busy||checking
   byId('detailQuantity').textContent=(n?n+' in basket · '+pounds(n*detailItem.price):'Practice only · No payment collected')+
     (limit?' · Basket limit reached':'')
 }

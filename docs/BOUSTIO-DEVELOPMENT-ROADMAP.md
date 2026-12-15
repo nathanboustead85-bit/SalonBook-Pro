@@ -355,3 +355,7 @@ Practice CSV imports recognise an optional first line of `sep=;` or `sep=,` befo
 ### Smart Import · Excel appointment dates and times
 
 Practice imports accept five-digit Excel date serials with an optional all-zero decimal part. A non-zero fraction in the date column requires correction so time information cannot be silently discarded. Start times accept zero for midnight and fractions of a day using a decimal point or comma. Quote decimal commas in comma-separated CSV files. Existing whole-minute checks, quarter-hour scheduling rules and server availability checks still apply.
+
+### Subscriber shop · adjusting quantities in product details
+
+A customer can remove one unit at a time from a product's details without leaving their comparison. The item subtotal and basket update together. Removing the last unit returns keyboard focus to Add to basket. The same quantity limits and pending order protections apply throughout the practice shop.
