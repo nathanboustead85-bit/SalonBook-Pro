@@ -467,6 +467,14 @@ def premium_controls(browser, width, height):
             if body["action"] in ("catalogPreview", "catalogApprove"):
                 assert body["rows"] == [dict(service="Practice styling",duration="45",price="32.50",staff="Test Stylist")]
                 approved = body["action"] == "catalogApprove"
+                if "missing-profile" not in imports:
+                    imports.append("missing-profile")
+                    return route.fulfill(json=dict(slug=slug,synthetic=True,services=1,staff=0,
+                                                  issues=[],token="bad-preview"))
+                if approved and "changed-services" not in imports:
+                    imports.append("changed-services")
+                    return route.fulfill(json=dict(slug=slug,synthetic=True,services=0,staff=1,
+                                                  issues=[],approved=True))
                 if approved:
                     assert body["token"] == "test-catalogue"
                     batches.append(dict(token="test-catalogue",approvedAt=1799000000000,services=1,staff=1,canUndo=True))
@@ -1077,12 +1085,18 @@ def premium_controls(browser, width, height):
         page.click("#templateFile")
     upload_file("sterling.csv", "Service;Duration;Price;Staff\r\nPractice styling;45 mins;£32.50;Test Stylist".encode())
     page.click("#smartPreview")
+    expect(page.locator("#smartStatus")).to_contain_text("Check mappings",timeout=2500)
+    expect(page.locator("#smartApprove")).to_be_hidden()
+    page.click("#smartPreview")
     expect(page.locator("#smartRows")).to_contain_text("£32.50")
     layout(page,width)
     page.locator("#smart").screenshot(path=out / f"sterling-{width}.png")
     upload_file("catalogue.csv", template.value.path().read_bytes())
     page.click("#smartPreview")
     expect(page.locator("#smartRows")).to_contain_text("£32.50")
+    page.click("#smartApprove")
+    expect(page.locator("#smartStatus")).to_contain_text("Import unconfirmed")
+    expect(page.locator("#smartApprove")).to_be_visible()
     page.click("#smartApprove")
     expect(page.locator("#smartStatus")).to_contain_text("Imported")
     page.click("#smartHistory summary")
