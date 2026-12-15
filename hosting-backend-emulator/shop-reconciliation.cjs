@@ -74,6 +74,27 @@ async function retryEvidence(tx,doc,actor,simulation,source,attempt,amount){
     throw Error('Return evidence incomplete');
 }
 
+// A replay must agree with both the terminal simulation event and the stored audit.
+async function refundOutcome(tx,doc,actor,simulation,source,attempt,amount,key){
+  const item=doc.data().returnCase;
+  const saved=(await tx.get(doc.ref.collection('returnEvents').doc(resultId(attempt)))).data();
+  const recorded=Object.hasOwn(item,'refundStatus')||Object.hasOwn(item,'refundAt');
+  if(!recorded&&!saved&&!key)return null;
+  const requestKey=key??saved?.requestKey;
+  if(!requestKey||!!saved!==recorded)throw Error('Refund outcome incomplete');
+  const events=simulation.report(actor,'connect').history.filter(e=>e.id===source&&e.requestKey===requestKey&&
+    ['partially_refunded','refunded','refund_failed','refund_canceled'].includes(e.status));
+  if(!events.length&&!recorded)return null;
+  const event=events[0];
+  if(events.length!==1||event.amountMinor!==amount||!Number.isSafeInteger(event.at)||
+     event.at<=0||event.at>8640000000000000)throw Error('Refund outcome inconsistent');
+  const refundStatus=event.status==='refund_canceled'?'cancelled':event.status==='refund_failed'?'failed':'confirmed';
+  if(recorded&&(saved.actor!==actor.uid||saved.requestKey!==requestKey||saved.at!==event.at||
+     saved.amount!==amount||saved.refundStatus!==refundStatus||item.refundStatus!==refundStatus||
+     item.refundAt!==event.at))throw Error('Refund outcome inconsistent');
+  return {refundStatus,at:event.at};
+}
+
 async function processQueuedRefund(db,auth,simulation,token,slug,id){
   if(typeof id!=='string'||!/^[a-f0-9]{64}$/.test(id))throw Error('Forbidden');
   const [actor,source,amount,attempt,retryRequested]=await withOwner(db,auth,token,slug,'practiceOrders',id,async(tx,business,doc,actor)=>{
@@ -85,6 +106,7 @@ async function processQueuedRefund(db,auth,simulation,token,slug,id){
     if(!Number.isSafeInteger(attempt)||attempt<1)throw Error('Invalid attempt');
     const amount=await approvedAmount(tx,doc,actor.uid);
     await retryEvidence(tx,doc,actor,simulation,result.source,attempt,amount);
+    await refundOutcome(tx,doc,actor,simulation,result.source,attempt,amount);
     return [actor,result.source,amount,attempt,!!item.retryRequestedAt];
   });
   if(retryRequested){
@@ -92,8 +114,7 @@ async function processQueuedRefund(db,auth,simulation,token,slug,id){
     return processQueuedRefund(db,auth,simulation,token,slug,id);
   }
   const request=simulation.refund(actor,source,attempt===1?'shop-return':'shop-return-'+attempt,amount);
-  const event=simulation.report(actor,'connect').history.find(e=>e.id===source&&e.requestKey===request.idempotencyKey&&
-    ['partially_refunded','refunded','refund_failed','refund_canceled'].includes(e.status));
+  if(!request.idempotencyKey||request.amount!==amount)throw Error('Refund outcome inconsistent');
   await withOwner(db,auth,token,slug,'practiceOrders',id,async(tx,business,doc,who)=>{
     // Commit the settlement, return outcome and audit together, including on recovery.
     const order=doc.data(),item=order.returnCase;
@@ -101,10 +122,11 @@ async function processQueuedRefund(db,auth,simulation,token,slug,id){
       throw Error('Return changed');
     if(await approvedAmount(tx,doc,who.uid)!==amount)throw Error('Return changed');
     await retryEvidence(tx,doc,who,simulation,source,attempt,amount);
+    const event=await refundOutcome(tx,doc,who,simulation,source,attempt,amount,request.idempotencyKey);
     const result=await reconcileOrder(tx,business,doc,who,simulation,slug,true);
     if(result.source!==source||result.review==='amount_mismatch')throw Error('Order changed');
     if(!event||item.refundStatus)return;
-    const refundStatus=event.status==='refund_canceled'?'cancelled':event.status==='refund_failed'?'failed':'confirmed';
+    const {refundStatus}=event;
     tx.create(doc.ref.collection('returnEvents').doc(resultId(attempt)),{requestKey:request.idempotencyKey,actor:who.uid,at:event.at,refundStatus,amount});
     tx.update(doc.ref,{returnCase:{...item,refundStatus,refundAt:event.at}});
   });

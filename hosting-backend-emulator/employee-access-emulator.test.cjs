@@ -1534,6 +1534,15 @@ test('customer booking and employee calendar enforce independent identities and 
           assert.equal(recorded.data().amount,1000);
           await processQueuedRefund(...args);
           assert.ok(recorded.updateTime.isEqual((await outcome.get()).updateTime));
+          try{
+            for(const patch of [{actor:other.uid},{amount:1},{requestKey:'different'},{refundStatus:'failed'},{at:0}]){
+              await outcome.set({...recorded.data(),...patch});
+              await assert.rejects(processQueuedRefund(...args),/Refund outcome/);
+              assert.ok(recoveredStatement.updateTime.isEqual((await settlement.get()).updateTime));
+            }
+            await outcome.delete();
+            await assert.rejects(processQueuedRefund(...args),/Refund outcome/);
+          }finally{await outcome.set(recorded.data());}
           assert.ok(recoveredStatement.updateTime.isEqual((await settlement.get()).updateTime));
           const attempts=sim.report(actor,'connect').history.filter(e=>e.id===source&&e.status==='refund_requested');
           assert.equal(attempts.filter(e=>e.requestKey===refund.idempotencyKey).length,1);
