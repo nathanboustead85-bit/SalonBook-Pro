@@ -1559,9 +1559,12 @@ def subscriber_page(browser, width, height):
             elif len(attempts) == 3:
                 assert payload["action"] == "checkout" and payload["key"] != attempts[0]["key"]
                 return route.fulfill(status=503, json={})
-            elif len(attempts) == 4:
+            elif len(attempts) in (4,5,6):
                 assert payload == {**attempts[2], "action": "checkOrder"}
-                return route.fulfill(json=dict(slug=slug, synthetic=True, acceptingOrders=False, found=False))
+                missing=dict(slug=slug,synthetic=True,acceptingOrders=False,found=False)
+                if len(attempts)>4:
+                    missing["lookupId"]=order_id(attempts[0 if len(attempts)==5 else 2]["key"])
+                return route.fulfill(json=missing)
             else:
                 assert payload == attempts[2]
             assert payload["method"] == "delivery" and "address" not in payload
@@ -1740,6 +1743,29 @@ def subscriber_page(browser, width, height):
     page.get_by_text("Check order status", exact=True).click()
     expect(page.locator("#result")).to_contain_text(order_id(attempts[0]["key"])[:8])
     assert len(attempts) == 2
+    expect(page.locator("#checkout")).to_be_hidden()
+    add.click()
+    page.select_option("#orderMethod","delivery")
+    page.fill("#email","buyer@example.test")
+    page.fill("#password","practice")
+    page.click("#checkout button")
+    expect(page.locator("#result")).to_contain_text("Order unconfirmed")
+    for _ in range(2):
+        page.fill("#password","practice")
+        with page.expect_response("**/api/business-shop"):
+            page.click("#checkout button")
+        expect(page.locator("#checkout button")).to_have_text("Check order status",timeout=2500)
+        expect(page.locator("#result")).to_contain_text("Order unconfirmed",timeout=2500)
+        expect(page.locator("#orderMethod")).to_be_disabled()
+    page.locator("#basket").screenshot(path=out/f"shop-lookup-{width}.png")
+    page.fill("#password","practice")
+    page.click("#checkout button")
+    expect(page.locator("#result")).to_contain_text("No matching order found")
+    expect(page.locator("#checkout button")).to_have_text("Place practice order")
+    page.fill("#password","practice")
+    page.click("#checkout button")
+    expect(page.locator("#result")).to_contain_text(order_id(attempts[2]["key"])[:8])
+    assert len(attempts)==7 and attempts[-1]==attempts[2]
     expect(page.locator("#checkout")).to_be_hidden()
     page.click("#tracking summary")
     page.fill("#lookup input[type=email]", "buyer@example.test")

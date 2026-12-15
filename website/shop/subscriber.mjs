@@ -501,7 +501,7 @@ form.onsubmit=async event=>{
     if(data.slug!==slug||data.synthetic!==true||data.acceptingOrders!==false)throw Error()
     if(attempt!==checkoutGeneration)return
     if(lookupOnly&&data.found===false){
-      if(['id','method','total','status'].some(field=>Object.hasOwn(data,field)))throw Error()
+      if(data.lookupId!==expected||['id','method','total','status'].some(field=>Object.hasOwn(data,field)))throw Error()
       checking=false
       result.textContent='No matching order found. Review your basket before retrying. No order was placed by this check.'
       return

@@ -522,7 +522,12 @@ test('customer booking and employee calendar enforce independent identities and 
       await shop(buyer,409,{...basket,items:[item,{...item,id:'hidden'}]});
       await shop(buyer,404,{...basket,slug:second});
       const checkOrder={...basket,action:'checkOrder'};
-      assert.equal((await shop(buyer,200,checkOrder)).found,false);
+      const missingOrder=await shop(buyer,200,checkOrder);
+      assert.equal(missingOrder.found,false);
+      assert.equal(missingOrder.lookupId,require('node:crypto').createHash('sha256')
+        .update(JSON.stringify([buyer.uid,basket.key])).digest('hex'));
+      assert.equal(Object.hasOwn(missingOrder,'id'),false);
+      assert.notEqual((await shop(rival,200,checkOrder)).lookupId,missingOrder.lookupId);
       assert.equal((await shop(owner,200)).pending.length,0);
       await shop(staff,403,checkOrder);
       await shop(owner,403,checkOrder);
