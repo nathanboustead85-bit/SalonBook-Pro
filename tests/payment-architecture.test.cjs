@@ -948,3 +948,31 @@ test('Connect rejects signed commission and transfer evidence before queueing or
   assert.equal(refund({}),'partially_refunded');
   assert.equal(open().report(owner,'connect').netBeforeFeesMinor,2199);
 });
+
+test('Premium rejects connected-account and contradictory invoice evidence without changing either ledger',()=>{
+  const {app,send}=fixture();
+  app.billing(owner,'subscribe');
+  app.prepare(owner,{...snapshot,kind:'invoice'});
+  app.prepare(owner,snapshot);
+  const invoice={id:snapshot.id,object:'invoice',issuer:{type:'self'},customer:'cus_A',
+    currency:'gbp',amount_due:2499,transfer_data:null,on_behalf_of:null,application_fee_amount:null};
+  const base=app.report(owner,'connect');
+  for(const paid of [false,true]){
+    const status=paid?'paid':'open';
+    const object={...invoice,paid,status,amount_paid:paid?2499:0,amount_remaining:paid?0:2499};
+    const post=patch=>send('billing',{id:paid?'evt_recovered':'evt_failed',
+      type:paid?'invoice.paid':'invoice.payment_failed',data:{object:{...object,...patch}}});
+    const previous=app.report(owner,'billing');
+    for(const patch of [{issuer:{type:'account',account:'acct_A'}},{issuer:null},{issuer:{type:'self',account:'acct_A'}},
+      {transfer_data:{destination:'acct_A'}},{on_behalf_of:'acct_A'},{application_fee_amount:1},
+      {object:'payment_intent'},{status:paid?'open':'paid'},{amount_remaining:paid?1:0},
+      {amount_remaining:'0'},{paid_out_of_band:true}]){
+      assert.throws(()=>post(patch));
+    }
+    assert.deepEqual(app.report(owner,'billing'),previous);
+    assert.equal(post({}),paid?'paid':'failed');
+    assert.equal(post({}),'duplicate');
+    assert.deepEqual(app.report(owner,'connect'),base);
+  }
+  assert.equal(app.report(owner,'billing').paidMinor,2499);
+});

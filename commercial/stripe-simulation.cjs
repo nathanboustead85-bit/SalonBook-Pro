@@ -329,6 +329,14 @@ function engine({businessId,owner,account,customer,billingSecret,connectSecret,c
     check(Object.hasOwn(transitions,e.type));
     const status=transitions[e.type];
     if(billing){
+      // Premium is collected by the platform. Only ordinary provider-collected
+      // invoices can establish subscription revenue in this simulation.
+      check(!Object.hasOwn(obj,'object')||obj.object==='invoice');
+      check(!Object.hasOwn(obj,'issuer')||(obj.issuer?.type==='self'&&obj.issuer.account==null));
+      check(obj.on_behalf_of==null&&obj.transfer_data==null&&obj.application_fee_amount==null);
+      check(!Object.hasOwn(obj,'paid_out_of_band')||obj.paid_out_of_band===false);
+      check(!Object.hasOwn(obj,'status')||obj.status===(status==='paid'?'paid':'open'));
+      check(!Object.hasOwn(obj,'amount_remaining')||obj.amount_remaining===(status==='paid'?0:job.amountMinor));
       check(obj.amount_due===job.amountMinor);
       if(Object.hasOwn(obj,'attempt_count'))check(Number.isSafeInteger(obj.attempt_count)&&obj.attempt_count>=0);
       if(status==='paid')check(obj.paid===true&&obj.amount_paid===job.amountMinor);
