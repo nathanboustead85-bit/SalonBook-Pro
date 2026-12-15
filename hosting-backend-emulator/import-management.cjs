@@ -81,15 +81,19 @@ async function undo(tx,business,profile,session,prior,uid){
   tx.update(session,{undoneAt:Date.now(),undoneBy:uid});
   return ok({slug,undone:true});
 }
+// No unapproved import may outlive its ten-minute review window.
+function activePreview(expiresAt,now){
+  return Number.isSafeInteger(expiresAt)&&expiresAt>now&&expiresAt<=now+600000;
+}
 // No file content is stored in the recovery index. Require an exact mapped batch match.
 async function restore(tx,business,uid,signature,now){
   const pointer=(await tx.get(business.collection('importRecovery').doc(signature))).data();
-  if(!pointer)return conflict;
+  if(typeof pointer?.session!=='string'||!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(pointer.session))return conflict;
   const session=business.collection('practiceImports').doc(pointer.session);
   const row=(await tx.get(session)).data();
   if(!row||row.uid!==uid||row.digest!==signature||row.undoneAt)return conflict;
   if(row.approvedAt)return ok({...row.result,recovered:true});
-  if(!row.summary||row.expiresAt<=now)return conflict;
+  if(!row.summary||!activePreview(row.expiresAt,now))return conflict;
   return ok({...row.summary,token:session.id,recovered:true,expiresAt:row.expiresAt});
 }
 async function manage(db,business,uid,body){
@@ -125,7 +129,7 @@ async function manage(db,business,uid,body){
     if(approve){
       if(!prior||prior.uid!==uid||prior.digest!==signature||prior.undoneAt)return conflict;
       if(prior.approvedAt)return ok(prior.result);
-      if(prior.expiresAt<=now)return conflict;
+      if(!activePreview(prior.expiresAt,now))return conflict;
     }
     const {services,staff,issues}=catalogue(p,rows,session.id);
     if(p.staff.length+staff.length>100||p.services.length+services.length>100)return conflict;
@@ -145,4 +149,4 @@ async function manage(db,business,uid,body){
   });
   return mutate?withLease(db,slug,run):run();
 }
-module.exports={manage,snapshot,restore};
+module.exports={manage,snapshot,restore,activePreview};

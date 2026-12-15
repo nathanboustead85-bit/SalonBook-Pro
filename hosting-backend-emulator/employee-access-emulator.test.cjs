@@ -194,6 +194,11 @@ test('customer booking and employee calendar enforce independent identities and 
         await send(approve,409);
         assert.equal((await contacts.get()).size,0);
         await clash.update({status:'cancelled'});
+        const malformed=await send(preview);
+        await ref.collection('practiceImports').doc(malformed.token).update({expiresAt:'invalid'});
+        await send({...preview,action:'recover'},409);
+        await send({...approve,token:malformed.token},409);
+        assert.equal((await contacts.get()).size,0);
         const stale=await send(preview);
         await ref.collection('practiceImports').doc(stale.token).update({expiresAt:0});
         await send({...approve,token:stale.token},409);
@@ -257,6 +262,11 @@ test('customer booking and employee calendar enforce independent identities and 
           assert.ok(check.issues.length);
           assert.equal(check.token,undefined);
         }
+        const invalidSession=await send(preview);
+        await ref.collection('practiceImports').doc(invalidSession.token).update({expiresAt:'invalid'});
+        await send({...preview,action:'catalogRecover'},409);
+        await send({...preview,action:'catalogApprove',token:invalidSession.token},409);
+        assert.deepEqual((await ref.get()).data(),original);
         const proposed=await send(preview);
         const restoreCatalogue={...preview,action:'catalogRecover'};
         assert.equal((await send(restoreCatalogue)).token,proposed.token);
@@ -2125,4 +2135,26 @@ test('isolated history reads for 1000 synthetic shoppers across 20 businesses',a
   });
   assert.match(stdout,/SHOP_HISTORY_EMULATOR/);
   console.log(stdout.trim());
+});
+
+test('import recovery requires a valid unexpired preview or a completed receipt',async()=>{
+  const {restore}=require('./import-management.cjs');
+  const now=1800000000000,session='01234567-89ab-4def-abcd-123456789012';
+  const business={collection:name=>({doc:id=>({name,id})})};
+  const row={uid:'sample',digest:'matched',summary:{slug:'test',customers:1}};
+  const check=async(pointer=session)=>restore({get:async ref=>({data:()=>ref.name==='importRecovery'?
+    {session:pointer}:row})},business,'sample','matched',now);
+  for(const expiresAt of [undefined,null,NaN,Infinity,'1800000000001',now,now-1,now+600001]){
+    row.expiresAt=expiresAt;
+    assert.equal((await check()).status,409);
+  }
+  row.expiresAt=now+600000;
+  assert.equal((await check()).body.token,session);
+  assert.equal((await check('bad/path/token')).status,409);
+  row.expiresAt=now-1;
+  row.approvedAt=now-10;
+  row.result={approved:true,slug:'test',customers:1};
+  assert.equal((await check()).body.approved,true);
+  row.undoneAt=now;
+  assert.equal((await check()).status,409);
 });

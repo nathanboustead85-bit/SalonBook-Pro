@@ -179,7 +179,7 @@ async function processImport(db,uid,body){
       if(!prior||prior.digest!==digest||prior.uid!==uid)return conflict;
       if(prior.undoneAt)return conflict;
       if(prior.approvedAt)return {status:200,body:prior.result};
-      if(prior.expiresAt<=now)return conflict;
+      if(!require('./import-management.cjs').activePreview(prior.expiresAt,now))return conflict;
     }
     const [people,bookings]=await Promise.all([tx.get(contacts.limit(1001)),tx.get(appointments.limit(501))]);
     const result=inspect(slug,normalized,c,new Map(people.docs.map(d=>[d.id,d.data()])),bookings.docs.map(d=>({...d.data(),id:d.id})),skipExact);
