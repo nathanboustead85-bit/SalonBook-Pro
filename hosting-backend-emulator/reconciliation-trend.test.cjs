@@ -72,3 +72,30 @@ test('payment trends preserve missing comparisons and exact midpoint changes',()
   assert.equal(paymentChanges(paid(3),paid(0))[0].percent,null);
   assert.deepEqual(paymentChanges(paid(3),{status:'review'}),[]);
 });
+
+test('refund components must be known before combining the two payment channels',()=>{
+  const visits={bookings:1,matched:1,netService:1000,tips:50,fees:20,refunds:0};
+  const shop={orders:1,matched:1,netSales:700,fees:10,refunds:200};
+  const totals=combinedPayments(visits,shop);
+  assert.equal(totals.status,'complete');
+  assert.equal(totals.refunds,200);
+  assert.equal(totals.net,1720);
+  for(const refunds of [null,-1,0.5,Number.MAX_SAFE_INTEGER]){
+    assert.deepEqual(combinedPayments({...visits,refunds},shop),{status:'review'});
+    assert.deepEqual(combinedPayments({...visits,refunds:200},{...shop,refunds}),{status:'review'});
+  }
+  assert.equal(combinedPayments({...visits,fees:null},shop).status,'fees_pending');
+  assert.equal(combinedPayments({...visits,fees:undefined},shop).status,'fees_pending');
+  assert.deepEqual(combinedPayments({...visits,fees:-1},shop),{status:'review'});
+  assert.equal(combinedPayments(visits,{orders:0,matched:0,refunds:null}).refunds,0);
+});
+
+test('unsafe aggregate fees and period differences never produce rounded penny amounts',()=>{
+  const {paymentChanges}=require('./financial-report.cjs');
+  const visits={bookings:1,matched:1,netService:0,tips:0,fees:Number.MAX_SAFE_INTEGER,refunds:0};
+  const shop={orders:1,matched:1,netSales:0,fees:2,refunds:0};
+  assert.deepEqual(combinedPayments(visits,shop),{status:'review'});
+  const paid=net=>({net,status:'complete'});
+  assert.deepEqual(paymentChanges(paid(Number.MAX_SAFE_INTEGER),paid(-2)),[]);
+  assert.equal(paymentChanges(paid(-20),paid(30))[0].difference,-50);
+});

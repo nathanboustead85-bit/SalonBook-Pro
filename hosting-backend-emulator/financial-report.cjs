@@ -485,12 +485,16 @@ function combinedPayments(a,s){
   if(a.matched!==a.bookings||a.review||s.matched!==s.orders)return {status:'review'};
   const service=a.bookings?a.netService:0,shop=s.orders?s.netSales:0;
   const tips=a.bookings?a.tips:0;
-  const refunds=(a.bookings?a.refunds:0)+(s.orders?s.refunds:0);
+  const appointmentRefunds=a.bookings?a.refunds:0,shopRefunds=s.orders?s.refunds:0;
+  const appointmentFees=a.bookings?(a.fees??null):0,shopFees=s.orders?s.fees:0;
+  // Validate each active channel before addition. A null refund would otherwise become zero.
+  const pennies=n=>Number.isSafeInteger(n)&&n>=0;
+  if(![service,shop,tips,appointmentRefunds,shopRefunds,shopFees].every(pennies)||
+     (appointmentFees!==null&&!pennies(appointmentFees)))return {status:'review'};
+  const refunds=appointmentRefunds+shopRefunds;
   const sales=service+shop,received=sales+tips;
-  const appointmentFees=a.bookings?a.fees:0,shopFees=s.orders?s.fees:0;
-  if(![service,shop,tips,refunds,sales,received,shopFees].every(n=>Number.isSafeInteger(n)&&n>=0))
-    return {status:'review'};
-  const fees=Number.isSafeInteger(appointmentFees)&&appointmentFees>=0?appointmentFees+shopFees:null;
+  const fees=appointmentFees===null?null:appointmentFees+shopFees;
+  if(![refunds,sales,received].every(pennies)||(fees!==null&&!pennies(fees)))return {status:'review'};
   return {status:fees===null?'fees_pending':'complete',service,shop,refunds,sales,tips,received,
     appointmentFees,shopFees,fees,net:fees===null?null:received-fees};
 }
@@ -504,6 +508,7 @@ function paymentChanges(current,prior){
     const value=current[key],before=prior[key];
     if(!Number.isSafeInteger(value)||!Number.isSafeInteger(before))continue;
     const difference=value-before;
+    if(!Number.isSafeInteger(difference))continue;
     changes.push({key,value,before,difference,percent:roundedPercent(difference,before)});
   }
   return changes;

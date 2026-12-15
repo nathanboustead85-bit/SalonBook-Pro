@@ -367,3 +367,7 @@ The storefront checks the receipt ID against the signed-in emulator account and 
 ### Smart Import · Excel row consistency
 
 The practice workbook reader checks that cells in a row refer to the same Excel row number and match any explicit row label. It rejects duplicate, descending and out-of-range row numbers before preview. Blank gaps between records and empty columns remain valid. Correction messages continue to use record numbers excluding the header.
+
+### Payment reporting · incomplete channel amounts
+
+Combined practice payment totals require valid integer pennies from each active channel. A missing refund amount or unsafe aggregate triggers review. A channel with no records contributes zero. A pending appointment fee leaves fees and net unavailable while confirmed sales remain visible. Period comparisons omit differences outside the safe integer range.
