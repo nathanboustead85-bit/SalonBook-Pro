@@ -886,6 +886,10 @@ test('customer booking and employee calendar enforce independent identities and 
             account:'acct_report',customer:'cus_report',billingSecret:randomBytes(32),connectSecret});
           const check=()=>reviewOrder(db,auth,sim,owner.token,slug,next.id,{saveSnapshot:true});
           const {source,orderMinor}=await check();
+          const statementRef=ref.collection('practiceSettlements').doc(source);
+          const firstStatement=await statementRef.get();
+          await check();
+          assert.ok(firstStatement.updateTime.isEqual((await statementRef.get()).updateTime));
           const actor={uid:owner.uid,businessId:slug,active:true};
           sim.prepare(actor,{businessId:slug,id:source,kind:'shop',amountMinor:orderMinor});
           sim.bind(actor,source,'pi_report');
@@ -901,6 +905,7 @@ test('customer booking and employee calendar enforce independent identities and 
           deliver('evt_paid','payment_intent.succeeded',{id:'pi_report',status:'succeeded',amount_received:3600});
           deliver('evt_net','fixture.shop_statement',{id:'txn_report',payment_intent:'pi_report',refunded:0,fee:74,net:3526});
           await check();
+          assert.ok(!firstStatement.updateTime.isEqual((await statementRef.get()).updateTime));
           const customerReceipt=async()=> (await shop(buyer,200,history)).history.find(o=>o.id===next.id);
           assert.deepEqual((await customerReceipt()).payment,{paid:3600,refunded:0,history:[]});
           assert.equal((await shop(rival,200,history)).history.some(o=>o.id===next.id),false);

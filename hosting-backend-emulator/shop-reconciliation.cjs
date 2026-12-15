@@ -77,7 +77,7 @@ async function processQueuedRefund(db,auth,simulation,token,slug,id){
     if((item?.refundAttempt??1)!==attempt||item?.status!=='approved'||!item.queuedAt||(item.amount??order.total)!==amount)
       throw Error('Return changed');
     if(await approvedAmount(tx,doc,who.uid)!==amount)throw Error('Return changed');
-    const result=reconcileOrder(tx,business,doc,who,simulation,slug,true);
+    const result=await reconcileOrder(tx,business,doc,who,simulation,slug,true);
     if(result.source!==source||result.review==='amount_mismatch')throw Error('Order changed');
     if(!event||item.refundStatus)return;
     const refundStatus=event.status==='refund_canceled'?'cancelled':event.status==='refund_failed'?'failed':'confirmed';
@@ -92,15 +92,20 @@ async function reviewOrder(db,auth,simulation,token,slug,id,{saveSnapshot=false}
     return reconcileOrder(tx,business,order,actor,simulation,slug,saveSnapshot);
   });
 }
-function reconcileOrder(tx,business,order,actor,simulation,slug,saveSnapshot){
+async function reconcileOrder(tx,business,order,actor,simulation,slug,saveSnapshot){
   const {status,total,lines}=order.data();
   const result=simulation.reconcileShop(actor,
     {businessId:slug,id:order.id,status,total,lines});
   if(saveSnapshot){
     if(status!=='fulfilled')throw Error('Fulfilled orders only');
-    tx.set(business.collection('practiceSettlements').doc(result.source),{
-      ...result,orderCreated:order.createTime.toMillis(),resolvedAt:order.data().resolvedAt,checkedAt:Date.now()
-    });
+    const ref=business.collection('practiceSettlements').doc(result.source);
+    const {checkedAt,...previous}=(await tx.get(ref)).data()??{};
+    const snapshot={...result,orderCreated:order.createTime.toMillis(),resolvedAt:order.data().resolvedAt};
+    // Redelivery must not advance the evidence timestamp.
+    const now=Date.now();
+    if(!Number.isSafeInteger(checkedAt)||checkedAt<=0||checkedAt>now||
+       !require('node:util').isDeepStrictEqual(previous,snapshot))
+      tx.set(ref,{...snapshot,checkedAt:now});
   }
   return result;
 }

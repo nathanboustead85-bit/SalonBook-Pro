@@ -1197,3 +1197,9 @@ The new regression, 16 local finance cases and 34 isolated payment contracts pas
 [Shop refund evidence 1b89303](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/1b8930391021966ab5ee913921405cfb06b53a24) is in [backend verification](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49592640575). [Linked appointment checks](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49591190738) and [catalogue recovery backend](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49591637720) each passed 82 backend cases.
 
 Save simulated refund attempts in the appointment review and compare them on retry independently of map order. Reconcile deposits, balances and tips separately. Allow independent parts to complete in different orders, while requiring a single pending attempt per component to remain under review. Never treat a failed or pending refund as returned funds. Preserve historical snapshots without attempts. Both targeted regressions, 16 finance cases and 34 payment contract tests passed locally. Next verify the emulator results and the Android override marker. All seven gates OPEN.
+
+### Preserve Shop settlement evidence on retry
+
+[Appointment refund evidence](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/70b02a869b8d092e031e04b5d3765e645eaa6165) · [backend verification](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49593033605)
+
+The synthetic Shop transaction now reads the existing settlement before writing. Identical evidence retains its timestamp across retries, while changed evidence or an invalid timestamp triggers a fresh snapshot. Local replay reproduced two writes before the fix and one afterwards. Changed attempts, key order, invalid time, owner isolation and 16 finance tests passed locally. Next check stored update times in the emulator and verify refund delivery recovery. All seven gates OPEN.
