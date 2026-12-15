@@ -2609,7 +2609,7 @@ test('isolated history reads for 1000 synthetic shoppers across 20 businesses',a
     surge.p95Ms<=surge.p99Ms&&surge.p99Ms<=surge.maxMs&&Number.isFinite(surge.maxMs));
   assert.notStrictEqual(metrics.routes.ramp,metrics.routes.functionsRamp);
   for(const [path,sizes] of [['ramp',[200,500,1000]],['functionsRamp',[200,500,1000]],
-    ['functionsRepeat',[1000]],['hostingRepeat',[1000]]]){
+    ['functionsRepeat',[1000]],['hostingRepeat',[1000]],['pagedHosting',[1000]]]){
     const ramp=metrics.routes[path];
     assert.equal(ramp.requests,sizes.reduce((total,n)=>total+n,0));
     assert.deepEqual(ramp.steps.map(s=>s.sessions),sizes);
@@ -2985,6 +2985,31 @@ test('sustained Shop traffic uses 1000 distinct sessions and stops after an inco
   }),/History surge failures/);
   assert.equal(active,0);
   assert.equal(calls.size,200);
+});
+
+test('subscriber first page validates the full practice receipt during a 1000-session wave',async()=>{
+  const {firstPageRead,historyRamp}=require('./shop-history-capacity.cjs');
+  const sessions=Array.from({length:1000},(_,i)=>({uid:'user-'+i,idToken:'private-'+i,
+    id:'row-'+i,slug:'tenant-'+i%20,total:2000+i}));
+  let patch=()=>{},calls=0;
+  const read=firstPageRead(async(token,slug,status,request)=>{
+    calls++;
+    assert.deepEqual(request,{action:'history',cursor:null});
+    assert.equal(status,200);
+    const {id,total}=sessions[Number(token.slice(8))];
+    const page={slug,name:slug,synthetic:true,acceptingOrders:false,nextCursor:null,
+      history:[{id,total,status:'pending',method:'collection',createdAt:1800000000000,resolvedAt:null,
+        lines:[{id:'sample',name:'Sample',price:total,quantity:1}]}]};
+    patch(page);
+    return page;
+  });
+  const result=await historyRamp(sessions,read,false,true);
+  assert.equal(calls,1000);
+  assert.equal(result.steps[0].clientPeak,1000);
+  for(patch of [p=>delete p.nextCursor,p=>p.nextCursor='private',p=>p.acceptingOrders=true,
+    p=>p.history[0].lines[0].cost=1,p=>p.history[0].lines[0].price++,p=>p.customer='private']){
+    await assert.rejects(read('private-0','tenant-0',200));
+  }
 });
 
 test('history tail measures the same slow requests across phases without leaking samples',async()=>{

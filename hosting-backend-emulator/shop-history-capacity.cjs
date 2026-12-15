@@ -280,6 +280,21 @@ async function historyRamp(sessions,history,measureTiming=false,repeat=false){
   }
   return {steps};
 }
+// The subscriber storefront explicitly sends a null cursor for its first page.
+// Each seeded shopper has just one pending order. Check the complete public shape.
+function firstPageRead(request){
+  return async(token,slug,status,capture)=>{
+    const page=await request(token,slug,status,{action:'history',cursor:null},capture);
+    const row=page.history?.[0];
+    assert.ok(Number.isSafeInteger(row?.createdAt)&&row.createdAt>0);
+    assert.deepEqual(page,{slug,name:slug,synthetic:true,acceptingOrders:false,nextCursor:null,
+      history:[{id:row.id,total:row.total,status:'pending',method:'collection',
+        createdAt:row.createdAt,resolvedAt:null,
+        lines:[{id:'sample',name:'Sample',price:row.total,quantity:1}]}]});
+    // historySurge independently compares the returned ID and total with the seed.
+    return page;
+  };
+}
 async function measureRoutes(auth,shoppers){
   localOnly();
   const all=[];
@@ -409,16 +424,19 @@ async function measureRoutes(auth,shoppers){
   const foreign=await direct(sessions[0].idToken,sessions[1].slug,200);
   assert.equal(foreign.slug,sessions[1].slug);
   assert.deepEqual(foreign.history,[]);
-  async function timedRoute(useFunctions,repeat=false){
+  async function timedRoute(useFunctions,repeat=false,paged=false){
     const before=requests;
     try{
-      const result=await withDispatchClock(clock=>historyRamp(all,(token,slug,status,capture)=>
-        shopRequest(token,slug,status,{action:'history'},capture,clock,useFunctions),true,repeat));
+      const result=await withDispatchClock(clock=>{
+        const request=(token,slug,status,body,capture)=>shopRequest(token,slug,status,body,capture,clock,useFunctions);
+        const read=paged?firstPageRead(request):(token,slug,status,capture)=>request(token,slug,status,{action:'history'},capture);
+        return historyRamp(all,read,true,repeat);
+      });
       result.requests=requests-before;
       return result;
     }catch(error){
       if(error.code?.startsWith('HISTORY_READS_')){
-        error.code+=(useFunctions?'_FUNCTIONS':'_HOSTING')+(repeat?'_REPEAT':'_RAMP');
+        error.code+=(useFunctions?'_FUNCTIONS':'_HOSTING')+(paged?'_FIRST_PAGE':repeat?'_REPEAT':'_RAMP');
       }
       throw error;
     }
@@ -428,6 +446,7 @@ async function measureRoutes(auth,shoppers){
   const functionsRamp=await timedRoute(true);
   const functionsRepeat=await timedRoute(true,true);
   const hostingRepeat=await timedRoute(false,true);
+  const pagedHosting=await timedRoute(false,true,true);
   // Reuse one late session per shop without another sign-in. Check its own
   // receipt, then verify that switching storefronts reveals no order history.
   const tail=all.slice(-stores),postStart=performance.now(),priorRequests=requests;
@@ -466,7 +485,7 @@ async function measureRoutes(auth,shoppers){
     missing++;
   }));
   const singleShop={sessions:crowd.length,requests:requests-baseline,missing,elapsedMs:Math.round(performance.now()-singleStart)};
-  return {sessions:sessions.length,elapsedMs,crossShopChecks:sessions.length,mixed,recovery,authenticated,surge,sustained,ramp,functionsRamp,functionsRepeat,hostingRepeat,afterLoad,singleShop};
+  return {sessions:sessions.length,elapsedMs,crossShopChecks:sessions.length,mixed,recovery,authenticated,surge,sustained,ramp,functionsRamp,functionsRepeat,hostingRepeat,pagedHosting,afterLoad,singleShop};
 }
 // Replay existing synthetic orders only. A retry must never reserve stock or write another order.
 async function recoveryTraffic(db,shoppers,shops){
@@ -699,7 +718,7 @@ async function measure(db,auth){
   const routes=auth?await measureRoutes(auth,shoppers):undefined;
   return {pagedOrders:seen.length,stableAfterInsert:true,recovery,burst,afterBurst,routes,stores,crossShopChecks:stores,...first,repeats};
 }
-module.exports={measure,shopTimings,historySurge,sustainedHistory,historyRamp,historyTiming,historyPhases,dispatchPhases,withDispatchClock};
+module.exports={measure,firstPageRead,shopTimings,historySurge,sustainedHistory,historyRamp,historyTiming,historyPhases,dispatchPhases,withDispatchClock};
 
 if(require.main===module){
   localOnly();
