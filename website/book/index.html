@@ -247,7 +247,7 @@ async function quoteBooking(){
  const payload={slug,service:service.value,staff:staff.value,date:date.value,start:time.value,key:crypto.randomUUID(),checkout:"preview"};
  result.textContent="Checking booking terms…";
  try{
-   const r=await fetch("/api/synthetic-booking",{method:"POST",cache:"no-store",redirect:"error",headers:{"Content-Type":"application/json","X-Boustio-Synthetic":"emulator-test",Authorization:"Bearer "+testToken},body:JSON.stringify(payload),signal:AbortSignal.timeout(10000)});
+   const r=await fetch("/api/synthetic-booking",{method:"POST",cache:"no-store",redirect:"error",credentials:"omit",headers:{"Content-Type":"application/json","X-Boustio-Synthetic":"emulator-test",Authorization:"Bearer "+testToken},body:JSON.stringify(payload),signal:AbortSignal.timeout(10000)});
    if(!r.ok)throw Error();
    const data=await r.json();
    if(seq!==quoteSeq||g!==generation||Date.now()>=testExpiry)return;
@@ -265,9 +265,15 @@ function ready(){$("paymentChoice").disabled=testBusy;confirm.disabled=(!testAtt
 $("testBooking").hidden=!localTest;
 $("testLogin").onclick=async()=>{
  if(!localTest||testBusy)return;
- const session=++testSession;testToken="";testAttempt=null;resetQuote();ready();
+ const session=++testSession;testToken="";testUid="";testExpiry=0;testAttempt=null;resetQuote();ready();
  const email=$("testEmail").value.trim(),password=$("testPassword").value;$("testPassword").value="";
- try{const r=await fetch("http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=demo-key",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({email,password,returnSecureToken:true}),signal:AbortSignal.timeout(10000)});if(!r.ok)throw Error();const a=await r.json();if(session!==testSession)return;testUid=a.localId;testAttempt=restoreAttempt();testToken=a.idToken;testExpiry=Date.now()+Number(a.expiresIn)*1000;result.textContent=testAttempt?"Pending booking recovered — retry to confirm.":"Test account signed in";}catch{if(session===testSession)result.textContent="Sign-in unavailable";}finally{if(session===testSession&&priced)quoteBooking();ready();}
+ try{const r=await fetch("http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=demo-key",{method:"POST",cache:"no-store",redirect:"error",credentials:"omit",headers:{"Content-Type":"application/json"},body:JSON.stringify({email,password,returnSecureToken:true}),signal:AbortSignal.timeout(10000)});if(!r.ok)throw Error();const a=await r.json();if(session!==testSession)return;
+ if(typeof a.localId!=="string"||!a.localId.trim()||typeof a.idToken!=="string"||!/^[^\s]+$/.test(a.idToken)||
+    !["number","string"].includes(typeof a.expiresIn)||!/^\d+$/.test(String(a.expiresIn)))throw Error();
+ const seconds=Number(a.expiresIn);
+ if(!Number.isSafeInteger(seconds)||seconds<1||seconds>3600)throw Error();
+ testUid=a.localId;testAttempt=restoreAttempt();testToken=a.idToken;testExpiry=Date.now()+seconds*1000;
+ result.textContent=testAttempt?"Pending booking recovered — retry to confirm.":"Test account signed in";}catch{if(session===testSession)result.textContent="Sign-in unavailable";}finally{if(session===testSession&&priced)quoteBooking();ready();}
 };
 confirm.onclick=async()=>{
  ready();if(confirm.disabled)return;
@@ -287,7 +293,7 @@ confirm.onclick=async()=>{
  }
  if(session!==testSession||(!testAttempt.sent&&(g!==generation||time.value!==start))||!navigator.onLine)throw Error();
  const persisted={...testAttempt,sent:true};sessionStorage.setItem(storageKey,JSON.stringify(persisted));testAttempt=persisted;
- const r=await fetch("/api/synthetic-booking",{method:"POST",headers:{"Content-Type":"application/json","X-Boustio-Synthetic":"emulator-test",Authorization:"Bearer "+testToken},body:JSON.stringify({...selection,key:testAttempt.key}),signal:AbortSignal.timeout(10000)});
+ const r=await fetch("/api/synthetic-booking",{method:"POST",cache:"no-store",redirect:"error",credentials:"omit",headers:{"Content-Type":"application/json","X-Boustio-Synthetic":"emulator-test",Authorization:"Bearer "+testToken},body:JSON.stringify({...selection,key:testAttempt.key}),signal:AbortSignal.timeout(10000)});
  if(session!==testSession)return;
  if(priced&&r.status===412){
    sessionStorage.removeItem(storageKey);testAttempt=null;resetQuote();result.textContent="Booking terms changed. Select a time again to review the new amounts.";return;

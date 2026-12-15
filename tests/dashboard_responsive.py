@@ -1392,8 +1392,31 @@ def premium_controls(browser, width, height):
     page.close()
 
 
+def observe_private_fetches(page):
+    # Keep only browser policy settings. Never retain credentials, headers or request bodies.
+    page.add_init_script("""{
+        const send = window.fetch.bind(window);
+        window.privatePolicies = [];
+        window.fetch = (url, options) => {
+            const path = new URL(url, location.href).pathname;
+            if(path.endsWith("signInWithPassword") || path === "/api/business-setup" ||
+               path === "/api/synthetic-booking"){
+                window.privatePolicies.push([options?.redirect,options?.credentials,options?.cache]);
+            }
+            return send(url, options);
+        };
+    }""")
+
+
+def check_private_fetches(page):
+    policies = page.evaluate("window.privatePolicies")
+    assert len(policies) >= 3
+    assert all(row == ["error", "omit", "no-store"] for row in policies)
+
+
 def payment_preference(browser, width, height):
     page = browser.new_page(viewport={"width": width, "height": height})
+    observe_private_fetches(page)
     base = "http://127.0.0.1:5000"
     saved = []
 
@@ -1435,6 +1458,7 @@ def payment_preference(browser, width, height):
     page.click("#login")
     expect(choice).to_have_value("sumup")
     expect(choice).to_be_disabled()
+    check_private_fetches(page)
     page.close()
 
 
@@ -1861,8 +1885,10 @@ def visit_summary(browser,width,height):
 def booking_checkout(browser, width, height):
     page = browser.new_page(viewport={"width":width,"height":height})
     page.set_default_timeout(4000)
+    observe_private_fetches(page)
     base = "http://127.0.0.1:5000"
     slug = "test-" + "b"*32
+    bad_session = False
     attempts = []
     def fixture(route):
         path = urlparse(route.request.url).path
@@ -1876,7 +1902,7 @@ def booking_checkout(browser, width, height):
             return route.fulfill(json=dict(slug=slug,previewOnly=True,acceptingBookings=False,slots=["10:00","11:00"]))
         if path.endswith("signInWithPassword"):
             return route.fulfill(headers={"Access-Control-Allow-Origin":base,"Access-Control-Allow-Headers":"content-type",
-                "Access-Control-Allow-Methods":"POST"},json=dict(localId="buyer",idToken="practice",expiresIn="3600"))
+                "Access-Control-Allow-Methods":"POST"},json=dict(localId="buyer",idToken="practice",expiresIn="invalid" if bad_session else "3600"))
         if path == "/api/synthetic-booking":
             body=route.request.post_data_json
             assert route.request.headers["authorization"]=="Bearer practice"
@@ -1909,6 +1935,12 @@ def booking_checkout(browser, width, height):
     page.click("#testConfirm")
     expect(page.locator("#testResult")).to_contain_text("confirmed")
     assert attempts==["full:2:6500:1625","required:2:6500:1625"]
+    bad_session = True
+    page.fill("#testPassword","practice")
+    page.click("#testLogin")
+    expect(page.locator("#testResult")).to_have_text("Sign-in unavailable")
+    expect(page.locator("#testConfirm")).to_be_disabled()
+    check_private_fetches(page)
     page.close()
 
 
