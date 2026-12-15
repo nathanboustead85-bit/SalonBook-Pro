@@ -1008,3 +1008,35 @@ test('Contradictory signed payment and refund outcomes cannot consume a retry or
   assert.equal(read().refundedMinor,300);
   assert.equal(read().pendingRefundMinor,0);
 });
+
+test('A mismatched early payment stays visible after binding and prevents a second checkout',t=>{
+  const {open,deliver}=diskFixture(t);
+  const app=open(true);
+  const order={id:'c'.repeat(64),businessId:'A',status:'pending',total:2499,
+    lines:[{id:'care',quantity:1,price:2499}]};
+  app.prepareShop(staff,order);
+  const {source}=app.reconcileShop(owner,order);
+  const deposit=app.prepareAppointment(staff,visit,'deposit');
+  for(const [part,reference,amount] of [['shop',source,2499],['deposit',deposit.reference,1500]]){
+    const early=appointmentEvent(part,reference,amount);
+    assert.equal(deliver(app,early),'queued');
+    open().bind(owner,reference,'pi_bound_'+part);
+    assert.equal(deliver(app,early),'duplicate');
+    const failed=appointmentEvent(part,reference,amount,false);
+    failed.data.object.id='pi_bound_'+part;
+    assert.equal(deliver(app,failed),'failed');
+  }
+  const worker=open();
+  assert.equal(worker.report(owner,'connect').paidMinor,0);
+  assert.equal(worker.reconcileShop(owner,order).review,'intent_mismatch');
+  const report=worker.reconcileAppointment(owner,visit);
+  assert.equal(report.reviewRequired,true);
+  assert.equal(report.parts.deposit.status,'intent_mismatch');
+  assert.throws(()=>worker.prepareShop(staff,order));
+  assert.throws(()=>worker.prepareAppointment(staff,visit,'deposit'));
+  assert.throws(()=>worker.prepareAppointment(staff,visit,'balance'));
+  const independent={...order,id:'d'.repeat(64)};
+  assert.ok(worker.prepareShop(staff,independent));
+  assert.equal(worker.reconcileShop(owner,independent).review,'pending');
+  assert.equal(worker.report(owner,'billing').paidMinor,0);
+});

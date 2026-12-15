@@ -72,6 +72,11 @@ function engine({businessId,owner,account,customer,billingSecret,connectSecret,c
     return {simulation:true,endpoint:'/v1/billing_portal/sessions',customer,action};
   }
   // Trusted invoice or order snapshot. A retry must retain the original amount and identity.
+  // A cleared inbox does not resolve conflicting provider IDs. Derive the
+  // hold from the durable audit so older fixture files retain this protection.
+  function intentMismatch(id){
+    return audit.some(entry=>entry.lane==='connect'&&entry.id===id&&entry.status==='intent_mismatch');
+  }
   function prepare(actor,snapshot){
     const {id,kind,amountMinor}=snapshot;
     const lane=kind==='invoice'?'billing':'connect';
@@ -85,7 +90,7 @@ function engine({businessId,owner,account,customer,billingSecret,connectSecret,c
       check(old.kind===kind&&old.amountMinor===amountMinor);
       // A signed delivery can outlive the response that supplied the intent ID.
       // Resolve the binding before issuing any further checkout instructions.
-      check(!old.inbox?.length);
+      check(!old.inbox?.length&&(lane!=='connect'||!intentMismatch(id)));
       if(old.basketDigest||old.visit)check(['pending','failed'].includes(old.status));
       return old.request;
     }
@@ -110,15 +115,15 @@ function engine({businessId,owner,account,customer,billingSecret,connectSecret,c
       const job=jobs.get('connect:'+reference);
       if(job)check(job.visit?.source===source&&job.visit.totalMinor===totalMinor&&job.visit.depositMinor===depositMinor);
       const paid=['paid','partially_refunded','refunded'].includes(job?.status);
-      parts[part]={reference,status:job?.inbox?.length?'awaiting_binding':job?.status??'absent',requestedMinor:job?.amountMinor??0,
+      parts[part]={reference,status:intentMismatch(reference)?'intent_mismatch':job?.inbox?.length?'awaiting_binding':job?.status??'absent',requestedMinor:job?.amountMinor??0,
         paidMinor:paid?job.amountMinor:0,refundedMinor:job?.refunded??0,pendingRefundMinor:job?.pendingRefund?.amount??0};
     }
     const {deposit,balance,tip}=parts;
     const servicePaidMinor=deposit.paidMinor+balance.paidMinor;
     const serviceRefundMinor=deposit.refundedMinor+balance.refundedMinor;
     const cancelled=visit.status==='cancelled';
-    const awaitingBinding=Object.values(parts).some(part=>part.status==='awaiting_binding');
-    const review=awaitingBinding||cancelled||serviceRefundMinor>0||deposit.pendingRefundMinor>0||balance.pendingRefundMinor>0||tip.pendingRefundMinor>0;
+    const needsBindingReview=Object.values(parts).some(part=>['awaiting_binding','intent_mismatch'].includes(part.status));
+    const review=needsBindingReview||cancelled||serviceRefundMinor>0||deposit.pendingRefundMinor>0||balance.pendingRefundMinor>0||tip.pendingRefundMinor>0;
     return {simulation:true,source,parts,totalMinor,servicePaidMinor,serviceRefundMinor,
       outstandingMinor:cancelled?0:totalMinor-servicePaidMinor,
       serviceNetMinor:servicePaidMinor-serviceRefundMinor,tipNetMinor:tip.paidMinor-tip.refundedMinor,
@@ -238,6 +243,7 @@ function engine({businessId,owner,account,customer,billingSecret,connectSecret,c
     const paid=job&&['paid','refunded','partially_refunded'].includes(job.status)?job.amountMinor:0;
     const refunded=job?.refunded??0;
     const review=job&&job.amountMinor!==order.total?'amount_mismatch':
+      intentMismatch(source)?'intent_mismatch':
       job?.pendingRefund?'refund_pending':
       order.status==='cancelled'&&paid>refunded?'cancelled_with_funds':
       order.status==='fulfilled'&&!paid?'fulfilled_without_payment':

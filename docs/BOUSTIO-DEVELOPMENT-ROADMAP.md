@@ -995,3 +995,9 @@ The local transaction harness reproduced both import paths accepting altered pre
 The local Connect simulator previously accepted contradictory signed success fields. Reject pending actions, payment cancellations, remaining capture amounts and conflicting failure details before changing state or consuming the delivery ID. Across a reopened fixture, a corrected delivery with the original ID refunds exactly £3 once. All 31 local payment tests passed. No Stripe API, live payments or real funds. Provider sandbox verification remains pending.
 
 [Smart Import totals 7316f63](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/7316f63a224b2ae03d05938cc7cbb3fa0276fb8f) has [backend](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49574812727) and [Android](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49574812907) tests running. Next verify payment and import CI and check interrupted provider reconciliation. Seven gates OPEN.
+
+### Reconcile conflicting payment IDs after restart
+
+[Outcome validation ee2f806](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/ee2f8066e2d8e3a25c0513bdc0f018345d1cad37) passed [31 payment contract tests](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49575291617/job/152651542524). [Undo recovery backend](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49574249373) passed including 69 emulator tests.
+
+Reproduced a conflicting early payment disappearing behind a later failure on a different bound intent. Read the existing audit to retain a per-reference review hold across restarts. Prevent repeat checkout for that order or visit without crediting the mismatched amount. Other orders can proceed. All 32 local payment tests passed. The simulator has no automatic clearance of payment disputes. Next verify CI and preview integrity. All seven gates OPEN.
