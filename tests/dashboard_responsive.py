@@ -1625,7 +1625,7 @@ def subscriber_page(browser, width, height):
     header_style="lagoon"
     with_photo = False
     attempts = []
-    identity = dict(idToken="practice",localId="buyer")
+    identity = dict(idToken="practice",localId="buyer",expiresIn="3600")
 
     def fixture(route):
         url = route.request.url
@@ -1850,6 +1850,12 @@ def subscriber_page(browser, width, height):
     page.fill("#email", "buyer@example.test")
     page.fill("#password", "practice")
     page.fill("#query","Conditioner")
+    identity.pop("expiresIn")
+    page.click("#checkout button")
+    expect(page.locator("#result")).to_contain_text("No order sent", timeout=2500)
+    assert not attempts
+    identity.update(expiresIn="3600")
+    page.fill("#password","practice")
     page.click("#checkout button")
     expect(page.locator("#result")).to_contain_text("Order unconfirmed")
     page.click("#resetBrowse")
@@ -1866,7 +1872,7 @@ def subscriber_page(browser, width, height):
     page.click("#closeDetails")
     layout(page,width)
     page.locator("#basket").screenshot(path=out / f"order-recovery-{width}.png")
-    for wrong in [dict(localId="rival",idToken="other"),dict(localId="buyer",idToken=True)]:
+    for wrong in [dict(expiresIn=0),dict(expiresIn=3600,localId="rival",idToken="other"),dict(localId="buyer",idToken=True)]:
         identity.update(wrong)
         page.fill("#password","practice")
         with page.expect_response("**/accounts:signInWithPassword?key=demo-key"):
@@ -1912,7 +1918,12 @@ def subscriber_page(browser, width, height):
     page.click("#lookup button")
     expect(page.locator("#receipts")).to_contain_text("Unable to load orders")
     expect(page.locator("#lookup input[type=password]")).to_have_value("")
-    identity.update(idToken="practice")
+    identity.update(idToken="practice",expiresIn="3601")
+    page.fill("#lookup input[type=email]", "buyer@example.test")
+    page.fill("#lookup input[type=password]", "practice")
+    page.click("#lookup button")
+    expect(page.locator("#receipts")).to_contain_text("Unable to load orders")
+    identity.update(expiresIn=60)
     page.fill("#lookup input[type=email]", "buyer@example.test")
     page.fill("#lookup input[type=password]", "practice")
     page.click("#lookup button")
@@ -1965,6 +1976,11 @@ def subscriber_page(browser, width, height):
     page.locator("#myRewards").screenshot(path=out / f"customer-rewards-{width}.png")
     page.get_by_text("Leave practice rewards", exact=True).click()
     expect(page.locator("#myRewards")).to_contain_text("Join practice rewards")
+    # Simulate a sleeping tab whose cleanup timer hasn't run yet.
+    page.evaluate("() => {const now=Date.now; Date.now=()=>now()+60001}")
+    page.get_by_text("Join practice rewards", exact=True).click()
+    expect(page.locator("#myRewards")).to_be_empty()
+    expect(page.locator("#receipts")).to_be_empty()
     page.click("#tracking summary")
     expect(page.locator("#myRewards")).to_be_empty()
     expect(page.locator("#receipts")).to_be_empty()

@@ -22,7 +22,7 @@ async function check(){
     await page.route('**/*',async route=>{
       const url=new URL(route.request().url())
       if(url.origin==='http://127.0.0.1:9099'&&url.pathname.endsWith('accounts:signInWithPassword'))
-        return route.fulfill({json:{idToken:'synthetic',localId:account}})
+        return route.fulfill({json:{idToken:'synthetic',localId:account,expiresIn:'3600'}})
       if(url.origin!==origin)return route.abort()
       if(url.pathname==='/api/business-shop'){
         const request=route.request().postDataJSON()

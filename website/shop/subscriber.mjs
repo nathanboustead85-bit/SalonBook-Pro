@@ -466,6 +466,14 @@ function render(){
 function validCredential(value){
   return typeof value==='string'&&value.length>0&&!/\s/.test(value)
 }
+function sessionDeadline(started,seconds){
+  if(!['number','string'].includes(typeof seconds)||!/^\d+$/.test(String(seconds)))throw Error()
+  const lifetime=Number(seconds)
+  if(!Number.isSafeInteger(lifetime)||lifetime<1||lifetime>3600)throw Error()
+  const deadline=started+lifetime*1000
+  if(Date.now()>=deadline)throw Error()
+  return deadline
+}
 async function post(url,body,headers={}){
   return fetch(url,{method:'POST',headers:{'Content-Type':'application/json',...headers},
     body:JSON.stringify(body),credentials:'omit',redirect:'error',cache:'no-store',signal:AbortSignal.timeout(12000)})
@@ -488,16 +496,18 @@ form.onsubmit=async event=>{
   const password=byId('password').value
   byId('password').value=''
   try{
+    const started=Date.now()
     const auth=await post('http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=demo-key',
       {email:byId('email').value,password,returnSecureToken:true})
     if(attempt!==checkoutGeneration)return
     if(!auth.ok){result.textContent='Check your test sign-in details.';return}
-    const {idToken,localId}=await auth.json()
+    const {idToken,localId,expiresIn}=await auth.json()
+    const deadline=sessionDeadline(started,expiresIn)
     if(attempt!==checkoutGeneration)return
     if(!validCredential(idToken)||!validCredential(localId))throw Error()
     const expected=await receiptId(localId,key)
     if(attempt!==checkoutGeneration)return
-    if(lookupOnly&&pendingReceipt!==expected)throw Error()
+    if(Date.now()>=deadline||(lookupOnly&&pendingReceipt!==expected))throw Error()
     const items=Array.from(cart.values(),({item,quantity})=>({id:item.id,price:item.price,quantity}))
     pendingReceipt=expected
     checking=true
@@ -508,6 +518,7 @@ form.onsubmit=async event=>{
     const conflict=!lookupOnly&&response.status===409
     if(conflict){
       // A conflict may be an existing receipt. Never replay checkout to find out.
+      if(Date.now()>=deadline)throw Error()
       response=await send('checkOrder')
       if(attempt!==checkoutGeneration)return
     }
@@ -559,14 +570,20 @@ form.onsubmit=async event=>{
   }finally{if(attempt===checkoutGeneration){if(!checking)pendingReceipt=null;busy=false;render()}}
 }
 const tracking=byId('tracking'),lookup=byId('lookup'),receipts=byId('receipts')
-let generation=0,timeout
+let generation=0,timeout,historyDeadline=0
+function historyActive(current){
+  if(current!==generation||!tracking.open)return false
+  if(Date.now()<historyDeadline)return true
+  clearHistory()
+  return false
+}
 const rewards=byId('myRewards')
 function clearRewards(){
   rewards.hidden=true
   rewards.replaceChildren()
 }
 async function showRewards(current,idToken,request={action:'myRewards'}){
-  const valid=()=>current===generation&&tracking.open
+  const valid=()=>historyActive(current)
   if(!valid())return
   rewards.hidden=false
   rewards.textContent='Checking practice rewards…'
@@ -600,12 +617,13 @@ function clearHistory(){
   clearRewards()
   generation++
   clearTimeout(timeout)
+  historyDeadline=0
   receipts.replaceChildren()
   lookup.reset()
   lookup.querySelector('button').disabled=false
 }
 tracking.ontoggle=()=>{if(!tracking.open)clearHistory()}
-lookup.oninput=()=>{generation++;clearRewards();receipts.replaceChildren();lookup.querySelector('button').disabled=false}
+lookup.oninput=()=>{clearTimeout(timeout);generation++;clearRewards();receipts.replaceChildren();lookup.querySelector('button').disabled=false}
 function receiptCard(order,name,idToken,current){
   const card=document.createElement('section')
   const date=n=>new Date(n).toLocaleString('en-GB',{timeZone:'Europe/London'})+' UK'
@@ -638,6 +656,7 @@ function receiptCard(order,name,idToken,current){
   let progress=[]
   const save=element('button','Download receipt')
   save.onclick=()=>{
+    if(!historyActive(current))return
     const a=document.createElement('a')
     a.download='boustio-'+order.id+'.txt'
     a.href=URL.createObjectURL(new Blob([lines.concat(progress).join('\\n')],{type:'text/plain;charset=utf-8'}))
@@ -646,6 +665,7 @@ function receiptCard(order,name,idToken,current){
   }
   const print=element('button','Print receipt')
   print.onclick=()=>{
+    if(!historyActive(current))return
     const copy=card.cloneNode(true)
     copy.querySelectorAll('button,.returnCase').forEach(button=>button.remove())
     for(const line of progress)copy.append(element('p',line))
@@ -710,14 +730,14 @@ function receiptCard(order,name,idToken,current){
       for(const kind of ['return','refund']){
         const button=element('button','Request '+kind)
         button.onclick=async()=>{
-          if(current!==generation||!tracking.open)return
+          if(!historyActive(current))return
           panel.textContent='Sending request…'
           try{
             const response=await post('/api/business-shop',{action:'requestReturn',slug,id:order.id,kind,quantities:inputs.map(i=>i.valueAsNumber),reason:reason.value},
               {Authorization:'Bearer '+idToken,'X-Boustio-Synthetic':'emulator-test'})
             if(!response.ok)throw Error()
             const data=await response.json()
-            if(current===generation&&tracking.open)show(data.returnCase)
+            if(historyActive(current))show(data.returnCase)
           }catch{panel.textContent='Check your order history again to confirm the request.'}
         }
         panel.append(button)
@@ -738,17 +758,20 @@ lookup.onsubmit=async event=>{
   lookup.querySelector('button').disabled=true
   receipts.textContent='Checking orders…'
   try{
+    const started=Date.now()
     const auth=await post('http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=demo-key',credentials)
     if(!auth.ok)throw Error()
-    const {idToken}=await auth.json()
-    if(!validCredential(idToken)||current!==generation)throw Error()
+    const {idToken,expiresIn}=await auth.json()
+    if(!validCredential(idToken)||current!==generation||!tracking.open)throw Error()
+    historyDeadline=Math.min(sessionDeadline(started,expiresIn),Date.now()+120000)
+    timeout=setTimeout(()=>{if(current===generation)clearHistory()},historyDeadline-Date.now())
     const more=element('button','Show older orders')
     const toggle=element('button','')
     const note=element('p','')
     more.type=toggle.type='button'
     const loaded=new Map()
     let cursor=null,onlyOpen=false
-    const active=()=>current===generation&&tracking.open
+    const active=()=>historyActive(current)
     function filter(){
       let open=0
       for(const {card,pending} of loaded.values()){
@@ -761,8 +784,9 @@ lookup.onsubmit=async event=>{
         cursor?loaded.size+' orders loaded'+(toggle.hidden?'': ' · Filter covers these orders only'):''
       note.hidden=!note.textContent
     }
-    toggle.onclick=()=>{onlyOpen=!onlyOpen;filter()}
+    toggle.onclick=()=>{if(!active())return;onlyOpen=!onlyOpen;filter()}
     async function page(){
+      if(!active())return
       const response=await post('/api/business-shop',{action:'history',slug,cursor},
         {Authorization:'Bearer '+idToken,'X-Boustio-Synthetic':'emulator-test'})
       if(!response.ok)throw Error()
@@ -808,7 +832,6 @@ lookup.onsubmit=async event=>{
     }
     await page()
     if(!active())return
-    timeout=setTimeout(clearHistory,120000)
     void showRewards(current,idToken)
   }catch{if(current===generation)receipts.textContent='Unable to load orders. Check your test sign-in.'}
   finally{if(current===generation)lookup.querySelector('button').disabled=false}
