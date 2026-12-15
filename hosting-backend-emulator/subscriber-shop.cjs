@@ -172,7 +172,11 @@ async function access(db,body,actor){
   const business=db.collection('previewBusinesses').doc(slug);
   const {subscription,shop}=refs(business);
   const run=()=>db.runTransaction(async tx=>{
-    const [businessDoc,planDoc,shopDoc]=await Promise.all([tx.get(business),tx.get(subscription),tx.get(shop)]);
+    // Batch the access checks for repeated customer reads. Keep order data
+    // behind the tenant, subscription and storefront checks below.
+    const [businessDoc,planDoc,shopDoc]=action==='checkOrder'||action==='history'?
+      await tx.getAll(business,subscription,shop):
+      await Promise.all([tx.get(business),tx.get(subscription),tx.get(shop)]);
     const profile=businessDoc.data(),plan=planDoc.data(),state=shopDoc.data();
     const unavailable=actor?denied:absent;
     if(!profile?.syntheticOwner || slugFor(profile.syntheticOwner)!==slug ||

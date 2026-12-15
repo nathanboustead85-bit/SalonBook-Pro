@@ -255,7 +255,7 @@ async function measureRoutes(auth,shoppers){
 async function recoveryTraffic(db,shoppers,shops){
   const readOnly={
     collection:name=>db.collection(name),
-    runTransaction:fn=>db.runTransaction(tx=>fn({get:ref=>tx.get(ref)}))
+    runTransaction:fn=>db.runTransaction(tx=>fn({get:ref=>tx.get(ref),getAll:(...refs)=>tx.getAll(...refs)}))
   };
   const times={lookup:[],retry:[],changed:[],foreign:[]};
   const modes=Object.keys(times);
@@ -317,6 +317,29 @@ async function measure(db,auth){
     const key=randomUUID();
     return {uid,key,id:digest(JSON.stringify([uid,key])),shop:shops[index%stores],total:1000+index};
   });
+  // Before provisioning, an unavailable shop must stop at the three access
+  // documents. Do not read the shopper's receipt before checking access.
+  let batches=0;
+  const guarded={
+    collection:name=>db.collection(name),
+    runTransaction:callback=>db.runTransaction(tx=>callback({
+      getAll:(...refs)=>{
+        batches++;
+        assert.deepEqual(refs.map(ref=>ref.id),[shops[0].slug,'subscription','shop']);
+        return tx.getAll(...refs);
+      },
+      get:()=>assert.fail('Unexpected separate read for an unavailable storefront')
+    }))
+  };
+  for(const action of ['checkOrder','history']){
+    batches=0;
+    const input=action==='history'?{}:{key:shoppers[0].key,method:'collection',
+      items:[{id:'sample',quantity:1,price:1000}]};
+    const unavailable=await access(guarded,{slug:shops[0].slug,action,...input},
+      {uid:shoppers[0].uid,firebase:{sign_in_provider:'password'}});
+    assert.deepEqual(unavailable,{status:403});
+    assert.equal(batches,1);
+  }
   // Create-only writes in the disposable demo project. Exclude fixture setup from timings.
   for(const {owner,slug,ref} of shops){
     const batch=db.batch(),privateData=ref.collection('privatePreview');
