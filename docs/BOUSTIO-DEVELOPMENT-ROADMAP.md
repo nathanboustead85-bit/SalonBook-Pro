@@ -457,3 +457,9 @@ The signed local Billing fixture now records each distinct failed collection eve
 [Repeated failures e14f7cc](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/e14f7cc216390e105e79080d02647dac8e07e51d) passed [16 payment contracts](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49531284211). A seventeenth local regression now reopens the SQLite fixture after two failures, collects once, retries from an older handle and checks the stored audit history after rejected deliveries. The trial is unchanged, Billing receives £24.99 once and Connect receives zero. No external services used.
 
 Follow pending Android and Smart Import runs above through completion. Next examine appointment and shop payment reconciliation for inconsistent settlement evidence. Keep real payment verification and all seven launch gates open.
+
+### Appointment settlement after a tip or service refund
+
+[Reopen test 9a4ae77](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/9a4ae77fe74555a410ca1342bd690ef92da1aad3) passed [17 contracts](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49531482284). The isolated appointment report now lists paid parts awaiting current signed fixture statements and withholds fees and net settlement until all match. A pending tip refund requires review. Regression coverage checks £68.45 before refunds, £63.45 after the tip refund and £53.50 following a partial service refund and updated fees. All 17 local tests passed. Actual provider balances remain unverified.
+
+[Booking recovery Android](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49529378054) passed. Smart Import passed the access step and readiness. Next check remaining browser and device results and review cumulative settlement totals across shop orders. All seven gates remain OPEN.

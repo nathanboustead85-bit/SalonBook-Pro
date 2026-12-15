@@ -108,7 +108,7 @@ function engine({businessId,owner,account,customer,billingSecret,connectSecret,c
     const servicePaidMinor=deposit.paidMinor+balance.paidMinor;
     const serviceRefundMinor=deposit.refundedMinor+balance.refundedMinor;
     const cancelled=visit.status==='cancelled';
-    const review=cancelled||serviceRefundMinor>0||deposit.pendingRefundMinor>0||balance.pendingRefundMinor>0;
+    const review=cancelled||serviceRefundMinor>0||deposit.pendingRefundMinor>0||balance.pendingRefundMinor>0||tip.pendingRefundMinor>0;
     return {simulation:true,source,parts,totalMinor,servicePaidMinor,serviceRefundMinor,
       outstandingMinor:cancelled?0:totalMinor-servicePaidMinor,
       serviceNetMinor:servicePaidMinor-serviceRefundMinor,tipNetMinor:tip.paidMinor-tip.refundedMinor,
@@ -118,9 +118,14 @@ function engine({businessId,owner,account,customer,billingSecret,connectSecret,c
     authorise(actor,'PAYMENTS_READ');
     const result=appointmentState(visit);
     const references=new Map(Object.entries(result.parts).map(([kind,p])=>[p.reference,kind]));
-    const posted=Object.values(result.parts).filter(p=>p.paidMinor>0)
-      .map(p=>settlement(jobs.get('connect:'+p.reference)));
-    result.appointmentFeeMinor=posted.every(Boolean)?posted.reduce((sum,p)=>sum+p.fee,0):null;
+    // Missing or stale signed statements must never contribute a partial settlement.
+    const posted=Object.entries(result.parts).filter(([,p])=>p.paidMinor>0)
+      .map(([kind,p])=>[kind,settlement(jobs.get('connect:'+p.reference))]);
+    result.unreconciledParts=posted.filter(([,statement])=>!statement).map(([kind])=>kind);
+    const total=field=>result.unreconciledParts.length?null:
+      posted.reduce((sum,[,statement])=>sum+statement[field],0);
+    result.appointmentFeeMinor=total('fee');
+    result.appointmentNetSettlementMinor=total('net');
     result.transactions=[];
     for(const entry of audit){
       if(entry.lane!=='connect'||!references.has(entry.id))continue;

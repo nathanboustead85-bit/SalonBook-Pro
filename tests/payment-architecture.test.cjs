@@ -430,7 +430,12 @@ test('Appointment deposit, outstanding balance and optional tip survive interrup
   assert.equal(read().appointmentFeeMinor,null);
   post('tip',tip.reference,500,15);
   assert.equal(read().appointmentFeeMinor,155);
+  assert.equal(read().appointmentNetSettlementMinor,6845);
+  assert.deepEqual(read().unreconciledParts,[]);
   const tipRefund=app.refund(owner,tip.reference);
+  assert.equal(read().reviewRequired,true);
+  assert.deepEqual(read().unreconciledParts,['tip']);
+  assert.equal(read().appointmentNetSettlementMinor,null);
   assert.equal(read().appointmentFeeMinor,null);
   const returned={id:'evt_tip_returned',type:'refund.updated',data:{object:{id:'re_tip',currency:'gbp',
     payment_intent:'pi_tip',metadata:tipRefund.metadata,status:'succeeded',amount:500}}};
@@ -438,7 +443,11 @@ test('Appointment deposit, outstanding balance and optional tip survive interrup
   assert.equal(deliver(open(),returned),'duplicate');
   assert.equal(read().tipNetMinor,0);
   assert.equal(read().appointmentFeeMinor,null);
+  assert.deepEqual(read().unreconciledParts,['tip']);
+  assert.equal(read().appointmentNetSettlementMinor,null);
   post('tip',tip.reference,500,15,500);
+  assert.equal(read().appointmentNetSettlementMinor,6345);
+  assert.deepEqual(read().unreconciledParts,[]);
   assert.equal(read().appointmentFeeMinor,155);
   assert.equal(read().serviceNetMinor,6500);
   assert.equal(read().outstandingMinor,0);
@@ -448,7 +457,11 @@ test('Appointment deposit, outstanding balance and optional tip survive interrup
     payment_intent:'pi_balance',metadata:refund.metadata,status:'succeeded',amount:1000}}});
   assert.equal(read().serviceNetMinor,5500);
   assert.equal(read().appointmentFeeMinor,null);
+  assert.deepEqual(read().unreconciledParts,['balance']);
+  assert.equal(read().appointmentNetSettlementMinor,null);
   post('balance',balance.reference,5000,90,1000);
+  assert.equal(read().appointmentNetSettlementMinor,5350);
+  assert.deepEqual(read().unreconciledParts,[]);
   assert.equal(read().appointmentFeeMinor,150);
   const transactions=read().transactions;
   assert.deepEqual(transactions.map(t=>[t.kind,t.amountMinor]),[
