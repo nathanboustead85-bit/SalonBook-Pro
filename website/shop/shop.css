@@ -200,6 +200,10 @@ h3{font-size:15px}
 #compareSaved summary{min-height:44px;padding:12px 0}
 #compareSaved p{font-size:14px;margin:0 0 12px}
 #comparisonList{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:12px;list-style:none;padding:0;margin:0}
-#comparisonList li{min-width:0;display:grid;grid-template-rows:1fr auto auto auto;gap:6px;padding:14px;border:1px solid var(--line);border-radius:14px;overflow-wrap:anywhere;background:white}
+#comparisonList li{min-width:0;display:grid;grid-template-rows:1fr auto auto auto auto;gap:6px;padding:14px;border:1px solid var(--line);border-radius:14px;overflow-wrap:anywhere;background:white}
 #comparisonList strong{color:var(--teal);font-size:21px}
 #comparisonList small{color:var(--deep);margin-bottom:6px}
+
+#browse #comparisonList .unsave{background:white;color:var(--deep);border:1px solid var(--line);white-space:normal}
+#savedNotice:not([hidden]){grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;padding:10px 14px;border:1px solid var(--line);border-radius:12px;color:var(--deep);overflow-wrap:anywhere}
+#browse #undoSaveRemoval{background:var(--teal);color:white}

@@ -42,7 +42,19 @@ function browse(products,cards,collectionTitle,openProduct){
   const query=byId('query'),sort=byId('sort'),available=byId('available')
   const category=byId('category'),only=byId('shortlisted')
   const budget=byId('budget')
-  const saved=new Set()
+  const saved=new Set(),saveControls=new Map()
+  const notice=byId('savedNotice'),undo=byId('undoSaveRemoval')
+  function setSaved(item,selected){
+    notice.hidden=true
+    undo.onclick=null
+    const {toggle,caption}=saveControls.get(item)
+    toggle.checked=selected
+    caption.textContent=selected?'Saved':'Save'
+    if(selected)saved.add(item)
+    else saved.delete(item)
+    count()
+    if(only.checked)update()
+  }
   const names=[...new Set(products.map(p=>p.category).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'en-GB'))
   category.replaceChildren(new Option('All categories',''),...names.map(n=>new Option(n,n)))
   byId('categoryLabel').hidden=!names.length
@@ -69,7 +81,22 @@ function browse(products,cards,collectionTitle,openProduct){
       details.setAttribute('aria-label','View saved product '+item.name)
       details.setAttribute('aria-haspopup','dialog')
       details.onclick=()=>openProduct(item)
-      row.append(element('b',item.name),price,element('small',note),details)
+      const remove=element('button','Remove from saved')
+      remove.type='button'
+      remove.className='unsave'
+      remove.setAttribute('aria-label','Remove from saved: '+item.name)
+      remove.onclick=()=>{
+        setSaved(item,false)
+        notice.hidden=false
+        byId('removedName').textContent=item.name+' removed from saved products.'
+        undo.onclick=()=>{
+          setSaved(item,true)
+          compare.open=true
+          compare.querySelector('summary').focus()
+        }
+        undo.focus()
+      }
+      row.append(element('b',item.name),price,element('small',note),details,remove)
       comparisonList.append(row)
     }
   }
@@ -82,15 +109,10 @@ function browse(products,cards,collectionTitle,openProduct){
     const caption=element('span','Save')
     label.append(toggle,caption)
     card.insertBefore(label,card.querySelector('button'))
+    saveControls.set(p,{toggle,caption})
     toggle.onchange=()=>{
-      if(toggle.checked)saved.add(p)
-      else saved.delete(p)
-      caption.textContent=toggle.checked?'Saved':'Save'
-      count()
-      if(only.checked){
-        update()
-        only.focus()
-      }
+      setSaved(p,toggle.checked)
+      if(only.checked)only.focus()
     }
   }
   count()

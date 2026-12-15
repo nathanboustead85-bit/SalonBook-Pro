@@ -343,3 +343,7 @@ The practice appointment preflight now shows a staff conflict and a separate cus
 ### Subscriber shop · saved product comparison
 
 Save two or more products in one practice shop to compare unit prices and availability. The comparison includes saved items hidden by filters. It lists in-stock products first and calculates differences in pennies against the lowest available saved price. Open product details from the comparison without changing the basket. Saved items remain in page memory only and clear on reload.
+
+### Subscriber shop · editing saved comparisons
+
+Remove a saved item directly from the comparison even when filters hide its product card. Undo restores the most recent comparison removal until the next change to saved items or a reload. Filters, basket and checkout remain untouched. Keyboard focus moves to Undo removal and returns to the comparison heading on restore.
