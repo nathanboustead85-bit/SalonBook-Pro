@@ -1417,3 +1417,9 @@ A synthetic event one nanosecond before a fractional query start was accepted wh
 [Offline IAM precision](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/d3f6853020f5112cf2857ef87c8f764622df92b0) · [IAM regressions passed](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49616783046) · [Calendar backend passed](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49615894901)
 
 Three new regressions exposed a session callback exception, a request started under an old account and an older response replacing a newer refresh. The isolated reader now checks session and request identity after connectivity checks, clears on errors and rejects blank sessions. A separate two-thread test confirms an offline refresh invalidates an in-flight response through reconnection. All 39 JVM tests passed locally. Next check the submission side of the same account change boundary. All seven gates OPEN.
+
+### Android booking submissions during account changes
+
+[Read-side recovery](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/a858b11e8b9ae32ffeae5cfc0a2023e26f75d556) · [Android verification](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49617501926) · [Customer history backend passed](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49616233526)
+
+Three regressions failed before the change. In the isolated client, a connectivity check could switch account or mutate the booking payload, and a receipt with a conflicting slug could pass. Capture the submitted data once, recheck account and payload before transport and validate the session again after the reply. Restrict receipt fields to the current booking and change contracts, including the explicit legacy cancellation receipt. Local JVM tests passed 42/42. No automatic replay after transport loss. Next verify the hosted native runtime and review recovery of malformed response bodies. All seven gates OPEN.

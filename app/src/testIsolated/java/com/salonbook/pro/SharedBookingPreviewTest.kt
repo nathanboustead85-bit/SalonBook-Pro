@@ -16,6 +16,62 @@ class SharedBookingPreviewTest {
         val client=SharedBookingPreview({"kody-blends" to "test"},{false}) { _,_,_ -> fail("Offline transport invoked"); 500 to "" }
         assertThrows(IllegalStateException::class.java){client.submit("business-booking",body())}
     }
+    @Test fun submissionNeverConfirmsAnAccountChangeDuringConnectivityChecks() {
+        for (route in listOf("business-booking","business-manage")) for (switchAt in listOf(1,2)) {
+            var current="kody-blends" to "original"
+            var checks=0
+            var sends=0
+            val client=SharedBookingPreview({current},{
+                if (++checks==switchAt) current="kody-blends" to "replacement"
+                true
+            }) { _,_,_ ->
+                sends++
+                if (route=="business-booking") 201 to """{"synthetic":true,"acceptingBookings":false,"id":"synthetic-test"}"""
+                else 200 to """{"synthetic":true,"acceptingBookings":false,"revision":1}"""
+            }
+            val request=if (route=="business-booking") body().put("key","test")
+                else body().put("action","cancel").put("id","synthetic-test").put("revision",0)
+            assertThrows(IllegalStateException::class.java) { client.submit(route,request) }
+            assertEquals(switchAt-1,sends)
+        }
+    }
+
+    @Test fun changedSubmissionOrMissingSessionNeverReachesTransport() {
+        var sends=0
+        for (mode in listOf("changed","blank","offlineError","sessionError")) {
+            val request=body().put("key","test")
+            val client=SharedBookingPreview({
+                if (mode=="sessionError") error("private detail")
+                "kody-blends" to if (mode=="blank") " " else "owner"
+            },{
+                if (mode=="offlineError") error("private detail")
+                if (mode=="changed") request.put("slug","demo-boustio")
+                true
+            }) { _,_,_ -> sends++; 409 to "{}" }
+            val failure=assertThrows(IllegalStateException::class.java) { client.submit("business-booking",request) }
+            assertFalse(failure.message.orEmpty().contains("private detail"))
+        }
+        assertEquals(0,sends)
+    }
+
+    @Test fun unexpectedReceiptFieldsCannotConfirmAChange() {
+        for (route in listOf("business-booking","business-manage")) {
+            val reply=JSONObject().put("synthetic",true).put("acceptingBookings",false)
+            val request=body()
+            if (route=="business-booking") {
+                reply.put("id","synthetic-test")
+                request.put("key","test")
+            } else {
+                reply.put("revision",1)
+                request.put("action","cancel").put("id","synthetic-test").put("revision",0)
+            }
+            val client=SharedBookingPreview({"kody-blends" to "owner"},{true}) { _,_,_ ->
+                200 to reply.put("slug","demo-boustio").toString()
+            }
+            assertThrows(IllegalStateException::class.java) { client.submit(route,request) }
+        }
+    }
+
     @Test fun rejectsConflict() {
         val client=SharedBookingPreview({"kody-blends" to "test"},{true}) { _,_,_ -> 409 to "{}" }
         assertThrows(IllegalStateException::class.java){client.submit("business-manage",body())}

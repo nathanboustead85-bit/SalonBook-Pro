@@ -8,11 +8,15 @@ internal class SharedBookingPreview(
     private val online: () -> Boolean,
     private val transport: (String, String, String) -> Pair<Int, String>
 ) {
+    private fun currentSession() = try { session() } catch (_: Exception) { null }
+    private fun connected() = try { online() } catch (_: Exception) { false }
+
     fun submit(route: String, body: JSONObject): JSONObject {
         require(route in setOf("business-booking", "business-manage"))
-        val before = session() ?: error("Test session required")
+        val before = currentSession()?.takeIf { it.first.isNotBlank() && it.second.isNotBlank() }
+            ?: error("Test session required")
+        val payload = body.toString()
         require(body.getString("slug") == before.first)
-        check(online()) { "Offline; no change submitted" }
         val bookingKey = if (route == "business-booking" && body.has("key")) {
             val key = body.opt("key")
             require(key is String && key.matches(Regex("[a-zA-Z0-9-]{1,80}")))
@@ -28,17 +32,22 @@ internal class SharedBookingPreview(
                 "Invalid change request. Refresh the calendar before retrying."
             }
         }
+        check(connected()) { "Offline; no change submitted" }
+        check(currentSession() == before && body.toString() == payload) {
+            "Session or request changed. No change submitted."
+        }
         val (status, raw) = try {
-            transport(route, before.second, body.toString())
+            transport(route, before.second, payload)
         } catch (_: java.io.IOException) {
             // The server may have committed before the transport failed.
             error("Change unconfirmed. Refresh the calendar before retrying.")
         }
-        check(session() == before && online()) { "Session or connection changed; reconcile before retrying" }
+        check(connected() && currentSession() == before) { "Session or connection changed; reconcile before retrying" }
         check(status == 200 || status == 201) { "Change not confirmed; refresh calendar" }
         val receipt = JSONObject(raw)
         check(receipt.get("synthetic") == true && receipt.get("acceptingBookings") == false)
         if (route == "business-booking") {
+            check(receipt.length() == 3) { "Unexpected booking fields. Refresh the calendar." }
             val id = receipt.opt("id")
             check(id is String && id.matches(Regex("synthetic-[a-zA-Z0-9-]{1,80}"))) {
                 "Missing booking receipt. Refresh the calendar."
@@ -52,6 +61,9 @@ internal class SharedBookingPreview(
                 receipt.opt("alreadyCancelled") == true && receipt.opt("slug") == before.first &&
                 appointment is String && appointment.matches(Regex("synthetic-[a-zA-Z0-9-]{1,80}")) &&
                 receipt.opt("id") == appointment
+            check(receipt.length() == (if (repeatedLegacy) 6 else 3)) {
+                "Unexpected change fields. Refresh the calendar."
+            }
             check(status == 200 && revision is Int && revision >= 0 && result is Int &&
                 (result > 0 || repeatedLegacy)) {
                 "Invalid change receipt. Refresh the calendar."
