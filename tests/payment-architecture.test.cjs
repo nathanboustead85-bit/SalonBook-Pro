@@ -1778,3 +1778,42 @@ test('Only a cycle invoice can explicitly identify a Premium renewal or retry',(
   assert.equal(report().paidMinor,2499);
   assert.equal(app.report(owner,'connect').paidMinor,0);
 });
+
+test('Premium access starts at the recorded instant and ends at the 30-day trial boundary',()=>{
+  const {startTrial,statusAt,cancel,simulateRenewal}=require('../commercial/subscription-lifecycle.cjs');
+  const {entitlement,requireEntitlement}=require('../commercial/subscription-entitlements.cjs');
+  const {subscriptionView}=require('../commercial/subscription-view.cjs');
+  const start=Date.UTC(2027,2,15,9,30),end=start+30*86400000;
+  const trial=startTrial(null,'A',start);
+  assert.equal(trial.endsAt,end);
+  const active={...trial,status:'active',endsAt:end+86400000};
+  for(const plan of [trial,active]){
+    const before=entitlement(plan,'A',start-1);
+    assert.equal(before.commercialAccess,false);
+    assert.equal(before.liveBillingEnabled,false);
+    assert.equal(before.deleteCustomerData,false);
+    assert.throws(()=>requireEntitlement(plan,'A',start-1));
+    assert.equal(cancel(plan,start-1),plan);
+    assert.equal(subscriptionView(plan,start-1).canPreviewCancel,false);
+    assert.equal(requireEntitlement(plan,'A',start).commercialAccess,true);
+    assert.equal(requireEntitlement(plan,'A',plan.endsAt-1).commercialAccess,true);
+    assert.equal(statusAt(plan,plan.endsAt),'expired');
+    assert.throws(()=>requireEntitlement(plan,'A',plan.endsAt));
+  }
+  assert.throws(()=>simulateRenewal(active,start-1,active.endsAt+1));
+  assert.equal(subscriptionView(trial,start).daysRemaining,30);
+  assert.equal(subscriptionView(trial,end-1).daysRemaining,1);
+  const scheduled=cancel(trial,end-1);
+  assert.equal(statusAt(scheduled,end-1),'trial');
+  assert.equal(statusAt(scheduled,end),'cancelled');
+  assert.equal(startTrial(scheduled,'A',end+1),scheduled);
+  for(const at of [start,end]){
+    assert.equal(entitlement({...trial,endsAt:end+1},'A',at).commercialAccess,false);
+  }
+  const shortened={...trial,endsAt:end-1};
+  assert.equal(statusAt(shortened,end-2),'trial');
+  assert.equal(statusAt(shortened,end-1),'expired');
+  for(const startedAt of [undefined,null,'later',-1,0.5]){
+    assert.throws(()=>requireEntitlement({...trial,startedAt},'A',start));
+  }
+});
