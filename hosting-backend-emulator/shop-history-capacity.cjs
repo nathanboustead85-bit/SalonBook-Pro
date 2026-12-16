@@ -295,7 +295,43 @@ function firstPageRead(request){
     return page;
   };
 }
-async function measureRoutes(auth,shoppers){
+// Discard page two as if its reply was lost. Retry from the last accepted
+// cursor after another customer and another shop each try the same cursor.
+async function resumePages(request,reader,neighbour,otherSlug,ids){
+  const page=(cursor,token=reader.idToken,slug=reader.slug,status=200)=>
+    request(token,slug,status,{action:'history',cursor});
+  const first=await page(null);
+  assert.equal(first.history.length,25);
+  const cursor=first.nextCursor;
+  assert.equal(cursor,ids[24]);
+  await page(cursor);
+  assert.deepEqual(await page(cursor,neighbour.idToken,reader.slug,404),{error:'Unavailable'});
+  assert.deepEqual(await page(cursor,reader.idToken,otherSlug,404),{error:'Unavailable'});
+  const next=await page(cursor);
+  assert.equal(next.history.length,25);
+  assert.equal(next.nextCursor,ids[49]);
+  const last=await page(next.nextCursor);
+  assert.equal(last.nextCursor,null);
+  const accepted=[first,next,last];
+  const rows=accepted.flatMap(p=>p.history);
+  assert.deepEqual(rows.map(r=>r.id),ids);
+  for(const p of accepted){
+    assert.equal(p.slug,reader.slug);
+    assert.ok(p.synthetic===true&&p.acceptingOrders===false);
+  }
+  for(const row of rows){
+    assert.ok(!Object.hasOwn(row,'customer')&&!Object.hasOwn(row,'costs')&&
+      !Object.hasOwn(row.lines[0],'cost'));
+    if(row.id===ids[0])assert.equal(row.total,700);
+    else{
+      assert.equal(row.total,500);
+      assert.equal(row.returnCase.reason,'Damaged');
+      assert.ok(!Object.hasOwn(row.returnCase,'actor')&&!Object.hasOwn(row.returnCase.selected[0],'cost'));
+    }
+  }
+  return {orders:rows.length,pages:accepted.length};
+}
+async function measureRoutes(auth,shoppers,pagedReader){
   localOnly();
   const all=[];
   async function signIn({uid,shop,id,key,total}){
@@ -499,7 +535,11 @@ async function measureRoutes(auth,shoppers){
     missing++;
   }));
   const singleShop={sessions:crowd.length,requests:requests-baseline,missing,elapsedMs:Math.round(performance.now()-singleStart)};
-  return {sessions:sessions.length,elapsedMs,crossShopChecks:sessions.length,mixed,recovery,authenticated,surge,sustained,ramp,functionsRamp,functionsRepeat,hostingRepeat,pagedHosting,pagedPaced,afterLoad,singleShop};
+  const reader=await signIn(pagedReader);
+  const priorPages=requests;
+  const resumedPages=await resumePages(shopRequest,reader,sessions[0],sessions[1].slug,pagedReader.ids);
+  resumedPages.requests=requests-priorPages;
+  return {resumedPages,sessions:sessions.length,elapsedMs,crossShopChecks:sessions.length,mixed,recovery,authenticated,surge,sustained,ramp,functionsRamp,functionsRepeat,hostingRepeat,pagedHosting,pagedPaced,afterLoad,singleShop};
 }
 // Replay existing synthetic orders only. A retry must never reserve stock or write another order.
 async function recoveryTraffic(db,shoppers,shops){
@@ -729,7 +769,7 @@ async function measure(db,auth){
   assert.equal(refreshed.history.length,25);
   assert.equal(refreshed.history[0].id,lateId);
   assert.deepEqual(refreshed.history.slice(1),before.history.slice(0,-1));
-  const routes=auth?await measureRoutes(auth,shoppers):undefined;
+  const routes=auth?await measureRoutes(auth,shoppers,{uid:reader.uid,shop:shops[0],ids:[lateId,...ids.slice().reverse()]}):undefined;
   return {pagedOrders:seen.length,stableAfterInsert:true,recovery,burst,afterBurst,routes,stores,crossShopChecks:stores,...first,repeats};
 }
 module.exports={measure,firstPageRead,shopTimings,historySurge,sustainedHistory,historyRamp,historyTiming,historyPhases,dispatchPhases,withDispatchClock};
