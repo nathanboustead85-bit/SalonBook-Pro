@@ -1376,3 +1376,48 @@ test('Hosted payment method updates cannot settle a failed Premium invoice',()=>
   assert.equal(send('billing',paid),'duplicate');
   assert.equal(app.report(owner,'billing').paidMinor,2499);
 });
+
+
+test('Premium recovery retains the failed subscription across restart and invoice formats',t=>{
+  const {config,open}=diskFixture(t);
+  let app=open(true);
+  app.billing(owner,'subscribe');
+  const invoice={...snapshot,kind:'invoice'};
+  app.prepare(owner,invoice);
+  function post(paid,identity){
+    const object={id:snapshot.id,customer:'cus_A',currency:'gbp',amount_due:2499,
+      amount_paid:paid?2499:0,paid,...identity};
+    const raw=Buffer.from(JSON.stringify({livemode:false,id:paid?'evt_paid':'evt_declined',
+      type:paid?'invoice.paid':'invoice.payment_failed',data:{object}}));
+    const mac=createHmac('sha256',config.billingSecret).update('1800000000.').update(raw).digest('hex');
+    return app.receive('billing',raw,'t=1800000000,v1='+mac);
+  }
+  assert.equal(post(false,{subscription:'sub_A'}),'failed');
+  app=open();
+  const before=app.report(owner,'billing');
+  const modern=subscription=>({parent:{type:'subscription_details',subscription_details:{subscription}}});
+  for(const patch of [modern('sub_B'),{}, {subscription:'sub_C'}]){
+    assert.throws(()=>post(true,patch));
+    assert.deepEqual(app.report(owner,'billing'),before);
+  }
+  assert.throws(()=>app.prepare(owner,{...invoice,subscription:'sub_B'}));
+  assert.equal(post(true,modern('sub_A')),'paid');
+  assert.equal(post(true,modern('sub_A')),'duplicate');
+  assert.equal(app.report(owner,'billing').paidMinor,2499);
+  assert.equal(app.report(owner,'connect').history.length,0);
+});
+
+test('Trusted Premium subscription must match the first signed invoice',()=>{
+  const {app,send}=fixture();
+  app.billing(owner,'subscribe');
+  const invoice={...snapshot,kind:'invoice',subscription:'sub_A'};
+  assert.throws(()=>app.prepare(owner,{...invoice,subscription:'cus_A'}));
+  const request=app.prepare(owner,invoice);
+  assert.deepEqual(app.prepare(owner,invoice),request);
+  assert.throws(()=>app.prepare(owner,{...invoice,subscription:'sub_B'}));
+  const post=patch=>send('billing',{id:'evt_first',type:'invoice.paid',data:{object:{
+    id:snapshot.id,customer:'cus_A',currency:'gbp',amount_due:2499,amount_paid:2499,paid:true,...patch}}});
+  assert.throws(()=>post({}));
+  assert.throws(()=>post({subscription:'sub_B'}));
+  assert.equal(post({subscription:'sub_A'}),'paid');
+});

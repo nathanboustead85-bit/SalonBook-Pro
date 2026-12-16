@@ -25,11 +25,11 @@ function verify(raw,header,secret,now){
 }
 
 // Shared by the local simulator and Firestore emulator after signature verification.
+const subscriptionId=id=>typeof id==='string'&&/^sub_[A-Za-z0-9_]{1,96}$/.test(id);
 function checkPremiumInvoice(obj,status,amountMinor){
   check(status==='paid'||status==='failed');
   // Fixtures can use the older invoice.subscription or the newer invoice
   // parent. Never let a conflicting legacy field override the parent.
-  const subscriptionId=id=>typeof id==='string'&&/^sub_[A-Za-z0-9_]{1,96}$/.test(id);
   let subscription=obj.subscription;
   if(Object.hasOwn(obj,'subscription'))check(subscriptionId(subscription));
   if(Object.hasOwn(obj,'parent')){
@@ -144,10 +144,13 @@ function engine({businessId,owner,account,customer,billingSecret,connectSecret,c
     check(snapshot.businessId===businessId&&valid(id)&&Number.isSafeInteger(amountMinor)&&amountMinor>0);
     if(lane==='billing')check(trial&&!trial.cancelAtEnd&&amountMinor===plan.amountMinor);
     else check(['deposit','appointment','shop','tip'].includes(kind));
+    const bound=lane==='billing'&&Object.hasOwn(snapshot,'subscription');
+    if(bound)check(subscriptionId(snapshot.subscription));
     const key=lane+':'+id;
     const old=jobs.get(key);
     if(old){
       check(old.kind===kind&&old.amountMinor===amountMinor);
+      if(bound)check(old.subscription===snapshot.subscription);
       // A signed delivery can outlive the response that supplied the intent ID.
       // Resolve the binding before issuing any further checkout instructions.
       check(!old.inbox?.length&&(lane!=='connect'||!intentMismatch(id)));
@@ -157,7 +160,8 @@ function engine({businessId,owner,account,customer,billingSecret,connectSecret,c
     const request=Object.freeze({simulation:true,currency:'gbp',amountMinor,
       idempotencyKey:hash(JSON.stringify([businessId,lane,id])),
       ...(lane==='billing'?{customer}:{stripeAccount:account,mode:'payment',endpoint:'/v1/checkout/sessions'})});
-    jobs.set(key,{kind,amountMinor,request,status:'pending'});
+    jobs.set(key,{kind,amountMinor,request,status:'pending',
+      ...(bound?{subscription:snapshot.subscription}:{})});
     record(lane,id,'pending',actor.uid);
     return request;
   }
@@ -422,9 +426,10 @@ function engine({businessId,owner,account,customer,billingSecret,connectSecret,c
       {'payment_intent.succeeded':'paid','payment_intent.payment_failed':'failed'};
     check(Object.hasOwn(transitions,e.type));
     const status=transitions[e.type];
-    let paidCharge;
+    let paidCharge,subscription;
     if(billing){
-      checkPremiumInvoice(obj,status,job.amountMinor);
+      subscription=checkPremiumInvoice(obj,status,job.amountMinor);
+      if(job.subscription!==undefined)check(subscription===job.subscription);
     }else{
       // Direct charges belong to the connected shop. Provider processing fees
       // are reconciled separately and never represent a Boustio commission.
@@ -459,6 +464,8 @@ function engine({businessId,owner,account,customer,billingSecret,connectSecret,c
     // A renewal can fail repeatedly. Record each distinct signed delivery without
     // counting retries as revenue or reopening an invoice that has already been paid.
     check(job.status==='pending'||(job.status==='failed'&&(billing||status==='paid')));
+    // Keep legacy fixtures usable until a validated delivery identifies the subscription.
+    if(subscription!==undefined)job.subscription=subscription;
     if(paidCharge)job.paidCharge=paidCharge;
     job.status=status;
     seen.set(key,digest);
