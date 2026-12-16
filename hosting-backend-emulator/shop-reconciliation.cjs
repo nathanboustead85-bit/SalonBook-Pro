@@ -303,8 +303,11 @@ module.exports.customerSummary=async function customerSummary(db,actor,body){
       [{...a,source,version:doc.updateTime}],new Map([[source,r]]),'','').matched)return unavailable;
     const {register,past}=require('./manual-payments.cjs').visitRegister(business,{docs:[doc]});
     const attended=past.length&&(await tx.get(register.doc(past[0].key))).data()?.outcome==='attended';
-    const eligible=!!attended&&r.review===false&&r.tipStatus==='absent'&&!r.outstanding&&!r.refunds&&!r.tips;
     if(!historyMatches(r))return unavailable;
+    // A refunded tip can net to zero. Never reopen tipping on a contradictory
+    // status flag or while a refund attempt needs review.
+    const eligible=!!attended&&r.review===false&&r.tipStatus==='absent'&&!r.outstanding&&!r.refunds&&!r.tips&&
+      !r.transactions?.some(event=>event.kind==='tip')&&!r.refundAttempts?.length;
     const transactions=(r.transactions??[]).map(({kind,amountMinor,at})=>({kind,amountMinor,at}));
     const stamp=hash(JSON.stringify([source,review.updateTime.seconds,review.updateTime.nanoseconds]));
     const old=choice.data();

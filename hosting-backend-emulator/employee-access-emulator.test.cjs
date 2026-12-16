@@ -1400,6 +1400,23 @@ test('customer booking and employee calendar enforce independent identities and 
           await summaryRequest(buyer,403,{...choice,slug:second});
           await summaryRequest(buyer,400,{...choice,tipMinor:-1});
           await summaryRequest(buyer,409,{...choice,version:'0'.repeat(64)});
+          const originalReview=(await tipReview.get()).data();
+          const preference=ref.collection('practiceTipChoices').doc(tipSource);
+          try{
+            for(const patch of [
+              {transactions:[...summary.transactions,{kind:'tip',amountMinor:500,at:3000},{kind:'tip',amountMinor:-500,at:4000}]},
+              {refunds:500,transactions:[...summary.transactions,{kind:'balance',amountMinor:-500,at:4000}]},
+              ...['failed','canceled','pending'].map(status=>({review:status==='pending',
+                refundAttempts:[{kind:'balance',amountMinor:500,status,requestedAt:3000,resolvedAt:status==='pending'?null:4000}]}))
+            ]){
+              await tipReview.set({...originalReview,...patch});
+              const receipt=await summaryRequest(buyer,200);
+              assert.equal(receipt.eligible,false);
+              assert.deepEqual(receipt.transactions,patch.transactions??summary.transactions);
+              await summaryRequest(buyer,409,{...choice,version:receipt.version});
+              assert.equal((await preference.get()).exists,false);
+            }
+          }finally{await tipReview.set(originalReview);}
           await tipReview.update({tipStatus:'pending'});
           assert.equal((await summaryRequest(buyer,200)).eligible,false);
           await tipReview.update({tipStatus:'absent'});
