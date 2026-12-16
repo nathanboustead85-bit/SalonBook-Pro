@@ -277,7 +277,20 @@ test('customer booking and employee calendar enforce independent identities and 
         assert.equal(diaryCheck.issues[0].related,undefined);
         await send(approve,409);
         assert.equal((await contacts.get()).size,0);
-        await clash.update({status:'cancelled'});
+        const heldCount=(await calendar.get()).size;
+        for(const interval of [{start:'10:45',end:'10:15'},{start:'10:00',end:'10:00'}]){
+          await clash.update(interval);
+          const blocked=await send(preview);
+          assert.equal(blocked.issues[0].issue,'Appointment or break conflict');
+          assert.equal(blocked.token,undefined);
+          assert.equal((await send(checkLater)).issues[0].issue,'Appointment or break conflict');
+          await send(approve,409);
+          assert.equal((await contacts.get()).size,0);
+          assert.equal((await calendar.get()).size,heldCount);
+        }
+        await clash.update({start:'09:30',end:'10:00'});
+        assert.deepEqual((await send(checkLater)).issues,[]);
+        await clash.update({start:'10:15',end:'10:45',status:'cancelled'});
         // A partial receipt must neither confirm a save nor allow a second write.
         const changedDiary=await send(preview);
         const diarySession=ref.collection('practiceImports').doc(changedDiary.token);

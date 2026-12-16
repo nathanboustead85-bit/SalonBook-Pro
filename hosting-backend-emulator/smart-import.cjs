@@ -10,8 +10,11 @@ const cleanPhone=value=>value.replace(/[ ()-]/g,'').replace(/^\+44/,'0');
 const minutes=t=>typeof t==='string'&&/^([01]\d|2[0-3]):[0-5]\d$/.test(t)?Number(t.slice(0,2))*60+Number(t.slice(3)):NaN;
 const label=n=>String(Math.floor(n/60)).padStart(2,'0')+':'+String(n%60).padStart(2,'0');
 const match=(list,name)=>list.filter(x=>x.active===true&&x.name.trim().toLowerCase()===name.toLowerCase());
-const overlap=(a,b)=>!Number.isFinite(minutes(b.start))||!Number.isFinite(minutes(b.end))||
-  minutes(a.start)<minutes(b.end)&&minutes(b.start)<minutes(a.end);
+function overlap(a,b){
+  const start=minutes(b.start),end=minutes(b.end);
+  // A broken appointment, break or absence cannot establish availability.
+  return !(start<end)||(minutes(a.start)<end&&start<minutes(a.end));
+}
 const denied={status:403},invalid={status:400},conflict={status:409};
 function contactIssue(row){
   const {name,email}=row;
