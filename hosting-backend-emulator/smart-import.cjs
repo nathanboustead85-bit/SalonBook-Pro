@@ -13,6 +13,26 @@ const match=(list,name)=>list.filter(x=>x.active===true&&x.name.trim().toLowerCa
 const overlap=(a,b)=>!Number.isFinite(minutes(b.start))||!Number.isFinite(minutes(b.end))||
   minutes(a.start)<minutes(b.end)&&minutes(b.start)<minutes(a.end);
 const denied={status:403},invalid={status:400},conflict={status:409};
+function contactIssue(row){
+  const {name,email}=row;
+  if(!/^[\p{L}][\p{L}\p{M} .’'-]{0,79}$/u.test(name)||!/^\w[\w.+-]{0,62}@example\.test$/.test(email)){
+    return 'Use a test name and an @example.test email';
+  }
+  if(row.phone&&!/^07700900\d{3}$/.test(row.phone)){return 'Use a fictional 07700 900000–900999 number';}
+  if(row.preferredName&&!/^[\p{L}][\p{L}\p{M} .’'-]{0,59}$/u.test(row.preferredName)){
+    return 'Invalid preferred name';
+  }
+  if(row.notes&&(/^[=+@-]/.test(row.notes)||/(?:\d[ -]?){12}/.test(row.notes))){
+    return 'Remove formulas and long numbers from notes';
+  }
+}
+function practiceContact(slug,id,row){
+  if(row?.synthetic!==true)return false;
+  const fields=['name','email',...extras.filter(k=>Object.hasOwn(row,k))];
+  if(fields.some(k=>typeof row[k]!=='string'||row[k].trim()!==row[k]||
+      row[k].length>(k==='notes'?300:100)||/[\x00-\x1f]/.test(row[k])))return false;
+  return !contactIssue(row)&&id===hash(slug+':contact:'+row.email);
+}
 function inspect(slug,rows,catalog,existing,calendar,skipExact){
   const skipped=[];
   const contacts=new Map(),visits=new Map(),issues=[],days=new Set(),seen=new Map(),sourceRows=new Map();
@@ -21,24 +41,16 @@ function inspect(slug,rows,catalog,existing,calendar,skipExact){
   for(const [i,row] of rows.entries()){
     const problem=(issue,related)=>issues.push({row:i+2,issue,...(related?{related}:{})});
     const {name,email,date,start,service,staff}=row;
-    if(!/^[\p{L}][\p{L}\p{M} .’'-]{0,79}$/u.test(name)||!/^\w[\w.+-]{0,62}@example\.test$/.test(email)){
-      problem('Use a test name and an @example.test email');continue;
-    }
+    const issue=contactIssue(row);
+    if(issue){problem(issue);continue;}
     const id=hash(slug+':contact:'+email);
     // Recheck persisted contacts on approval as well as preview. Contacts
     // staged earlier in this file receive their marker only when written.
-    if(existing.has(id)&&existing.get(id)?.synthetic!==true){
+    if(existing.has(id)&&!practiceContact(slug,id,existing.get(id))){
       problem('Existing contact is unavailable for practice import');continue;
     }
     const prior=existing.get(id)||contacts.get(id);
-    if(row.phone&&!/^07700900\d{3}$/.test(row.phone)){problem('Use a fictional 07700 900000–900999 number');continue;}
     if(row.phone&&phones.has(row.phone)&&phones.get(row.phone)!==id){problem('Telephone matches a different contact');continue;}
-    if(row.preferredName&&!/^[\p{L}][\p{L}\p{M} .’'-]{0,59}$/u.test(row.preferredName)){
-      problem('Invalid preferred name');continue;
-    }
-    if(row.notes&&(/^[=+@-]/.test(row.notes)||/(?:\d[ -]?){12}/.test(row.notes))){
-      problem('Remove formulas and long numbers from notes');continue;
-    }
     if(prior&&extras.some(k=>row[k]&&prior[k]!==row[k])){problem('Contact details differ. Existing data protected');continue;}
     const person=mappedContact(row);
     if(row.phone)phones.set(row.phone,id);
@@ -143,7 +155,13 @@ async function processImport(db,uid,body){
       }
       const records=await tx.get(business.collection('importContacts').limit(1001));
       if(records.size>1000)return conflict;
-      const list=records.docs.map(d=>d.data()).filter(r=>r.synthetic===true).map(({name,email,...rest})=>({name,email,...Object.fromEntries(extras.filter(k=>rest[k]).map(k=>[k,rest[k]]))}));
+      const list=[];
+      for(const doc of records.docs){
+        const row=doc.data();
+        if(row?.synthetic!==true)continue;
+        if(!practiceContact(slug,doc.id,row))return conflict;
+        list.push(mappedContact(row));
+      }
       return {status:200,body:{slug,synthetic:true,contacts:list.sort((a,b)=>a.name.localeCompare(b.name))}};
     });
   }

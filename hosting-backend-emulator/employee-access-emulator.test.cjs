@@ -291,6 +291,27 @@ test('customer booking and employee calendar enforce independent identities and 
         assert.deepEqual(blocked,{slug,synthetic:true,issues:[{row:2,issue:'Appointment or break conflict'}]});
         const query={action:'contacts',slug};
         {
+          const email='guard@example.test';
+          const key=require('node:crypto').createHash('sha256').update(slug+':contact:'+email).digest('hex');
+          const candidate=contacts.doc(key);
+          const clean={synthetic:true,name:'Practice Contact',email};
+          const before=await send(query);
+          await candidate.create({...clean,synthetic:false});
+          try{
+            assert.deepEqual(await send(query),before);
+            for(const patch of [{email:'other@example.test'},{notes:{value:'nested'}},
+                {name:42},{preferredName:['Invalid']},{phone:'123'},{notes:'=1+1'}]){
+              await candidate.set({...clean,...patch});
+              await send(query,409);
+              assert.deepEqual((await send({...query,slug:second},200,other)).contacts,[]);
+            }
+            await candidate.set({...clean,notes:'Sample',internal:'omit'});
+            const row=(await send(query)).contacts.find(r=>r.email===email);
+            assert.deepEqual(row,{email,name:clean.name,notes:'Sample'});
+          }finally{await candidate.delete();}
+          assert.deepEqual(await send(query),before);
+        }
+        {
           const fresh={...person,name:'Fresh Client',email:'fresh@example.test'};
           const batch={slug,action:'preview',version:2,skipExact:true,rows:[person,fresh,{...fresh,email:'FRESH@example.test'}]};
           const match=await send(batch);
