@@ -1616,11 +1616,20 @@ test('customer booking and employee calendar enforce independent identities and 
             await copy.create(saved);
             await reject();
             await copy.delete();
-            for(const patch of [{version:1},{points:-1},{revision:adjusted.revision+1},{actor:other.uid}]){
+            for(const patch of [{version:1},{points:-1},{points:4},{revision:adjusted.revision+1},{actor:other.uid}]){
               await entry.set({...saved,...patch});
               await reject();
             }
           }finally{await entry.set(saved);}
+          const policyAudit=ref.collection('practiceSettings').doc('loyalty').collection('audit');
+          const earlier=policyAudit.doc(String(saved.revision));
+          const originalPolicy=(await earlier.get()).data();
+          try{
+            await earlier.update({reward:4});
+            await reject();
+            await earlier.delete();
+            await reject();
+          }finally{await earlier.set(originalPolicy);}
           assert.equal((await shop(buyer,200,mineOnly)).balance,-1);
           assert.equal((await payments(owner,200,redeem)).history.length,1);
         }

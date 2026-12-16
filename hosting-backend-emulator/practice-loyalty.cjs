@@ -36,7 +36,8 @@ async function verifiedVisits(tx,business,visits){
   return true;
 }
 const validPoints=n=>Number.isInteger(n)&&n>=1&&n<=100;
-function validLedger(slug,events,rules){
+async function validLedger(tx,business,events,rules){
+  const slug=business.id;
   if(!rules||!validPoints(rules.reward)||!validPoints(rules.vipAt)||
       !Number.isSafeInteger(rules.revision)||rules.revision<0)return false;
   const now=Date.now();
@@ -48,6 +49,27 @@ function validLedger(slug,events,rules){
     const revision=Object.hasOwn(event,'revision')?event.revision:0;
     if(!Number.isSafeInteger(revision)||revision<0||revision>rules.revision||
        (revision===rules.revision&&event.points!==rules.reward))return false;
+  }
+  // Resolve the actual price in points for each policy used, once per revision.
+  const policies=new Map([[0,{reward:5,vipAt:10,revision:0,at:0}]]);
+  const revisions=[...new Set([rules.revision,...events.map(event=>event.revision??0)])].filter(Boolean);
+  const audit=business.collection('practiceSettings').doc('loyalty').collection('audit');
+  for(let offset=0;offset<revisions.length;offset+=100){
+    const refs=revisions.slice(offset,offset+100).map(n=>audit.doc(String(n)));
+    for(const doc of await tx.getAll(...refs)){
+      const policy=doc.data();
+      if(!policy||String(policy.revision)!==doc.id||!validPoints(policy.reward)||!validPoints(policy.vipAt)||
+         !Number.isSafeInteger(policy.at)||policy.at<=0||policy.at>now||
+         typeof policy.actor!=='string'||'test-'+hash(policy.actor).slice(0,32)!==slug)return false;
+      policies.set(policy.revision,policy);
+    }
+  }
+  const current=policies.get(rules.revision);
+  if(!current||current.reward!==rules.reward||current.vipAt!==rules.vipAt||
+     (rules.revision>0&&!require('node:util').isDeepStrictEqual(current,rules)))return false;
+  for(const event of events){
+    const policy=policies.get(event.revision??0);
+    if(!policy||event.points!==policy.reward||event.at<policy.at)return false;
   }
   // The version records points already spent, independent of later attendance corrections.
   const spent=new Map();
@@ -67,7 +89,7 @@ async function loyalty(tx,business,actor,body,visits){
   const settings=business.collection('practiceSettings').doc('loyalty');
   const current=await tx.get(settings);
   const rules=current.exists?current.data():{reward:5,vipAt:10,revision:0};
-  if(!validLedger(business.id,events,rules))return conflict;
+  if(!await validLedger(tx,business,events,rules))return conflict;
   let {reward,vipAt,revision}=rules;
   if(body.action==='setRewards'){
     if(body.revision!==revision||revision===Number.MAX_SAFE_INTEGER)return conflict;
@@ -129,7 +151,7 @@ module.exports.customer=async function customer(tx,business,uid,body,summary){
     const settings=await tx.get(business.collection('practiceSettings').doc('loyalty'));
     const rules=settings.exists?settings.data():{reward:5,vipAt:10,revision:0};
     const records=events.docs.map(d=>d.data());
-    if(!validLedger(business.id,records,rules))return {status:409};
+    if(!await validLedger(tx,business,records,rules))return {status:409};
     const {reward,vipAt}=rules;
     const [m]=balances(business.id,visits,records,vipAt);
     Object.assign(result,{reward,vipAt,balance:m?.balance??0,earned:m?.earned??0,vip:m?.vip??false});
