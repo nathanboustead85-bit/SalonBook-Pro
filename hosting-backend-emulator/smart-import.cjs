@@ -37,7 +37,14 @@ function inspect(slug,rows,catalog,existing,calendar,skipExact){
   const skipped=[];
   const contacts=new Map(),visits=new Map(),issues=[],days=new Set(),seen=new Map(),sourceRows=new Map();
   const today=new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/London'}).format(new Date());
-  const phones=new Map([...existing].filter(([,p])=>p.phone).map(([id,p])=>[p.phone,id]));
+  // A stored number shared by multiple contacts has no unique owner.
+  // Keep that ambiguity regardless of document order or batch position.
+  const phones=new Map();
+  for(const [id,person] of existing){
+    if(typeof person?.phone!=='string'||!person.phone)continue;
+    const phone=cleanPhone(person.phone);
+    phones.set(phone,phones.has(phone)?null:id);
+  }
   for(const [i,row] of rows.entries()){
     const problem=(issue,related)=>issues.push({row:i+2,issue,...(related?{related}:{})});
     const {name,email,date,start,service,staff}=row;

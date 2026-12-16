@@ -1801,6 +1801,36 @@ test('customer booking and employee calendar enforce independent identities and 
         await send({...preview,rows:[{...rows[0],notes:'x'.repeat(301)}]},400);
         for(const patch of [{phone:'07712345678'},{notes:'=FORMULA()'},{preferredName:'123'}])
           assert.equal((await send({...preview,rows:[{...rows[0],...patch}]})).issues.length,1);
+        // A pre-existing collision must not make either contact an exact match
+        // just because its document happened to be read last.
+        {
+          const phone='07700900998';
+          const pair=['alpha','beta'].map(key=>({...rows[0],email:key+'@example.test',phone}));
+          const refs=pair.map(p=>ref.collection('importContacts').doc(
+            require('node:crypto').createHash('sha256').update(slug+':contact:'+p.email).digest('hex')));
+          const staged={...preview,skipExact:true,stage:3,rows:[pair[0],rows[2]]};
+          const fixture=p=>({synthetic:true,name:p.name,email:p.email,phone,preferredName:p.preferredName,notes:p.notes});
+          await refs[0].create(fixture(pair[0]));
+          try{
+            const initial=await send(staged);
+            assert.deepEqual(initial.skipped,[2]);
+            await refs[1].create(fixture(pair[1]));
+            try{
+              for(const person of pair){
+                const result=await send({...staged,rows:[{...person,phone:'+44 7700 900998'},rows[2]]});
+                assert.deepEqual(result.issues,[{row:2,issue:'Telephone matches a different contact'}]);
+                assert.deepEqual(result.skipped,[]);
+                assert.equal(result.token,undefined);
+              }
+              await send({...staged,action:'approve',token:initial.token},409);
+              const separate=await send({...staged,slug:second},200,other);
+              assert.equal(separate.customers,2);
+              assert.deepEqual(separate.issues,[]);
+              for(const [i,doc] of refs.entries())assert.deepEqual((await doc.get()).data(),fixture(pair[i]));
+            }finally{await refs[1].delete();}
+            assert.deepEqual((await send(staged)).skipped,[2]);
+          }finally{await refs[0].delete();}
+        }
         const duplicate={...rows[1],phone:'+44 7700 900000'};
         assert.equal((await send({...preview,rows:[rows[0],duplicate]})).issues.length,1);
         const ready=await send(preview);
