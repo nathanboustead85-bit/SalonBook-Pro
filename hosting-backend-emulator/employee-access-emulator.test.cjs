@@ -933,6 +933,16 @@ test('customer booking and employee calendar enforce independent identities and 
           await shop(winner,409,basket);
           await shop(winner,409,{action:'history'});
           await shop(winner,409,{action:'history',cursor:null});
+          if(!patch.status){
+            const settings=ref.collection('privatePreview').doc('shop');
+            const before=(await settings.get()).data();
+            await shop(owner,409,{action:'inventory'});
+            await shop(owner,409,{action:'advanceOrder',id:receipt.id,stage:'preparing',revision:before.revision});
+            for(const status of ['fulfilled','cancelled']){
+              await shop(owner,409,{action:'resolve',id:receipt.id,status,revision:before.revision});
+            }
+            assert.deepEqual((await settings.get()).data(),before);
+          }
           assert.deepEqual((await saved.get()).data(),{...original,...patch});
         }
         await saved.set(original);

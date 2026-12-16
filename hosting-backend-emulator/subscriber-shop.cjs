@@ -126,6 +126,18 @@ function validReceipt(order){
         line.price===original.price&&line.quantity===original.quantity;
     });
 }
+// Count reservations the same way for inventory, fulfilment and returns.
+// A damaged receipt must never release stock into a different basket.
+function reservePending(order,available,held,now){
+  if(order.status!=='pending'||!validReceipt(order)||
+     (order.readyAt??order.preparingAt??order.createdAt)>now)return false;
+  for(const {id,quantity} of order.lines){
+    const total=(held.get(id)||0)+quantity;
+    if(!available.has(id)||!units(total+available.get(id)))return false;
+    held.set(id,total);
+  }
+  return true;
+}
 function receiptLine({id,name,quantity,price}){
   return {...(id!==undefined?{id}:{}),name,quantity,price};
 }
@@ -339,11 +351,12 @@ async function access(db,body,actor){
       if(restock){
         if(!canAdvance)return conflict;
         const pending=await tx.get(orders.where('status','==','pending'));
+        const held=new Map(),available=new Map(state.products.map(p=>[p.id,p.stock]));
+        for(const doc of pending.docs)if(!reservePending(doc.data(),available,held,at))return conflict;
         const lines=item.selected||order.lines;
         for(const line of lines){
           const product=state.products.find(p=>p.id===line.id);
-          const held=pending.docs.reduce((n,d)=>n+(d.data().lines.find(l=>l.id===line.id)?.quantity||0),0);
-          if(!product||!units(product.stock+line.quantity+held))return conflict;
+          if(!product||!units(product.stock+line.quantity+(held.get(line.id)||0)))return conflict;
           product.stock+=line.quantity;
         }
         record('Return received',body.id,lines);
@@ -494,16 +507,8 @@ async function access(db,body,actor){
       const available=new Map(products.map(p=>[p.id,p.stock]));
       const held=new Map();
       const open=await tx.get(orders.where('status','==','pending'));
-      for(const doc of open.docs){
-        const {lines}=doc.data();
-        if(!Array.isArray(lines)||!lines.length)return conflict;
-        for(const line of lines){
-          if(!available.has(line?.id)||!units(line.quantity)||!line.quantity)return conflict;
-          const total=(held.get(line.id)||0)+line.quantity;
-          if(!units(total+available.get(line.id)))return conflict;
-          held.set(line.id,total);
-        }
-      }
+      const now=Date.now();
+      for(const doc of open.docs)if(!reservePending(doc.data(),available,held,now))return conflict;
       return {status:200,body:{slug,owner,synthetic:true,acceptingOrders:false,listed:state.listed,
         revision:state.revision,products,reserved:Object.fromEntries(held)}};
     }
@@ -540,8 +545,10 @@ async function access(db,body,actor){
     }
     if(owner||action==='product'&&edit){
       const snapshot=await tx.get(owner?orders:orders.where('status','==','pending'));
+      const available=new Map(state.products.map(p=>[p.id,p.stock])),now=Date.now();
       for(const doc of snapshot.docs){
         const order=doc.data();
+        if(order.status==='pending'&&!reservePending(order,available,reserved,now))return conflict;
         if(owner&&order.status==='fulfilled'){
           order.source=createHash('sha256').update(slug+':order:'+doc.id).digest('hex');
           order.orderCreated=doc.createTime.toMillis();
@@ -552,8 +559,6 @@ async function access(db,body,actor){
           recentOrders.push({id:doc.id,status,resolvedAt,total,...progress(order),...(method?{method}:{})});
         }
         if(owner&&order.returnCase)returns.push({id:doc.id,lines:order.lines,total:order.total,...order.returnCase});
-        if(order.status==='pending')for(const line of order.lines)
-          reserved.set(line.id,(reserved.get(line.id)||0)+line.quantity);
         if(order.status==='pending'&&pending.length<50)
           pending.push({id:doc.id,...progress(order),...(order.method?{method:order.method}:{}),total:order.total,lines:order.lines});
       }
