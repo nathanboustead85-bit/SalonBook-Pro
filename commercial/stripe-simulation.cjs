@@ -329,6 +329,14 @@ function engine({businessId,owner,account,customer,billingSecret,connectSecret,c
       feeMinor:posted?.fee??null,netSettlementMinor:posted?.net??null,
       refundedMinor:refunded,netBeforeFeesMinor:paid-refunded};
   }
+  function claimedElsewhere(job,charge){
+    if(!charge)return false;
+    for(const other of jobs.values()){
+      if(other===job)continue;
+      if(other.paidCharge===charge||other.inbox?.some(item=>item.paidCharge===charge))return true;
+    }
+    return false;
+  }
   function bind(actor,id,intent){
     authorise(actor,'PAYMENTS_CREATE');
     const job=jobs.get('connect:'+id);
@@ -340,7 +348,8 @@ function engine({businessId,owner,account,customer,billingSecret,connectSecret,c
     // Only the authorised binding can select which early notifications apply.
     for(const item of job.inbox??[]){
       // Matching intent IDs cannot resolve contradictory successful charges.
-      if(item.intent!==intent||(item.paidCharge&&job.paidCharge&&item.paidCharge!==job.paidCharge)){
+      // Old ledgers can already contain overlapping inboxes.
+      if(item.intent!==intent||claimedElsewhere(job,item.paidCharge)||(item.paidCharge&&job.paidCharge&&item.paidCharge!==job.paidCharge)){
         record('connect',id,'intent_mismatch',item.eventId);
       }else if(job.status==='paid'||job.status===item.status){
         // A later signed description can supply a previously omitted charge.
@@ -462,7 +471,11 @@ function engine({businessId,owner,account,customer,billingSecret,connectSecret,c
         obj.last_payment_error==null);
       else check(obj.status==='requires_payment_method'&&obj.amount_received===0);
       const latest=checkLatestCharge(obj,status==='paid');
-      if(status==='paid')paidCharge=latest;
+      if(status==='paid'){
+        // Reserve the successful charge even before its intent is bound.
+        check(!claimedElsewhere(job,latest));
+        paidCharge=latest;
+      }
       if(!job.intent){
         // Verify at receipt time. Persist only the decision inputs alongside the digest.
         const inbox=job.inbox??=[];

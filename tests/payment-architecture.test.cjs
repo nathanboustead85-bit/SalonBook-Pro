@@ -1636,3 +1636,27 @@ test('A paid legacy appointment without a visit cannot silently disappear from s
   assert.deepEqual(report.settlement,{charges:1,unresolved:1,feeMinor:null,netSettlementMinor:null});
   assert.deepEqual(report.exceptions,[{reference:'sale',kind:'appointment',reason:'missing_visit'}]);
 });
+
+test('One successful charge cannot fund both a Shop sale and an appointment across workers',t=>{
+  const {open,deliver}=diskFixture(t),app=open(true);
+  const {reference}=app.prepareAppointment(owner,visit,'deposit');
+  app.prepare(owner,{...snapshot,amountMinor:1500});
+  const first=appointmentEvent('shop','sale',1500);
+  first.data.object.latest_charge='ch_shared';
+  const second=appointmentEvent('visit',reference,1500);
+  second.data.object.latest_charge='ch_shared';
+  assert.equal(deliver(app,first),'queued');
+  const worker=open();
+  assert.throws(()=>deliver(worker,second));
+  assert.equal(worker.report(owner,'connect').awaitingBinding,1);
+  worker.bind(owner,reference,'pi_visit');
+  assert.throws(()=>deliver(app,second));
+  app.bind(owner,'sale','pi_shop');
+  assert.throws(()=>deliver(open(),second));
+  assert.equal(app.report(owner,'connect').paidMinor,1500);
+  assert.equal(worker.reconcileAppointment(owner,visit).servicePaidMinor,0);
+  second.data.object.latest_charge='ch_distinct';
+  assert.equal(deliver(app,second),'paid');
+  assert.equal(deliver(worker,second),'duplicate');
+  assert.equal(open().report(owner,'connect').paidMinor,3000);
+});
