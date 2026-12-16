@@ -1506,3 +1506,41 @@ test('Connect recovery requires a signed tenant-specific fixture and newer acces
   assert.equal(send('connect',lost),'duplicate');
   assert.equal(app.prepare(owner,snapshot).stripeAccount,'acct_A');
 });
+
+test('Disconnected Shop reconciles late refunds and separates blocked balances from pending refunds',t=>{
+  const {open,deliver}=diskFixture(t),app=open(true);
+  app.prepare(owner,snapshot);
+  app.bind(owner,'sale','pi_basket');
+  deliver(app,appointmentEvent('basket','sale',2499));
+  const statement=refunded=>({id:'evt_net_'+refunded,type:'fixture.shop_statement',
+    data:{object:{id:'txn_'+refunded,payment_intent:'pi_basket',currency:'gbp',
+      amount:2499,refunded,fee:50,net:2449-refunded,metadata:{reference:'sale'}}}});
+  deliver(app,statement(0));
+  const request=app.refund(owner,'sale','partial',500);
+  const worker=open();
+  deliver(worker,accessFixture('lost',1,false));
+  const balances=(available,blocked,pending,settled)=>{
+    const report=app.report(owner,'connect');
+    assert.equal(report.refundableMinor,available);
+    assert.equal(report.disconnectedRefundMinor,blocked);
+    assert.equal(report.pendingRefundMinor,pending);
+    assert.equal(report.shop.netSettlementMinor,settled);
+    assert.equal(report.netBeforeFeesMinor,available+blocked+pending);
+  };
+  balances(0,1999,500,null);
+  const refund={id:'evt_partial',type:'refund.updated',data:{object:{
+    id:'re_partial',currency:'gbp',status:'succeeded',payment_intent:'pi_basket',
+    amount:500,metadata:request.metadata}}};
+  assert.equal(deliver(open(),refund),'partially_refunded');
+  assert.equal(deliver(worker,refund),'duplicate');
+  balances(0,1999,0,null);
+  assert.equal(app.report(owner,'connect').exceptions[0].reason,'stale_statement');
+  deliver(worker,statement(500));
+  balances(0,1999,0,1949);
+  assert.deepEqual(app.report(owner,'connect').exceptions,[]);
+  assert.throws(()=>worker.refund(owner,'sale','rest',1999));
+  deliver(open(),accessFixture('restored',2,true));
+  balances(1999,0,0,1949);
+  assert.equal(app.report(owner,'billing').disconnectedRefundMinor,undefined);
+  assert.equal(worker.refund(owner,'sale','rest',1999).amount,1999);
+});

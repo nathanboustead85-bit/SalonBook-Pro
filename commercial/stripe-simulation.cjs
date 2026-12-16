@@ -600,8 +600,11 @@ function engine({businessId,owner,account,customer,billingSecret,connectSecret,c
     for(const group of [shop,appointments]){
       if(group.missingStatements)group.feeMinor=group.netSettlementMinor=null;
     }
+    // An access hold changes what can be requested, never settled money.
+    const disconnectedRefundMinor=state.access?.connected===false?refundableMinor:0;
+    refundableMinor-=disconnectedRefundMinor;
     return {history,paidMinor,refundedMinor,...(lane==='connect'?{
-      access:{...(state.access??{revision:0,connected:true})},shop,appointments,awaitingBinding,pendingRefundMinor,refundableMinor,exceptions}:{collections,retryEvidence}),netBeforeFeesMinor:paidMinor-refundedMinor};
+      access:{...(state.access??{revision:0,connected:true})},shop,appointments,awaitingBinding,pendingRefundMinor,refundableMinor,disconnectedRefundMinor,exceptions}:{collections,retryEvidence}),netBeforeFeesMinor:paidMinor-refundedMinor};
   }
   return {billing,prepare,prepareAppointment,reconcileAppointment,prepareShop,reconcileShop,bind,receive,refund,report};
 }
