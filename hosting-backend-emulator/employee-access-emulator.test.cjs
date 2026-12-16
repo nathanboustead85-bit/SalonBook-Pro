@@ -278,8 +278,23 @@ test('customer booking and employee calendar enforce independent identities and 
         await send(approve,409);
         assert.equal((await contacts.get()).size,0);
         const heldCount=(await calendar.get()).size;
+        const guest=await createIdentity('import-slot-guest');
+        const selection={slug,service:'initial-service',staff:'initial-staff',date};
+        const compareAvailability=async available=>{
+          const listing=await request('availability?'+new URLSearchParams(selection),guest.token,200);
+          assert.equal(listing.slots.includes(visit.start),available);
+          const quote=await request('synthetic-booking',guest.token,available?200:409,
+            {...selection,start:visit.start,key:'import-slot-check',checkout:'preview'});
+          if(available)assert.ok(quote.quote);
+          const advisory=await send(checkLater);
+          assert.equal(advisory.issues.length===0,available);
+          assert.equal((await calendar.get()).size,heldCount);
+          assert.equal((await calendar.doc('synthetic-import-slot-check').get()).exists,false);
+        };
+        await compareAvailability(false);
         for(const interval of [{start:'10:45',end:'10:15'},{start:'10:00',end:'10:00'}]){
           await clash.update(interval);
+          await compareAvailability(false);
           const blocked=await send(preview);
           assert.equal(blocked.issues[0].issue,'Appointment or break conflict');
           assert.equal(blocked.token,undefined);
@@ -289,8 +304,12 @@ test('customer booking and employee calendar enforce independent identities and 
           assert.equal((await calendar.get()).size,heldCount);
         }
         await clash.update({start:'09:30',end:'10:00'});
+        await compareAvailability(true);
+        await clash.update({start:'10:30',end:'11:00'});
+        await compareAvailability(true);
         assert.deepEqual((await send(checkLater)).issues,[]);
         await clash.update({start:'10:15',end:'10:45',status:'cancelled'});
+        await compareAvailability(true);
         // A partial receipt must neither confirm a save nor allow a second write.
         const changedDiary=await send(preview);
         const diarySession=ref.collection('practiceImports').doc(changedDiary.token);
