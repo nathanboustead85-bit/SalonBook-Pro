@@ -854,6 +854,9 @@ test('Shop checkout pauses for early payment evidence and stays closed after set
   const closed=()=>assert.throws(()=>worker.prepareShop(staff,order));
   closed();
   assert.equal(worker.reconcileShop(owner,order).review,'awaiting_binding');
+  const fulfilled=worker.reconcileShop(owner,{...order,status:'fulfilled'});
+  assert.equal(fulfilled.review,'awaiting_binding');
+  assert.equal(fulfilled.netSettlementMinor,null);
   worker.bind(owner,source,'pi_shop');
   closed();
   assert.equal(deliver(open(),event),'duplicate');
@@ -875,11 +878,14 @@ test('Appointment recovery distinguishes an unbound delivery from a confirmed fa
   const worker=open();
   const before=worker.reconcileAppointment(owner,visit);
   assert.equal(before.parts.deposit.status,'awaiting_binding');
+  assert.deepEqual(before.unreconciledParts,['deposit']);
+  assert.equal(before.appointmentNetSettlementMinor,null);
   assert.equal(before.reviewRequired,true);
   assert.equal(before.servicePaidMinor,0);
   for(const part of ['deposit','balance'])assert.throws(()=>worker.prepareAppointment(staff,visit,part));
   app.bind(owner,deposit.reference,'pi_deposit');
   assert.equal(worker.reconcileAppointment(owner,visit).reviewRequired,false);
+  assert.equal(worker.reconcileAppointment(owner,visit).appointmentNetSettlementMinor,0);
   assert.deepEqual(worker.prepareAppointment(staff,visit,'deposit'),deposit);
   assert.equal(deliver(worker,appointmentEvent('deposit',deposit.reference,1500)),'paid');
   assert.equal(app.reconcileAppointment(owner,visit).outstandingMinor,5000);
@@ -1691,4 +1697,30 @@ test('Already settled legacy duplicate charges block misleading totals and refun
   assert.equal(app.reconcileAppointment(owner,visit).reviewRequired,true);
   assert.equal(app.reconcileAppointment(owner,visit).parts.deposit.status,'intent_mismatch');
   assert.equal(worker.report(owner,'billing').history.length,1);
+});
+
+test('A settled deposit cannot stand in for a visit with an unmatched balance',t=>{
+  const {open,deliver}=diskFixture(t),app=open(true);
+  const read=()=>open().reconcileAppointment(owner,visit);
+  const {reference}=app.prepareAppointment(owner,visit,'deposit');
+  app.bind(owner,reference,'pi_deposit');
+  deliver(app,appointmentEvent('deposit',reference,1500));
+  deliver(app,{id:'posted',type:'fixture.appointment_statement',data:{object:{
+    id:'txn_dep',payment_intent:'pi_deposit',currency:'gbp',amount:1500,refunded:0,
+    fee:40,net:1460,metadata:{reference}}}});
+  assert.equal(read().appointmentNetSettlementMinor,1460);
+  const balance=app.prepareAppointment(owner,visit,'balance');
+  assert.equal(deliver(app,appointmentEvent('unexpected',balance.reference,5000)),'queued');
+  const checkHeld=()=>{
+    const report=read();
+    assert.deepEqual(report.unreconciledParts,['balance']);
+    assert.equal(report.appointmentFeeMinor,null);
+    assert.equal(report.appointmentNetSettlementMinor,null);
+    assert.equal(report.servicePaidMinor,1500);
+    assert.equal(report.reviewRequired,true);
+  };
+  checkHeld();
+  app.bind(owner,balance.reference,'pi_balance');
+  assert.equal(read().parts.balance.status,'intent_mismatch');
+  checkHeld();
 });

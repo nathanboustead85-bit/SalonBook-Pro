@@ -214,8 +214,11 @@ function engine({businessId,owner,account,customer,billingSecret,connectSecret,c
     const result=appointmentState(visit);
     const references=new Map(Object.entries(result.parts).map(([kind,p])=>[p.reference,kind]));
     // Missing or stale signed statements must never contribute a partial settlement.
-    const posted=Object.entries(result.parts).filter(([,p])=>p.paidMinor>0)
-      .map(([kind,p])=>[kind,p.status==='intent_mismatch'?null:settlement(jobs.get('connect:'+p.reference))]);
+    const posted=[];
+    for(const [kind,part] of Object.entries(result.parts)){
+      if(['intent_mismatch','awaiting_binding'].includes(part.status))posted.push([kind,null]);
+      else if(part.paidMinor>0)posted.push([kind,settlement(jobs.get('connect:'+part.reference))]);
+    }
     result.unreconciledParts=posted.filter(([,statement])=>!statement).map(([kind])=>kind);
     const total=field=>result.unreconciledParts.length?null:
       posted.reduce((sum,[,statement])=>sum+statement[field],0);
@@ -317,8 +320,8 @@ function engine({businessId,owner,account,customer,billingSecret,connectSecret,c
       intentMismatch(source)?'intent_mismatch':
       job?.pendingRefund?'refund_pending':
       order.status==='cancelled'&&paid>refunded?'cancelled_with_funds':
-      order.status==='fulfilled'&&!paid?'fulfilled_without_payment':
-      job?.inbox?.length?'awaiting_binding':job?.status??'unmatched';
+      job?.inbox?.length?'awaiting_binding':
+      order.status==='fulfilled'&&!paid?'fulfilled_without_payment':job?.status??'unmatched';
     const posted=['amount_mismatch','intent_mismatch'].includes(review)?null:settlement(job);
     const attempts=new Map(),refundHistory=[];
     for(const entry of audit){
