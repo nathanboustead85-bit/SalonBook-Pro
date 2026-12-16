@@ -3819,3 +3819,39 @@ test('A refund must match the checkout method and ordered basket even when total
     await assert.rejects(read(patch),ReturnEvidenceError);
   }
 });
+
+test('A late failure for a different operation cannot authorise another Shop refund',async()=>{
+  const {processQueuedRefund,retryShopRefund}=require('./shop-reconciliation.cjs');
+  const {startTrial}=require('../commercial/subscription-lifecycle.cjs');
+  const hash=s=>require('node:crypto').createHash('sha256').update(s).digest('hex');
+  const uid='retry-owner',slug='test-'+hash(uid).slice(0,32),id='a'.repeat(64);
+  const source=hash(slug+':order:'+id),at=Date.now()-1000;
+  const key=hash(JSON.stringify(['refund',hash(JSON.stringify([slug,'connect',source])),'shop-return-2']));
+  const item={status:'approved',kind:'refund',requestedAt:at,reviewedAt:at,queuedAt:at,
+    refundStatus:'failed',refundAt:at,retryRequestedAt:at};
+  const data={
+    [slug]:{syntheticOwner:uid,business:{slug,acceptingBookings:false}},
+    subscription:startTrial(null,slug,at),
+    [id]:{customer:'buyer',total:500,lines:[{id:'care',quantity:1,price:500}],status:'fulfilled',returnCase:item},
+    request:{actor:'buyer',at,kind:'refund',status:'requested'},
+    decision:{actor:uid,at,kind:'refund',status:'approved'},
+    queueRefund:{actor:uid,at,action:'queueRefund',amount:500},
+    refundResult:{actor:uid,at,amount:500,requestKey:key,refundStatus:'failed'},
+    'requestRetry-1':{actor:uid,at,amount:500}
+  };
+  const ref=id=>({id,collection:ref,doc:ref});
+  const get=r=>({ref:r,exists:!!data[r.id],data:()=>data[r.id]});
+  let writes=0;
+  const tx={get,getAll:(...refs)=>refs.map(get),create:()=>writes++,update:()=>writes++};
+  const db={collection:ref,runTransaction:callback=>callback(tx)};
+  const auth={verifyIdToken:()=>({uid,firebase:{sign_in_provider:'password'}})};
+  const simulation={
+    reconcileShop:()=>({source,review:'paid',paidMinor:500,refundedMinor:0}),
+    report:()=>({history:[{id:source,requestKey:key,at,status:'refund_failed',amountMinor:500}]}),
+    refund:()=>assert.fail('Unexpected refund')
+  };
+  const args=[db,auth,simulation,'fixture',slug,id];
+  await assert.rejects(retryShopRefund(...args,1),/Refund outcome/);
+  await assert.rejects(processQueuedRefund(...args),/Refund outcome/);
+  assert.equal(writes,0);
+});

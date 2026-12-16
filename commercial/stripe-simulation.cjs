@@ -4,6 +4,11 @@ const {createHash,createHmac,timingSafeEqual}=require('node:crypto');
 const {sandboxCheckout}=require('./payment-foundation.cjs');
 const {startTrial,cancel}=require('./subscription-lifecycle.cjs');
 const hash=value=>createHash('sha256').update(value).digest('hex');
+const paymentKey=(businessId,lane,id)=>hash(JSON.stringify([businessId,lane,id]));
+const operationKey=(key,operation)=>hash(JSON.stringify(['refund',key,operation]));
+function connectRefundKey(businessId,id,operation){
+  return operationKey(paymentKey(businessId,'connect',id),operation);
+}
 function check(ok){if(!ok)throw Error('Rejected simulation');}
 const valid=id=>typeof id==='string'&&/^[A-Za-z0-9_-]{1,128}$/.test(id);
 
@@ -159,7 +164,7 @@ function engine({businessId,owner,account,customer,billingSecret,connectSecret,c
       return old.request;
     }
     const request=Object.freeze({simulation:true,currency:'gbp',amountMinor,
-      idempotencyKey:hash(JSON.stringify([businessId,lane,id])),
+      idempotencyKey:paymentKey(businessId,lane,id),
       ...(lane==='billing'?{customer}:{stripeAccount:account,mode:'payment',endpoint:'/v1/checkout/sessions'})});
     jobs.set(key,{kind,amountMinor,request,status:'pending',
       ...(bound?{subscription:snapshot.subscription}:{})});
@@ -529,7 +534,7 @@ function engine({businessId,owner,account,customer,billingSecret,connectSecret,c
     check(['paid','partially_refunded'].includes(job.status)&&!job.pendingRefund);
     check(amountMinor<=job.amountMinor-(job.refunded??0));
     const idempotencyKey=full?hash('refund:'+job.request.idempotencyKey):
-      hash(JSON.stringify(['refund',job.request.idempotencyKey,operation]));
+      operationKey(job.request.idempotencyKey,operation);
     const request=Object.freeze({simulation:true,stripeAccount:account,payment_intent:job.intent,amount:amountMinor,
       metadata:Object.freeze(full?{reference:id}:{reference:id,operation}),idempotencyKey});
     requests.set(operation,request);
@@ -715,4 +720,4 @@ function persistentSimulation(options,file,storageKey,{create=false}={}){
   }
   return api;
 }
-module.exports={simulation,persistentSimulation,verifyTestEvent:verify,checkPremiumInvoice};
+module.exports={connectRefundKey,simulation,persistentSimulation,verifyTestEvent:verify,checkPremiumInvoice};

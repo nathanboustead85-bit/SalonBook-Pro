@@ -26,6 +26,10 @@ function resultId(attempt){
   return attempt===1?'refundResult':'refundResult-'+attempt;
 }
 
+const {connectRefundKey}=require('../commercial/stripe-simulation.cjs');
+const refundOperation=attempt=>attempt===1?'shop-return':'shop-return-'+attempt;
+const attemptKey=(actor,source,attempt)=>connectRefundKey(actor.businessId,source,refundOperation(attempt));
+
 const {approvedAmount,timestamp}=require('./return-evidence.cjs');
 
 // The owner must identify the failed attempt. A stale command cannot advance a later failure.
@@ -72,7 +76,7 @@ async function retryEvidence(tx,doc,actor,simulation,source,attempt,amount){
   if(retry?.actor!==actor.uid||retry.amount!==amount||!timestamp(retry.at)||
      !timestamp(prior?.at)||prior.at<item.queuedAt||retry.at<prior.at||
      (item.refundAt!=null&&item.refundAt<retry.at)||
-     prior?.actor!==actor.uid||prior.amount!==amount||!prior.requestKey||prior.refundStatus!==retry.previous||
+     prior?.actor!==actor.uid||prior.amount!==amount||prior.requestKey!==attemptKey(actor,source,attempt-1)||prior.refundStatus!==retry.previous||
      !['failed','cancelled'].includes(retry.previous)||
      !simulation.report(actor,'connect').history.some(e=>e.id===source&&e.requestKey===prior.requestKey&&
        e.status===(retry.previous==='failed'?'refund_failed':'refund_canceled')&&e.at===prior.at&&e.amountMinor===amount))
@@ -87,7 +91,7 @@ async function refundOutcome(tx,doc,actor,simulation,source,attempt,amount,key,e
   const recorded=Object.hasOwn(item,'refundStatus')||Object.hasOwn(item,'refundAt');
   if(!recorded&&!saved&&!key)return null;
   const requestKey=key??saved?.requestKey;
-  if(!requestKey||!!saved!==recorded)throw Error('Refund outcome incomplete');
+  if(requestKey!==attemptKey(actor,source,attempt)||!!saved!==recorded)throw Error('Refund outcome incomplete');
   const events=simulation.report(actor,'connect').history.filter(e=>e.id===source&&e.requestKey===requestKey&&
     ['partially_refunded','refunded','refund_failed','refund_canceled'].includes(e.status));
   if(!events.length&&!recorded)return null;
@@ -118,8 +122,8 @@ async function processQueuedRefund(db,auth,simulation,token,slug,id){
     await retryShopRefund(db,auth,simulation,token,slug,id,attempt);
     return processQueuedRefund(db,auth,simulation,token,slug,id);
   }
-  const request=simulation.refund(actor,source,attempt===1?'shop-return':'shop-return-'+attempt,amount);
-  if(!request.idempotencyKey||request.amount!==amount)throw Error('Refund outcome inconsistent');
+  const request=simulation.refund(actor,source,refundOperation(attempt),amount);
+  if(request.idempotencyKey!==attemptKey(actor,source,attempt)||request.amount!==amount)throw Error('Refund outcome inconsistent');
   await withOwner(db,auth,token,slug,'practiceOrders',id,async(tx,business,doc,who)=>{
     // Commit the settlement, return outcome and audit together, including on recovery.
     const order=doc.data(),item=order.returnCase;
