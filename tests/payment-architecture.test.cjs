@@ -1544,3 +1544,38 @@ test('Disconnected Shop reconciles late refunds and separates blocked balances f
   assert.equal(app.report(owner,'billing').disconnectedRefundMinor,undefined);
   assert.equal(worker.refund(owner,'sale','rest',1999).amount,1999);
 });
+
+test('Latest unsuccessful refunds remain visible across disconnect and reconnection without reducing settlement',t=>{
+  const {open,deliver}=diskFixture(t),app=open(true);
+  app.prepare(owner,snapshot);
+  app.bind(owner,'sale','pi_basket');
+  deliver(app,appointmentEvent('basket','sale',2499));
+  deliver(app,{id:'posted',type:'fixture.shop_statement',data:{object:{
+    id:'txn_sale',payment_intent:'pi_basket',currency:'gbp',amount:2499,refunded:0,
+    fee:50,net:2449,metadata:{reference:'sale'}}}});
+  const send=(req,status)=>deliver(open(),{id:'evt_'+status,type:'refund.updated',data:{object:{
+    id:'re_'+status,currency:'gbp',status,payment_intent:'pi_basket',amount:req.amount,metadata:req.metadata}}});
+  const read=()=>app.report(owner,'connect');
+  const first=app.refund(owner,'sale','first',500);
+  deliver(app,accessFixture('evt_off',1,false));
+  assert.equal(send(first,'failed'),'refund_failed');
+  assert.equal(send(first,'failed'),'duplicate');
+  assert.deepEqual(read().exceptions,[{reference:'sale',kind:'shop',reason:'refund_failed'}]);
+  assert.equal(read().shop.netSettlementMinor,2449);
+  assert.equal(read().disconnectedRefundMinor,2499);
+  deliver(open(),accessFixture('evt_on',2,true));
+  assert.equal(read().exceptions[0].reason,'refund_failed');
+  assert.deepEqual(app.refund(owner,'sale','first',500),first);
+  assert.equal(read().exceptions[0].reason,'refund_failed');
+  const second=app.refund(owner,'sale','second',500);
+  assert.equal(read().exceptions[0].reason,'refund_pending');
+  assert.equal(send(second,'canceled'),'refund_canceled');
+  assert.equal(read().exceptions[0].reason,'refund_canceled');
+  assert.equal(read().refundableMinor,2499);
+  assert.equal(read().shop.netSettlementMinor,2449);
+  const third=app.refund(owner,'sale','third',500);
+  assert.equal(send(third,'succeeded'),'partially_refunded');
+  assert.equal(read().exceptions[0].reason,'stale_statement');
+  assert.equal(read().refundedMinor,500);
+  assert.equal(read().history.filter(e=>e.status==='refund_failed').length,1);
+});

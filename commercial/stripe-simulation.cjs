@@ -521,7 +521,14 @@ function engine({businessId,owner,account,customer,billingSecret,connectSecret,c
     // Derive recovery from the existing journal so reopened ledgers need no migration.
     // A recovered invoice is already part of paid revenue.
     const exceptions=[];
-    const disputed=new Set(history.filter(e=>e.status==='intent_mismatch').map(e=>e.id));
+    const disputed=new Set(),refundIssues=new Map();
+    if(lane==='connect')for(const {id,status} of history){
+      if(status==='intent_mismatch')disputed.add(id);
+      // Only a new attempt supersedes a failed or cancelled refund.
+      // Reconnection, a statement or a replay leaves the issue visible.
+      if(status==='refund_failed'||status==='refund_canceled')refundIssues.set(id,status);
+      if(status==='refund_requested'||status==='partially_refunded'||status==='refunded')refundIssues.delete(id);
+    }
     // Delivery order is unreliable. Only show a reported retry time when
     // the highest numbered attempt agrees across all its deliveries.
     const failures=new Map(),retryEvidence=[];
@@ -571,7 +578,7 @@ function engine({businessId,owner,account,customer,billingSecret,connectSecret,c
         job.inbox?.length?'awaiting_binding':
         job.pendingRefund?'refund_pending':
         paid&&(job.kind==='shop'||job.visit)&&!settlement(job)?
-          (job.settlement?'stale_statement':'missing_statement'):null;
+          (job.settlement?'stale_statement':'missing_statement'):refundIssues.get(reference);
       if(reason)exceptions.push({reference,kind:job.kind,reason});
       if(paid&&(job.kind==='shop'||job.visit)){
         const group=job.visit?appointments:shop;
