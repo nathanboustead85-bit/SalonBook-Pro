@@ -220,6 +220,46 @@ class EmployeeReadPreviewTest {
         }
     }
 
+    @Test fun interruptedCalendarRefreshClearsOldVisitUntilCancellationArrives() {
+        val slug = "test-"+"a".repeat(32)
+        val http = SharedBookingHttp()
+        var shown: JSONObject? = null
+        var reads = 0
+        val rendered = mutableListOf<String>()
+        val reader = OnboardedCalendarReader(slug,{"owner"},{true}) {
+            assertNull(shown)
+            val attempt = reads++
+            val visit = appointment("synthetic-first").put("service","Café")
+            if (attempt > 0) visit.put("revision",1).put("status","cancelled")
+            val bytes = JSONObject().put("slug",slug).put("synthetic",true).put("acceptingBookings",false)
+                .put("appointments",org.json.JSONArray().put(visit)).toString().toByteArray(Charsets.UTF_8)
+            val stream = when (attempt) {
+                1 -> bytes.copyOf(bytes.size/2).inputStream()
+                2 -> throw java.net.SocketTimeoutException()
+                else -> bytes.inputStream()
+            }
+            val length = if (attempt==3) bytes.size+1 else bytes.size
+            singleReply(http.readReceipt(stream,length.toString()))
+        }
+        fun refresh() = reader.refresh({shown=null}) {
+            val visit = it.getJSONArray("appointments").getJSONObject(0)
+            rendered.add(visit.getString("status"))
+            shown = visit
+        }
+        refresh()
+        assertEquals("confirmed",shown?.getString("status"))
+        repeat(3) {
+            refresh()
+            assertNull(shown)
+            assertEquals(listOf("confirmed"),rendered)
+        }
+        refresh()
+        assertEquals(5,reads)
+        assertEquals(listOf("confirmed","cancelled"),rendered)
+        assertEquals(1,shown?.getInt("revision"))
+        assertEquals("Café",shown?.getString("service"))
+    }
+
     @Test fun onboardedCalendarRejectsPartialAndPrivateRowsBeforeRendering() {
         val slug = "test-"+"a".repeat(32)
         var payload = JSONObject()
