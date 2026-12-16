@@ -3872,3 +3872,69 @@ test('A late failure for a different operation cannot authorise another Shop ref
   await assert.rejects(processQueuedRefund(...args),/Refund outcome/);
   assert.equal(writes,0);
 });
+
+test('Shop catalogue limits and maximum baskets survive 1000 isolated customer checkouts and replays',async t=>{
+  assert.equal(process.env.GCLOUD_PROJECT,'demo-boustio-backend');
+  assert.equal(process.env.FIRESTORE_EMULATOR_HOST,'127.0.0.1:8080');
+  const previous=process.env.FUNCTIONS_EMULATOR;
+  process.env.FUNCTIONS_EMULATOR='true';
+  t.after(()=>{if(previous===undefined)delete process.env.FUNCTIONS_EMULATOR;else process.env.FUNCTIONS_EMULATOR=previous;});
+  const {access}=require('./subscriber-shop.cjs');
+  const {startTrial}=require('../commercial/subscription-lifecycle.cjs');
+  const {createHash,randomUUID}=require('node:crypto');
+  const actor=uid=>({uid,firebase:{sign_in_provider:'password'}});
+  // Exercise the actual handler sequentially against private in-memory snapshots.
+  // This checks arithmetic and idempotency, not concurrent Firestore throughput.
+  const orders=new Set();
+  for(let n=0;n<20;n++){
+    const owner=actor('capacity-owner-'+n);
+    const slug='test-'+createHash('sha256').update(owner.uid).digest('hex').slice(0,32);
+    const products=Array.from({length:200},(_,i)=>({id:'sku-'+i,name:'Item '+i,description:'',
+      price:99999999,visible:true,stock:i<180?9999:4950}));
+    const shop={owner:owner.uid,business:slug,synthetic:true,revision:0,listed:true,products};
+    const rows=new Map([[slug,{syntheticOwner:owner.uid,business:{slug,published:true,acceptingBookings:false}}],
+      ['subscription',startTrial(null,slug,Date.now()-1000)],['shop',shop]]);
+    const ref=id=>({id,collection:ref,doc:ref,where:()=>({pending:true})});
+    const snapshot=id=>({id,data:()=>structuredClone(rows.get(id))});
+    const get=r=>r.pending?{docs:[...rows].filter(([,o])=>o.status==='pending').map(([id])=>snapshot(id))}:snapshot(r.id);
+    let writes=0;
+    const db={collection:ref,runTransaction:fn=>fn({get,getAll:(...refs)=>refs.map(get),
+      create:(r,value)=>{assert.ok(!rows.has(r.id));rows.set(r.id,value);writes++;},
+      update:(r,value)=>{Object.assign(rows.get(r.id),value);writes++;}
+    })};
+    const items=products.slice(-20).map(({id,price})=>({id,price,quantity:99}));
+    const basket={slug,action:'checkout',key:randomUUID(),items};
+    if(n===0){
+      for(const invalid of [[...products.slice(0,-1),products[180]],[...products,{...products[0],id:'extra'}]]){
+        shop.products=invalid;
+        assert.equal((await access(db,{slug,action:'public'})).status,404);
+        assert.equal((await access(db,{slug,action:'inventory'},owner)).status,403);
+        assert.equal((await access(db,basket,actor('invalid'))).status,403);
+        assert.equal(writes,0);
+      }
+      shop.products=products;
+    }
+    for(let i=0;i<50;i++){
+      const buyer=actor('capacity-buyer-'+n+'-'+i);
+      const result=await access(db,basket,buyer);
+      assert.equal(result.status,200);
+      assert.equal(result.body.total,20*99*99999999);
+      orders.add(result.body.id);
+      assert.deepEqual(await access(db,basket,buyer),result);
+      assert.equal(writes,(i+1)*3);
+      assert.equal(rows.get(String(i+1)).changes.length,20);
+    }
+    assert.equal((await access(db,basket,actor('sold-out'))).status,409);
+    const inventory=await access(db,{slug,action:'inventory'},owner);
+    assert.equal(inventory.status,200);
+    assert.equal(inventory.body.revision,50);
+    assert.equal(inventory.body.products.length,200);
+    assert.ok(inventory.body.products.slice(0,180).every(p=>p.stock===9999));
+    for(const p of inventory.body.products.slice(180)){
+      assert.equal(p.stock,0);
+      assert.equal(inventory.body.reserved[p.id],4950);
+    }
+    assert.equal(writes,150);
+  }
+  assert.equal(orders.size,1000);
+});

@@ -10,6 +10,7 @@ const validSlug=slug=>typeof slug==='string' && /^test-[a-f0-9]{32}$/.test(slug)
 const exact=(object,keys)=>object && typeof object==='object' && !Array.isArray(object) &&
   Object.keys(object).length===keys.length && keys.every(key=>Object.hasOwn(object,key));
 const clean=(v,max)=>typeof v==='string' && v.length<=max && !/[\u0000-\u001f]/.test(v);
+const productLimit=200;
 const units=n=>Number.isSafeInteger(n) && n>=0 && n<=9999;
 function refs(business){
   const privateData=business.collection('privatePreview');
@@ -251,7 +252,9 @@ async function access(db,body,actor){
        !entitlement(plan,slug,Date.now()).commercialAccess)return unavailable;
     if((Object.hasOwn(state,'headerStyle')&&!validHeader(state.headerStyle))||
        (Object.hasOwn(state,'collectionTitle')&&!label(state.collectionTitle,48))||
-       (Object.hasOwn(state,'welcome')&&!label(state.welcome,160))||!Array.isArray(state.products)||!state.products.every(product)||
+       (Object.hasOwn(state,'welcome')&&!label(state.welcome,160))||
+       !Array.isArray(state.products)||state.products.length>productLimit||!state.products.every(product)||
+       new Set(state.products.map(p=>p.id)).size!==state.products.length||
        !Number.isSafeInteger(state.revision)||typeof state.listed!=='boolean')return unavailable;
     const photos=state.photos??{};
     if(typeof photos!=='object'||Array.isArray(photos)||Object.keys(photos).length>8||
@@ -676,7 +679,7 @@ async function access(db,body,actor){
              (prior?.salePrice!==undefined&&body.product.price!==prior.price))return denied;
         }
         if(!units(body.product.stock+(reserved.get(body.product.id)||0)))return conflict;
-        if(i===-1 && state.products.length>=200)return {status:409};
+        if(i===-1 && state.products.length>=productLimit)return {status:409};
         if(Object.hasOwn(body,'photo')){
           const key='p_'+body.product.id;
           if(body.photo===null)delete photos[key];
