@@ -1425,7 +1425,26 @@ test('customer booking and employee calendar enforce independent identities and 
           const saved=await Promise.all([summaryRequest(buyer,200,choice),summaryRequest(buyer,200,choice)]);
           assert.ok(saved.every(s=>s.selected===500&&!s.eligible&&s.tips===0));
           await summaryRequest(buyer,409,{...choice,tipMinor:600});
-          await ref.collection('practiceTipChoices').doc(tipSource).delete();
+          const originalChoice=(await preference.get()).data();
+          for(const patch of [{tipMinor:null},{tipMinor:'500'},{tipMinor:-1},{tipMinor:100000000},
+              {version:'invalid'},{at:0},{at:Date.now()+86400000}]){
+            await preference.set({...originalChoice,...patch});
+            const before=await preference.get();
+            await summaryRequest(buyer,409);
+            await summaryRequest(buyer,409,choice);
+            assert.ok(before.updateTime.isEqual((await preference.get()).updateTime));
+          }
+          await preference.set(originalChoice);
+          const restored=await preference.get();
+          await summaryRequest(buyer,200,choice);
+          await tipReview.update({checkedAt:originalReview.checkedAt-1});
+          const refreshed=await summaryRequest(buyer,200);
+          assert.equal(refreshed.selected,500);
+          assert.equal(refreshed.eligible,false);
+          assert.notEqual(refreshed.version,choice.version);
+          await summaryRequest(buyer,409,{...choice,version:refreshed.version});
+          assert.ok(restored.updateTime.isEqual((await preference.get()).updateTime));
+          await preference.delete();
           await tipReview.delete();
         }
         {

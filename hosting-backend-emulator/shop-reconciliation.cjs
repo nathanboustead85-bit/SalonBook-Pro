@@ -284,9 +284,10 @@ module.exports.customerSummary=async function customerSummary(db,actor,body){
      actor?.firebase?.sign_in_provider!=='password'||actor.previewBusiness||!actor.uid)return {status:403};
   const {slug,id,tipMinor,version}=body??{};
   const save=tipMinor!==undefined;
+  const validTip=value=>Number.isSafeInteger(value)&&value>0&&value<=99999999;
+  const validVersion=value=>typeof value==='string'&&/^[a-f0-9]{64}$/.test(value);
   if(typeof slug!=='string'||!/^test-[a-f0-9]{32}$/.test(slug)||typeof id!=='string'||!/^[a-zA-Z0-9_-]{1,128}$/.test(id)||
-    Object.keys(body).length!==(save?4:2)||save&&(!Number.isSafeInteger(tipMinor)||tipMinor<=0||tipMinor>99999999||
-    typeof version!=='string'||!/^[a-f0-9]{64}$/.test(version)))return {status:400};
+    Object.keys(body).length!==(save?4:2)||save&&(!validTip(tipMinor)||!validVersion(version)))return {status:400};
   const hash=v=>createHash('sha256').update(v).digest('hex');
   const business=db.collection('previewBusinesses').doc(slug);
   const source=hash(slug+':appointment:'+id);
@@ -311,9 +312,12 @@ module.exports.customerSummary=async function customerSummary(db,actor,body){
     const transactions=(r.transactions??[]).map(({kind,amountMinor,at})=>({kind,amountMinor,at}));
     const stamp=hash(JSON.stringify([source,review.updateTime.seconds,review.updateTime.nanoseconds]));
     const old=choice.data();
-    if(old&&(old.uid!==actor.uid||!doc.createTime.isEqual(old.created)))return unavailable;
+    if(old&&(old.uid!==actor.uid||!doc.createTime.isEqual(old.created)||
+       !validTip(old.tipMinor)||!validVersion(old.version)||
+       !Number.isSafeInteger(old.at)||old.at<=0||old.at>Date.now()))return unavailable;
     if(save){
-      if(!eligible||version!==stamp||old&&old.tipMinor!==tipMinor)return unavailable;
+      // A previous selection is historical after a new review, never a fresh confirmation.
+      if(!eligible||version!==stamp||old&&(old.version!==version||old.tipMinor!==tipMinor))return unavailable;
       if(!old)tx.create(preference,{uid:actor.uid,created:doc.createTime,tipMinor,version,at:Date.now()});
     }
     return {status:200,body:{synthetic:true,slug,id,version:stamp,eligible:eligible&&!old&&!save,
