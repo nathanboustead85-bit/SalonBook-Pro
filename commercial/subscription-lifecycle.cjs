@@ -16,6 +16,11 @@ function statusAt(record,now){
   if(record.status==='trial'&&record.endsAt>trialEnd(start))return 'none';
   return record.status;
 }
-function cancel(record,now){const status=statusAt(record,now);if(!['trial','active'].includes(status))return record;return Object.freeze({...record,cancelAtEnd:true});}
+function cancel(record,now){
+  const status=statusAt(record,now);
+  // The continuity handler only persists a changed record.
+  if(!['trial','active'].includes(status)||record.cancelAtEnd===true)return record;
+  return Object.freeze({...record,cancelAtEnd:true});
+}
 function simulateRenewal(record,now,endsAt){timestamp(now);timestamp(endsAt);if(statusAt(record,now)!=='active'||record.cancelAtEnd||endsAt<=record.endsAt)throw new Error('Renewal not permitted');return Object.freeze({...record,endsAt});}
 module.exports={startTrial,statusAt,cancel,simulateRenewal};

@@ -1817,3 +1817,42 @@ test('Premium access starts at the recorded instant and ends at the 30-day trial
     assert.throws(()=>requireEntitlement({...trial,startedAt},'A',start));
   }
 });
+
+test('A lost cancellation response can be retried without rewriting a scheduled subscription',async()=>{
+  const {createContinuityHandler}=require('../commercial/subscription-continuity.cjs');
+  const {startTrial}=require('../commercial/subscription-lifecycle.cjs');
+  for(const status of ['trial','active']){
+    let now=1800000000000,writes=0;
+    let record={...startTrial(null,'A',now),status};
+    const end=record.endsAt;
+    const db={
+      collection:name=>({doc:id=>name+'/'+id}),
+      runTransaction:fn=>fn({
+        get:async path=>({exists:true,data:()=>path==='businesses/A'?{ownerUid:'owner'}:structuredClone(record)}),
+        set(path,value){
+          assert.equal(path,'commercialSubscriptions/A');
+          record=structuredClone(value);
+          writes++;
+        }
+      })
+    };
+    const request=(uid='owner',action='cancel')=>createContinuityHandler({
+      db,clock:()=>now,verifyIdToken:async (identity,revoked)=>{
+        assert.equal(revoked,true);
+        return {uid:identity,email_verified:true};
+      }
+    })({businessId:'A',action,authorization:'Bearer '+uid});
+    await assert.rejects(request('other'),/Forbidden/);
+    assert.equal(writes,0);
+    await request(); // Discard the first response and retry with a new handler.
+    assert.equal(writes,1);
+    now=end-1;
+    const expected={status,endsAt:end,cancelAtEnd:true,historyAccessPolicy:'retain',liveBillingEnabled:false};
+    assert.deepEqual(await request(),expected);
+    assert.deepEqual(await request('owner','status'),expected);
+    await assert.rejects(request('other'),/Forbidden/);
+    now=end;
+    assert.deepEqual(await request(),{...expected,status:'cancelled'});
+    assert.equal(writes,1);
+  }
+});
