@@ -1292,3 +1292,43 @@ test('Refund evidence must agree with the paid charge across binding and restart
   }
   assert.equal(app.report(owner,'connect').refundedMinor,1000);
 });
+
+test('Conflicting early charges for one intent require review after restart',t=>{
+  const {open,deliver}=diskFixture(t),app=open(true);
+  const {reference}=app.prepareAppointment(staff,visit,'deposit');
+  for(const charge of ['ch_one','ch_two']){
+    const event=appointmentEvent('deposit',reference,1500);
+    event.id='evt_'+charge;
+    event.data.object.latest_charge=charge;
+    assert.equal(deliver(open(),event),'queued');
+  }
+  open().bind(owner,reference,'pi_deposit');
+  const report=open().report(owner,'connect');
+  assert.equal(report.paidMinor,1500);
+  assert.equal(report.refundableMinor,0);
+  assert.equal(report.exceptions[0].reason,'intent_mismatch');
+  assert.throws(()=>open().refund(owner,reference));
+});
+
+test('A settlement must use the charge identified by early paid evidence',t=>{
+  const {open,deliver}=diskFixture(t),app=open(true);
+  const {reference}=app.prepareAppointment(staff,visit,'deposit');
+  for(const [i,charge] of [undefined,'ch_match','ch_match'].entries()){
+    const event=appointmentEvent('deposit',reference,1500);
+    event.id='evt_evidence_'+i;
+    if(charge)event.data.object.latest_charge=charge;
+    assert.equal(deliver(open(),event),'queued');
+  }
+  open().bind(owner,reference,'pi_deposit');
+  const post=charge=>deliver(open(),{id:'evt_statement',type:'fixture.appointment_statement',
+    data:{object:{id:'txn_deposit',payment_intent:'pi_deposit',currency:'gbp',
+      amount:1500,refunded:0,fee:40,net:1460,charge,metadata:{reference}}}});
+  for(const charge of ['ch_unrelated',null,{id:'ch_match'}]){
+    assert.throws(()=>post(charge));
+    assert.equal(app.report(owner,'connect').appointments.netSettlementMinor,null);
+  }
+  assert.equal(post('ch_match'),'matched');
+  assert.equal(post('ch_match'),'duplicate');
+  assert.equal(app.report(owner,'connect').appointments.netSettlementMinor,1460);
+  assert.deepEqual(app.report(owner,'connect').exceptions,[]);
+});

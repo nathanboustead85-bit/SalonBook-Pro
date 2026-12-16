@@ -303,9 +303,12 @@ function engine({businessId,owner,account,customer,billingSecret,connectSecret,c
     record('connect',id,'bound',intent);
     // Only the authorised binding can select which early notifications apply.
     for(const item of job.inbox??[]){
-      if(item.intent!==intent){
+      // Matching intent IDs cannot resolve contradictory successful charges.
+      if(item.intent!==intent||(item.paidCharge&&job.paidCharge&&item.paidCharge!==job.paidCharge)){
         record('connect',id,'intent_mismatch',item.eventId);
       }else if(job.status==='paid'||job.status===item.status){
+        // A later signed description can supply a previously omitted charge.
+        if(item.paidCharge)job.paidCharge=item.paidCharge;
         record('connect',id,'superseded',item.eventId);
       }else{
         if(item.paidCharge)job.paidCharge=item.paidCharge;
@@ -316,6 +319,10 @@ function engine({businessId,owner,account,customer,billingSecret,connectSecret,c
     delete job.inbox;
   }
   const chargeId=id=>valid(id)&&/^ch_.+/.test(id);
+  function checkPostedCharge(obj,job){
+    // Older fixtures omit the charge. Supplied IDs must match the paid attempt.
+    if(Object.hasOwn(obj,'charge'))check(chargeId(obj.charge)&&obj.charge===job.paidCharge);
+  }
   function checkLatestCharge(intent,paid){
     const charge=intent.latest_charge;
     if(charge==null)return;
@@ -350,6 +357,7 @@ function engine({businessId,owner,account,customer,billingSecret,connectSecret,c
         job.visit&&['deposit','appointment','tip'].includes(job.kind);
       check(eligible&&['paid','partially_refunded','refunded'].includes(job.status));
       check(!job.pendingRefund&&job.intent===obj.payment_intent&&obj.id.startsWith('txn_'));
+      checkPostedCharge(obj,job);
       check(obj.amount===job.amountMinor&&obj.refunded===(job.refunded??0));
       check(Number.isSafeInteger(obj.fee)&&obj.fee>=0&&obj.fee<=obj.amount);
       check(obj.net===obj.amount-obj.refunded-obj.fee&&!settlement(job));
@@ -366,9 +374,7 @@ function engine({businessId,owner,account,customer,billingSecret,connectSecret,c
       check(obj.transfer_reversal==null&&obj.source_transfer_reversal==null);
       const pending=job.pendingRefund;
       check(pending&&obj.payment_intent===job.intent&&obj.amount===pending.amount);
-      // Older fixtures omit the charge. A supplied ID must agree with the
-      // successful attempt, including after early delivery and recovery.
-      if(Object.hasOwn(obj,'charge'))check(chargeId(obj.charge)&&obj.charge===job.paidCharge);
+      checkPostedCharge(obj,job);
       check(obj.metadata.operation===pending.metadata.operation);
       check(obj.id.startsWith('re_')&&!refundIds.has(obj.id));
       check(['succeeded','failed','canceled'].includes(obj.status));
