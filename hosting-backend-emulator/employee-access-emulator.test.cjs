@@ -3308,3 +3308,27 @@ test('unusable input VAT stays unknown without losing expense and pre-VAT compar
   assert.equal(run({...expense,input:0}).summary.net,-1000);
   assert.equal(run({...expense,input:150}).summary.net,-850);
 });
+
+test('import recovery counts only first occurrences that can create a contact',async()=>{
+  const {matchesSource,restore}=require('./import-management.cjs');
+  const contact={email:'one@example.test'},visit={...contact,date:'2027-02-01'};
+  const other={...visit,email:'two@example.test'};
+  const source={rows:[contact,visit,other,{...other,date:'2027-02-02'}],skipExact:true};
+  const summary={slug:'test',customers:1,appointments:3,skipped:[2]};
+  assert.ok(matchesSource(summary,source));
+  assert.ok(matchesSource({...summary,customers:0},source));
+  assert.equal(matchesSource({...summary,customers:2},source),false);
+  assert.equal(matchesSource({customers:1,appointments:1},{rows:[visit,contact]}),false);
+  assert.ok(matchesSource({customers:1,appointments:1,skipped:[3]},
+    {rows:[visit,contact],skipExact:true}));
+  assert.ok(matchesSource({customers:1,appointments:1,skipped:[4]},
+    {rows:[contact,visit,contact],skipExact:true}));
+  const session='01234567-89ab-4def-abcd-123456789012',now=1800000000000;
+  const business={id:'test',collection:name=>({doc:id=>({name,id})})};
+  const row={uid:'sample',digest:'matched',summary:{...summary,customers:2},expiresAt:now+5000};
+  const check=()=>restore({get:async ref=>({data:()=>ref.name==='importRecovery'?
+    {session}:row})},business,'sample','matched',now,source);
+  assert.equal((await check()).status,409);
+  row.summary=summary;
+  assert.equal((await check()).body.token,session);
+});

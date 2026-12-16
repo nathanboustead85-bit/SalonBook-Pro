@@ -188,10 +188,22 @@ function matchesSource(summary,{rows,catalogue=false,skipExact=false}){
   if(Object.hasOwn(summary,'skipped')!==skipExact)return false;
   const skipped=summary.skipped??[];
   if(!Array.isArray(skipped)||skipped.some(n=>!Number.isSafeInteger(n)||!rows[n-2]||rows[n-2].date))return false;
-  const visits=rows.filter(r=>r.date).length;
-  const contacts=rows.length-visits-skipped.length;
-  return (summary.appointments??0)===visits&&summary.customers>=contacts&&
-    summary.customers<=Math.min(rows.length-skipped.length,new Set(rows.map(r=>r.email)).size);
+  // Only the first row for an email can create a customer. A skipped
+  // first row proves that contact already existed at preview time.
+  const ignored=new Set(skipped),seen=new Set();
+  let visits=0,required=0,possible=0;
+  for(const [i,row] of rows.entries()){
+    if(row.date)visits++;
+    const first=!seen.has(row.email);
+    seen.add(row.email);
+    if(ignored.has(i+2))continue;
+    if(first)possible++;
+    if(!row.date){
+      if(!first)return false;
+      required++;
+    }
+  }
+  return (summary.appointments??0)===visits&&summary.customers>=required&&summary.customers<=possible;
 }
 async function restore(tx,business,uid,signature,now,source){
   const pointer=(await tx.get(business.collection('importRecovery').doc(signature))).data();
