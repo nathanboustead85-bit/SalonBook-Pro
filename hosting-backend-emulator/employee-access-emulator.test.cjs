@@ -837,6 +837,8 @@ test('customer booking and employee calendar enforce independent identities and 
             {status:'fulfilled',resolvedAt:9000000000000000},
             {returnCase:{selected:[{...line,id:{internal:1}}]}}]){
             await saved.set({...original,...patch});
+            await shop(winner,409,checkOrder);
+            await shop(winner,409,basket);
             await shop(winner,409,{...history,cursor:null});
             await shop(winner,409,history);
             assert.deepEqual((await saved.get()).data(),{...original,...patch});
@@ -3461,6 +3463,14 @@ test('Shop retains checkout recovery at the final safe inventory revision',async
   const send=patch=>access(db,{...checkout,...patch},buyer);
   const saved=await send({});
   assert.equal(saved.status,200);
+  const original=rows.get(saved.body.id);
+  for(const patch of [{createdAt:0},{readyAt:original.createdAt},{resolvedAt:original.createdAt},
+    {returnCase:{status:'requested'}},{lines:[{...original.lines[0],name:''}]}]){
+    rows.set(saved.body.id,{...original,...patch});
+    assert.equal((await send({})).status,409);
+    assert.equal((await send({action:'checkOrder'})).status,409);
+  }
+  rows.set(saved.body.id,original);
   assert.equal(shop.revision,limit);
   assert.equal(rows.get(String(limit)).revision,limit);
   assert.deepEqual(await send({}),saved);

@@ -432,8 +432,7 @@ async function access(db,body,actor){
       if(prior){
         // Compare with the original basket, independent of later catalogue edits.
         if(prior.customer!==actor.uid||prior.signature!==signature||prior.method!==method||
-           !['pending','fulfilled','cancelled'].includes(prior.status)||
-           !Array.isArray(prior.lines)||prior.lines.length!==items.length||
+           !validReceipt(prior)||prior.lines.length!==items.length||
            !items.every(({id,quantity,price},i)=>{
              const line=prior.lines[i];
              return line?.id===id&&line.quantity===quantity&&line.price===price;
