@@ -1579,6 +1579,20 @@ test('customer booking and employee calendar enforce independent identities and 
         const joined=await shop(buyer,200,enrol);
         assert.equal(joined.balance,-1);
         assert.equal(joined.earned,4);
+        const membership=ref.collection('practiceEnrolments').doc(redeem.member);
+        const joinedRecord=await membership.get();
+        assert.deepEqual(await shop(buyer,200,enrol),joined);
+        assert.ok(joinedRecord.updateTime.isEqual((await membership.get()).updateTime));
+        const joinProof=membership.collection('audit').doc('1');
+        const originalJoin=(await joinProof.get()).data();
+        try{
+          await joinProof.update({active:false});
+          await shop(buyer,409,mineOnly);
+          await shop(buyer,409,enrol);
+          await joinProof.delete();
+          await shop(buyer,409,mineOnly);
+          assert.ok(joinedRecord.updateTime.isEqual((await membership.get()).updateTime));
+        }finally{await joinProof.set(originalJoin);}
         assert.equal(joined.history,undefined);
         assert.equal((await shop(rival,200,enrol)).balance,0);
         assert.equal((await shop(buyer,200,{...mineOnly,slug:second})).active,false);
@@ -1613,8 +1627,14 @@ test('customer booking and employee calendar enforce independent identities and 
         const left=await shop(buyer,200,{action:'leaveRewards',revision:1});
         assert.equal(left.active,false);
         assert.equal(left.balance,undefined);
+        const leftRecord=await membership.get();
+        assert.deepEqual(await shop(buyer,200,{action:'leaveRewards',revision:1}),left);
+        assert.ok(leftRecord.updateTime.isEqual((await membership.get()).updateTime));
         await shop(buyer,409,enrol);
         assert.equal((await shop(buyer,200,{...enrol,revision:2})).balance,-1);
+        await shop(buyer,409,{action:'leaveRewards',revision:1});
+        await shop(buyer,409,enrol);
+        assert.equal((await membership.collection('audit').get()).size,3);
         for(const doc of extraVisits)await doc.delete();
         await pastVisit.update({status:'cancelled'});
         await payments(owner,409,{...mark,version:2});

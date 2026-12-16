@@ -102,11 +102,24 @@ module.exports={balances,loyalty};
 module.exports.customer=async function customer(tx,business,uid,body,summary){
   const member=memberKey(business.id,uid);
   const ref=business.collection('practiceEnrolments').doc(member);
-  const prior=(await tx.get(ref)).data()??{active:false,revision:0};
+  const stored=(await tx.get(ref)).data();
+  const [latest]=(await tx.get(ref.collection('audit').orderBy('revision','desc').limit(1))).docs;
+  if(stored===undefined){
+    if(latest)return {status:409};
+  }else if(!stored||typeof stored.active!=='boolean'||!Number.isSafeInteger(stored.revision)||
+      stored.revision<1||stored.active!==(stored.revision%2===1)||
+      !Number.isSafeInteger(stored.at)||stored.at<=0||stored.at>Date.now()||
+      latest?.id!==String(stored.revision)||!require('node:util').isDeepStrictEqual(latest.data(),stored)){
+    return {status:409};
+  }
+  const prior=stored??{active:false,revision:0};
   const edit=body.action!=='myRewards';
-  if(edit&&body.revision!==prior.revision)return {status:409};
   const active=edit?body.action==='joinRewards':prior.active;
+  // Only the most recent transition can acknowledge a lost response.
+  const replay=active===prior.active&&prior.revision>0&&body.revision===prior.revision-1;
+  if(edit&&body.revision!==prior.revision&&!replay)return {status:409};
   const revision=prior.revision+Number(active!==prior.active);
+  if(!Number.isSafeInteger(revision))return {status:409};
   const result={...summary,active,revision};
   if(active){
     const visits=await require('./manual-payments.cjs').customerVisits(tx,business,uid);
