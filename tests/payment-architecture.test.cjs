@@ -1856,3 +1856,43 @@ test('A lost cancellation response can be retried without rewriting a scheduled 
     assert.equal(writes,1);
   }
 });
+
+test('Trial activation retries return the effective status without extending the original period',async()=>{
+  const {createTrialHandler}=require('../commercial/subscription-endpoint.cjs');
+  const start=Date.UTC(2026,11,20),end=start+30*86400000;
+  let now=start,delay=0,record,creates=0;
+  const db={
+    collection:name=>({doc:id=>name+'/'+id}),
+    runTransaction:async fn=>{
+      const result=await fn({
+        get:async path=>path==='businesses/A'?{exists:true,data:()=>({ownerUid:'owner'})}:
+          {exists:!!record,data:()=>structuredClone(record)},
+        create(path,value){
+          assert.equal(path,'commercialSubscriptions/A');
+          assert.equal(record,undefined);
+          record=structuredClone(value);
+          creates++;
+        }
+      });
+      now+=delay;
+      return result;
+    }
+  };
+  const handle=createTrialHandler({db,clock:()=>now,verifyIdToken:async uid=>({uid,email_verified:true})});
+  const request=(uid='owner')=>handle({authorization:'Bearer '+uid,body:{businessId:'A'}});
+  const original=await request();
+  assert.deepEqual(original,{businessId:'A',status:'trial',startedAt:start,endsAt:end,cancelAtEnd:false});
+  now=end-1;
+  assert.deepEqual(await request(),original);
+  delay=1;
+  assert.deepEqual(await request(),{...original,status:'expired'});
+  assert.deepEqual(record,original);
+  for(const status of ['trial','active']){
+    record={...original,status,cancelAtEnd:true};
+    const before=structuredClone(record);
+    assert.deepEqual(await request(),{...original,cancelAtEnd:true,status:'cancelled'});
+    assert.deepEqual(record,before);
+  }
+  await assert.rejects(request('other'),/Forbidden/);
+  assert.equal(creates,1);
+});
