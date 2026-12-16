@@ -2699,14 +2699,15 @@ test('isolated history reads for 1000 synthetic shoppers across 20 businesses',a
   assert.equal(single.requests,100);
   assert.equal(single.missing,50);
   assert.ok(single.elapsedMs>0);
-  const paced=metrics.routes.pagedPaced;
-  assert.equal(paced.requests,1000);
-  assert.equal(paced.sessions,1000);
-  assert.equal(paced.clientPeak,100);
-  assert.equal(paced.waveCount,10);
-  assert.equal(paced.slowestFivePercent.count,50);
-  assert.ok(paced.elapsedMs>0&&paced.p50Ms>=0&&paced.p50Ms<=paced.p95Ms&&
-    paced.p95Ms<=paced.p99Ms&&paced.p99Ms<=paced.maxMs&&Number.isFinite(paced.maxMs));
+  for(const paced of [metrics.routes.pagedPaced,metrics.routes.pacedRepeat]){
+    assert.equal(paced.requests,1000);
+    assert.equal(paced.sessions,1000);
+    assert.equal(paced.clientPeak,100);
+    assert.equal(paced.waveCount,10);
+    assert.equal(paced.slowestFivePercent.count,50);
+    assert.ok(paced.elapsedMs>0&&paced.p50Ms>=0&&paced.p50Ms<=paced.p95Ms&&
+      paced.p95Ms<=paced.p99Ms&&paced.p99Ms<=paced.maxMs&&Number.isFinite(paced.maxMs));
+  }
   const surge=metrics.routes.surge;
   assert.equal(surge.sessions,100);
   assert.equal(surge.requests,100);
@@ -2716,7 +2717,7 @@ test('isolated history reads for 1000 synthetic shoppers across 20 businesses',a
     surge.p95Ms<=surge.p99Ms&&surge.p99Ms<=surge.maxMs&&Number.isFinite(surge.maxMs));
   assert.notStrictEqual(metrics.routes.ramp,metrics.routes.functionsRamp);
   for(const [path,sizes] of [['ramp',[200,500,1000]],['functionsRamp',[200,500,1000]],
-    ['functionsRepeat',[1000]],['hostingRepeat',[1000]],['pagedHosting',[1000]]]){
+    ['functionsRepeat',[1000]],['hostingRepeat',[1000]],['pagedHosting',[1000]],['burstRepeat',[1000]]]){
     const ramp=metrics.routes[path];
     assert.equal(ramp.requests,sizes.reduce((total,n)=>total+n,0));
     assert.deepEqual(ramp.steps.map(s=>s.sessions),sizes);
