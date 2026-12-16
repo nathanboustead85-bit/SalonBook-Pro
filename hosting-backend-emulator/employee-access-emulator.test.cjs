@@ -2717,7 +2717,8 @@ test('isolated history reads for 1000 synthetic shoppers across 20 businesses',a
     surge.p95Ms<=surge.p99Ms&&surge.p99Ms<=surge.maxMs&&Number.isFinite(surge.maxMs));
   assert.notStrictEqual(metrics.routes.ramp,metrics.routes.functionsRamp);
   for(const [path,sizes] of [['ramp',[200,500,1000]],['functionsRamp',[200,500,1000]],
-    ['functionsRepeat',[1000]],['hostingRepeat',[1000]],['pagedHosting',[1000]],['burstRepeat',[1000]]]){
+    ['functionsRepeat',[1000]],['hostingRepeat',[1000]],['pagedHosting',[1000]],['burstRepeat',[1000]],
+    ['pagedFunctions',[1000]],['pagedFunctionsRepeat',[1000]]]){
     const ramp=metrics.routes[path];
     assert.equal(ramp.requests,sizes.reduce((total,n)=>total+n,0));
     assert.deepEqual(ramp.steps.map(s=>s.sessions),sizes);

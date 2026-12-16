@@ -482,6 +482,9 @@ async function measureRoutes(auth,shoppers,pagedReader){
   const functionsRamp=await timedRoute(true);
   const functionsRepeat=await timedRoute(true,true);
   const hostingRepeat=await timedRoute(false,true);
+  // Bracket Hosting with direct Functions reads of the same page. Keep the
+  // authenticated users, timing headers and strict response checks identical.
+  const pagedFunctions=await timedRoute(true,true,true);
   const pagedHosting=await timedRoute(false,true,true);
   // Same first page, shoppers and Hosting route as the burst. Bound only
   // client concurrency and measure the time to finish all ten waves.
@@ -505,6 +508,7 @@ async function measureRoutes(auth,shoppers,pagedReader){
   // never make elapsed time on a shared CI runner a pass/fail threshold.
   const pacedRepeat=await pacedPages();
   const burstRepeat=await timedRoute(false,true,true);
+  const pagedFunctionsRepeat=await timedRoute(true,true,true);
   // Reuse one late session per shop without another sign-in. Check its own
   // receipt, then verify that switching storefronts reveals no order history.
   const tail=all.slice(-stores),postStart=performance.now(),priorRequests=requests;
@@ -547,7 +551,7 @@ async function measureRoutes(auth,shoppers,pagedReader){
   const priorPages=requests;
   const resumedPages=await resumePages(shopRequest,reader,sessions[0],sessions[1].slug,pagedReader.ids);
   resumedPages.requests=requests-priorPages;
-  return {resumedPages,sessions:sessions.length,elapsedMs,crossShopChecks:sessions.length,mixed,recovery,authenticated,surge,sustained,ramp,functionsRamp,functionsRepeat,hostingRepeat,pagedHosting,pagedPaced,pacedRepeat,burstRepeat,afterLoad,singleShop};
+  return {resumedPages,sessions:sessions.length,elapsedMs,crossShopChecks:sessions.length,mixed,recovery,authenticated,surge,sustained,ramp,functionsRamp,functionsRepeat,hostingRepeat,pagedHosting,pagedPaced,pacedRepeat,burstRepeat,pagedFunctions,pagedFunctionsRepeat,afterLoad,singleShop};
 }
 // Replay existing synthetic orders only. A retry must never reserve stock or write another order.
 async function recoveryTraffic(db,shoppers,shops){
