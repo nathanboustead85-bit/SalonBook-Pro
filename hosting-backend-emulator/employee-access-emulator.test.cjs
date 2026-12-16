@@ -1533,6 +1533,26 @@ test('customer booking and employee calendar enforce independent identities and 
           await payments(owner,400,{...planUpdate,reward:val});
           await payments(owner,400,{...planUpdate,vipAt:val});
         }
+        {
+          const audit=ref.collection('practiceAttendance').doc(visitsForRewards[0].key).collection('audit');
+          const proof=audit.doc('1');
+          const original=(await proof.get()).data();
+          const checkConflict=async()=>{
+            await payments(owner,409,loyalty);
+            await payments(owner,409,redeem);
+            await payments(owner,409,planUpdate);
+            await shop(buyer,409,{action:'joinRewards',revision:0});
+            assert.equal((await shop(buyer,200,{action:'myRewards'})).active,false);
+            assert.equal((await ref.collection('practiceRewards').doc(redeem.key).get()).exists,false);
+          };
+          try{
+            await proof.delete();
+            await checkConflict();
+            await proof.set({...original,outcome:'missed'});
+            await checkConflict();
+          }finally{await proof.set(original);}
+          assert.equal((await payments(owner,200,loyalty)).members[0].balance,5);
+        }
         const changedPlan=await payments(owner,200,planUpdate);
         assert.equal(changedPlan.members[0].vip,true);
         assert.equal(changedPlan.revision,1);

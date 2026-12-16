@@ -21,7 +21,22 @@ function balances(slug,visits,events,vipAt=10){
   return [...members.values()].map(m=>({...m,balance:m.earned-m.redeemed,vip:m.earned>=vipAt}))
     .sort((a,b)=>b.earned-a.earned||a.id.localeCompare(b.id));
 }
+// Never display a partial balance or spend points when an attended visit
+// disagrees with its latest audit record. Limit concurrent reads per shop.
+async function verifiedVisits(tx,business,visits){
+  const {verifiedAttendance}=require('./manual-payments.cjs');
+  const register=business.collection('practiceAttendance');
+  const keys=[...new Set(visits.filter(v=>v.key&&v.outcome==='attended'&&
+    v.synthetic===true&&v.status==='confirmed'&&typeof v.owner==='string'&&v.owner.trim()).map(v=>v.key))];
+  for(let offset=0;offset<keys.length;offset+=16){
+    const batch=keys.slice(offset,offset+16);
+    const checks=await Promise.all(batch.map(key=>verifiedAttendance(tx,register.doc(key))));
+    if(!checks.every(Boolean))return false;
+  }
+  return true;
+}
 async function loyalty(tx,business,actor,body,visits){
+  if(!await verifiedVisits(tx,business,visits))return {status:409};
   const ledger=business.collection('practiceRewards');
   const snapshot=await tx.get(ledger.limit(501));
   if(snapshot.size>500)return {status:503};
@@ -73,6 +88,7 @@ module.exports.customer=async function customer(tx,business,uid,body,summary){
     const visits=await require('./manual-payments.cjs').customerVisits(tx,business,uid);
     const events=await tx.get(business.collection('practiceRewards').where('member','==',member).limit(501));
     if(!visits||events.size>500)return {status:503};
+    if(!await verifiedVisits(tx,business,visits))return {status:409};
     const rules=(await tx.get(business.collection('practiceSettings').doc('loyalty'))).data();
     const reward=rules?.reward??5,vipAt=rules?.vipAt??10;
     const [m]=balances(business.id,visits,events.docs.map(d=>d.data()),vipAt);
