@@ -1660,3 +1660,35 @@ test('One successful charge cannot fund both a Shop sale and an appointment acro
   assert.equal(deliver(worker,second),'duplicate');
   assert.equal(open().report(owner,'connect').paidMinor,3000);
 });
+
+test('Already settled legacy duplicate charges block misleading totals and refunds but preserve Billing',t=>{
+  const {file,storage,config,open,deliver}=diskFixture(t),app=open(true);
+  app.billing(owner,'subscribe');
+  const {reference}=app.prepareAppointment(owner,visit,'deposit');
+  app.prepare(owner,{...snapshot,amountMinor:1500});
+  for(const [id,part] of [[reference,'visit'],['sale','shop']]){
+    app.bind(owner,id,'pi_'+part);
+    const paid=appointmentEvent(part,id,1500);
+    paid.data.object.latest_charge='ch_'+part;
+    deliver(app,paid);
+  }
+  // Recreate an authenticated old fixture using only this test's temporary key.
+  const {DatabaseSync}=require('node:sqlite');
+  const {serialize,deserialize}=require('node:v8');
+  const db=new DatabaseSync(file);
+  try{
+    const state=deserialize(Buffer.from(db.prepare('SELECT payload FROM fixture WHERE id=1').get().payload));
+    state.jobs.get('connect:sale').paidCharge='ch_visit';
+    const payload=serialize(state);
+    const scope=JSON.stringify(['boustio-fixture-v1',config.businessId,config.owner,config.account,config.customer]);
+    const mac=createHmac('sha256',storage).update(scope).update(payload).digest();
+    db.prepare('UPDATE fixture SET payload=?,mac=? WHERE id=1').run(payload,mac);
+  }finally{db.close();}
+  const worker=open();
+  assert.throws(()=>worker.report(owner,'connect'),/Duplicate settled charge/);
+  assert.throws(()=>app.refund(owner,'sale'));
+  assert.throws(()=>worker.refund(owner,reference));
+  assert.equal(app.reconcileAppointment(owner,visit).reviewRequired,true);
+  assert.equal(app.reconcileAppointment(owner,visit).parts.deposit.status,'intent_mismatch');
+  assert.equal(worker.report(owner,'billing').history.length,1);
+});

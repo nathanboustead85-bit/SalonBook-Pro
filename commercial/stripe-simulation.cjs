@@ -135,7 +135,8 @@ function engine({businessId,owner,account,customer,billingSecret,connectSecret,c
   // A cleared inbox does not resolve conflicting provider IDs. Derive the
   // hold from the durable audit so older fixture files retain this protection.
   function intentMismatch(id){
-    return audit.some(entry=>entry.lane==='connect'&&entry.id===id&&entry.status==='intent_mismatch');
+    const job=jobs.get('connect:'+id);
+    return claimedElsewhere(job,job?.paidCharge)||audit.some(entry=>entry.lane==='connect'&&entry.id===id&&entry.status==='intent_mismatch');
   }
   function prepare(actor,snapshot){
     const {id,kind,amountMinor}=snapshot;
@@ -568,7 +569,7 @@ function engine({businessId,owner,account,customer,billingSecret,connectSecret,c
       recoveredInvoices:0,recoveredMinor:0,paidInvoices:0};
     const shop={paidOrders:0,missingStatements:0,feeMinor:0,netSettlementMinor:0};
     const combined={charges:0,unresolved:0,feeMinor:null,netSettlementMinor:null};
-    const sources=new Set();
+    const sources=new Set(),settledCharges=new Set();
     const appointments={paidVisits:0,paidParts:0,serviceNetMinor:0,tipNetMinor:0,
       missingStatements:0,feeMinor:0,netSettlementMinor:0};
     let paidMinor=0,refundedMinor=0,pendingRefundMinor=0,awaitingBinding=0,refundableMinor=0;
@@ -590,6 +591,12 @@ function engine({businessId,owner,account,customer,billingSecret,connectSecret,c
         continue;
       }
       // Keep signed statements in history, but withhold settlement totals during identity review.
+      // Old ledgers may attribute one paid charge to two jobs. Neither
+      // gross nor net can be inferred reliably by picking a winner.
+      if(paid&&job.paidCharge){
+        if(settledCharges.has(job.paidCharge))throw Error('Duplicate settled charge requires review');
+        settledCharges.add(job.paidCharge);
+      }
       const reference=key.slice('connect:'.length);
       const conflicting=disputed.has(reference);
       const linked=job.kind==='shop'||job.visit;
