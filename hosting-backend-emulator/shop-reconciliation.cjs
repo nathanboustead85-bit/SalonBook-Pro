@@ -175,12 +175,26 @@ async function reconcileOrder(tx,business,order,actor,simulation,slug,saveSnapsh
   return result;
 }
 
+// Validate the agreed amounts independently of later prices and deposit policies.
+function consistentCheckout(terms){
+ if(!terms||typeof terms.choice!=='string')return false;
+ const {choice,version,totalMinor,depositMinor,selectedMinor}=terms;
+ const mode=choice.split(':')[0];
+ return Number.isSafeInteger(version)&&version>=0&&
+   Number.isSafeInteger(totalMinor)&&totalMinor>=0&&totalMinor<=99999999&&
+   Number.isSafeInteger(depositMinor)&&depositMinor>=0&&depositMinor<=totalMinor&&
+   (mode==='full'||mode==='required')&&choice===[mode,version,totalMinor,depositMinor].join(':')&&
+   selectedMinor===(mode==='full'?totalMinor:depositMinor);
+}
+
 // Test terms are provisioned separately by the server fixture. Never use a manual receipt as a price.
 async function reviewAppointment(db,auth,simulation,token,slug,id,inspectOnly=false){
   if(typeof id!=='string'||!/^synthetic-[a-zA-Z0-9-]{1,80}$/.test(id))throw Error('Forbidden');
   return withOwner(db,auth,token,slug,'appointments',id,async(tx,business,doc,actor)=>{
     const booking=doc.data();
-    const terms=booking.checkout?{...booking.checkout,businessId:slug,appointment:id,version:doc.updateTime}:
+    const agreed=Object.hasOwn(booking,'checkout');
+    if(agreed&&!consistentCheckout(booking.checkout))throw Error('Current test terms required');
+    const terms=agreed?{...booking.checkout,businessId:slug,appointment:id,version:doc.updateTime}:
       (await tx.get(business.collection('practiceBookingTerms').doc(id))).data();
     if(booking.synthetic!==true||terms?.businessId!==slug||terms.appointment!==id||
        !doc.updateTime.isEqual(terms.version))throw Error('Current test terms required');
@@ -253,7 +267,7 @@ async function provisionTerms(db,auth,token,slug,id,totalMinor){
      !Number.isSafeInteger(totalMinor)||totalMinor<1||totalMinor>99999999)throw Error('Invalid booking terms');
   return withOwner(db,auth,token,slug,'appointments',id,async(tx,business,doc)=>{
     if(doc.data().synthetic!==true||doc.data().status!=='confirmed')throw Error('Unavailable');
-    if(doc.data().checkout)throw Error('Checkout terms already agreed');
+    if(Object.hasOwn(doc.data(),'checkout'))throw Error('Checkout terms already agreed');
     const ref=business.collection('practiceBookingTerms').doc(id);
     const previous=await tx.get(ref);
     if(previous.exists){
@@ -276,7 +290,7 @@ async function provisionTerms(db,auth,token,slug,id,totalMinor){
     return terms;
   });
 }
-module.exports={retryShopRefund,processQueuedRefund,reviewOrder,receiveAppointment,reviewAppointment,depositPolicy,provisionTerms,validRules,selectDeposit};
+module.exports={consistentCheckout,retryShopRefund,processQueuedRefund,reviewOrder,receiveAppointment,reviewAppointment,depositPolicy,provisionTerms,validRules,selectDeposit};
 
 module.exports.customerSummary=async function customerSummary(db,actor,body){
   if(process.env.GCLOUD_PROJECT!=='demo-boustio-backend'||process.env.FIRESTORE_EMULATOR_HOST!=='127.0.0.1:8080'||

@@ -4071,3 +4071,45 @@ test('Shop catalogue limits and maximum baskets survive 1000 isolated customer c
   }
   assert.equal(orders.size,1000);
 });
+
+test('Appointment reconciliation validates saved checkout before using fallback terms or simulation',async()=>{
+  const {reviewAppointment,provisionTerms}=require('./shop-reconciliation.cjs');
+  const {startTrial}=require('../commercial/subscription-lifecycle.cjs');
+  const uid='checkout-owner',id='synthetic-review';
+  const slug='test-'+require('node:crypto').createHash('sha256').update(uid).digest('hex').slice(0,32);
+  const auth={verifyIdToken:async()=>({uid,firebase:{sign_in_provider:'password'}})};
+  const profile={syntheticOwner:uid,business:{slug,acceptingBookings:false}};
+  const plan=startTrial(null,slug,Date.now());
+  const booking={synthetic:true,status:'confirmed'};
+  const version={isEqual:value=>value===version};
+  const ref={collection:()=>ref,doc:()=>ref};
+  let reads=0,calls=0;
+  const tx={
+    getAll:async()=>[profile,plan,booking].map(data=>({data:()=>data,exists:true,updateTime:version})),
+    get:async()=>{
+      reads++;
+      return {exists:true,data:()=>({businessId:slug,appointment:id,version,totalMinor:6500,depositMinor:1625})};
+    }
+  };
+  const db={collection:()=>ref,runTransaction:fn=>fn(tx)};
+  const simulation={reconcileAppointment:(_,terms)=>{calls++;return terms;}};
+  const inspect=()=>reviewAppointment(db,auth,simulation,'test',slug,id,true);
+  const terms={version:0,totalMinor:6500,depositMinor:1625,choice:'required:0:6500:1625',selectedMinor:1625};
+  for(const checkout of [null,false,{}, {...terms,selectedMinor:6500},{...terms,version:1},
+      {...terms,totalMinor:6499},{...terms,depositMinor:1000},{...terms,choice:'full:0:6500:1625'}]){
+    booking.checkout=checkout;
+    await assert.rejects(inspect(),/Current test terms required/);
+    await assert.rejects(provisionTerms(db,auth,'test',slug,id,6500),/Checkout terms already agreed/);
+  }
+  assert.equal(reads,0);
+  assert.equal(calls,0);
+  for(const checkout of [terms,{...terms,choice:'full:0:6500:1625',selectedMinor:6500}]){
+    booking.checkout=checkout;
+    assert.equal((await inspect()).depositMinor,1625);
+  }
+  assert.equal(reads,0);
+  delete booking.checkout;
+  assert.equal((await inspect()).totalMinor,6500);
+  assert.equal(reads,1);
+  assert.equal(calls,3);
+});
