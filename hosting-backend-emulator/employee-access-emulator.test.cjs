@@ -1774,9 +1774,18 @@ test('customer booking and employee calendar enforce independent identities and 
           const replay=await request('business-manage',employee.token,200,cancelLegacy);
           assert.deepEqual(replay,{synthetic:true,acceptingBookings:false,revision:0,alreadyCancelled:true,slug,id:damaged.id});
           await request('business-manage',employee.token,409,{...cancelLegacy,revision:1});
+          assert.deepEqual(await change('cancel',0),{status:200,revision:0});
+          assert.equal((await change('cancel',1)).status,409);
+          assert.ok(savedLegacy.updateTime.isEqual((await damaged.get()).updateTime));
+          await damaged.set({...legacy,status:'cancelled',revision:3});
+          const cancelled=await damaged.get();
+          for(const revision of [2,3,4]){
+            const expected=revision>3?409:200;
+            await request('business-manage',employee.token,expected,{...cancelLegacy,revision});
+            assert.equal((await change('cancel',revision)).status,expected);
+          }
+          assert.ok(cancelled.updateTime.isEqual((await damaged.get()).updateTime));
         }finally{await permission.delete();}
-        assert.ok(savedLegacy.updateTime.isEqual((await damaged.get()).updateTime));
-        assert.deepEqual(await change('cancel',0),{status:200,revision:0});
         await damaged.set({...legacy,status:'cancelled',revision:Number.MAX_SAFE_INTEGER});
         assert.deepEqual(await change('cancel',0),{status:200,revision:Number.MAX_SAFE_INTEGER});
         assert.ok(before.updateTime.isEqual((await lock.get()).updateTime));

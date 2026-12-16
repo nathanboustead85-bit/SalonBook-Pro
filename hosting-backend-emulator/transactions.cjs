@@ -99,7 +99,8 @@ async function manage(input,uid,businessScope=null){
  if(!c||!scoped(c,slug)||c.business.slug!==slug||c.business.acceptingBookings!==false||!a||a.synthetic!==true||(businessScope!==null?false:a.owner!==owner))return {status:404};
  const rev=appointmentRevision(a);
  if(rev===null)return {status:409};
- if(action==='cancel'&&a.status==='cancelled')return {status:200,revision:rev};
+ // A retry can refer to an older revision, never one the diary has not reached.
+ if(action==='cancel'&&a.status==='cancelled')return revision>rev?{status:409}:{status:200,revision:rev};
  // A matching move may have committed before the transport failed.
  if(checking&&action==='reschedule'&&rev!==revision&&a.date===date&&a.start===start)
    return {status:503};
