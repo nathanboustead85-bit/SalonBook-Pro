@@ -145,6 +145,15 @@ function boundary(anchor,months){
   return date.getTime();
 }
 
+// Only the original invoice can lack a cycle number. Preserve safe integer
+// audit ordering and reject damaged state before staging any writes.
+function currentCycle(state){
+  const cycle=Object.hasOwn(state,'cycle')?state.cycle:1;
+  requireValid(Number.isSafeInteger(cycle)&&cycle>=1&&cycle<Number.MAX_SAFE_INTEGER&&
+    Number.isSafeInteger(state.revision)&&state.revision>=1&&state.revision<Number.MAX_SAFE_INTEGER);
+  return cycle;
+}
+
 // Internal test-clock tick. No provider call and no automatic grant of access.
 // Advance at most one paid cycle. Overdue periods wait for a signed settlement.
 async function advanceFixture(db,slug,now){
@@ -156,7 +165,7 @@ async function advanceFixture(db,slug,now){
     requireValid(state?.synthetic===true&&state.slug===slug&&access?.businessId===slug);
     if(access.cancelAtEnd!==false||!['trial','active'].includes(access.status))return 'stopped';
     if(state.status!=='paid')return 'unsettled';
-    const cycle=(state.cycle??1)+1;
+    const cycle=currentCycle(state)+1;
     const periodStart=boundary(state.trialEndsAt,cycle-1);
     if(now<periodStart)return 'early';
     const idempotencyKey=hash(JSON.stringify(['renewal',slug,state.subscription,periodStart]));
@@ -203,7 +212,7 @@ async function receiveFixture(db,slug,raw,signature,secret){
     const status=paid?'paid':'failed',revision=state.revision+1;
     const transition={slug,status,revision,invoice:state.invoice,at:now,event:event.id,
       ...(counted?{attemptCount:invoice.attempt_count}:{}),
-      cycle:state.cycle??1,periodStart:state.periodStart??state.trialEndsAt,amountMinor:state.amountMinor};
+      cycle:currentCycle(state),periodStart:state.periodStart??state.trialEndsAt,amountMinor:state.amountMinor};
     if(paid&&state.status==='failed'){
       const review=ledger.collection('recovery').doc(state.invoice);
       if((await tx.get(review)).exists)tx.update(review,{resolvedAt:now,resolvedRevision:revision});
