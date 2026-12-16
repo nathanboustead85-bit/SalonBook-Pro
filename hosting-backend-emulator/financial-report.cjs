@@ -549,10 +549,14 @@ function historyMatches(r){
   if(!Array.isArray(r.transactions))return false;
   const paid={deposit:0,balance:0,tip:0};
   const refunded={deposit:0,balance:0,tip:0};
+  // Compare each payment stream separately. Same-millisecond events are valid.
+  const latest={deposit:0,balance:0,tip:0};
   for(const t of r.transactions){
     if(!t||!['deposit','balance','tip'].includes(t.kind)||!Number.isSafeInteger(t.amountMinor)||
        !t.amountMinor||!timestamp(t.at))return false;
     const {kind,amountMinor}=t;
+    if(t.at<latest[kind])return false;
+    latest[kind]=t.at;
     if(amountMinor>0){
       if(paid[kind])return false;
       paid[kind]=amountMinor;

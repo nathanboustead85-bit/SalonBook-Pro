@@ -4254,3 +4254,22 @@ test('Reconciliation excludes reviews dated after the report and Shop checks bef
   assert.equal(future.exceptions[0].reason,'invalid');
   assert.deepEqual([future.matched,future.oldest,future.netReceived],[0,null,null]);
 });
+
+test('Appointment refunds cannot be recorded before their own payment or earlier refund',()=>{
+  const {appointmentPayments}=require('./financial-report.cjs');
+  const visit={synthetic:true,status:'confirmed',date:'2026-12-02',source:'a',version:{isEqual:v=>v===1}};
+  const review={simulation:true,source:'a',version:1,checkedAt:500,total:2000,deposit:500,balance:1500,
+    refunds:300,tips:100,outstanding:0,review:false};
+  const read=(first,second,tip)=>appointmentPayments([visit],new Map([['a',{...review,transactions:[
+    {kind:'deposit',amountMinor:500,at:50},{kind:'balance',amountMinor:1500,at:100},
+    {kind:'balance',amountMinor:-100,at:first},{kind:'balance',amountMinor:-200,at:second},
+    {kind:'tip',amountMinor:200,at:150},{kind:'tip',amountMinor:-100,at:tip}
+  ]}]]),'','');
+  assert.equal(read(100,100,150).netReceived,1800);
+  assert.equal(read(200,300,175).matched,1);
+  for(const result of [read(99,300,175),read(200,199,175),read(200,300,149)]){
+    assert.equal(result.invalid,1);
+    assert.equal(result.netReceived,null);
+    assert.equal(result.exceptions[0].reason,'invalid');
+  }
+});
