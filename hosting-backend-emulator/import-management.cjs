@@ -185,7 +185,13 @@ function approvalReceipt(row,slug,recovered=false){
   return ok(recovered?{...result,recovered:true}:result);
 }
 // Compare saved counts with the submitted rows, without consulting a changed live diary.
-function matchesSource(summary,{rows,catalogue=false,skipExact=false}){
+const contactFields=['phone','preferredName','notes'];
+function mappedContact(row){
+  const person={name:row.name,email:row.email};
+  for(const key of contactFields)if(row[key])person[key]=row[key];
+  return person;
+}
+function matchesSource(summary,{rows,catalogue=false,skipExact=false,manifest,session}){
   if(!summary)return false;
   if(catalogue)return summary.staff===new Set(rows.map(r=>fold(r.staff))).size&&
     summary.services<=new Set(rows.map(r=>fold(r.service))).size;
@@ -195,6 +201,11 @@ function matchesSource(summary,{rows,catalogue=false,skipExact=false}){
   // Only the first row for an email can create a customer. A skipped
   // first row proves that contact already existed at preview time.
   const ignored=new Set(skipped),seen=new Set();
+  // Approval replay and recovery use the submitted file, never mutable live
+  // contacts. Visit rows may reference a contact that already existed.
+  const verifyContacts=manifest!==undefined;
+  if(verifyContacts&&(!Array.isArray(manifest?.contacts)||typeof session!=='string'))return false;
+  let position=0;
   let visits=0,required=0,possible=0;
   for(const [i,row] of rows.entries()){
     if(row.date)visits++;
@@ -202,11 +213,20 @@ function matchesSource(summary,{rows,catalogue=false,skipExact=false}){
     seen.add(row.email);
     if(ignored.has(i+2))continue;
     if(first)possible++;
+    if(first&&verifyContacts){
+      const id=hash(summary.slug+':contact:'+row.email);
+      const saved=manifest.contacts[position];
+      if(saved?.id===id){
+        if(saved.signature!==digest({id,...mappedContact(row),synthetic:true,batch:session}))return false;
+        position++;
+      }else if(!row.date)return false;
+    }
     if(!row.date){
       if(!first)return false;
       required++;
     }
   }
+  if(verifyContacts&&position!==manifest.contacts.length)return false;
   return (summary.appointments??0)===visits&&summary.customers>=required&&summary.customers<=possible;
 }
 async function restore(tx,business,uid,signature,now,source){
@@ -214,7 +234,7 @@ async function restore(tx,business,uid,signature,now,source){
   if(typeof pointer?.session!=='string'||!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(pointer.session))return conflict;
   const session=business.collection('practiceImports').doc(pointer.session);
   const row=(await tx.get(session)).data();
-  if(!row||row.uid!==uid||row.digest!==signature||row.undoneAt||(source&&!matchesSource(row.summary,source)))return conflict;
+  if(!row||row.uid!==uid||row.digest!==signature||row.undoneAt||(source&&!matchesSource(row.summary,{...source,manifest:row.manifest,session:session.id})))return conflict;
   const receipt=replayApproval(row,business.id,true,now);
   if(receipt)return receipt;
   if(!row.summary||!activePreview(row.expiresAt,now))return conflict;
@@ -273,4 +293,4 @@ async function manage(db,business,uid,body){
   });
   return mutate?withLease(db,slug,run):run();
 }
-module.exports={matchesSource,manage,historyEntry,snapshot,restore,activePreview,replayApproval,matchesPreview};
+module.exports={mappedContact,contactFields,matchesSource,manage,historyEntry,snapshot,restore,activePreview,replayApproval,matchesPreview};

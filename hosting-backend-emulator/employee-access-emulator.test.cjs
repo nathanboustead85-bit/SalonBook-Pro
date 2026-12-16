@@ -3494,3 +3494,29 @@ test('catalogue recovery and undo eligibility require the reviewed manifest when
     assert.equal(historyEntry(session,changed,'test','owner',now),null);
   }
 });
+
+test('diary recovery checks saved contact identity, details and batch against the mapped file',async()=>{
+  const {snapshot,restore,matchesSource}=require('./import-management.cjs');
+  const session='01234567-89ab-4def-abcd-123456789012',now=1800000000000;
+  const business={id:'test',collection:name=>({doc:id=>({name,id})})};
+  const person={name:'Sample',email:'one@example.test',phone:'07700900001',notes:'Test',preferredName:'Sam'};
+  const rows=[person,{...person,email:'two@example.test',phone:'07700900002',date:'2027-02-02'}];
+  const summary={slug:'test',synthetic:true,issues:[],customers:1,appointments:1};
+  const contact=(row,batch=session)=>snapshot({...row,synthetic:true,batch,
+    id:require('node:crypto').createHash('sha256').update('test:contact:'+row.email).digest('hex')});
+  const visit=snapshot({id:'synthetic-'+'a'.repeat(64)});
+  const check=async(saved,expected)=>{
+    const manifest={contacts:[saved],visits:[visit]};
+    const row={uid:'owner',digest:'batch',kind:'diary',approvedAt:now,summary,result:{...summary,approved:true},manifest};
+    assert.equal(matchesSource(summary,{rows,session,manifest}),expected===200);
+    const response=await restore({get:async ref=>({data:()=>ref.name==='importRecovery'?{session}:row})},
+      business,'owner','batch',now,{rows});
+    assert.equal(response.status,expected);
+  };
+  await check(contact(person),200);
+  await check(contact({...person,notes:'Different'}),409);
+  await check(contact(person,'other-batch'),409);
+  const {date,...other}=rows[1];
+  await check(contact(other),409);
+  await check(contact({...person,email:'foreign@example.test'}),409);
+});

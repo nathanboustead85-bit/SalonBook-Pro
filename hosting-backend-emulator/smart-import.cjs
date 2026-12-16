@@ -5,7 +5,7 @@ const {withLease}=require('./booking-lease.cjs');
 const {entitlement}=require('../commercial/subscription-entitlements.cjs');
 const hash=v=>createHash('sha256').update(v).digest('hex');
 const fields=['name','email','date','start','service','staff'];
-const extras=['phone','preferredName','notes'];
+const {contactFields:extras,mappedContact}=require('./import-management.cjs');
 const cleanPhone=value=>value.replace(/[ ()-]/g,'').replace(/^\+44/,'0');
 const minutes=t=>typeof t==='string'&&/^([01]\d|2[0-3]):[0-5]\d$/.test(t)?Number(t.slice(0,2))*60+Number(t.slice(3)):NaN;
 const label=n=>String(Math.floor(n/60)).padStart(2,'0')+':'+String(n%60).padStart(2,'0');
@@ -35,8 +35,7 @@ function inspect(slug,rows,catalog,existing,calendar,skipExact){
       problem('Remove formulas and long numbers from notes');continue;
     }
     if(prior&&extras.some(k=>row[k]&&prior[k]!==row[k])){problem('Contact details differ. Existing data protected');continue;}
-    const person={name,email};
-    for(const key of extras)if(row[key])person[key]=row[key];
+    const person=mappedContact(row);
     if(row.phone)phones.set(row.phone,id);
     if(prior&&(prior.name!==name||prior.email!==email)){problem('Email matches another name');continue;}
     if(!date&&!start&&!service&&!staff){
@@ -178,7 +177,7 @@ async function processImport(db,uid,body){
     if(recover)return require('./import-management.cjs').restore(tx,business,uid,digest,now,{rows:normalized,skipExact});
     if(commit){
       if(!prior||prior.digest!==digest||prior.uid!==uid)return conflict;
-      if(prior.undoneAt||!require('./import-management.cjs').matchesSource(prior.summary,{rows:normalized,skipExact}))return conflict;
+      if(prior.undoneAt||!require('./import-management.cjs').matchesSource(prior.summary,{rows:normalized,skipExact,manifest:prior.manifest,session:token}))return conflict;
       const receipt=require('./import-management.cjs').replayApproval(prior,slug,false,now);
       if(receipt)return receipt;
       if(!require('./import-management.cjs').activePreview(prior.expiresAt,now))return conflict;
