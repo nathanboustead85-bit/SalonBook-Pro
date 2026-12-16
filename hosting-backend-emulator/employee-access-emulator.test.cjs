@@ -360,6 +360,19 @@ test('customer booking and employee calendar enforce independent identities and 
         const undo={action:'undo',token:proposed.token};
         await send(undo,403,other);
         await send({...undo,slug:second},409,other);
+        // A single snapshot must never authorise removing multiple records.
+        for(const key of ['staff','services']){
+          const items=catalogue[key];
+          const ambiguous=[...items,{...items.at(-1),name:'Unrelated fixture'}];
+          await ref.update({[key]:ambiguous});
+          try{
+            await send(undo,409);
+            assert.deepEqual((await ref.get()).data(),{...catalogue,[key]:ambiguous});
+            assert.equal((await send(restoreCatalogue)).approved,true);
+          }finally{
+            await ref.update({[key]:items});
+          }
+        }
         const depositRef=ref.collection('practiceSettings').doc('deposit');
         const policyFixture={version:1,percent:25,rules:[
           {scope:'service:'+catalogue.services.at(-1).id,mode:'fixed',value:500}

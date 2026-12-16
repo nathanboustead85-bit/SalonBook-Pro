@@ -97,9 +97,12 @@ async function undo(tx,business,profile,session,prior,uid){
   if(prior.kind==='catalogue'){
     const services=new Set(manifest.services.map(s=>s.id)),staff=new Set(manifest.staff.map(m=>m.id));
     for(const key of ['staff','services']){
+      // Removal filters by ID, so each saved snapshot must identify exactly
+      // one current item. A matching first entry cannot vouch for a duplicate.
+      if(!Array.isArray(profile[key]))return conflict;
       for(const saved of manifest[key]){
-        const current=profile[key].find(item=>item.id===saved.id);
-        if(!current||digest(current)!==saved.signature)return conflict;
+        const matches=profile[key].filter(item=>item?.id===saved.id);
+        if(matches.length!==1||digest(matches[0])!==saved.signature)return conflict;
       }
     }
     if(bookings.docs.some(doc=>services.has(doc.data().serviceId)||staff.has(doc.data().staffId)))return conflict;
