@@ -4503,3 +4503,70 @@ test('attendance reuse cannot cross transactions, shop paths or copied visits',a
   assert.equal(await verifiedAttendance(tx,attendance('other/'+visit.key),visit),false);
   assert.equal(await verifiedAttendance(tx,correct,{...visit}),false);
 });
+
+test('1000 synthetic rewards customers recover independently from missing attendance audits',async()=>{
+  const {customer}=require('./practice-loyalty.cjs');
+  const {attendanceKey}=require('./manual-payments.cjs');
+  const {createHash}=require('node:crypto');
+  const ref=(path,filter)=>({path,id:path.split('/').pop(),
+    doc:id=>ref(path+'/'+id),collection:name=>ref(path+'/'+name),
+    where:(field,op,id)=>{assert.equal(op,'==');return ref(path,{field,id});},
+    limit:()=>ref(path,filter),orderBy:()=>ref(path,filter),filter});
+  const enrolments=new Map(),appointments=new Map(),marks=new Map(),missing=new Set();
+  const actors=Array.from({length:1000},(_,i)=>{
+    const slug='shop-'+Math.floor(i/50),uid='buyer-'+i,count=1+(i+Math.floor(i/50))%10;
+    const member=createHash('sha256').update(JSON.stringify([slug,'practice-loyalty',uid])).digest('hex');
+    const root=slug+'/practiceEnrolments/'+member;
+    enrolments.set(root,{active:true,revision:1,at:i+1});
+    const docs=Array.from({length:count},(_,j)=>{
+      const doc={id:'visit-'+i+'-'+j,createTime:{toMillis:()=>1},data:()=>({
+        owner:uid,status:'confirmed',synthetic:true,date:'2020-01-02',start:'10:00',end:'10:30'})};
+      const path=slug+'/practiceAttendance/'+attendanceKey(slug,doc);
+      marks.set(path,{outcome:'attended',actor:'owner-'+slug,version:1,at:i+1});
+      if(i%50===0&&j===0)missing.add(path);
+      return doc;
+    });
+    appointments.set(slug+'/'+uid,docs);
+    return {shop:ref(slug),uid,count,member,affected:i%50===0};
+  });
+  assert.equal(enrolments.size,1000);
+  assert.equal(missing.size,20);
+  let audits=0;
+  async function read({shop,uid,count,member,affected},repair){
+    const tx={
+      async getAll(...refs){
+        assert.equal(refs.length,count);
+        return refs.map(({path,id})=>({id,data:()=>marks.get(path)}));
+      },
+      async get({path,filter}){
+        assert.ok(path.startsWith(shop.id+'/'));
+        if(path.endsWith('/appointments')){
+          assert.deepEqual(filter,{field:'owner',id:uid});
+          return {size:count,docs:appointments.get(shop.id+'/'+filter.id)};
+        }
+        if(path.endsWith('/practiceRewards')){
+          assert.deepEqual(filter,{field:'member',id:member});
+          return {docs:[],size:0};
+        }
+        if(path.includes('/practiceSettings/'))return {exists:false,docs:[]};
+        if(enrolments.has(path))return {data:()=>enrolments.get(path)};
+        assert.ok(path.endsWith('/audit'));
+        const parent=path.slice(0,-6);
+        if(marks.has(parent))audits++;
+        if(missing.has(parent))return {docs:[]};
+        const value=enrolments.get(parent)??marks.get(parent);
+        assert.ok(value);
+        return {docs:[{id:'1',data:()=>value}]};
+      }
+    };
+    const result=await customer(tx,shop,uid,{action:'myRewards'},{});
+    if(affected&&!repair)assert.deepEqual(result,{status:409});
+    else assert.deepEqual(result,{status:200,body:{active:true,revision:1,reward:5,vipAt:10,
+      balance:count,earned:count,vip:count>=10}});
+  }
+  await Promise.all(actors.map(actor=>read(actor,false)));
+  assert.equal(audits,5500);
+  missing.clear();
+  await Promise.all(actors.map(actor=>read(actor,true)));
+  assert.equal(audits,11000);
+});
