@@ -245,11 +245,12 @@ async function access(db,body,actor){
       await Promise.all([tx.get(business),tx.get(subscription),tx.get(shop)]);
     const profile=businessDoc.data(),plan=planDoc.data(),state=shopDoc.data();
     const unavailable=actor?denied:absent;
+    const hasAccessAt=at=>plan?.businessId===slug&&Number.isSafeInteger(plan.startedAt)&&
+      plan.startedAt<=at&&entitlement(plan,slug,at).commercialAccess;
     if(!profile?.syntheticOwner || slugFor(profile.syntheticOwner)!==slug ||
        profile.business?.slug!==slug || profile.business.acceptingBookings!==false ||
        state?.synthetic!==true || state.business!==slug || state.owner!==profile.syntheticOwner ||
-       plan?.businessId!==slug || !Number.isSafeInteger(plan.startedAt) || plan.startedAt>Date.now() ||
-       !entitlement(plan,slug,Date.now()).commercialAccess)return unavailable;
+       !hasAccessAt(Date.now()))return unavailable;
     if((Object.hasOwn(state,'headerStyle')&&!validHeader(state.headerStyle))||
        (Object.hasOwn(state,'collectionTitle')&&!label(state.collectionTitle,48))||
        (Object.hasOwn(state,'welcome')&&!label(state.welcome,160))||
@@ -417,6 +418,7 @@ async function access(db,body,actor){
         if(body.cursor!==null){
           if(typeof body.cursor!=='string'||!/^[a-f0-9]{64}$/.test(body.cursor))return invalid;
           const marker=await tx.get(orders.doc(body.cursor));
+          if(!hasAccessAt(Date.now()))return unavailable;
           if(!marker.exists||marker.data().customer!==actor.uid||
              !Number.isSafeInteger(marker.data().createdAt))return absent;
           query=query.startAfter(marker);
@@ -424,12 +426,14 @@ async function access(db,body,actor){
         query=query.limit(limit+1);
       }
       const rows=await tx.get(query);
+      if(!hasAccessAt(Date.now()))return unavailable;
       const page=paged?rows.docs.slice(0,limit):rows.docs;
       if(page.some(doc=>!validReceipt(doc.data())))return conflict;
       const sourceFor=doc=>createHash('sha256').update(slug+':order:'+doc.id).digest('hex');
       const refs=page.filter(doc=>doc.data().status==='fulfilled')
         .map(doc=>business.collection('practiceSettlements').doc(sourceFor(doc)));
       const statements=new Map(refs.length?(await tx.getAll(...refs)).map(d=>[d.id,d.data()]):[]);
+      if(refs.length&&!hasAccessAt(Date.now()))return unavailable;
       const history=page.map(doc=>{
         const {lines,total,status,createdAt,resolvedAt,method}=doc.data();
         const source=sourceFor(doc),statement=statements.get(source);
@@ -472,7 +476,7 @@ async function access(db,body,actor){
       // A checkout can wait on the order read across the subscription boundary.
       // Use the same decision time for the reservation and its inventory entry.
       const checkedAt=Date.now();
-      if(plan.startedAt>checkedAt||!entitlement(plan,slug,checkedAt).commercialAccess)return unavailable;
+      if(!hasAccessAt(checkedAt))return unavailable;
       const signature=basketSignature(items,method);
       const receipt=order=>({status:200,body:{...summary,id,...(order.method?{method:order.method}:{}),total:order.total,status:order.status}});
       if(prior){

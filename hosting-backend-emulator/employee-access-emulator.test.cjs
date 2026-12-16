@@ -4680,3 +4680,62 @@ test('Shop rechecks access after the order read before reserving or confirming a
   assert.equal(writes,6);
   assert.equal(shop.products[0].stock,0);
 });
+
+test('Shop history stops at subscription expiry during cursor, page or settlement reads',async t=>{
+  assert.equal(process.env.GCLOUD_PROJECT,'demo-boustio-backend');
+  assert.equal(process.env.FIRESTORE_EMULATOR_HOST,'127.0.0.1:8080');
+  const previous=process.env.FUNCTIONS_EMULATOR;
+  process.env.FUNCTIONS_EMULATOR='true';
+  t.after(()=>{if(previous===undefined)delete process.env.FUNCTIONS_EMULATOR;else process.env.FUNCTIONS_EMULATOR=previous;});
+  const {access}=require('./subscriber-shop.cjs');
+  const {startTrial}=require('../commercial/subscription-lifecycle.cjs');
+  const {createHash,randomUUID}=require('node:crypto');
+  const actor=uid=>({uid,firebase:{sign_in_provider:'password'}});
+  const owner=actor('history-owner'),buyer=actor('history-buyer');
+  const slug='test-'+createHash('sha256').update(owner.uid).digest('hex').slice(0,32);
+  const trial=startTrial(null,slug,Date.now());
+  let now=trial.endsAt-1,expireAt;
+  t.mock.method(Date,'now',()=>now);
+  const rows=new Map([[slug,{syntheticOwner:owner.uid,business:{slug,published:true,acceptingBookings:false}}],
+    ['subscription',trial],['shop',{synthetic:true,owner:owner.uid,business:slug,listed:true,revision:0,products:[]}]]);
+  const cursor='a'.repeat(64);
+  const order={customer:buyer.uid,createdAt:trial.startedAt,total:500,status:'fulfilled',
+    lines:[{id:'care',name:'Care',price:500,quantity:1}]};
+  const reads=[];
+  function step(name){
+    reads.push(name);
+    if(expireAt===name)now=trial.endsAt;
+  }
+  const query={orderBy:()=>query,startAfter:()=>query,limit:()=>query};
+  const ref=id=>({id,collection:ref,doc:ref,where:()=>query});
+  const db={collection:ref,runTransaction:fn=>fn({
+    getAll(...refs){
+      if(refs.length===1)step('settlement');
+      return refs.map(({id})=>({id,data:()=>rows.get(id)}));
+    },
+    get(r){
+      if(r===query){
+        step('page');
+        return {docs:[{id:'b'.repeat(64),data:()=>order}]};
+      }
+      assert.equal(r.id,cursor);
+      step('cursor');
+      return {exists:true,data:()=>order};
+    }
+  })};
+  const stages=['cursor','page','settlement'];
+  for(const args of [{cursor},{cursor:null},{}]){
+    const read=()=>access(db,{slug,action:'history',...args},buyer);
+    const sequence=args.cursor?stages:stages.slice(1);
+    for(const stage of sequence){
+      now=trial.endsAt-1;
+      expireAt=stage;
+      reads.length=0;
+      assert.deepEqual(await read(),{status:403});
+      assert.deepEqual(reads,sequence.slice(0,sequence.indexOf(stage)+1));
+    }
+    now=trial.endsAt-1;
+    expireAt=null;
+    assert.equal((await read()).body.history.length,1);
+  }
+});
