@@ -827,7 +827,19 @@ test('customer booking and employee calendar enforce independent identities and 
         assert.deepEqual(await listing(),{id:'care',name:'Care',description:'Shampoo',price:950,regularPrice:1200,inStock:true});
         const sale={action:'checkout',key:require('node:crypto').randomUUID(),items:[{id:'care',quantity:2,price:950}]};
         for(const price of [900,1200])await offer(buyer,409,{...sale,items:[{...sale.items[0],price}]});
-        const saved=await offer(buyer,200,sale);
+        // A dropped acknowledgement can cause several simultaneous submissions.
+        const repeated=await Promise.all(Array.from({length:6},()=>offer(buyer,200,sale)));
+        const [saved]=repeated;
+        for(const response of repeated)assert.deepEqual(response,saved);
+        const storeRef=db.collection('previewBusinesses').doc(store);
+        const orders=storeRef.collection('practiceOrders');
+        const ledger=storeRef.collection('privatePreview').doc('shop').collection('stockMovements');
+        const reservations=async()=> (await ledger.get()).docs.map(doc=>doc.data()).filter(row=>row.reason==='Reserved');
+        assert.deepEqual((await orders.get()).docs.map(doc=>doc.id),[saved.id]);
+        const first=await reservations();
+        assert.equal(first.length,1);
+        assert.equal(first[0].orderId,saved.id);
+        assert.deepEqual(first[0].changes,[{id:'care',name:'Care',before:5,after:3,quantity:2}]);
         assert.equal(saved.total,1900);
         for(const user of [owner,buyer,editor])await offer(user,403,{action:'inventory'});
         await offer(seller,400,{action:'inventory',revision:3});
@@ -842,6 +854,30 @@ test('customer booking and employee calendar enforce independent identities and 
         assert.deepEqual(await offer(buyer,200,sale),saved);
         assert.equal((await offer(seller,200,{action:'read'})).products[0].stock,3);
         assert.equal((await offer(buyer,200,{action:'history'})).history[0].lines[0].price,950);
+
+        // Both quantities fit together. Only reuse of the same checkout key should reject the loser.
+        const key=require('node:crypto').randomUUID();
+        const baskets=[1,2].map(quantity=>({action:'checkout',key,items:[{id:'care',price:1200,quantity}]}));
+        const responses=await Promise.all(baskets.map(fields=>fetch('http://127.0.0.1:5000/api/business-shop',{
+          method:'POST',headers:{Authorization:'Bearer '+buyer.token,'X-Boustio-Synthetic':'emulator-test',
+            'Content-Type':'application/json'},body:JSON.stringify({slug:store,...fields})
+        })));
+        assert.deepEqual(responses.map(r=>r.status).sort(),[200,409]);
+        const index=responses.findIndex(r=>r.ok);
+        const accepted=await responses[index].json();
+        const quantity=baskets[index].items[0].quantity;
+        assert.equal(accepted.total,1200*quantity);
+        assert.deepEqual(await offer(buyer,200,baskets[index]),accepted);
+        await offer(buyer,409,baskets[1-index]);
+        const inventory=await offer(seller,200,{action:'inventory'});
+        assert.equal(inventory.revision,5);
+        assert.equal(inventory.products[0].stock,3-quantity);
+        assert.deepEqual(inventory.reserved,{care:2+quantity});
+        assert.deepEqual((await orders.get()).docs.map(doc=>doc.id).sort(),[saved.id,accepted.id].sort());
+        const movements=await reservations();
+        assert.equal(movements.length,2);
+        assert.deepEqual(movements.find(row=>row.orderId===accepted.id).changes,
+          [{id:'care',name:'Care',before:3,after:3-quantity,quantity}]);
       }
 
       const item={id:'care',price:1200,quantity:3};
