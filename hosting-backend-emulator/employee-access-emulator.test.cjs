@@ -121,6 +121,27 @@ test('customer booking and employee calendar enforce independent identities and 
         assert.equal(recovered.id,doc.id);
         await submit('full:0:6500:1625',409);
         assert.equal((await doc.get()).data().checkout.selectedMinor,1625);
+        const savedTerms=(await doc.get()).data().checkout;
+        try{
+          for(const checkout of [null,{...savedTerms,selectedMinor:6500},{...savedTerms,version:'0'},
+              {...savedTerms,totalMinor:6501},{...savedTerms,depositMinor:6501},{...savedTerms,choice:'preview'}]){
+            await doc.update({checkout});
+            const before=await doc.get();
+            await submit('required:0:6500:1625',409);
+            const legacy=await fetch('http://127.0.0.1:5000/api/synthetic-booking',{
+              method:'POST',headers:{Authorization:'Bearer '+customer.token,'X-Boustio-Synthetic':'emulator-test',
+                'Content-Type':'application/json'},body:JSON.stringify(input)
+            });
+            assert.equal(legacy.status,409);
+            assert.equal((await legacy.json()).id,undefined);
+            assert.ok(before.updateTime.isEqual((await doc.get()).updateTime));
+          }
+        }finally{await doc.update({checkout:savedTerms});}
+        await submit('required:0:6500:1625',200);
+        const full={...savedTerms,choice:'full:0:6500:1625',selectedMinor:6500};
+        await doc.update({checkout:full});
+        await submit(full.choice,200);
+        await submit(savedTerms.choice,409);
         await doc.delete();
         await ref.update({services:original});
       }

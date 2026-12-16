@@ -29,6 +29,17 @@ async function runWithContentionRecovery(db,work){
   }
  }
 }
+// Validate the agreed amounts independently of later prices and deposit policies.
+function consistentCheckout(terms){
+ if(!terms||typeof terms.choice!=='string')return false;
+ const {choice,version,totalMinor,depositMinor,selectedMinor}=terms;
+ const mode=choice.split(':')[0];
+ return Number.isSafeInteger(version)&&version>=0&&
+   Number.isSafeInteger(totalMinor)&&totalMinor>=0&&totalMinor<=99999999&&
+   Number.isSafeInteger(depositMinor)&&depositMinor>=0&&depositMinor<=totalMinor&&
+   (mode==='full'||mode==='required')&&choice===[mode,version,totalMinor,depositMinor].join(':')&&
+   selectedMinor===(mode==='full'?totalMinor:depositMinor);
+}
 async function book(input,uid,actor=null){
  if(process.env.FIRESTORE_EMULATOR_HOST!=='127.0.0.1:8080')throw Error('Emulator required');
  const {slug,service,staff,date,start,key}=input;
@@ -52,6 +63,7 @@ async function book(input,uid,actor=null){
    if(appointmentRevision(a)===null)return {status:409};
    // Never acknowledge a cancelled appointment as a successful active booking.
    if(a.status==='cancelled')return {status:410};
+   if(Object.hasOwn(a,'checkout')&&!consistentCheckout(a.checkout))return {status:409};
    return a.status==='confirmed'?{status:200,id:id.id}:{status:409};
  }
  const s=c.services.find(x=>x.id===service&&x.active===true),m=c.staff.find(x=>x.id===staff&&x.active===true&&x.serviceIds.includes(service));
