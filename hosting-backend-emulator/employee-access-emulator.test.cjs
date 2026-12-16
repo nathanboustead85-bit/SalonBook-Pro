@@ -922,12 +922,17 @@ test('customer booking and employee calendar enforce independent identities and 
       {
         const saved=ref.collection('practiceOrders').doc(receipt.id);
         const original=(await saved.get()).data();
-        for(const patch of [{total:1},{status:'unknown'},{lines:[]},
+        for(const patch of [{total:1},{status:'unknown'},{lines:[]},{signature:null},
+          {signature:JSON.stringify([['other',1,original.total]])},
+          {lines:[original.lines[0],original.lines[0]],total:original.total*2,
+            signature:JSON.stringify(Array(2).fill([original.lines[0].id,original.lines[0].quantity,original.lines[0].price]))},
           {lines:[{...original.lines[0],id:'different'}]},
           {method:original.method==='delivery'?'collection':'delivery'}]){
           await saved.set({...original,...patch});
           await shop(winner,409,checkOrder);
           await shop(winner,409,basket);
+          await shop(winner,409,{action:'history'});
+          await shop(winner,409,{action:'history',cursor:null});
           assert.deepEqual((await saved.get()).data(),{...original,...patch});
         }
         await saved.set(original);
