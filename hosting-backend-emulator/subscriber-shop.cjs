@@ -284,7 +284,7 @@ async function access(db,body,actor){
     const ledger=shop.collection('stockMovements');
     const previous=new Map(state.products.map(p=>[p.id,p.stock]));
     const movements=[];
-    function record(reason,orderId=null,lines=[]){
+    function record(reason,orderId=null,lines=[],at=Date.now()){
       const quantities=new Map(lines.map(l=>[l.id,l.quantity]));
       const changes=[];
       for(const p of state.products){
@@ -294,7 +294,7 @@ async function access(db,body,actor){
       }
       if(!changes.length)return;
       const revision=state.revision+1;
-      const event={revision,at:Date.now(),reason,orderId,changes};
+      const event={revision,at,reason,orderId,changes};
       tx.create(ledger.doc(String(revision)),{...event,actor:actor.uid});
       movements.unshift(event);
       movements.length=Math.min(50,movements.length);
@@ -469,6 +469,10 @@ async function access(db,body,actor){
       const id=createHash('sha256').update(JSON.stringify([actor.uid,key])).digest('hex');
       const ref=orders.doc(id);
       const prior=(await tx.get(ref)).data();
+      // A checkout can wait on the order read across the subscription boundary.
+      // Use the same decision time for the reservation and its inventory entry.
+      const checkedAt=Date.now();
+      if(plan.startedAt>checkedAt||!entitlement(plan,slug,checkedAt).commercialAccess)return unavailable;
       const signature=basketSignature(items,method);
       const receipt=order=>({status:200,body:{...summary,id,...(order.method?{method:order.method}:{}),total:order.total,status:order.status}});
       if(prior){
@@ -494,8 +498,8 @@ async function access(db,body,actor){
       }
       // Private checkout snapshot. Receipt and catalogue projections exclude costs.
       const costs=Object.fromEntries(lines.map(line=>['p_'+line.id,state.costs?.['p_'+line.id]??null]));
-      const order={customer:actor.uid,...(selected?{method}:{}),signature,lines,costs,total,status:'pending',createdAt:Date.now()};
-      record('Reserved',id,lines);
+      const order={customer:actor.uid,...(selected?{method}:{}),signature,lines,costs,total,status:'pending',createdAt:checkedAt};
+      record('Reserved',id,lines,checkedAt);
       tx.create(ref,order);
       tx.update(shop,{revision:state.revision+1,products:state.products});
       return receipt(order);

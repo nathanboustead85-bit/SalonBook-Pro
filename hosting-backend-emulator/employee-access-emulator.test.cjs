@@ -4630,3 +4630,53 @@ test('Smart Import rechecks expiry after reads and preserves committed receipts'
     assert.equal(writes,committed);
   }
 });
+
+test('Shop rechecks access after the order read before reserving or confirming a receipt',async t=>{
+  assert.equal(process.env.GCLOUD_PROJECT,'demo-boustio-backend');
+  assert.equal(process.env.FIRESTORE_EMULATOR_HOST,'127.0.0.1:8080');
+  const previous=process.env.FUNCTIONS_EMULATOR;
+  process.env.FUNCTIONS_EMULATOR='true';
+  t.after(()=>{if(previous===undefined)delete process.env.FUNCTIONS_EMULATOR;else process.env.FUNCTIONS_EMULATOR=previous;});
+  const {access}=require('./subscriber-shop.cjs');
+  const {startTrial}=require('../commercial/subscription-lifecycle.cjs');
+  const {createHash,randomUUID}=require('node:crypto');
+  const actor=uid=>({uid,firebase:{sign_in_provider:'password'}});
+  const owner=actor('expiry-owner'),buyer=actor('expiry-buyer');
+  const slug='test-'+createHash('sha256').update(owner.uid).digest('hex').slice(0,32);
+  const plan=startTrial(null,slug,Date.now());
+  let now=plan.endsAt-2,delay=1,writes=0;
+  t.mock.method(Date,'now',()=>now);
+  const shop={owner:owner.uid,business:slug,synthetic:true,revision:0,listed:true,
+    products:[{id:'care',name:'Care',description:'',price:500,visible:true,stock:2}]};
+  const rows=new Map([[slug,{syntheticOwner:owner.uid,business:{slug,published:true,acceptingBookings:false}}],
+    ['subscription',plan],['shop',shop]]);
+  const ref=id=>({id,collection:ref,doc:ref});
+  const get=r=>{
+    if(/^[a-f0-9]{64}$/.test(r.id))now+=delay;
+    return {id:r.id,data:()=>structuredClone(rows.get(r.id))};
+  };
+  const db={collection:ref,runTransaction:fn=>fn({get,getAll:(...refs)=>refs.map(get),
+    create:(r,value)=>{assert.ok(!rows.has(r.id));rows.set(r.id,value);writes++;},
+    update:(r,value)=>{Object.assign(rows.get(r.id),value);writes++;}
+  })};
+  const basket={slug,action:'checkout',key:randomUUID(),items:[{id:'care',price:500,quantity:1}]};
+  const result=await access(db,basket,buyer);
+  assert.equal(result.status,200);
+  assert.equal(rows.get(result.body.id).createdAt,plan.endsAt-1);
+  assert.equal(rows.get('1').at,plan.endsAt-1);
+  const second={...basket,key:randomUUID()};
+  for(const request of [second,basket,{...second,action:'checkOrder'},{...basket,action:'checkOrder'}]){
+    now=plan.endsAt-1;
+    assert.equal((await access(db,request,buyer)).status,403);
+    assert.equal(now,plan.endsAt);
+    assert.equal(writes,3);
+    assert.equal(shop.revision,1);
+    assert.equal(shop.products[0].stock,1);
+  }
+  rows.set('subscription',{...plan,status:'active',endsAt:now+60000});
+  assert.deepEqual(await access(db,basket,buyer),result);
+  assert.equal(writes,3);
+  assert.equal((await access(db,second,buyer)).status,200);
+  assert.equal(writes,6);
+  assert.equal(shop.products[0].stock,0);
+});
