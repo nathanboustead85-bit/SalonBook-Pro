@@ -1755,6 +1755,23 @@ test('customer booking and employee calendar enforce independent identities and 
             refund=next;
           }
           assert.equal(refund.amount,1000);
+          {
+            const events=queuedOrder.collection('returnEvents');
+            const request=events.doc('requestRetry-2');
+            const saved=(await request.get()).data();
+            const advanced=(await events.doc('retry-2').get()).data();
+            assert.equal(advanced.requestedAt,saved.at);
+            const before=sim.report(actor,'connect');
+            try{
+              for(const patch of [{at:advanced.at+1},{amount:1},{actor:other.uid}]){
+                await request.set({...saved,...patch});
+                await assert.rejects(processQueuedRefund(...args),/Return evidence/);
+              }
+              await request.delete();
+              await assert.rejects(processQueuedRefund(...args),/Return evidence/);
+              assert.deepEqual(sim.report(actor,'connect'),before);
+            }finally{await request.set(saved);}
+          }
           assert.deepEqual(await processQueuedRefund(...args),refund);
           const receiptFor=async()=> (await shop(buyer,200,history)).history.find(o=>o.id===id);
           assert.equal((await receiptFor()).returnCase.refundStatus,undefined);

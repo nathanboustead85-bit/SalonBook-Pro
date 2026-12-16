@@ -56,7 +56,8 @@ async function retryShopRefund(db,auth,simulation,token,slug,id,expected){
     const {refundStatus,refundAt,retryRequestedAt,...queued}=item;
     const at=Date.now();
     if(at<(retryRequestedAt??refundAt))throw Error('Return evidence incomplete');
-    tx.create(audit.doc('retry-'+expected),{actor:actor.uid,at,amount,previous:refundStatus});
+    tx.create(audit.doc('retry-'+expected),{actor:actor.uid,at,amount,previous:refundStatus,
+      ...(retryRequestedAt===undefined?{}:{requestedAt:retryRequestedAt})});
     tx.update(doc.ref,{returnCase:{...queued,refundAttempt:expected+1}});
   });
 }
@@ -64,14 +65,15 @@ async function retryShopRefund(db,auth,simulation,token,slug,id,expected){
 // A changed attempt number selects a fresh refund key. Require evidence before using it.
 async function retryEvidence(tx,doc,actor,simulation,source,attempt,amount){
   const events=doc.ref.collection('returnEvents'),item=doc.data().returnCase;
-  if(Object.hasOwn(item,'retryRequestedAt')){
-    const request=(await tx.get(events.doc('requestRetry-'+attempt))).data();
+  const request=(await tx.get(events.doc('requestRetry-'+attempt))).data();
+  if(request||Object.hasOwn(item,'retryRequestedAt')){
     if(!timestamp(item.retryRequestedAt)||!timestamp(item.refundAt)||item.retryRequestedAt<item.refundAt||
        request?.actor!==actor.uid||request.amount!==amount||request.at!==item.retryRequestedAt)
       throw Error('Return evidence incomplete');
   }
   if(attempt===1)return item.queuedAt;
-  const [retry,prior]=(await tx.getAll(events.doc('retry-'+(attempt-1)),events.doc(resultId(attempt-1))))
+  const [retry,prior,previousRequest]=(await tx.getAll(events.doc('retry-'+(attempt-1)),
+    events.doc(resultId(attempt-1)),events.doc('requestRetry-'+(attempt-1))))
     .map(snapshot=>snapshot.data());
   if(retry?.actor!==actor.uid||retry.amount!==amount||!timestamp(retry.at)||
      !timestamp(prior?.at)||prior.at<item.queuedAt||retry.at<prior.at||
@@ -81,6 +83,14 @@ async function retryEvidence(tx,doc,actor,simulation,source,attempt,amount){
      !simulation.report(actor,'connect').history.some(e=>e.id===source&&e.requestKey===prior.requestKey&&
        e.status===(retry.previous==='failed'?'refund_failed':'refund_canceled')&&e.at===prior.at&&e.amountMinor===amount))
     throw Error('Return evidence incomplete');
+  // Direct fixture retries have no request. Older queued retries can have
+  // a request without its time copied into the advancement record.
+  if(previousRequest||Object.hasOwn(retry,'requestedAt')){
+    if(previousRequest?.actor!==actor.uid||previousRequest.amount!==amount||
+       !timestamp(previousRequest.at)||previousRequest.at<prior.at||previousRequest.at>retry.at||
+       (Object.hasOwn(retry,'requestedAt')&&retry.requestedAt!==previousRequest.at))
+      throw Error('Return evidence incomplete');
+  }
   return retry.at;
 }
 
