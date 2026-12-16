@@ -5,6 +5,28 @@ import org.junit.Assert.*
 
 class SharedBookingPreviewTest {
     private fun body() = JSONObject().put("slug","kody-blends")
+    @Test fun nonJsonReceiptsNeverConfirmOrReplayASubmission() {
+        for (route in listOf("business-booking","business-manage")) {
+            val booking=route=="business-booking"
+            val request=if (booking) body().put("key","test")
+                else body().put("id","synthetic-test").put("action","cancel").put("revision",0)
+            val valid=if (booking) """{"synthetic":true,"acceptingBookings":false,"id":"synthetic-test"}"""
+                else """{"synthetic":true,"acceptingBookings":false,"revision":1}"""
+            for (bad in listOf(valid.replace("\"synthetic\"","synthetic"),valid.replace('"','\''),
+                valid.replace("true","TRUE"),valid.replace(",",";"),valid.dropLast(1)+",}",
+                valid.replace("true","false,\"synthetic\":true"))) {
+                var sends=0
+                val client=SharedBookingPreview({"kody-blends" to "test"},{true}) { _,_,_ ->
+                    sends++
+                    200 to bad
+                }
+                val failure=assertThrows(IllegalStateException::class.java) { client.submit(route,request) }
+                assertTrue(failure.message.orEmpty().contains("Refresh the calendar"))
+                assertEquals(1,sends)
+            }
+        }
+    }
+
     @Test fun acceptsSyntheticReceipt() {
         val client=SharedBookingPreview({ "kody-blends" to "test" },{true}) { route,_,_ ->
             assertEquals("business-booking",route)
