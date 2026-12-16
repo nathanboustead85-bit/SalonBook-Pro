@@ -101,6 +101,31 @@ function inspect(slug,rows,catalog,existing,calendar,skipExact){
   }
   return {contacts,visits,issues,days,skipped};
 }
+const validTemplateName=name=>typeof name==='string'&&name===name.trim()&&
+  /^\p{L}[\p{L}\p{M}\d _-]{0,39}$/u.test(name);
+const matchHash=value=>typeof value==='string'&&/^[a-f0-9]{64}$/.test(value);
+function validMatches(entries,stored){
+  if(!Array.isArray(entries)||entries.length<1||entries.length>200)return false;
+  const seen=new Set();
+  for(const entry of entries){
+    if(!entry||Object.keys(entry).length!==3||!['service','staff'].includes(entry.kind)||
+       !matchHash(entry.source)||seen.has(entry.source)||(stored&&!matchHash(entry.target)))return false;
+    seen.add(entry.source);
+  }
+  return true;
+}
+function validTemplates(templates){
+  if(!Array.isArray(templates)||templates.length>10)return false;
+  const ids=new Set(),names=new Set();
+  for(const item of templates){
+    if(typeof item?.id!=='string'||!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(item.id)||
+       ids.has(item.id)||!validTemplateName(item.name)||names.has(item.name.toLowerCase())||
+       !validMatches(item.entries,true))return false;
+    ids.add(item.id);
+    names.add(item.name.toLowerCase());
+  }
+  return true;
+}
 async function processImport(db,uid,body){
   if(process.env.FUNCTIONS_EMULATOR!=='true'||process.env.GCLOUD_PROJECT!=='demo-boustio-backend'||
     process.env.FIRESTORE_EMULATOR_HOST!=='127.0.0.1:8080')return denied;
@@ -124,7 +149,9 @@ async function processImport(db,uid,body){
         const staff=unique(c.staff).map(m=>({name:m.name.trim(),
           services:services.filter(s=>m.serviceIds.includes(s.id)).map(s=>s.name.trim())}));
         const ref=business.collection('privatePreview').doc('appointmentTemplates');
-        const templates=(await tx.get(ref)).data()?.templates??[];
+        const stored=(await tx.get(ref)).data();
+        const templates=stored===undefined?[]:stored?.templates;
+        if(!validTemplates(templates))return conflict;
         const reply=(entries=[])=>({status:200,body:{slug,synthetic:true,staff,services:services.map(s=>s.name.trim()),
           templates:templates.map(t=>({id:t.id,name:t.name})),entries}});
         if(!template)return reply();
@@ -132,16 +159,12 @@ async function processImport(db,uid,body){
         const key=x=>hash(JSON.stringify([x.id,x.name.trim()]));
         if(action==='saveMatches'){
           const {name,entries}=body;
-          if(typeof name!=='string'||!/^\p{L}[\p{L}\p{M}\d _-]{0,39}$/u.test(name)||name!==name.trim()||
-             !Array.isArray(entries)||!entries.length||entries.length>200)return invalid;
+          if(!validTemplateName(name)||!validMatches(entries,false))return invalid;
           if(templates.length>=10||templates.some(t=>t.name.toLowerCase()===name.toLowerCase()))return conflict;
-          const saved=[],seen=new Set();
+          const saved=[];
           for(const entry of entries){
-            if(!entry||Object.keys(entry).length!==3||!['service','staff'].includes(entry.kind)||
-               typeof entry.source!=='string'||!/^[a-f0-9]{64}$/.test(entry.source)||seen.has(entry.source))return invalid;
             const target=targets[entry.kind].find(x=>x.name.trim()===entry.target);
             if(!target)return conflict;
-            seen.add(entry.source);
             saved.push({kind:entry.kind,source:entry.source,target:key(target)});
           }
           templates.push({id:randomUUID(),name,entries:saved});
@@ -153,7 +176,7 @@ async function processImport(db,uid,body){
           })));
           templates.splice(index,1);
         }
-        tx.set(ref,{templates});
+        tx.set(ref,{templates},{merge:true});
         return reply();
       }
       if(action==='appointmentDurations'){

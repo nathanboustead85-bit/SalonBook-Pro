@@ -167,6 +167,25 @@ test('customer booking and employee calendar enforce independent identities and 
           assert.deepEqual((await send({...choices,slug:second},200,other)).templates,[]);
           const stored=(await ref.collection('privatePreview').doc('appointmentTemplates').get()).data();
           assert.ok(!JSON.stringify(stored).includes('Test professional'));
+          const templatesRef=ref.collection('privatePreview').doc('appointmentTemplates');
+          const original=stored.templates[0],entry=original.entries[0];
+          const changed=patch=>[{...original,entries:[{...entry,...patch}]}];
+          try{
+            for(const templates of [null,[original,original],[{...original,name:{nested:'invalid'}}],
+                [{...original,entries:[entry,entry]}],changed({source:'unhashed'}),
+                changed({kind:'unknown'}),changed({target:'raw label'})]){
+              await templatesRef.set({templates});
+              await send(choices,409);
+              await send(load,409);
+              await send({...load,action:'deleteMatches'},409);
+              await send({...save,name:'Another template'},409);
+              assert.deepEqual((await templatesRef.get()).data(),{templates});
+            }
+            // A removed catalogue item is different from a malformed stored reference.
+            await templatesRef.set({templates:changed({target:'f'.repeat(64)})});
+            assert.deepEqual((await send(load)).entries,[{...entries[0],target:''}]);
+          }finally{await templatesRef.set(stored);}
+          assert.deepEqual((await send(load)).entries,entries);
           await send({...load,action:'deleteMatches'});
           await send(load,409);
         }
