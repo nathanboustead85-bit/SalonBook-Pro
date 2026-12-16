@@ -12,6 +12,27 @@ class SharedBookingPreviewTest {
         }
         assertEquals("synthetic-test",client.submit("business-booking",body()).getString("id"))
     }
+    @Test fun editedRequestCannotConfirmAnEarlierSubmission() {
+        for (action in listOf("book","cancel","reschedule")) {
+            val booking=action=="book"
+            val route=if (booking) "business-booking" else "business-manage"
+            val request=if (booking) body().put("key","first")
+                else body().put("id","synthetic-first").put("action",action).put("revision",0)
+            val original=request.toString()
+            var sends=0
+            val client=SharedBookingPreview({"kody-blends" to "test"},{true}) { _,_,sent ->
+                sends++
+                assertEquals(original,sent)
+                if (booking) request.put("key","second") else request.put("id","synthetic-second")
+                if (booking) 201 to """{"synthetic":true,"acceptingBookings":false,"id":"synthetic-first"}"""
+                else 200 to """{"synthetic":true,"acceptingBookings":false,"revision":1}"""
+            }
+            val failure=assertThrows(IllegalStateException::class.java) { client.submit(route,request) }
+            assertTrue(failure.message.orEmpty().contains("Refresh the calendar"))
+            assertEquals(1,sends)
+        }
+    }
+
     @Test fun offlineDoesNotSend() {
         val client=SharedBookingPreview({"kody-blends" to "test"},{false}) { _,_,_ -> fail("Offline transport invoked"); 500 to "" }
         assertThrows(IllegalStateException::class.java){client.submit("business-booking",body())}

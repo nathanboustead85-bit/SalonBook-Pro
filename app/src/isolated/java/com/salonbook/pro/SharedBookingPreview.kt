@@ -83,6 +83,10 @@ internal class SharedBookingPreview(
                 else -> false
             }) { "Unexpected booking revision. Refresh the calendar." }
         }
+        // The original request may have committed while the caller edited the form.
+        check(body.toString() == payload) {
+            "Request changed during submission. Refresh the calendar before retrying."
+        }
         return receipt
     }
 }
