@@ -77,6 +77,21 @@ function returnSelection(lines,quantities,reason){
   const amount=selected.reduce((sum,l)=>sum+l.price*l.quantity,0);
   return Number.isSafeInteger(amount)&&amount>0?{selected,amount,reason,quantities}:null;
 }
+function validReturnTimeline(item,earliest){
+  const {timestamp}=require('./return-evidence.cjs');
+  const has=key=>Object.hasOwn(item,key);
+  const since=(key,start)=>timestamp(item[key])&&item[key]>=start;
+  if(!since('requestedAt',earliest))return false;
+  if(item.status==='requested'?has('reviewedAt'):!since('reviewedAt',item.requestedAt))return false;
+  if(has('restockedAt')&&(item.kind!=='return'||item.status!=='approved'||
+     !since('restockedAt',item.reviewedAt)))return false;
+  if(!has('queuedAt'))return !['refundAttempt','refundStatus','refundAt','retryRequestedAt'].some(has);
+  if(item.status!=='approved'||!since('queuedAt',item.reviewedAt))return false;
+  if(has('refundAttempt')&&(!Number.isSafeInteger(item.refundAttempt)||item.refundAttempt<1))return false;
+  if(!has('refundStatus'))return !has('refundAt')&&!has('retryRequestedAt');
+  if(!['confirmed','failed','cancelled'].includes(item.refundStatus)||!since('refundAt',item.queuedAt))return false;
+  return !has('retryRequestedAt')||(item.refundStatus!=='confirmed'&&since('retryRequestedAt',item.refundAt));
+}
 function validReceipt(order){
   const {lines,method,status,total,createdAt,preparingAt,readyAt,resolvedAt,returnCase}=order;
   const time=n=>Number.isSafeInteger(n)&&n>0&&n<=8640000000000000;
@@ -90,7 +105,7 @@ function validReceipt(order){
   if(resolvedAt!=null&&(status==='pending'||!time(resolvedAt)||resolvedAt<(readyAt??preparingAt??createdAt)))return false;
   if(returnCase==null)return true;
   if(status!=='fulfilled'||!['return','refund'].includes(returnCase.kind)||
-     !['requested','approved','declined'].includes(returnCase.status)||!time(returnCase.requestedAt))return false;
+     !['requested','approved','declined'].includes(returnCase.status)||!validReturnTimeline(returnCase,resolvedAt??readyAt??preparingAt??createdAt))return false;
   if(!['selected','amount','reason','quantities'].some(key=>Object.hasOwn(returnCase,key)))return true;
   const expected=returnSelection(lines,returnCase.quantities,returnCase.reason);
   const selected=returnCase.selected;

@@ -3470,6 +3470,24 @@ test('Shop retains checkout recovery at the final safe inventory revision',async
     assert.equal((await send({})).status,409);
     assert.equal((await send({action:'checkOrder'})).status,409);
   }
+  const at=original.createdAt;
+  const approved={kind:'return',status:'approved',requestedAt:at,reviewedAt:at,queuedAt:at};
+  const confirmed={...approved,refundAt:at,refundStatus:'confirmed'};
+  const replay=async(returnCase,status)=>{
+    rows.set(saved.body.id,{...original,status:'fulfilled',resolvedAt:at,returnCase});
+    assert.equal((await send({action:'checkOrder'})).status,status);
+    assert.equal((await send({})).status,status);
+  };
+  for(const change of [{requestedAt:at-1},{reviewedAt:at+1},{status:'declined'},
+    {status:'requested'},{queuedAt:at+1},{refundAt:0},{refundAttempt:-1},
+    {refundStatus:'unknown'},{retryRequestedAt:at},{kind:'refund',restockedAt:at}]){
+    await replay({...confirmed,...change},409);
+  }
+  await replay({...approved,refundStatus:'confirmed'},409);
+  await replay({...approved,refundAt:at},409);
+  await replay(confirmed,200);
+  await replay({...approved,refundAttempt:2},200);
+  await replay({...confirmed,refundStatus:'failed',retryRequestedAt:at},200);
   rows.set(saved.body.id,original);
   assert.equal(shop.revision,limit);
   assert.equal(rows.get(String(limit)).revision,limit);
