@@ -3799,6 +3799,16 @@ test('catalogue recovery and undo eligibility require the reviewed manifest when
     business,'owner','batch',now);
   assert.equal((await recover(row)).body.approved,true);
   assert.equal(historyEntry(session,row,'test','owner',now).canUndo,true);
+  const missing={...row};
+  delete missing.manifest;
+  assert.deepEqual(await recover(missing),{status:409});
+  assert.deepEqual(replayApproval(missing,'test',false,now,session),{status:409});
+  assert.equal(historyEntry(session,missing,'test','owner',now),null);
+  // Older entries without snapshot evidence remain readable but cannot be undone.
+  const legacy={...missing};
+  delete legacy.fingerprint;
+  assert.equal((await recover(legacy)).body.approved,true);
+  assert.equal(historyEntry(session,legacy,'test','owner',now).canUndo,false);
   for(const patch of [{fingerprint:null},{fingerprint:'0'.repeat(64)},
     {manifest:{...manifest,staff:[snapshot({id:'staff-'+'d'.repeat(32)})]}},
     {manifest:{...manifest,services:[{...manifest.services[0],signature:'e'.repeat(64)}]}}]){

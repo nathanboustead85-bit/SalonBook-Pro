@@ -58,12 +58,12 @@ function consistentManifest(row,token){
     if(!/^[a-f0-9]{64}$/.test(key)&&(!manifest||!token||
        key!==diaryFingerprint(token,row.uid,row.digest,row.summary,manifest)))return false;
   }
+  // A catalogue fingerprint requires the reviewed snapshots even when
+  // the manifest field was lost. Legacy receipts may have neither.
+  if(catalogue&&Object.hasOwn(row,'fingerprint')&&
+     (!manifest||row.fingerprint!==digest(manifest)))return false;
   if(manifest!==undefined){
     if(!manifest||Object.keys(manifest).length!==2||!Object.hasOwn(row,'kind'))return false;
-    // Catalogue previews fingerprint the exact ordered snapshots. A matching
-    // count alone cannot establish that these are the reviewed services and
-    // staff. Diary previews use a separate source-based fingerprint.
-    if(catalogue&&Object.hasOwn(row,'fingerprint')&&row.fingerprint!==digest(manifest))return false;
     const groups=catalogue?
       [['staff',r.staff,/^staff-[a-f0-9]{32}$/],['services',r.services,/^service-[a-f0-9]{32}$/]]:
       [['contacts',r.customers,/^[a-f0-9]{64}$/],['visits',r.appointments??0,/^synthetic-[a-f0-9]{64}$/]];
