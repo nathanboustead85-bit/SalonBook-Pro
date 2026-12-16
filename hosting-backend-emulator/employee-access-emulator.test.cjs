@@ -1587,6 +1587,29 @@ test('customer booking and employee calendar enforce independent identities and 
         assert.equal(adjusted.members[0].balance,-1);
         assert.equal((await payments(owner,200,redeem)).history.length,1);
         assert.equal((await shop(buyer,200,mineOnly)).reward,4);
+        await payments(owner,409,{...redeem,revision:adjusted.revision});
+        {
+          const ledger=ref.collection('practiceRewards');
+          const entry=ledger.doc(redeem.key);
+          const saved=(await entry.get()).data();
+          const copy=ledger.doc(require('node:crypto').randomUUID());
+          const reject=async()=>{
+            await payments(owner,409,loyalty);
+            await payments(owner,409,redeem);
+            await shop(buyer,409,mineOnly);
+          };
+          try{
+            await copy.create(saved);
+            await reject();
+            await copy.delete();
+            for(const patch of [{version:1},{points:-1},{revision:adjusted.revision+1},{actor:other.uid}]){
+              await entry.set({...saved,...patch});
+              await reject();
+            }
+          }finally{await entry.set(saved);}
+          assert.equal((await shop(buyer,200,mineOnly)).balance,-1);
+          assert.equal((await payments(owner,200,redeem)).history.length,1);
+        }
         const left=await shop(buyer,200,{action:'leaveRewards',revision:1});
         assert.equal(left.active,false);
         assert.equal(left.balance,undefined);

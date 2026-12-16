@@ -35,6 +35,28 @@ async function verifiedVisits(tx,business,visits){
   }
   return true;
 }
+const validPoints=n=>Number.isInteger(n)&&n>=1&&n<=100;
+function validLedger(slug,events,rules){
+  if(!rules||!validPoints(rules.reward)||!validPoints(rules.vipAt)||
+      !Number.isSafeInteger(rules.revision)||rules.revision<0)return false;
+  const now=Date.now();
+  for(const event of events){
+    if(!event||typeof event.member!=='string'||!/^[a-f0-9]{64}$/.test(event.member)||
+       typeof event.actor!=='string'||'test-'+hash(event.actor).slice(0,32)!==slug||
+       !Number.isSafeInteger(event.at)||event.at<=0||event.at>now||
+       !Number.isSafeInteger(event.version)||event.version<0||!validPoints(event.points))return false;
+    const revision=Object.hasOwn(event,'revision')?event.revision:0;
+    if(!Number.isSafeInteger(revision)||revision<0||revision>rules.revision||
+       (revision===rules.revision&&event.points!==rules.reward))return false;
+  }
+  // The version records points already spent, independent of later attendance corrections.
+  const spent=new Map();
+  for(const event of [...events].sort((a,b)=>a.version-b.version)){
+    if(event.version!==(spent.get(event.member)??0))return false;
+    spent.set(event.member,event.version+event.points);
+  }
+  return true;
+}
 async function loyalty(tx,business,actor,body,visits){
   if(!await verifiedVisits(tx,business,visits))return {status:409};
   const ledger=business.collection('practiceRewards');
@@ -44,9 +66,11 @@ async function loyalty(tx,business,actor,body,visits){
   const conflict={status:409};
   const settings=business.collection('practiceSettings').doc('loyalty');
   const current=await tx.get(settings);
-  let {reward,vipAt,revision}=current.exists?current.data():{reward:5,vipAt:10,revision:0};
+  const rules=current.exists?current.data():{reward:5,vipAt:10,revision:0};
+  if(!validLedger(business.id,events,rules))return conflict;
+  let {reward,vipAt,revision}=rules;
   if(body.action==='setRewards'){
-    if(body.revision!==revision)return conflict;
+    if(body.revision!==revision||revision===Number.MAX_SAFE_INTEGER)return conflict;
     reward=body.reward;
     vipAt=body.vipAt;
     revision++;
@@ -59,7 +83,7 @@ async function loyalty(tx,business,actor,body,visits){
     const existing=snapshot.docs.find(d=>d.id===body.key);
     if(existing){
       const old=existing.data();
-      if(old.member!==body.member||old.version!==body.version||old.actor!==actor.uid)return conflict;
+      if(old.member!==body.member||old.version!==body.version||old.actor!==actor.uid||(old.revision??0)!==(body.revision??0))return conflict;
     }else{
       const member=members.find(m=>m.id===body.member);
       if((body.revision??0)!==revision||!member||member.balance<reward||member.redeemed!==body.version||events.length>=500)return conflict;
@@ -89,9 +113,12 @@ module.exports.customer=async function customer(tx,business,uid,body,summary){
     const events=await tx.get(business.collection('practiceRewards').where('member','==',member).limit(501));
     if(!visits||events.size>500)return {status:503};
     if(!await verifiedVisits(tx,business,visits))return {status:409};
-    const rules=(await tx.get(business.collection('practiceSettings').doc('loyalty'))).data();
-    const reward=rules?.reward??5,vipAt=rules?.vipAt??10;
-    const [m]=balances(business.id,visits,events.docs.map(d=>d.data()),vipAt);
+    const settings=await tx.get(business.collection('practiceSettings').doc('loyalty'));
+    const rules=settings.exists?settings.data():{reward:5,vipAt:10,revision:0};
+    const records=events.docs.map(d=>d.data());
+    if(!validLedger(business.id,records,rules))return {status:409};
+    const {reward,vipAt}=rules;
+    const [m]=balances(business.id,visits,records,vipAt);
     Object.assign(result,{reward,vipAt,balance:m?.balance??0,earned:m?.earned??0,vip:m?.vip??false});
   }
   if(active!==prior.active){
