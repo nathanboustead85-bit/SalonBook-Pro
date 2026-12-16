@@ -143,6 +143,8 @@ exports.previewApi=onRequest({region:'us-central1'},async (req,res)=>{
       }
       // Membership denials must use the same generic error as a business scope denial.
       if(result.status===403)return fail(403);
+      // Keep the generic conflict response for rejected cancellation replays.
+      if(req.path==='/api/business-manage'&&body.action==='cancel'&&result.status===409)return fail(409);
       // A fresh cancellation increments the revision. Zero can only acknowledge an existing cancellation.
       if(req.path==='/api/business-manage'&&body.action==='cancel'&&result.status===200&&result.revision===0){
         if(body.revision!==0)return fail(409);

@@ -1537,3 +1537,7 @@ Guard revision increments on checkout, restocking and catalogue or fulfilment ch
 ### Shared booking cancellation acknowledgements
 
 A synthetic retry with a future revision previously received 200. Return a conflict on both management paths. Preserve older and current acknowledgements and the legacy zero response without changing an appointment or day lock. 12 cancellation and 28 replay checks and the Shop recovery fixture passed locally. Previous [commit](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/667e2c50e53e2b940f462cb545ab5b285c58d7dd) passed [backend](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49682118477), [Android](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49682118545), [readiness](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49682118506). Next evaluate paced 1,000-user Shop history recovery in the isolated emulator. All seven launch gates OPEN.
+
+### Cancellation conflict response correction
+
+[Backend run 49684864683](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49684864683) caught an incorrect HTTP 409 body in [the transaction change](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/bb77e2c889d12db3ad269600c2465d075bdfc8a3). Restore the generic Unavailable response. Existing assertion retained. The isolated HTTP harness confirmed legacy and positive revision responses, permission denial and future conflicts. All 40 local transaction checks passed. Verify hosted results before load work. All seven launch gates OPEN.
