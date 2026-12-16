@@ -705,6 +705,12 @@ async function access(db,body,actor){
     const asOf=Date.now();
     return {status:200,body:{...summary,...(owner?{...(logo?{logo}:{}),...(returns.length?{returns}:{}),pending,report,...(recentOrders.length?{recentOrders:recentOrders.sort((a,b)=>b.resolvedAt-a.resolvedAt||a.id.localeCompare(b.id)).slice(0,20)}:{}),comparison:shopComparison(fulfilled,statements,asOf),analytics:shopAnalytics(fulfilled,asOf),performance:stockPerformance(state,fulfilled,reserved,asOf),valuation:valuation(state,reserved),thresholds:state.thresholds??{},...(movements.length?{movements}:{}),...(state.delivery===true?{delivery:true}:{}),...(report.pending?{reserved:Object.fromEntries(reserved)}:{}),...(Object.keys(photos).length?{photos}:{}),...(state.welcome?{welcome:state.welcome}:{}),...(state.headerStyle?{headerStyle:state.headerStyle}:{}),...(state.collectionTitle?{collectionTitle:state.collectionTitle}:{}),costs:state.costs??{}}:{}),owner,edit,revision:state.revision,listed:state.listed,products:state.products}};
   });
+  // Competing owner decisions update the same order, stock and shop revision.
+  // Acquire the same worker lease as restocks, then recheck inside the transaction.
+  if(action==='resolve'){
+    if(actor.previewBusiness||slugFor(actor.uid)!==slug)return denied;
+    return withLease(db,'shop-returns-'+slug,run);
+  }
   // Return writes share an order document and restocks share the shop revision.
   // Serialise across emulator workers. The transaction still checks every replay.
   if(action==='restockReturn'||action==='queueRefund'||action==='requestRefundRetry'){

@@ -4182,3 +4182,36 @@ test('Appointment reports exclude payment evidence inconsistent with agreed chec
     assert.deepEqual(combinedPayments(result,{orders:0,matched:0}),{status:'review'});
   }
 });
+
+test('Shop resolution serialises competing workers and never replays an uncertain commit',async()=>{
+  const {access}=require('./subscriber-shop.cjs');
+  const uid='resolution-owner',slug='test-'+require('node:crypto').createHash('sha256').update(uid).digest('hex').slice(0,32);
+  const actor={uid,firebase:{sign_in_provider:'password'}};
+  let held=false,entries=0,active=0,peak=0;
+  const lease={
+    async create(){
+      if(held)throw Object.assign(Error('busy'),{code:6});
+      held=true;
+      return {writeTime:1};
+    },
+    async get(){return {exists:held,data:()=>({expiresAt:Date.now()+30000})};},
+    async delete(condition){assert.equal(condition.lastUpdateTime,1);held=false;}
+  };
+  const ref={collection:name=>name==='syntheticBookingLeases'?{doc:()=>lease}:ref,doc:()=>ref};
+  const db={collection:ref.collection,runTransaction:async()=>{
+    const first=++entries===1;
+    peak=Math.max(peak,++active);
+    await new Promise(resolve=>setImmediate(resolve));
+    active--;
+    return {status:first?200:409};
+  }};
+  const resolve=status=>access(db,{slug,action:'resolve',revision:4,id:'a'.repeat(64),status},actor);
+  const results=await Promise.all([resolve('fulfilled'),resolve('cancelled')]);
+  assert.equal(peak,1);
+  assert.deepEqual(results.map(r=>r.status).sort(),[200,409]);
+  assert.equal(held,false);
+  db.runTransaction=async()=>{entries++;throw Error('unknown outcome');};
+  await assert.rejects(resolve('cancelled'),/unknown outcome/);
+  assert.equal(entries,3);
+  assert.equal(held,false);
+});
