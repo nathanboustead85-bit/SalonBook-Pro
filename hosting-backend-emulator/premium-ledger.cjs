@@ -107,10 +107,14 @@ async function ownerState(db,uid,slug,action,version){
 }
 
 // Trusted fixture runner only. Reserve immutable provider IDs before consuming events.
-async function bindFixture(db,slug,{customer,subscription,invoice}){
+async function bindFixture(db,slug,{customer,subscription,invoice,trialInvoice}){
   const {ledger,plan}=scope(db,slug);
   const ids=[customer,subscription,invoice];
-  requireValid(ids.every((id,i)=>typeof id==='string'&&id.startsWith(['cus_','sub_','in_'][i])&&
+  if(trialInvoice!==undefined){
+    requireValid(trialInvoice!==invoice);
+    ids.push(trialInvoice);
+  }
+  requireValid(ids.every((id,i)=>typeof id==='string'&&id.startsWith(['cus_','sub_','in_','in_'][i])&&
     /^[A-Za-z0-9_]{5,100}$/.test(id)));
   const refs=ids.map(id=>db.collection('syntheticBillingBindings').doc(id));
   return db.runTransaction(async tx=>{
@@ -123,7 +127,7 @@ async function bindFixture(db,slug,{customer,subscription,invoice}){
       const [bound,subscriptionPlan]=await tx.getAll(ledger.collection('audit').doc('bound'),plan);
       const trial=subscriptionPlan.data();
       requireValid(state.customer===customer&&state.subscription===subscription&&
-        bound.data()?.invoice===invoice&&bindings.every(doc=>doc.data()?.slug===slug)&&
+        bound.data()?.invoice===invoice&&bound.data()?.trialInvoice===trialInvoice&&bindings.every(doc=>doc.data()?.slug===slug)&&
         trial?.businessId===slug&&trialEnd(trial.startedAt)===state.trialEndsAt);
       const original=checkoutKey(slug,trial.startedAt);
       if((state.cycle??1)===1)requireValid(state.invoice===invoice&&state.idempotencyKey===original);
@@ -132,7 +136,7 @@ async function bindFixture(db,slug,{customer,subscription,invoice}){
     requireValid(bindings.every(doc=>!doc.exists));
     for(const ref of refs)tx.create(ref,{slug});
     tx.update(ledger,{customer,subscription,invoice,status:'pending',revision:1});
-    tx.create(ledger.collection('audit').doc('bound'),{status:'pending',at:Date.now(),invoice});
+    tx.create(ledger.collection('audit').doc('bound'),{status:'pending',at:Date.now(),invoice,...(trialInvoice===undefined?{}:{trialInvoice})});
     return state.idempotencyKey;
   });
 }
@@ -194,7 +198,8 @@ async function receiveFixture(db,slug,raw,signature,secret){
   requireValid((paid||event.type==='invoice.payment_failed')&&event.account===undefined&&
     /^evt_[A-Za-z0-9_]+$/.test(event.id)&&invoice.object==='invoice');
   const counted=Object.hasOwn(invoice,'attempt_count');
-  const subscription=checkPremiumInvoice(invoice,paid?'paid':'failed',sandboxCheckout(slug).amountMinor);
+  const free=invoice.amount_due===0;
+  const subscription=checkPremiumInvoice(invoice,paid?'paid':'failed',free?0:sandboxCheckout(slug).amountMinor);
   const receipt=db.collection('syntheticBillingEvents').doc(event.id);
   const digest=hash(raw);
   return db.runTransaction(async tx=>{
@@ -202,8 +207,17 @@ async function receiveFixture(db,slug,raw,signature,secret){
     const state=saved.data();
     requireValid(state?.synthetic===true&&state.slug===slug&&
       state.customer===invoice.customer&&subscription!==undefined&&state.subscription===subscription&&
-      invoice.currency===state.currency.toLowerCase()&&invoice.amount_due===state.amountMinor&&
-      invoice.amount_paid===(paid?state.amountMinor:0)&&invoice.paid===paid);
+      invoice.currency===state.currency.toLowerCase()&&state.amountMinor===sandboxCheckout(slug).amountMinor);
+    requireValid(invoice.amount_paid===(paid&&!free?state.amountMinor:0)&&invoice.paid===paid);
+    if(free){
+      const [bound,binding]=await tx.getAll(ledger.collection('audit').doc('bound'),
+        db.collection('syntheticBillingBindings').doc(invoice.id));
+      requireValid(bound.data()?.trialInvoice===invoice.id&&binding.data()?.slug===slug&&invoice.id!==state.invoice);
+      const result={status:'trial_invoice',amountMinor:0,synthetic:true,liveBillingEnabled:false};
+      if(prior.exists)requireValid(prior.data().digest===digest&&prior.data().slug===slug);
+      else tx.create(receipt,{...result,slug,digest,invoice:invoice.id,at:now});
+      return {...result,duplicate:prior.exists};
+    }
     if(prior.exists){
       requireValid(prior.data().digest===digest&&prior.data().slug===slug);
       return {duplicate:true,...summary(state)};

@@ -430,7 +430,7 @@ test('customer booking and employee calendar enforce independent identities and 
         assert.equal(first.liveBillingEnabled,false);
         const ledger=ref.collection('privatePreview').doc('premiumBilling');
         const key=(await ledger.get()).data().idempotencyKey;
-        const ids={customer:'cus_first',subscription:'sub_first',invoice:'in_first'};
+        const ids={customer:'cus_first',subscription:'sub_first',invoice:'in_first',trialInvoice:'in_trial'};
         assert.equal(await bindFixture(db,slug,ids),key);
         assert.equal(await bindFixture(db,slug,ids),key);
         await api(other,200,{slug:second});
@@ -453,6 +453,25 @@ test('customer booking and employee calendar enforce independent identities and 
         for(const patch of [{currency:'usd'},{amount_paid:1},{subscription:'sub_other'},{customer:'cus_other'}])
           await assert.rejects(receiveFixture(db,slug,...sign('evt_bad',true,patch)));
         const overview=async()=>api(owner,200,{action:'overview'});
+        const free={id:ids.trialInvoice,billing_reason:'subscription_create',amount_due:0,amount_paid:0,
+          total:0,amount_remaining:0,attempted:false,attempt_count:0,status:'paid',collection_method:'charge_automatically'};
+        const initialLedger=(await ledger.get()).data();
+        const initialView=await overview();
+        const trialPost=patch=>receiveFixture(db,slug,...sign('evt_free_trial',true,{...free,...patch}));
+        for(const patch of [{id:ids.invoice},{id:'in_other'},{amount_paid:2499},{total:1},{attempt_count:1},
+          {billing_reason:'subscription_cycle'},{subscription:'sub_other'},{customer:'cus_other'},{paid_out_of_band:true}]){
+          await assert.rejects(trialPost(patch));
+        }
+        await assert.rejects(bindFixture(db,slug,{...ids,trialInvoice:ids.invoice}));
+        await assert.rejects(bindFixture(db,slug,{...ids,trialInvoice:'in_other'}));
+        const trialReceipt=await trialPost({});
+        assert.equal(trialReceipt.status,'trial_invoice');
+        assert.equal(trialReceipt.amountMinor,0);
+        assert.equal(trialReceipt.duplicate,false);
+        assert.equal((await trialPost({})).duplicate,true);
+        assert.deepEqual((await ledger.get()).data(),initialLedger);
+        assert.deepEqual(await overview(),initialView);
+        assert.deepEqual((await plan.get()).data(),trial);
         const before=await overview();
         assert.equal(before.invoiceStatus,'pending');
         await api(owner,403,{action:'recover',version:before.version});

@@ -50,9 +50,16 @@ function checkPremiumInvoice(obj,status,amountMinor){
   check(obj.amount_due===amountMinor);
   // This fixture models automatic renewal of one exact Premium invoice.
   if(Object.hasOwn(obj,'collection_method'))check(obj.collection_method==='charge_automatically');
-  if(Object.hasOwn(obj,'attempted'))check(obj.attempted===true);
+  if(amountMinor===0){
+    // An explicitly bound free trial is evidence of zero collection only.
+    check(status==='paid'&&obj.billing_reason==='subscription_create'&&obj.total===0&&
+      obj.status==='paid'&&obj.amount_remaining===0&&obj.attempted===false&&
+      obj.attempt_count===0&&obj.collection_method==='charge_automatically');
+  }else{
+    if(Object.hasOwn(obj,'attempted'))check(obj.attempted===true);
+    if(Object.hasOwn(obj,'attempt_count'))check(Number.isSafeInteger(obj.attempt_count)&&obj.attempt_count>0);
+  }
   if(Object.hasOwn(obj,'amount_overpaid'))check(obj.amount_overpaid===0);
-  if(Object.hasOwn(obj,'attempt_count'))check(Number.isSafeInteger(obj.attempt_count)&&obj.attempt_count>0);
   // Older fixtures omit transition details. If supplied, they must agree
   // with an open retry or a completed collection before consuming the event.
   const timestamp=value=>Number.isSafeInteger(value)&&value>0;
