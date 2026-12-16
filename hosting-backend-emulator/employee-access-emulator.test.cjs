@@ -3471,3 +3471,26 @@ test('Shop retains checkout recovery at the final safe inventory revision',async
   assert.equal(shop.products[0].stock,2);
   assert.deepEqual(writes,[String(limit),saved.body.id,'shop']);
 });
+
+test('catalogue recovery and undo eligibility require the reviewed manifest when its fingerprint exists',async()=>{
+  const {restore,replayApproval,historyEntry,snapshot}=require('./import-management.cjs');
+  const session='01234567-89ab-4def-abcd-123456789012',now=1800000000000;
+  const business={id:'test',collection:name=>({doc:id=>({name,id})})};
+  const summary={slug:'test',issues:[],services:1,staff:1};
+  const manifest={services:[snapshot({id:'service-'+'a'.repeat(32)})],
+    staff:[snapshot({id:'staff-'+'b'.repeat(32)})]};
+  const row={uid:'owner',digest:'batch',summary,kind:'catalogue',approvedAt:now,
+    result:{...summary,approved:true},manifest,fingerprint:snapshot(manifest).signature};
+  const recover=value=>restore({get:async ref=>({data:()=>ref.name==='importRecovery'?{session}:value})},
+    business,'owner','batch',now);
+  assert.equal((await recover(row)).body.approved,true);
+  assert.equal(historyEntry(session,row,'test','owner',now).canUndo,true);
+  for(const patch of [{fingerprint:null},{fingerprint:'0'.repeat(64)},
+    {manifest:{...manifest,staff:[snapshot({id:'staff-'+'d'.repeat(32)})]}},
+    {manifest:{...manifest,services:[{...manifest.services[0],signature:'e'.repeat(64)}]}}]){
+    const changed={...row,...patch};
+    assert.deepEqual(await recover(changed),{status:409});
+    assert.deepEqual(replayApproval(changed,'test',false,now),{status:409});
+    assert.equal(historyEntry(session,changed,'test','owner',now),null);
+  }
+});

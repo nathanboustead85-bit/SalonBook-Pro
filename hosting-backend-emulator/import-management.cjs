@@ -46,6 +46,10 @@ function consistentManifest(row){
   if(Object.hasOwn(row,'kind')&&row.kind!==(catalogue?'catalogue':'diary'))return false;
   if(manifest!==undefined){
     if(!manifest||Object.keys(manifest).length!==2||!Object.hasOwn(row,'kind'))return false;
+    // Catalogue previews fingerprint the exact ordered snapshots. A matching
+    // count alone cannot establish that these are the reviewed services and
+    // staff. Diary previews use a separate source-based fingerprint.
+    if(catalogue&&Object.hasOwn(row,'fingerprint')&&row.fingerprint!==digest(manifest))return false;
     const groups=catalogue?
       [['staff',r.staff,/^staff-[a-f0-9]{32}$/],['services',r.services,/^service-[a-f0-9]{32}$/]]:
       [['contacts',r.customers,/^[a-f0-9]{64}$/],['visits',r.appointments??0,/^synthetic-[a-f0-9]{64}$/]];
