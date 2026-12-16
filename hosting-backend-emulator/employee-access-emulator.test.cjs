@@ -481,6 +481,25 @@ test('customer booking and employee calendar enforce independent identities and 
         assert.equal(boundary(anchor,13),Date.UTC(2029,1,28,17,45));
         const due=boundary(trial.endsAt,1);
         assert.equal(await advanceFixture(db,slug,due-1),'early');
+        // A corrupt management counter cannot supply a fresh write version.
+        const settingsRef=ledger.collection('management').doc('settings');
+        const originalSettings=(await settingsRef.get()).data();
+        const manageBilling=(action,version)=>require('./premium-ledger.cjs').ownerState(db,owner.uid,slug,action,version);
+        try{
+          for(const sequence of [null,'1',-1,0,0.5,Number.MAX_SAFE_INTEGER+1]){
+            await settingsRef.set({...originalSettings,sequence});
+            await assert.rejects(manageBilling('overview'));
+            await assert.rejects(manageBilling('cancel',paid.version));
+            assert.deepEqual((await plan.get()).data(),trial);
+          }
+          const exhausted={...originalSettings,sequence:Number.MAX_SAFE_INTEGER};
+          await settingsRef.set(exhausted);
+          const lastView=await manageBilling('overview');
+          assert.equal(lastView.cancelAtEnd,false);
+          assert.deepEqual(await manageBilling('cancel',lastView.version),{conflict:true});
+          assert.deepEqual((await settingsRef.get()).data(),exhausted);
+          assert.deepEqual((await plan.get()).data(),trial);
+        }finally{await settingsRef.set(originalSettings);}
         const stop={action:'cancel',version:paid.version};
         const ending=await api(owner,200,stop);
         assert.equal(ending.cancelAtEnd,true);
