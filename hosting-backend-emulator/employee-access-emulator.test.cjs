@@ -4572,6 +4572,11 @@ test('1000 synthetic rewards customers recover independently from missing attend
 });
 
 test('Smart Import rechecks expiry after reads and preserves committed receipts',async t=>{
+  assert.equal(process.env.GCLOUD_PROJECT,'demo-boustio-backend');
+  assert.equal(process.env.FIRESTORE_EMULATOR_HOST,'127.0.0.1:8080');
+  const previous=process.env.FUNCTIONS_EMULATOR;
+  process.env.FUNCTIONS_EMULATOR='true';
+  t.after(()=>{if(previous===undefined)delete process.env.FUNCTIONS_EMULATOR;else process.env.FUNCTIONS_EMULATOR=previous;});
   const {processImport}=require('./smart-import.cjs');
   const {startTrial}=require('../commercial/subscription-lifecycle.cjs');
   const uid='expiry-owner',slug='test-'+require('node:crypto').createHash('sha256').update(uid).digest('hex').slice(0,32);
@@ -4600,7 +4605,9 @@ test('Smart Import rechecks expiry after reads and preserves committed receipts'
     const preview=()=>run(catalogue?'catalogPreview':'preview');
     const recover=()=>run(catalogue?'catalogRecover':'recover');
     const approve=token=>run(catalogue?'catalogApprove':'approve',token);
-    const stale=(await preview()).body.token;
+    const initial=await preview();
+    assert.equal(initial.status,200);
+    const stale=initial.body.token;
     const before=writes;
     now+=599999;
     delay=1;
