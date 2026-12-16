@@ -7,6 +7,10 @@ initializeApp({projectId:'demo-boustio-backend'});
 const files={'demo-boustio':'demo-business.json','kody-blends':'kody-blends.json'};
 const {createHash}=require('node:crypto');
 const testSlug=uid=>'test-'+createHash('sha256').update(uid).digest('hex').slice(0,32);
+const paymentChoices=new Set(["later","existing","stripe","square","sumup","paypal","worldpay","other","cash","bank"]);
+// A missing choice is a legacy setup. Reject damaged saved choices before
+// echoing them or provisioning any practice catalogue or subscription.
+const validChoice=row=>!Object.hasOwn(row,'paymentPreference')||paymentChoices.has(row.paymentPreference);
 // Read only what the two calendar projections need. Keep notes, owners and checkout terms out.
 const calendarFields=['synthetic','date','start','end','status','revision','staffId','serviceId'];
 const days=['sunday','monday','tuesday','wednesday','thursday','friday','saturday'];
@@ -96,12 +100,14 @@ exports.previewApi=onRequest({region:'us-central1'},async (req,res)=>{
         });
         return result===null?fail(404):res.json({synthetic:true,acceptingBookings:false,slug,appointments:result});
       }
-      if(req.method==='GET'){if(Object.keys(req.query).length)return fail(400);const d=await ref.get();return res.json({synthetic:true,acceptingBookings:false,setup:d.exists?{name:d.data().name,...(d.data().paymentPreference?{paymentPreference:d.data().paymentPreference}:{}),...(d.data().details?{details:d.data().details,slug:testSlug(uid)}:{})}:null});}
+      if(req.method==='GET'){if(Object.keys(req.query).length)return fail(400);const d=await ref.get();
+        if(d.exists&&!validChoice(d.data()))return fail(409);
+        return res.json({synthetic:true,acceptingBookings:false,setup:d.exists?{name:d.data().name,...(d.data().paymentPreference?{paymentPreference:d.data().paymentPreference}:{}),...(d.data().details?{details:d.data().details,slug:testSlug(uid)}:{})}:null});}
       const b=req.body;
       if(b?.action==='complete'){
         if(Object.keys(b).length!==4||typeof b.service!=='string'||b.service.trim().length<2||b.service.trim().length>80||!Number.isInteger(b.duration)||b.duration<15||b.duration>480||!Array.isArray(b.hours)||b.hours.length!==2||b.hours.some(h=>!Number.isFinite(minutes(h)))||minutes(b.hours[0])>=minutes(b.hours[1])||b.duration>minutes(b.hours[1])-minutes(b.hours[0]))return fail(400);
         const details={service:b.service.trim(),duration:b.duration,hours:b.hours};
-        const result=await db.runTransaction(async tx=>{const d=await tx.get(ref);if(!d.exists)return {status:409};const old=d.data();if(old.details&&(old.details.service!==details.service||old.details.duration!==details.duration||JSON.stringify(old.details.hours)!==JSON.stringify(details.hours)))return {status:409};const slug=testSlug(uid),catalogue=db.collection('previewBusinesses').doc(slug),existing=await tx.get(catalogue);
+        const result=await db.runTransaction(async tx=>{const d=await tx.get(ref);if(!d.exists)return {status:409};const old=d.data();if(!validChoice(old))return {status:409};if(old.details&&(old.details.service!==details.service||old.details.duration!==details.duration||JSON.stringify(old.details.hours)!==JSON.stringify(details.hours)))return {status:409};const slug=testSlug(uid),catalogue=db.collection('previewBusinesses').doc(slug),existing=await tx.get(catalogue);
         if(existing.exists&&existing.data().syntheticOwner!==uid)return {status:409};
         await require('./subscriber-shop.cjs').provision(tx,catalogue,uid,!old.details&&!existing.exists);
         if(!old.details)tx.update(ref,{details});
@@ -113,9 +119,9 @@ exports.previewApi=onRequest({region:'us-central1'},async (req,res)=>{
       if(!b||Object.keys(b).some(key=>!['name','paymentPreference'].includes(key))||typeof b.name!=='string'||b.name.trim().length<2||b.name.trim().length>80)return fail(400);
       const name=b.name.trim();
       const preference=b.paymentPreference;
-      if(preference!==undefined&&!["later","existing","stripe","square","sumup","paypal","worldpay","other","cash","bank"].includes(preference))return fail(400);
+      if(preference!==undefined&&!paymentChoices.has(preference))return fail(400);
       const savedPreference=preference===undefined?{}:{paymentPreference:preference};
-      const result=await db.runTransaction(async tx=>{const d=await tx.get(ref);if(d.exists)return d.data().name===name&&(d.data().paymentPreference??'later')===(preference??'later')?200:409;tx.create(ref,{name,...savedPreference,synthetic:true,acceptingBookings:false});return 201;});
+      const result=await db.runTransaction(async tx=>{const d=await tx.get(ref);if(d.exists)return validChoice(d.data())&&d.data().name===name&&(d.data().paymentPreference??'later')===(preference??'later')?200:409;tx.create(ref,{name,...savedPreference,synthetic:true,acceptingBookings:false});return 201;});
       if(result===409)return fail(409);
       return res.status(result).json({synthetic:true,acceptingBookings:false,setup:{name,...savedPreference}});
     }catch{return fail(503);}

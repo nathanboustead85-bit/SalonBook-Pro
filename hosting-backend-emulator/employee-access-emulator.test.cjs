@@ -82,6 +82,19 @@ test('customer booking and employee calendar enforce independent identities and 
       await request('business-setup',other.token,400,{...choice,paid:true});
       await request('business-setup',other.token,201,choice);
       await request('business-setup',other.token,200,choice);
+      const choiceRef=db.collection('syntheticBusinessSetup').doc(other.uid);
+      const storedChoice=(await choiceRef.get()).data();
+      try{
+        for(const paymentPreference of ['connected',null,'',{status:'active'}]){
+          const damaged={...storedChoice,paymentPreference};
+          await choiceRef.set(damaged);
+          await request('business-setup',other.token,409);
+          await request('business-setup',other.token,409,{name:choice.name});
+          await request('business-setup',other.token,409,details);
+          assert.deepEqual((await choiceRef.get()).data(),damaged);
+        }
+      }finally{await choiceRef.set(storedChoice);}
+      await request('business-setup',owner.token,200,{name:'Sample Cuts',paymentPreference:'later'});
       await request('business-setup',other.token,409,{...choice,paymentPreference:'stripe'});
       assert.equal((await request('business-setup',other.token,200)).setup.paymentPreference,'square');
       assert.equal((await request('business-setup',owner.token,200)).setup.paymentPreference,undefined);
