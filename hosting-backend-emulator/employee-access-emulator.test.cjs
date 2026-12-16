@@ -4113,3 +4113,49 @@ test('Appointment reconciliation validates saved checkout before using fallback 
   assert.equal(reads,1);
   assert.equal(calls,3);
 });
+
+test('Appointment review retries repair damaged evidence and preserve unchanged timestamps',async()=>{
+  const {reviewAppointment}=require('./shop-reconciliation.cjs');
+  const {startTrial}=require('../commercial/subscription-lifecycle.cjs');
+  const uid='checkout-owner',id='synthetic-review';
+  const slug='test-'+require('node:crypto').createHash('sha256').update(uid).digest('hex').slice(0,32);
+  const auth={verifyIdToken:async()=>({uid,firebase:{sign_in_provider:'password'}})};
+  const profile={syntheticOwner:uid,business:{slug,acceptingBookings:false}};
+  const plan=startTrial(null,slug,Date.now());
+  const booking={synthetic:true,status:'confirmed'};
+  const version={isEqual:value=>value===version};
+  const ref={collection:()=>ref,doc:()=>ref};
+  let previous,writes=0;
+  const tx={
+    getAll:async()=>[profile,plan,booking].map(data=>({data:()=>data,exists:true,updateTime:version})),
+    get:async()=>({data:()=>previous}),
+    set:(_,data)=>{previous=data;writes++;}
+  };
+  const db={collection:()=>ref,runTransaction:fn=>fn(tx)};
+  booking.checkout={version:0,totalMinor:6500,depositMinor:1625,choice:'required:0:6500:1625',selectedMinor:1625};
+  const part={paidMinor:0,pendingRefundMinor:0,status:'absent'};
+  const simulation={reconcileAppointment:()=>({
+    source:'review',transactions:[{kind:'deposit',amountMinor:1625,at:1000}],refundAttempts:[],
+    appointmentFeeMinor:null,totalMinor:6500,serviceRefundMinor:0,tipNetMinor:0,outstandingMinor:4875,
+    reviewRequired:false,parts:{deposit:{...part,paidMinor:1625,status:'paid'},balance:part,tip:part}
+  })};
+  const review=()=>reviewAppointment(db,auth,simulation,'test',slug,id);
+  await review();
+  assert.equal(writes,1);
+  const original=previous;
+  previous={...original,checkedAt:1001,transactions:[{at:1000,amountMinor:1625,kind:'deposit'}]};
+  await review();
+  assert.equal(writes,1);
+  assert.equal(previous.checkedAt,1001);
+  for(const patch of [{checkedAt:0},{checkedAt:Number.MAX_SAFE_INTEGER},{transactions:{}},
+      {transactions:[null]},{transactions:[{...original.transactions[0],extra:true}]},{refundAttempts:false}]){
+    const before=writes;
+    previous={...original,...patch};
+    await review();
+    assert.equal(writes,before+1);
+    assert.ok(previous.checkedAt>=original.checkedAt&&previous.checkedAt<=Date.now());
+    assert.deepEqual(previous,{...original,checkedAt:previous.checkedAt});
+    await review();
+    assert.equal(writes,before+1);
+  }
+});

@@ -211,13 +211,12 @@ async function reviewAppointment(db,auth,simulation,token,slug,id,inspectOnly=fa
       refunds:result.serviceRefundMinor,tips:result.tipNetMinor,tipStatus:tip.status,outstanding:result.outstandingMinor,
       review:result.reviewRequired||[deposit,balance,tip].some(p=>p.pendingRefundMinor>0||['failed','pending'].includes(p.status))
     };
-    // Firestore can return map keys in a different order on replay.
-    const historyKey=list=>JSON.stringify((list??[]).map(t=>[t.kind,t.amountMinor,t.at]));
-    const attemptKey=list=>Array.isArray(list)?JSON.stringify(list.map(a=>
-      [a?.kind,a?.amountMinor,a?.status,a?.requestedAt,a?.resolvedAt])):null;
-    if(!previous||!doc.updateTime.isEqual(previous.version)||
-       Object.keys(snapshot).some(k=>!['checkedAt','version'].includes(k)&&(k==='transactions'?historyKey(snapshot[k])!==historyKey(previous[k]):
-         k==='refundAttempts'?attemptKey(snapshot[k])!==attemptKey(previous[k]):snapshot[k]!==previous[k])))
+    // Compare complete histories independent of Firestore map key order.
+    // Keep the original check time only for a valid, unchanged review.
+    const {checkedAt,version,...saved}=previous??{};
+    const {checkedAt:now,version:current,...expected}=snapshot;
+    if(!Number.isSafeInteger(checkedAt)||checkedAt<=0||checkedAt>now||
+       !current.isEqual(version)||!require('node:util').isDeepStrictEqual(saved,expected))
       tx.set(ref,snapshot);
     return result;
   });
