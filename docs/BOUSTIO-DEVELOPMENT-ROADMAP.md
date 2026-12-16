@@ -1633,3 +1633,7 @@ Connect reports now move the remaining refund balance to disconnectedRefundMinor
 ### Retain failed and cancelled refund exceptions across reconnection
 
 The simulated Connect review now surfaces the latest failed or cancelled refund per charge when no higher priority mismatch, pending operation or statement issue applies. A new attempt supersedes the alert while full history remains. Reconnection and duplicate requests leave it intact. All 52 local contracts and synthetic trial and renewal replays passed. Next check reporting coverage for appointment refunds. Previous [commit](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/e9512943b04e19a5f17d80d478fcfa82daae897f) passed [Boustio payment contracts](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49776365438). Seven launch gates OPEN.
+
+### Identify appointment parts requiring refund review
+
+The isolated appointment report identifies pending, failed and cancelled refunds by deposit, balance or tip using the most recent attempt per part. Success clears that part without dropping separate service refund review or altering receipts. All 52 payment tests, 20 local financial reporting tests and renewal and trial replays passed. Next review financial reporting for incomplete settlement evidence. Previous [commit](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/0b590326b258d8e1735eaf162d4a2f22ebe68510) passed [Boustio payment contracts](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49776630619). Seven launch gates OPEN.

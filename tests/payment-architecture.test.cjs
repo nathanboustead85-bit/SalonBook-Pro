@@ -732,18 +732,32 @@ test('Visit refund review distinguishes simultaneous service and tip requests wi
   }
   const history=()=>read().refundAttempts.map(({kind,status})=>[kind,status]);
   assert.deepEqual(history(),[['balance','pending'],['tip','pending']]);
+  assert.deepEqual(read().refundReviewParts,['balance','tip']);
   assert.equal(deliver(open(),outcomes.tip),'refunded');
   assert.equal(deliver(app,outcomes.tip),'duplicate');
   assert.deepEqual(history(),[['balance','pending'],['tip','succeeded']]);
   assert.equal(deliver(app,outcomes.balance),'refund_failed');
   assert.deepEqual(history(),[['balance','failed'],['tip','succeeded']]);
   const final=read();
+  assert.deepEqual(final.refundReviewParts,['balance']);
+  assert.equal(final.reviewRequired,true);
   assert.equal(final.serviceNetMinor,6500);
   assert.equal(final.tipNetMinor,0);
   assert.deepEqual(final.transactions.map(row=>row.amountMinor),[6500,500,-500]);
   assert.deepEqual(app.reconcileAppointment(owner,{...visit,id:'other'}).refundAttempts,[]);
   assert.throws(()=>app.reconcileAppointment(staff,visit));
   assert.ok(final.refundAttempts.every(row=>!Object.hasOwn(row,'requestKey')));
+  assert.deepEqual(app.reconcileAppointment(owner,{...visit,id:'other'}).refundReviewParts,[]);
+  const retry=app.refund(owner,requests.balance,'retry',500);
+  assert.deepEqual(read().refundReviewParts,['balance']);
+  const result={id:'evt_retry',type:'refund.updated',data:{object:{
+    id:'re_retry',currency:'gbp',amount:500,metadata:retry.metadata,
+    payment_intent:'pi_balance',status:'succeeded'}}};
+  assert.equal(deliver(open(),result),'partially_refunded');
+  assert.deepEqual(read().refundReviewParts,[]);
+  assert.equal(read().reviewRequired,true); // Service refund still requires review.
+  assert.equal(read().serviceNetMinor,6000);
+  assert.equal(read().tipNetMinor,0);
 });
 
 test('Reconciliation reads committed state while a separate payment writer is interrupted',t=>{

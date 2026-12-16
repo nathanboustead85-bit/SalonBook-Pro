@@ -231,6 +231,12 @@ function engine({businessId,owner,account,customer,billingSecret,connectSecret,c
       result.transactions.push({kind,amountMinor,at:entry.at});
     }
     result.refundAttempts=[...attempts.values()];
+    // Each part can have an independent refund in progress. A successful
+    // tip refund cannot clear a failed service refund (or vice versa).
+    const latest=new Map(result.refundAttempts.map(({kind,status})=>[kind,status]));
+    result.refundReviewParts=Object.keys(result.parts).filter(kind=>
+      latest.has(kind)&&latest.get(kind)!=='succeeded');
+    if(result.refundReviewParts.length)result.reviewRequired=true;
     return result;
   }
   function prepareAppointment(actor,visit,part,tipMinor){
