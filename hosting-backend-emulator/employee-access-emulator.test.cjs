@@ -618,6 +618,24 @@ test('customer booking and employee calendar enforce independent identities and 
         assert.deepEqual(settled.invoices.map(r=>r.cycle),[4,3,2,1]);
         assert.equal(settled.invoices.reduce((sum,r)=>sum+r.amountMinor,0),9996);
         assert.equal(settled.history[0].attemptCount,3);
+        // A renewal can identify its subscription through the invoice parent.
+        assert.equal(await advanceFixture(db,slug,boundary(trial.endsAt,4)),'created');
+        const fifth=(await ledger.get()).data();
+        const parentFor=subscription=>({type:'subscription_details',subscription_details:{subscription}});
+        for(const paid of [false,true]){
+          const post=patch=>receiveFixture(db,slug,...sign(paid?'evt_fifth_paid':'evt_fifth_failed',paid,
+            {id:fifth.invoice,subscription:undefined,...patch}));
+          const parent=parentFor(ids.subscription);
+          await assert.rejects(post({parent:parentFor('sub_other')}));
+          await assert.rejects(post({parent,subscription:'sub_other'}));
+          await assert.rejects(post({parent:parentFor('sub_other'),subscription:ids.subscription}));
+          await assert.rejects(post({}));
+          assert.equal((await post({parent})).status,paid?'paid':'failed');
+          assert.equal((await post({parent})).duplicate,true);
+        }
+        assert.equal((await overview()).invoices.length,5);
+        assert.deepEqual((await plan.get()).data(),trial);
+
         assert.deepEqual((await plan.get()).data(),trial);
 
         assert.deepEqual((await api(other,200,{slug:second,action:'overview'})).invoices,[]);

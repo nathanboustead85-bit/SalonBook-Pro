@@ -1332,3 +1332,20 @@ test('A settlement must use the charge identified by early paid evidence',t=>{
   assert.equal(app.report(owner,'connect').appointments.netSettlementMinor,1460);
   assert.deepEqual(app.report(owner,'connect').exceptions,[]);
 });
+
+test('Premium distinguishes subscription parents from unrelated invoice sources',()=>{
+  const {app,send}=fixture();
+  app.billing(owner,'subscribe');
+  app.prepare(owner,{...snapshot,kind:'invoice'});
+  const parent={type:'subscription_details',subscription_details:{subscription:'sub_A'}};
+  const post=patch=>send('billing',{id:'evt_parent',type:'invoice.paid',data:{object:{
+    id:snapshot.id,customer:'cus_A',currency:'gbp',amount_due:2499,amount_paid:2499,paid:true,...patch}}});
+  for(const patch of [{parent:null},{parent:{}},{parent:{...parent,type:'quote_details'}},
+    {parent:{...parent,quote_details:{quote:'qt_A'}}},{parent,subscription:'sub_other'},
+    {parent:{...parent,subscription_details:{subscription:'cus_A'}}},{subscription:null}]){
+    assert.throws(()=>post(patch));
+    assert.equal(app.report(owner,'billing').paidMinor,0);
+  }
+  assert.equal(post({parent,subscription:'sub_A'}),'paid');
+  assert.equal(post({parent,subscription:'sub_A'}),'duplicate');
+});

@@ -27,6 +27,18 @@ function verify(raw,header,secret,now){
 // Shared by the local simulator and Firestore emulator after signature verification.
 function checkPremiumInvoice(obj,status,amountMinor){
   check(status==='paid'||status==='failed');
+  // Fixtures can use the older invoice.subscription or the newer invoice
+  // parent. Never let a conflicting legacy field override the parent.
+  const subscriptionId=id=>typeof id==='string'&&/^sub_[A-Za-z0-9_]{1,96}$/.test(id);
+  let subscription=obj.subscription;
+  if(Object.hasOwn(obj,'subscription'))check(subscriptionId(subscription));
+  if(Object.hasOwn(obj,'parent')){
+    const parent=obj.parent;
+    check(parent?.type==='subscription_details'&&parent.quote_details==null);
+    const id=parent.subscription_details?.subscription;
+    check(subscriptionId(id)&&(subscription===undefined||subscription===id));
+    subscription=id;
+  }
   // Premium is collected by the platform. Only ordinary provider-collected
   // invoices can establish subscription revenue in this simulation.
   check(!Object.hasOwn(obj,'object')||obj.object==='invoice');
@@ -56,6 +68,7 @@ function checkPremiumInvoice(obj,status,amountMinor){
   if(status==='paid')check(obj.paid===true&&obj.amount_paid===amountMinor);
   // Partial invoice receipts need separate reconciliation outside this fixture.
   else check(obj.paid===false&&(!Object.hasOwn(obj,'amount_paid')||obj.amount_paid===0));
+  return subscription;
 }
 
 // The fixture is server-owned. Never construct it from a client request.

@@ -194,14 +194,14 @@ async function receiveFixture(db,slug,raw,signature,secret){
   requireValid((paid||event.type==='invoice.payment_failed')&&event.account===undefined&&
     /^evt_[A-Za-z0-9_]+$/.test(event.id)&&invoice.object==='invoice');
   const counted=Object.hasOwn(invoice,'attempt_count');
-  checkPremiumInvoice(invoice,paid?'paid':'failed',sandboxCheckout(slug).amountMinor);
+  const subscription=checkPremiumInvoice(invoice,paid?'paid':'failed',sandboxCheckout(slug).amountMinor);
   const receipt=db.collection('syntheticBillingEvents').doc(event.id);
   const digest=hash(raw);
   return db.runTransaction(async tx=>{
     const [saved,prior]=await tx.getAll(ledger,receipt);
     const state=saved.data();
     requireValid(state?.synthetic===true&&state.slug===slug&&
-      state.customer===invoice.customer&&state.subscription===invoice.subscription&&
+      state.customer===invoice.customer&&subscription!==undefined&&state.subscription===subscription&&
       invoice.currency===state.currency.toLowerCase()&&invoice.amount_due===state.amountMinor&&
       invoice.amount_paid===(paid?state.amountMinor:0)&&invoice.paid===paid);
     if(prior.exists){
