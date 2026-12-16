@@ -4570,3 +4570,56 @@ test('1000 synthetic rewards customers recover independently from missing attend
   await Promise.all(actors.map(actor=>read(actor,true)));
   assert.equal(audits,11000);
 });
+
+test('Smart Import rechecks expiry after reads and preserves committed receipts',async t=>{
+  const {processImport}=require('./smart-import.cjs');
+  const {startTrial}=require('../commercial/subscription-lifecycle.cjs');
+  const uid='expiry-owner',slug='test-'+require('node:crypto').createHash('sha256').update(uid).digest('hex').slice(0,32);
+  const base='previewBusinesses/'+slug;
+  let now=Date.now();
+  t.mock.method(Date,'now',()=>now);
+  for(const catalogue of [false,true]){
+    const rows=catalogue?[{service:'Test Cut',staff:'Person A',duration:'30',price:'18'}]:
+      [{name:'Sample Person',email:'sample@example.test',service:'',staff:'',date:'',start:''}];
+    const docs=new Map([[base,{syntheticOwner:uid,business:{slug,acceptingBookings:false},staff:[],services:[]}],
+      [base+'/privatePreview/subscription',startTrial(null,slug,now)]]);
+    const ref=path=>({path,id:path.split('/').pop(),collection:k=>ref(path+'/'+k),doc:k=>ref(path+'/'+k),
+      limit:()=>ref(path),create:async()=>({writeTime:1}),delete:async()=>{}});
+    let delay=0,writes=0;
+    const snap=r=>({id:r.id,data:()=>structuredClone(docs.get(r.path))});
+    const save=(r,data)=>{writes++;docs.set(r.path,data);};
+    const db={collection:ref,runTransaction:fn=>fn({
+      getAll:async(...refs)=>refs.map(snap),
+      async get(r){
+        if(r.path.includes('/practiceImports/')||r.path.endsWith('/appointments'))now+=delay;
+        return {...snap(r),docs:[],size:0};
+      },
+      set:save,create:save,update:(r,data)=>save(r,{...docs.get(r.path),...data})
+    })};
+    const run=(action,token)=>processImport(db,uid,{slug,rows,action,...(token?{token}:{})});
+    const preview=()=>run(catalogue?'catalogPreview':'preview');
+    const recover=()=>run(catalogue?'catalogRecover':'recover');
+    const approve=token=>run(catalogue?'catalogApprove':'approve',token);
+    const stale=(await preview()).body.token;
+    const before=writes;
+    now+=599999;
+    delay=1;
+    if(!catalogue)assert.deepEqual(await approve(stale),{status:409});
+    else assert.deepEqual(await recover(),{status:409});
+    assert.deepEqual(await recover(),{status:409});
+    assert.deepEqual(await approve(stale),{status:409});
+    assert.equal(writes,before);
+    delay=0;
+    const fresh=(await preview()).body.token;
+    assert.notEqual(fresh,stale);
+    now+=599998;
+    delay=1;
+    assert.equal((await approve(fresh)).body.approved,true);
+    assert.equal(docs.get(base+'/practiceImports/'+fresh).approvedAt,now);
+    const committed=writes;
+    now+=600001;
+    assert.equal((await approve(fresh)).body.approved,true);
+    assert.equal((await recover()).body.approved,true);
+    assert.equal(writes,committed);
+  }
+});

@@ -254,12 +254,14 @@ function matchesSource(summary,{rows,catalogue=false,skipExact=false,manifest,se
   if(verifyContacts&&position!==manifest.contacts.length)return false;
   return (summary.appointments??0)===visits&&summary.customers>=required&&summary.customers<=possible;
 }
-async function restore(tx,business,uid,signature,now,source){
+async function restore(tx,business,uid,signature,clock,source){
   const pointer=(await tx.get(business.collection('importRecovery').doc(signature))).data();
   if(typeof pointer?.session!=='string'||!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(pointer.session))return conflict;
   const session=business.collection('practiceImports').doc(pointer.session);
   const row=(await tx.get(session)).data();
   if(!row||row.uid!==uid||row.digest!==signature||row.undoneAt||(source&&!matchesSource(row.summary,{...source,manifest:row.manifest,session:session.id})))return conflict;
+  // Evaluate the recovery window only after both transaction reads.
+  const now=typeof clock==='function'?clock():clock;
   const receipt=replayApproval(row,business.id,true,now,session.id);
   if(receipt)return receipt;
   if(!row.summary||!activePreview(row.expiresAt,now))return conflict;
@@ -291,7 +293,7 @@ async function manage(db,business,uid,body){
     }
     if(action==='undo')return undo(tx,business,p,session,prior,uid);
     const signature=digest([slug,uid,rows]);
-    if(action==='catalogRecover')return restore(tx,business,uid,signature,now,{rows,catalogue:true});
+    if(action==='catalogRecover')return restore(tx,business,uid,signature,Date.now,{rows,catalogue:true});
     if(approve){
       if(!prior||prior.uid!==uid||prior.digest!==signature||prior.undoneAt||!matchesSource(prior.summary,{rows,catalogue:true}))return conflict;
       const receipt=replayApproval(prior,slug,false,now,session.id);
@@ -309,11 +311,14 @@ async function manage(db,business,uid,body){
       return ok({...summary,token:session.id});
     }
     if(!matchesPreview(prior,digest(manifest),summary))return conflict;
+    const approvedAt=Date.now();
+    if(!activePreview(prior.expiresAt,approvedAt))return conflict;
+    if(!entitlement(plan.data(),slug,approvedAt).commercialAccess)return denied;
     tx.update(business,{services:p.services.concat(services),staff:p.staff.concat(staff)});
     const result={...summary,approved:true};
     // Another tab may have previewed the same file. Recover the committed receipt.
     tx.set(business.collection('importRecovery').doc(signature),{session:session.id});
-    tx.update(session,{kind:'catalogue',approvedAt:now,result,manifest});
+    tx.update(session,{kind:'catalogue',approvedAt,result,manifest});
     return ok(result);
   });
   return mutate?withLease(db,slug,run):run();
