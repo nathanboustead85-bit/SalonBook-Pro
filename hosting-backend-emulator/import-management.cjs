@@ -40,10 +40,24 @@ function catalogue(profile,rows,token){
   }
   return {services,staff,issues};
 }
-function consistentManifest(row){
+// A consistency check for saved snapshots. Owner and tenant checks remain
+// independent, and the live diary can change after approval.
+function diaryFingerprint(token,uid,source,summary,manifest){
+  return 'diary-v2:'+digest([token,uid,source,summary,manifest]);
+}
+function consistentManifest(row,token){
   const {manifest,result:r}=row;
   const catalogue=Object.hasOwn(r,'staff');
   if(Object.hasOwn(row,'kind')&&row.kind!==(catalogue?'catalogue':'diary'))return false;
+  if(Object.hasOwn(row,'manifestVersion')&&
+     (catalogue||row.manifestVersion!==2||typeof row.fingerprint!=='string'||!row.fingerprint.startsWith('diary-v2:')))return false;
+  if(!catalogue&&Object.hasOwn(row,'fingerprint')){
+    const key=row.fingerprint;
+    if(typeof key!=='string')return false;
+    // Pre-v2 fingerprints cover the raw plan and cannot be reconstructed here.
+    if(!/^[a-f0-9]{64}$/.test(key)&&(!manifest||!token||
+       key!==diaryFingerprint(token,row.uid,row.digest,row.summary,manifest)))return false;
+  }
   if(manifest!==undefined){
     if(!manifest||Object.keys(manifest).length!==2||!Object.hasOwn(row,'kind'))return false;
     // Catalogue previews fingerprint the exact ordered snapshots. A matching
@@ -65,7 +79,7 @@ function consistentManifest(row){
 }
 function historyEntry(token,row,slug,uid,now){
   if(!row||row.uid!==uid||typeof token!=='string'||!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(token)||
-     approvalReceipt(row,slug)?.status!==200||row.approvedAt>now)return null;
+     approvalReceipt(row,slug,false,token)?.status!==200||row.approvedAt>now)return null;
   const {approvedAt,undoneAt,manifest,result:r}=row;
   const undone=Object.hasOwn(row,'undoneAt');
   if(undone?(!Number.isSafeInteger(undoneAt)||undoneAt<approvedAt||undoneAt>now||row.undoneBy!==uid):
@@ -165,23 +179,23 @@ function validSummary(summary,slug){
     skipped.every((n,i)=>Number.isSafeInteger(n)&&n>=2&&n<=lastRow&&(!i||n>skipped[i-1]));
 }
 // History can describe an undone batch. Active recovery must never revive it.
-function replayApproval(row,slug,recovered=false,now=Date.now()){
+function replayApproval(row,slug,recovered=false,now=Date.now(),token){
   if(!row||Object.hasOwn(row,'undoneAt')||Object.hasOwn(row,'undoneBy')||
      !Number.isSafeInteger(now)||row.approvedAt>now)return conflict;
-  return approvalReceipt(row,slug,recovered);
+  return approvalReceipt(row,slug,recovered,token);
 }
-function approvalReceipt(row,slug,recovered=false){
+function approvalReceipt(row,slug,recovered=false,token){
   // The preview is returned to the browser even when there is no approval record.
   if(!validSummary(row.summary,slug))return conflict;
   if(!Object.hasOwn(row,'approvedAt')&&!Object.hasOwn(row,'result')){
-    return Object.hasOwn(row,'manifest')||Object.hasOwn(row,'kind')?conflict:null;
+    return Object.hasOwn(row,'manifest')||Object.hasOwn(row,'kind')||Object.hasOwn(row,'manifestVersion')?conflict:null;
   }
   const {summary,result,approvedAt}=row;
   if(!Number.isSafeInteger(approvedAt)||approvedAt<=0||!result||
      // Older receipts may lack expiry. Check recorded windows at approval, even on later retries.
      (Object.hasOwn(row,'expiresAt')&&!activePreview(row.expiresAt,approvedAt))||
      result.approved!==true||
-     digest(result)!==digest({...summary,approved:true})||!consistentManifest(row))return conflict;
+     digest(result)!==digest({...summary,approved:true})||!consistentManifest(row,token))return conflict;
   return ok(recovered?{...result,recovered:true}:result);
 }
 // Compare saved counts with the submitted rows, without consulting a changed live diary.
@@ -235,7 +249,7 @@ async function restore(tx,business,uid,signature,now,source){
   const session=business.collection('practiceImports').doc(pointer.session);
   const row=(await tx.get(session)).data();
   if(!row||row.uid!==uid||row.digest!==signature||row.undoneAt||(source&&!matchesSource(row.summary,{...source,manifest:row.manifest,session:session.id})))return conflict;
-  const receipt=replayApproval(row,business.id,true,now);
+  const receipt=replayApproval(row,business.id,true,now,session.id);
   if(receipt)return receipt;
   if(!row.summary||!activePreview(row.expiresAt,now))return conflict;
   return ok({...row.summary,token:session.id,recovered:true,expiresAt:row.expiresAt});
@@ -293,4 +307,4 @@ async function manage(db,business,uid,body){
   });
   return mutate?withLease(db,slug,run):run();
 }
-module.exports={mappedContact,contactFields,matchesSource,manage,historyEntry,snapshot,restore,activePreview,replayApproval,matchesPreview};
+module.exports={diaryFingerprint,mappedContact,contactFields,matchesSource,manage,historyEntry,snapshot,restore,activePreview,replayApproval,matchesPreview};

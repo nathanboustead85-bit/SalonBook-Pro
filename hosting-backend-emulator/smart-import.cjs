@@ -178,7 +178,7 @@ async function processImport(db,uid,body){
     if(commit){
       if(!prior||prior.digest!==digest||prior.uid!==uid)return conflict;
       if(prior.undoneAt||!require('./import-management.cjs').matchesSource(prior.summary,{rows:normalized,skipExact,manifest:prior.manifest,session:token}))return conflict;
-      const receipt=require('./import-management.cjs').replayApproval(prior,slug,false,now);
+      const receipt=require('./import-management.cjs').replayApproval(prior,slug,false,now,token);
       if(receipt)return receipt;
       if(!require('./import-management.cjs').activePreview(prior.expiresAt,now))return conflict;
     }
@@ -193,27 +193,30 @@ async function processImport(db,uid,body){
     if(result.contacts.size+result.visits.size+result.days.size>490)return invalid;
     if(result.issues.length)return commit?conflict:{status:200,body:summary};
     if(skipExact&&result.skipped.length===rows.length)return commit?conflict:{status:200,body:summary};
-    const fingerprint=hash(JSON.stringify([[...result.contacts],[...result.visits],...(skipExact?[result.skipped]:[])]));
+    const {snapshot,diaryFingerprint}=require('./import-management.cjs');
+    const manifest={
+      contacts:[...result.contacts].map(([id,p])=>snapshot({id,...p,synthetic:true,batch:session.id})),
+      visits:[...result.visits].map(([id,a])=>snapshot({id,...a,batch:session.id}))
+    };
+    const fingerprint=diaryFingerprint(session.id,uid,digest,summary,manifest);
     if(!commit){
       tx.set(business.collection('importRecovery').doc(digest),{session:session.id});
       tx.create(session,{uid,digest,fingerprint,summary,expiresAt:now+600000});
       return {status:200,body:{...summary,token:session.id}};
     }
-    if(!require('./import-management.cjs').matchesPreview(prior,fingerprint,summary))return conflict;
+    // An in-flight legacy preview must still match its original plan exactly.
+    const expected=/^[a-f0-9]{64}$/.test(prior.fingerprint)?
+      hash(JSON.stringify([[...result.contacts],[...result.visits],...(skipExact?[result.skipped]:[])])):fingerprint;
+    if(!require('./import-management.cjs').matchesPreview(prior,expected,summary))return conflict;
     const locks=[...result.days].sort().map(id=>business.collection('bookingLocks').doc(id));
     const guards=locks.length?await tx.getAll(...locks):[];
     if(!advanceDays(tx,guards))return conflict;
     for(const [id,p] of result.contacts)tx.create(contacts.doc(id),{...p,synthetic:true,batch:token});
     for(const [id,a] of result.visits)tx.create(appointments.doc(id),{...a,batch:token});
     const response={...summary,approved:true};
-    const {snapshot}=require('./import-management.cjs');
-    const manifest={
-      contacts:[...result.contacts].map(([id,p])=>snapshot({id,...p,synthetic:true,batch:token})),
-      visits:[...result.visits].map(([id,a])=>snapshot({id,...a,batch:token}))
-    };
     // Another tab may have previewed the same file. Recover the committed receipt.
     tx.set(business.collection('importRecovery').doc(digest),{session:session.id});
-    tx.update(session,{approvedAt:now,result:response,manifest,kind:'diary'});
+    tx.update(session,{approvedAt:now,result:response,manifest,manifestVersion:2,fingerprint,kind:'diary'});
     return {status:200,body:response};
   });
   return commit?withLease(db,slug,run):run();

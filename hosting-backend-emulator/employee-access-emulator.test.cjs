@@ -3585,3 +3585,35 @@ test('diary recovery checks saved contact identity, details and batch against th
   await check(contact(other),409);
   await check(contact({...person,email:'foreign@example.test'}),409);
 });
+
+test('Diary receipt recovery and undo require the exact ordered visits reviewed for this session',async()=>{
+  const {snapshot,restore,historyEntry,replayApproval}=require('./import-management.cjs');
+  const session='01234567-89ab-4def-abcd-123456789012',now=1800000000000;
+  const business={id:'test',collection:name=>({doc:id=>({name,id})})};
+  const rows=['2027-02-02','2027-02-03'].map(date=>({date,email:'one@example.test'}));
+  const summary={slug:'test',synthetic:true,issues:[],customers:0,appointments:2};
+  const visits=['a','b'].map(c=>snapshot({id:'synthetic-'+c.repeat(64),batch:session}));
+  const manifest={contacts:[],visits};
+  const fingerprint='diary-v2:'+snapshot([session,'owner','batch',summary,manifest]).signature;
+  const approved={manifestVersion:2,uid:'owner',digest:'batch',kind:'diary',approvedAt:now,summary,
+    result:{...summary,approved:true},manifest,fingerprint};
+  const check=async(patch,status,token=session)=>{
+    const row={...approved,...patch};
+    const response=await restore({get:async ref=>({data:()=>ref.name==='importRecovery'?{session:token}:row})},
+      business,'owner','batch',now,{rows});
+    assert.equal(response.status,status);
+    assert.equal(replayApproval(row,'test',false,now,token).status,status);
+    assert.equal(!!historyEntry(token,row,'test','owner',now)?.canUndo,status===200);
+  };
+  await check({manifest:{visits,contacts:[]}},200);
+  await check({manifest:{contacts:[],visits:[...visits].reverse()}},409);
+  await check({manifest:{contacts:[],visits:[visits[0],{...visits[1],signature:'c'.repeat(64)}]}},409);
+  await check({manifest:undefined},409);
+  await check({},409,'01234567-89ab-4def-abcd-123456789013');
+  await check({fingerprint:'a'.repeat(64)},409);
+  await check({manifestVersion:3},409);
+  delete approved.fingerprint;
+  await check({},409);
+  delete approved.manifestVersion;
+  await check({fingerprint:'a'.repeat(64)},200); // Legacy preview hash.
+});
