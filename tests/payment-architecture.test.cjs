@@ -1263,3 +1263,32 @@ test('Connect review lists one reason per charge and keeps conflicting evidence 
   assert.throws(()=>app.report(staff,'connect'));
   assert.throws(()=>app.report({...reader,businessId:'B'},'connect'));
 });
+
+test('Refund evidence must agree with the paid charge across binding and restart',t=>{
+  const {open,deliver}=diskFixture(t),app=open(true);
+  for(const early of [false,true]){
+    const part=early?'first':'later',intent='pi_'+part,charge='ch_'+part;
+    const reference=part+'_reference';
+    app.prepare(owner,{...snapshot,id:reference});
+    if(!early)app.bind(owner,reference,intent);
+    const failed=appointmentEvent(part,reference,2499,false);
+    failed.data.object.latest_charge='ch_declined';
+    deliver(app,failed);
+    const paid=appointmentEvent(part,reference,2499);
+    paid.data.object.latest_charge=early?charge:{object:'charge',id:charge,livemode:false,
+      payment_intent:intent,currency:'gbp',amount:2499,amount_captured:2499,captured:true,paid:true,status:'succeeded'};
+    assert.equal(deliver(open(),paid),early?'queued':'paid');
+    if(early)open().bind(owner,reference,intent);
+    const request=open().refund(owner,reference,'first_return',500);
+    const post=value=>deliver(open(),{id:'evt_refund_'+part,type:'refund.updated',data:{object:{
+      id:'re_'+part,currency:'gbp',status:'succeeded',payment_intent:intent,
+      charge:value,amount:500,metadata:request.metadata}}});
+    for(const bad of ['ch_declined','ch_other','ch_',null,{id:charge}]){
+      assert.throws(()=>post(bad));
+      assert.equal(app.report(owner,'connect').pendingRefundMinor,500);
+    }
+    assert.equal(post(charge),'partially_refunded');
+    assert.equal(post(charge),'duplicate');
+  }
+  assert.equal(app.report(owner,'connect').refundedMinor,1000);
+});

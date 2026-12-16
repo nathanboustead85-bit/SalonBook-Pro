@@ -308,17 +308,18 @@ function engine({businessId,owner,account,customer,billingSecret,connectSecret,c
       }else if(job.status==='paid'||job.status===item.status){
         record('connect',id,'superseded',item.eventId);
       }else{
+        if(item.paidCharge)job.paidCharge=item.paidCharge;
         job.status=item.status;
         record('connect',id,item.status,item.eventId);
       }
     }
     delete job.inbox;
   }
+  const chargeId=id=>valid(id)&&/^ch_.+/.test(id);
   function checkLatestCharge(intent,paid){
     const charge=intent.latest_charge;
     if(charge==null)return;
-    const chargeId=id=>valid(id)&&/^ch_.+/.test(id);
-    if(typeof charge==='string')return check(chargeId(charge));
+    if(typeof charge==='string'){check(chargeId(charge));return charge;}
     // An expanded charge is additional evidence about the same direct charge.
     // Validate before queueing an early notification or consuming its event ID.
     check(charge.object==='charge'&&chargeId(charge.id)&&charge.livemode===false);
@@ -328,6 +329,7 @@ function engine({businessId,owner,account,customer,billingSecret,connectSecret,c
     check(charge.status===(paid?'succeeded':'failed')&&charge.paid===paid);
     check(charge.amount_captured===intent.amount_received);
     if(paid)check(charge.captured===true&&charge.failure_code==null&&charge.failure_message==null);
+    return charge.id;
   }
   function receive(lane,raw,header){
     check(['billing','connect'].includes(lane));
@@ -364,6 +366,9 @@ function engine({businessId,owner,account,customer,billingSecret,connectSecret,c
       check(obj.transfer_reversal==null&&obj.source_transfer_reversal==null);
       const pending=job.pendingRefund;
       check(pending&&obj.payment_intent===job.intent&&obj.amount===pending.amount);
+      // Older fixtures omit the charge. A supplied ID must agree with the
+      // successful attempt, including after early delivery and recovery.
+      if(Object.hasOwn(obj,'charge'))check(chargeId(obj.charge)&&obj.charge===job.paidCharge);
       check(obj.metadata.operation===pending.metadata.operation);
       check(obj.id.startsWith('re_')&&!refundIds.has(obj.id));
       check(['succeeded','failed','canceled'].includes(obj.status));
@@ -385,6 +390,7 @@ function engine({businessId,owner,account,customer,billingSecret,connectSecret,c
       {'payment_intent.succeeded':'paid','payment_intent.payment_failed':'failed'};
     check(Object.hasOwn(transitions,e.type));
     const status=transitions[e.type];
+    let paidCharge;
     if(billing){
       checkPremiumInvoice(obj,status,job.amountMinor);
     }else{
@@ -400,12 +406,13 @@ function engine({businessId,owner,account,customer,billingSecret,connectSecret,c
       if(status==='paid')check(obj.status==='succeeded'&&obj.amount_received===job.amountMinor&&
         obj.last_payment_error==null);
       else check(obj.status==='requires_payment_method'&&obj.amount_received===0);
-      checkLatestCharge(obj,status==='paid');
+      const latest=checkLatestCharge(obj,status==='paid');
+      if(status==='paid')paidCharge=latest;
       if(!job.intent){
         // Verify at receipt time. Persist only the decision inputs alongside the digest.
         const inbox=job.inbox??=[];
         check(inbox.length<32);
-        inbox.push({eventId:e.id,intent:obj.id,status});
+        inbox.push({eventId:e.id,intent:obj.id,status,paidCharge});
         seen.set(key,digest);
         record(lane,id,'awaiting_binding',e.id);
         return 'queued';
@@ -420,6 +427,7 @@ function engine({businessId,owner,account,customer,billingSecret,connectSecret,c
     // A renewal can fail repeatedly. Record each distinct signed delivery without
     // counting retries as revenue or reopening an invoice that has already been paid.
     check(job.status==='pending'||(job.status==='failed'&&(billing||status==='paid')));
+    if(paidCharge)job.paidCharge=paidCharge;
     job.status=status;
     seen.set(key,digest);
     record(lane,id,status,e.id,billing&&Object.hasOwn(obj,'attempt_count')?{attemptCount:obj.attempt_count}:{});
