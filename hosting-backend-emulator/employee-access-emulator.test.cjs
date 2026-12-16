@@ -858,10 +858,11 @@ test('customer booking and employee calendar enforce independent identities and 
         // Both quantities fit together. Only reuse of the same checkout key should reject the loser.
         const key=require('node:crypto').randomUUID();
         const baskets=[1,2].map(quantity=>({action:'checkout',key,items:[{id:'care',price:1200,quantity}]}));
-        const responses=await Promise.all(baskets.map(fields=>fetch('http://127.0.0.1:5000/api/business-shop',{
-          method:'POST',headers:{Authorization:'Bearer '+buyer.token,'X-Boustio-Synthetic':'emulator-test',
+        const submitShop=(account,fields)=>fetch('http://127.0.0.1:5000/api/business-shop',{
+          method:'POST',headers:{Authorization:'Bearer '+account.token,'X-Boustio-Synthetic':'emulator-test',
             'Content-Type':'application/json'},body:JSON.stringify({slug:store,...fields})
-        })));
+        });
+        const responses=await Promise.all(baskets.map(fields=>submitShop(buyer,fields)));
         assert.deepEqual(responses.map(r=>r.status).sort(),[200,409]);
         const index=responses.findIndex(r=>r.ok);
         const accepted=await responses[index].json();
@@ -878,6 +879,39 @@ test('customer booking and employee calendar enforce independent identities and 
         assert.equal(movements.length,2);
         assert.deepEqual(movements.find(row=>row.orderId===accepted.id).changes,
           [{id:'care',name:'Care',before:3,after:3-quantity,quantity}]);
+
+        // Simulate a lost cancellation response while another order still holds stock.
+        const cancelSale={action:'resolve',id:saved.id,revision:5,status:'cancelled'};
+        const retries=await Promise.all([submitShop(seller,cancelSale),submitShop(seller,cancelSale)]);
+        assert.deepEqual(retries.map(r=>r.status).sort(),[200,409]);
+        await offer(seller,409,{...cancelSale,revision:6});
+        assert.deepEqual(await offer(buyer,200,sale),{...saved,status:'cancelled'});
+        const remaining=await offer(seller,200,{action:'inventory'});
+        assert.equal(remaining.revision,6);
+        assert.equal(remaining.products[0].stock,5-quantity);
+        assert.deepEqual(remaining.reserved,{care:quantity});
+
+        // Two owner sessions disagree on the last order. Only one decision can be final.
+        const choices=['fulfilled','cancelled'].map(status=>({action:'resolve',id:accepted.id,revision:6,status}));
+        const decisions=await Promise.all(choices.map(fields=>submitShop(seller,fields)));
+        assert.deepEqual(decisions.map(r=>r.status).sort(),[200,409]);
+        const status=choices[decisions.findIndex(r=>r.ok)].status;
+        const sold=status==='fulfilled'?quantity:0;
+        for(const choice of choices)await offer(seller,409,{...choice,revision:7});
+        assert.deepEqual(await offer(buyer,200,baskets[index]),{...accepted,status});
+        const finalStock=await offer(seller,200,{action:'inventory'});
+        assert.equal(finalStock.revision,7);
+        assert.deepEqual(finalStock.reserved,{});
+        assert.equal(finalStock.products[0].stock,5-sold);
+        assert.deepEqual((await offer(seller,200,{action:'read'})).report,{
+          fulfilled:sold?1:0,sales:1200*sold,units:sold,pending:0,cancelled:sold?1:2
+        });
+        const events=(await ledger.get()).docs.map(doc=>doc.data()).filter(row=>row.revision>5)
+          .sort((a,b)=>a.revision-b.revision);
+        assert.deepEqual(events.map(row=>[row.orderId,row.reason,row.changes]),[
+          [saved.id,'Restocked',[{id:'care',name:'Care',before:3-quantity,after:5-quantity,quantity:2}]],
+          [accepted.id,sold?'Fulfilled':'Restocked',[{id:'care',name:'Care',before:5-quantity,after:5-sold,quantity}]]
+        ]);
       }
 
       const item={id:'care',price:1200,quantity:3};
