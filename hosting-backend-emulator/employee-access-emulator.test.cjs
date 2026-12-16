@@ -4183,7 +4183,12 @@ test('Appointment reports exclude payment evidence inconsistent with agreed chec
   }
 });
 
-test('Shop resolution serialises competing workers and never replays an uncertain commit',async()=>{
+test('Shop resolution serialises competing workers and never replays an uncertain commit',async t=>{
+  assert.equal(process.env.GCLOUD_PROJECT,'demo-boustio-backend');
+  assert.equal(process.env.FIRESTORE_EMULATOR_HOST,'127.0.0.1:8080');
+  const previous=process.env.FUNCTIONS_EMULATOR;
+  process.env.FUNCTIONS_EMULATOR='true';
+  t.after(()=>{if(previous===undefined)delete process.env.FUNCTIONS_EMULATOR;else process.env.FUNCTIONS_EMULATOR=previous;});
   const {access}=require('./subscriber-shop.cjs');
   const uid='resolution-owner',slug='test-'+require('node:crypto').createHash('sha256').update(uid).digest('hex').slice(0,32);
   const actor={uid,firebase:{sign_in_provider:'password'}};
