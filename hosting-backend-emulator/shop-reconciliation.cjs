@@ -303,7 +303,18 @@ module.exports.customerSummary=async function customerSummary(db,actor,body){
     if(!r||!require('./financial-report.cjs').appointmentPayments(
       [{...a,source,version:doc.updateTime}],new Map([[source,r]]),'','').matched)return unavailable;
     const {register,past}=require('./manual-payments.cjs').visitRegister(business,{docs:[doc]});
-    const attended=past.length&&(await tx.get(register.doc(past[0].key))).data()?.outcome==='attended';
+    let attended=false;
+    if(past.length){
+      const attendance=register.doc(past[0].key);
+      const mark=(await tx.get(attendance)).data();
+      if(mark?.outcome==='attended'&&Number.isSafeInteger(mark.version)&&mark.version>0&&
+         Number.isSafeInteger(mark.at)&&mark.at>0&&mark.at<=Date.now()&&
+         typeof mark.actor==='string'&&/^[A-Za-z0-9_-]{1,128}$/.test(mark.actor)){
+        // An older attended mark can survive after a later correction.
+        const [latest]=(await tx.get(attendance.collection('audit').orderBy('version','desc').limit(1))).docs;
+        attended=latest?.id===String(mark.version)&&require('node:util').isDeepStrictEqual(latest.data(),mark);
+      }
+    }
     if(!historyMatches(r))return unavailable;
     // A refunded tip can net to zero. Never reopen tipping on a contradictory
     // status flag or while a refund attempt needs review.

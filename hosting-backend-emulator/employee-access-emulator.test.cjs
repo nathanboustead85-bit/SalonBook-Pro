@@ -1389,6 +1389,37 @@ test('customer booking and employee calendar enforce independent identities and 
         assert.equal((await summaryRequest(buyer,200)).eligible,false);
         await payments(owner,200,{...mark,version:1,outcome:'attended'});
         {
+          const attendance=ref.collection('practiceAttendance').doc(mark.key);
+          const current=(await attendance.get()).data();
+          const audit=attendance.collection('audit').doc(String(current.version));
+          const later=attendance.collection('audit').doc('3');
+          const verifyBlocked=async()=>{
+            const receipt=await summaryRequest(buyer,200);
+            assert.equal(receipt.eligible,false);
+            assert.equal(receipt.total,6500);
+            await summaryRequest(buyer,409,{version:receipt.version,tipMinor:500});
+            assert.equal((await ref.collection('practiceTipChoices').doc(tipSource).get()).exists,false);
+          };
+          try{
+            await audit.delete();
+            await verifyBlocked();
+            await audit.set({...current,outcome:'missed'});
+            await verifyBlocked();
+            await audit.set(current);
+            await later.create({...current,version:3,outcome:'missed'});
+            await verifyBlocked();
+            await later.delete();
+            for(const patch of [{at:0},{actor:''},{at:Date.now()+86400000}]){
+              await attendance.set({...current,...patch});
+              await audit.set({...current,...patch});
+              await verifyBlocked();
+            }
+          }finally{
+            await attendance.set(current);
+            await audit.set(current);
+          }
+        }
+        {
           const summary=await summaryRequest(buyer,200);
           assert.equal(summary.eligible,true);
           assert.equal(summary.uid,undefined);
