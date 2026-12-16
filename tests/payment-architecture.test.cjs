@@ -1448,3 +1448,61 @@ test('Premium reports the highest failed attempt and withholds ambiguous retry t
   assert.throws(()=>app.report(staff,'billing'));
   assert.equal(app.report(owner,'connect').retryEvidence,undefined);
 });
+
+function accessFixture(id,revision,connected){
+  return {id,type:'fixture.connect_access',account:'acct_A',
+    data:{object:{id:'acct_A',businessId:'A',revision,connected}}};
+}
+
+test('Disconnected Connect stops checkout and refund requests while retaining incoming settlement',t=>{
+  const {open,deliver}=diskFixture(t);
+  const original=open(true),worker=open();
+  const checkout=original.prepare(staff,snapshot);
+  const lost=accessFixture('evt_disconnect',2,false);
+  assert.equal(deliver(worker,lost),'disconnected');
+  const reopened=open();
+  assert.equal(deliver(reopened,lost),'duplicate');
+  assert.deepEqual(original.report(owner,'connect').access,{revision:2,connected:false});
+  assert.throws(()=>original.prepare(staff,snapshot));
+  assert.throws(()=>reopened.prepare(owner,{...snapshot,id:'new'}));
+  original.billing(owner,'subscribe');
+  original.prepare(owner,{...snapshot,kind:'invoice'});
+  assert.equal(original.report(owner,'billing').access,undefined);
+  original.bind(owner,'sale','pi_sale');
+  const paid={id:'evt_sale',type:'payment_intent.succeeded',data:{object:{id:'pi_sale',currency:'gbp',
+    amount:2499,amount_received:2499,status:'succeeded',metadata:{reference:'sale'}}}};
+  assert.equal(deliver(worker,paid),'paid');
+  assert.equal(reopened.report(owner,'connect').paidMinor,2499);
+  assert.throws(()=>worker.refund(owner,'sale'));
+  for(const revision of [1,2])assert.throws(()=>deliver(worker,accessFixture('old',revision,true)));
+  assert.throws(()=>original.prepare(owner,snapshot));
+  assert.equal(deliver(original,accessFixture('evt_back',3,true)),'connected');
+  assert.deepEqual(worker.prepare(owner,snapshot),checkout);
+  const refund=worker.refund(owner,'sale');
+  assert.equal(deliver(worker,accessFixture('evt_loss',4,false)),'disconnected');
+  assert.throws(()=>reopened.refund(owner,'sale'));
+  assert.equal(deliver(worker,accessFixture('evt_resume',5,true)),'connected');
+  assert.deepEqual(reopened.refund(owner,'sale'),refund);
+  assert.equal(original.report(owner,'connect').pendingRefundMinor,2499);
+  assert.equal(original.report(owner,'billing').collections.pendingInvoices,1);
+});
+
+test('Connect recovery requires a signed tenant-specific fixture and newer access revision',()=>{
+  const {app,send}=fixture();
+  const lost=accessFixture('lost',1,false);
+  assert.equal(send('connect',lost),'disconnected');
+  const back=accessFixture('back',2,true);
+  for(const patch of [{id:'acct_B'},{businessId:'B'},{connected:1},{revision:1.5},
+    {revision:Number.MAX_SAFE_INTEGER+1},{revision:'2'}]){
+    assert.throws(()=>send('connect',{...back,data:{object:{...back.data.object,...patch}}}));
+  }
+  assert.throws(()=>send('connect',{...back,account:'acct_B'}));
+  assert.throws(()=>send('connect',back,0,'billing'));
+  assert.throws(()=>send('connect',{...back,id:'lost'}));
+  const report=app.report(owner,'connect');
+  report.access.connected=true;
+  assert.throws(()=>app.prepare(owner,snapshot));
+  assert.equal(send('connect',back),'connected');
+  assert.equal(send('connect',lost),'duplicate');
+  assert.equal(app.prepare(owner,snapshot).stripeAccount,'acct_A');
+});

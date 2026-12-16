@@ -143,7 +143,7 @@ function engine({businessId,owner,account,customer,billingSecret,connectSecret,c
     authorise(actor,lane==='billing'?'billing':'PAYMENTS_CREATE');
     check(snapshot.businessId===businessId&&valid(id)&&Number.isSafeInteger(amountMinor)&&amountMinor>0);
     if(lane==='billing')check(trial&&!trial.cancelAtEnd&&amountMinor===plan.amountMinor);
-    else check(['deposit','appointment','shop','tip'].includes(kind));
+    else check(state.access?.connected!==false&&['deposit','appointment','shop','tip'].includes(kind));
     const bound=lane==='billing'&&Object.hasOwn(snapshot,'subscription');
     if(bound)check(subscriptionId(snapshot.subscription));
     const key=lane+':'+id;
@@ -376,6 +376,18 @@ function engine({businessId,owner,account,customer,billingSecret,connectSecret,c
     check(billing?e.account===undefined&&obj.customer===customer:e.account===account);
     const key=lane+':'+e.id,digest=hash(raw);
     if(seen.has(key)){check(seen.get(key)===digest);return 'duplicate';}
+    // Internal test snapshot only. An outstanding payment or refund can still
+    // settle during disconnection, so block outgoing requests, not evidence.
+    if(!billing&&e.type==='fixture.connect_access'){
+      const {connected,revision}=obj;
+      check(obj.id===account&&obj.businessId===businessId&&typeof connected==='boolean');
+      check(Number.isSafeInteger(revision)&&revision>(state.access?.revision??0));
+      state.access={connected,revision};
+      const status=connected?'connected':'disconnected';
+      seen.set(key,digest);
+      record(lane,account,status,e.id,{revision});
+      return status;
+    }
     const refund=e.type==='refund.updated';
     const id=billing?obj.id:obj.metadata?.reference;
     check(valid(id)&&obj.currency==='gbp');
@@ -478,6 +490,7 @@ function engine({businessId,owner,account,customer,billingSecret,connectSecret,c
   // Explicit operations have stable identities even if the caller loses the response.
   function refund(actor,id,operation,amountMinor){
     authorise(actor,'PAYMENTS_REFUND');
+    check(state.access?.connected!==false);
     const job=jobs.get('connect:'+id);
     // A later successful payment does not resolve conflicting provider identities.
     check(valid(id)&&job?.intent&&!intentMismatch(id));
@@ -587,7 +600,8 @@ function engine({businessId,owner,account,customer,billingSecret,connectSecret,c
     for(const group of [shop,appointments]){
       if(group.missingStatements)group.feeMinor=group.netSettlementMinor=null;
     }
-    return {history,paidMinor,refundedMinor,...(lane==='connect'?{shop,appointments,awaitingBinding,pendingRefundMinor,refundableMinor,exceptions}:{collections,retryEvidence}),netBeforeFeesMinor:paidMinor-refundedMinor};
+    return {history,paidMinor,refundedMinor,...(lane==='connect'?{
+      access:{...(state.access??{revision:0,connected:true})},shop,appointments,awaitingBinding,pendingRefundMinor,refundableMinor,exceptions}:{collections,retryEvidence}),netBeforeFeesMinor:paidMinor-refundedMinor};
   }
   return {billing,prepare,prepareAppointment,reconcileAppointment,prepareShop,reconcileShop,bind,receive,refund,report};
 }
