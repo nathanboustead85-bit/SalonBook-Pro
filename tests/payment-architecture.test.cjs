@@ -1593,3 +1593,46 @@ test('Latest unsuccessful refunds remain visible across disconnect and reconnect
   assert.equal(read().refundedMinor,500);
   assert.equal(read().history.filter(e=>e.status==='refund_failed').length,1);
 });
+
+test('Combined settlement waits for both Shop and appointment statements and reopens after refunds',t=>{
+  const {open,deliver}=diskFixture(t),app=open(true);
+  const totals=()=>open().report(owner,'connect').settlement;
+  const expect=(charges,unresolved,feeMinor,netSettlementMinor)=>
+    assert.deepEqual(totals(),{charges,unresolved,feeMinor,netSettlementMinor});
+  assert.equal(app.report(owner,'billing').settlement,undefined);
+  expect(0,0,0,0);
+  const {reference}=app.prepareAppointment(owner,visit,'deposit');
+  app.prepare(owner,snapshot);
+  const sale=appointmentEvent('shop','sale',2499);
+  assert.equal(deliver(app,sale),'queued');
+  expect(0,1,null,null);
+  app.bind(owner,'sale','pi_shop');
+  app.bind(owner,reference,'pi_visit');
+  deliver(app,appointmentEvent('visit',reference,1500));
+  expect(2,2,null,null);
+  const post=(type,id,key,ref,amount,fee,refunded=0)=>deliver(app,{type,id:'evt_'+id,
+    data:{object:{id:'txn_'+id,currency:'gbp',payment_intent:'pi_'+key,amount,refunded,
+      fee,net:amount-refunded-fee,metadata:{reference:ref}}}});
+  post('fixture.shop_statement','one','shop','sale',2499,60);
+  expect(2,1,null,null);
+  post('fixture.appointment_statement','two','visit',reference,1500,30);
+  expect(2,0,90,3909);
+  const request=app.refund(owner,'sale','partial',500);
+  expect(2,1,null,null);
+  deliver(app,{id:'evt_refund',type:'refund.updated',data:{object:{id:'re_partial',currency:'gbp',
+    payment_intent:'pi_shop',metadata:request.metadata,amount:500,status:'succeeded'}}});
+  expect(2,1,null,null);
+  post('fixture.shop_statement','three','shop','sale',2499,60,500);
+  expect(2,0,90,3409);
+  assert.equal(app.report(owner,'connect').netBeforeFeesMinor,3499);
+});
+
+test('A paid legacy appointment without a visit cannot silently disappear from settlement',()=>{
+  const {app,send}=fixture();
+  app.prepare(owner,{...snapshot,kind:'appointment'});
+  app.bind(owner,'sale','pi_legacy');
+  send('connect',{...appointmentEvent('legacy','sale',2499),account:'acct_A'});
+  const report=app.report(owner,'connect');
+  assert.deepEqual(report.settlement,{charges:1,unresolved:1,feeMinor:null,netSettlementMinor:null});
+  assert.deepEqual(report.exceptions,[{reference:'sale',kind:'appointment',reason:'missing_visit'}]);
+});

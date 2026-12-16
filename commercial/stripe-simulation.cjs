@@ -554,6 +554,7 @@ function engine({businessId,owner,account,customer,billingSecret,connectSecret,c
     const collections={pendingInvoices:0,failedInvoices:0,failedMinor:0,
       recoveredInvoices:0,recoveredMinor:0,paidInvoices:0};
     const shop={paidOrders:0,missingStatements:0,feeMinor:0,netSettlementMinor:0};
+    const combined={charges:0,unresolved:0,feeMinor:null,netSettlementMinor:null};
     const sources=new Set();
     const appointments={paidVisits:0,paidParts:0,serviceNetMinor:0,tipNetMinor:0,
       missingStatements:0,feeMinor:0,netSettlementMinor:0};
@@ -578,15 +579,21 @@ function engine({businessId,owner,account,customer,billingSecret,connectSecret,c
       // Keep signed statements in history, but withhold settlement totals during identity review.
       const reference=key.slice('connect:'.length);
       const conflicting=disputed.has(reference);
+      const linked=job.kind==='shop'||job.visit;
+      const posted=paid&&linked&&!conflicting?settlement(job):null;
+      if(paid)combined.charges++;
+      // Count each held reference once, including early evidence before binding.
+      if(conflicting||job.inbox?.length||(paid&&!posted))combined.unresolved++;
       // Return a single actionable reason per charge. Recompute on each read
       // so a recovered binding, refund or statement clears only its own issue.
       const reason=conflicting?'intent_mismatch':
         job.inbox?.length?'awaiting_binding':
         job.pendingRefund?'refund_pending':
-        paid&&(job.kind==='shop'||job.visit)&&!settlement(job)?
+        paid&&!linked?'missing_visit':
+        paid&&!posted?
           (job.settlement?'stale_statement':'missing_statement'):refundIssues.get(reference);
       if(reason)exceptions.push({reference,kind:job.kind,reason});
-      if(paid&&(job.kind==='shop'||job.visit)){
+      if(paid&&linked){
         const group=job.visit?appointments:shop;
         if(job.visit){
           sources.add(job.visit.source);
@@ -595,7 +602,6 @@ function engine({businessId,owner,account,customer,billingSecret,connectSecret,c
           appointments[field]+=job.amountMinor-(job.refunded??0);
           check(Number.isSafeInteger(appointments[field]));
         }else shop.paidOrders++;
-        const posted=conflicting?null:settlement(job);
         if(posted){
           group.feeMinor+=posted.fee;
           group.netSettlementMinor+=posted.net;
@@ -613,11 +619,16 @@ function engine({businessId,owner,account,customer,billingSecret,connectSecret,c
     for(const group of [shop,appointments]){
       if(group.missingStatements)group.feeMinor=group.netSettlementMinor=null;
     }
+    if(!combined.unresolved){
+      combined.feeMinor=shop.feeMinor+appointments.feeMinor;
+      combined.netSettlementMinor=shop.netSettlementMinor+appointments.netSettlementMinor;
+      check(Number.isSafeInteger(combined.feeMinor)&&Number.isSafeInteger(combined.netSettlementMinor));
+    }
     // An access hold changes what can be requested, never settled money.
     const disconnectedRefundMinor=state.access?.connected===false?refundableMinor:0;
     refundableMinor-=disconnectedRefundMinor;
     return {history,paidMinor,refundedMinor,...(lane==='connect'?{
-      access:{...(state.access??{revision:0,connected:true})},shop,appointments,awaitingBinding,pendingRefundMinor,refundableMinor,disconnectedRefundMinor,exceptions}:{collections,retryEvidence}),netBeforeFeesMinor:paidMinor-refundedMinor};
+      access:{...(state.access??{revision:0,connected:true})},shop,appointments,settlement:combined,awaitingBinding,pendingRefundMinor,refundableMinor,disconnectedRefundMinor,exceptions}:{collections,retryEvidence}),netBeforeFeesMinor:paidMinor-refundedMinor};
   }
   return {billing,prepare,prepareAppointment,reconcileAppointment,prepareShop,reconcileShop,bind,receive,refund,report};
 }
