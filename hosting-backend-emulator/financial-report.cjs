@@ -411,7 +411,7 @@ function refundAttemptsMatch(statement,allowPending=false){
   return index===refundHistory.length&&total===refundedMinor;
 }
 
-function settlements(orders,snapshots,from,to){
+function settlements(orders,snapshots,from,to,asOf=Date.now()){
   const cases=[],inPeriod=[],byOrder=new Map();
   const result={details:[],orders:0,matched:0,gross:0,refunds:0,fees:0,net:0,oldest:null};
   for(const order of orders){
@@ -429,13 +429,14 @@ function settlements(orders,snapshots,from,to){
     if(s.orderCreated!==order.orderCreated||s.resolvedAt!==order.resolvedAt||s.orderMinor!==order.total){
       item.status='stale';continue;
     }
+    if(!timestamp(s.checkedAt)||s.checkedAt<order.resolvedAt||s.checkedAt>asOf)continue;
     if(['refund_pending','amount_mismatch','intent_mismatch','fulfilled_without_payment','awaiting_binding'].includes(s.review)){
       item.status=s.review;continue;
     }
     if(s.paidMinor!==order.total||
        s.paidMinor<=0||s.review!==(s.refundedMinor===0?'paid':s.refundedMinor===s.paidMinor?'refunded':'partially_refunded')||
        ![s.paidMinor,s.feeMinor,s.refundedMinor,s.netSettlementMinor].every(Number.isSafeInteger)||
-       !timestamp(s.checkedAt)||s.feeMinor<0||s.feeMinor>s.paidMinor||s.refundedMinor<0||s.refundedMinor>s.paidMinor||
+       s.feeMinor<0||s.feeMinor>s.paidMinor||s.refundedMinor<0||s.refundedMinor>s.paidMinor||
        s.netSettlementMinor!==s.paidMinor-s.refundedMinor-s.feeMinor||!refundAttemptsMatch(s))continue;
     Object.assign(item,{status:s.review,gross:s.paidMinor,refunds:s.refundedMinor,fees:s.feeMinor,net:s.netSettlementMinor});
     result.matched++;
@@ -481,7 +482,7 @@ function consistentCheckout(terms){
 
 module.exports.consistentCheckout=consistentCheckout;
 
-function appointmentPayments(visits,reviews,from,to){
+function appointmentPayments(visits,reviews,from,to,asOf=Date.now()){
   const totals={fees:0,feeChecks:[],exceptions:[],missing:0,stale:0,invalid:0,depositRefunds:0,balanceRefunds:0,tipRefunds:0,bookings:0,matched:0,review:0,deposit:0,balance:0,refunds:0,tips:0,outstanding:0,oldest:null};
   const keys=['deposit','balance','refunds','tips','outstanding'];
   for(const visit of visits){
@@ -499,7 +500,7 @@ function appointmentPayments(visits,reviews,from,to){
     if(r.simulation!==true||r.source!==visit.source||!r.version){exclude('invalid');continue;}
     if(!visit.version.isEqual(r.version)){exclude('stale');continue;}
     if(
-       !timestamp(r.checkedAt)||typeof r.review!=='boolean'||
+       !timestamp(r.checkedAt)||r.checkedAt>asOf||typeof r.review!=='boolean'||
        ![...keys,'total'].every(k=>Number.isSafeInteger(r[k])&&r[k]>=0&&r[k]<=99999999)){exclude('invalid');continue;}
     const paid=r.deposit+r.balance;
     if(Object.hasOwn(visit,'checkout')){

@@ -1279,6 +1279,13 @@ test('customer booking and employee calendar enforce independent identities and 
           deliver('evt_net','fixture.shop_statement',{id:'txn_report',payment_intent:'pi_report',refunded:0,fee:74,net:3526});
           await check();
           assert.ok(!firstStatement.updateTime.isEqual((await statementRef.get()).updateTime));
+          const resolvedAt=firstStatement.data().resolvedAt;
+          await statementRef.update({checkedAt:resolvedAt-1});
+          await check();
+          const repairedStatement=await statementRef.get();
+          assert.ok(repairedStatement.data().checkedAt>=resolvedAt);
+          await check();
+          assert.ok(repairedStatement.updateTime.isEqual((await statementRef.get()).updateTime));
           const customerReceipt=async()=> (await shop(buyer,200,history)).history.find(o=>o.id===next.id);
           assert.deepEqual((await customerReceipt()).payment,{paid:3600,refunded:0,history:[]});
           assert.equal((await shop(rival,200,history)).history.some(o=>o.id===next.id),false);
@@ -4219,4 +4226,31 @@ test('Shop resolution serialises competing workers and never replays an uncertai
   await assert.rejects(resolve('cancelled'),/unknown outcome/);
   assert.equal(entries,3);
   assert.equal(held,false);
+});
+
+test('Reconciliation excludes reviews dated after the report and Shop checks before fulfilment',()=>{
+  const {settlements,appointmentPayments}=require('./financial-report.cjs');
+  const {shopComparison}=require('./subscriber-shop.cjs');
+  const now=Date.parse('2026-06-01T12:00Z');
+  const order={source:'a',reference:'short',status:'fulfilled',orderCreated:1,resolvedAt:now-10,total:1000};
+  const statement={...order,simulation:true,orderMinor:1000,paidMinor:1000,refundedMinor:0,
+    review:'paid',feeMinor:50,netSettlementMinor:950};
+  const statements=checkedAt=>new Map([['a',{...statement,checkedAt}]]);
+  const shop=checkedAt=>settlements([order],statements(checkedAt),'','',now);
+  for(const checkedAt of [now-11,now+1]){
+    const result=shop(checkedAt);
+    assert.equal(result.details[0].status,'invalid');
+    assert.deepEqual([result.matched,result.oldest,result.net],[0,null,null]);
+    assert.equal(shopComparison([order],statements(checkedAt),now).current.matched,0);
+  }
+  assert.equal(shop(now-10).net,950);
+  assert.equal(shop(now).net,950);
+  const visit={synthetic:true,status:'confirmed',date:'2026-06-01',source:'a',version:{isEqual:v=>v===1}};
+  const review={simulation:true,source:'a',version:1,total:1000,deposit:0,balance:1000,
+    refunds:0,tips:0,outstanding:0,review:false};
+  const read=checkedAt=>appointmentPayments([visit],new Map([['a',{...review,checkedAt}]]),'','',now);
+  assert.equal(read(now).matched,1);
+  const future=read(now+1);
+  assert.equal(future.exceptions[0].reason,'invalid');
+  assert.deepEqual([future.matched,future.oldest,future.netReceived],[0,null,null]);
 });

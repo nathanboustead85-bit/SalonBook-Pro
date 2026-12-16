@@ -168,7 +168,7 @@ async function reconcileOrder(tx,business,order,actor,simulation,slug,saveSnapsh
     const snapshot={...result,orderCreated:order.createTime.toMillis(),resolvedAt:order.data().resolvedAt};
     // Redelivery must not advance the evidence timestamp.
     const now=Date.now();
-    if(!Number.isSafeInteger(checkedAt)||checkedAt<=0||checkedAt>now||
+    if(!Number.isSafeInteger(checkedAt)||checkedAt<=0||checkedAt<snapshot.resolvedAt||checkedAt>now||
        !require('node:util').isDeepStrictEqual(previous,snapshot))
       tx.set(ref,{...snapshot,checkedAt:now});
   }

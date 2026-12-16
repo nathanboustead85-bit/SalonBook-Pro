@@ -154,7 +154,7 @@ function shopComparison(fulfilled,statements,now){
   function period(end){
     const orders=fulfilled.filter(o=>o.status==='fulfilled'&&Number.isSafeInteger(o.resolvedAt)&&
       o.resolvedAt>end-periodMs&&o.resolvedAt<=end);
-    const result=settlements(orders,statements,'','');
+    const result=settlements(orders,statements,'','',now);
     const complete=result.netSales!==null&&result.products.length>0&&
       result.products.every(p=>Number.isSafeInteger(p.profit))&&
       result.products.reduce((n,p)=>n+p.revenue,0)===result.netSales;
