@@ -26,11 +26,12 @@ function balances(slug,visits,events,vipAt=10){
 async function verifiedVisits(tx,business,visits){
   const {verifiedAttendance}=require('./manual-payments.cjs');
   const register=business.collection('practiceAttendance');
-  const keys=[...new Set(visits.filter(v=>v.key&&v.outcome==='attended'&&
-    v.synthetic===true&&v.status==='confirmed'&&typeof v.owner==='string'&&v.owner.trim()).map(v=>v.key))];
+  const eligible=new Map(visits.filter(v=>v.key&&v.outcome==='attended'&&
+    v.synthetic===true&&v.status==='confirmed'&&typeof v.owner==='string'&&v.owner.trim()).map(v=>[v.key,v]));
+  const keys=[...eligible.keys()];
   for(let offset=0;offset<keys.length;offset+=16){
     const batch=keys.slice(offset,offset+16);
-    const checks=await Promise.all(batch.map(key=>verifiedAttendance(tx,register.doc(key))));
+    const checks=await Promise.all(batch.map(key=>verifiedAttendance(tx,register.doc(key),eligible.get(key))));
     if(!checks.every(Boolean))return false;
   }
   return true;

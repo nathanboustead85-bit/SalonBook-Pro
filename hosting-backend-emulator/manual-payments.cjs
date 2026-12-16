@@ -308,19 +308,25 @@ function visitRegister(business,appointments){
   return {today,register,visits,past};
 }
 
+// Only reuse a mark for the exact visit object populated by this transaction.
+// Keep audit metadata out of serialised visits and discard it with the visit.
+const loadedAttendance=new WeakMap();
 async function loadOutcomes(tx,register,past){
   if(past.length){
     const saved=await tx.getAll(...past.map(a=>register.doc(a.key)));
     const byKey=new Map(saved.map(d=>[d.id,d.data()]));
     for(const a of past){
       const value=byKey.get(a.key);
+      loadedAttendance.set(a,{tx,path:register.doc(a.key).path,mark:value});
       a.outcome=value?.outcome??'unknown';a.version=value?.version??0;
     }
   }
 }
 
-async function verifiedAttendance(tx,attendance){
-  const mark=(await tx.get(attendance)).data();
+async function verifiedAttendance(tx,attendance,visit){
+  const loaded=loadedAttendance.get(visit);
+  const mark=loaded&&loaded.tx===tx&&loaded.path===attendance.path
+    ?loaded.mark:(await tx.get(attendance)).data();
   if(mark?.outcome!=='attended'||!Number.isSafeInteger(mark.version)||mark.version<=0||
      !Number.isSafeInteger(mark.at)||mark.at<=0||mark.at>Date.now()||
      typeof mark.actor!=='string'||!/^[A-Za-z0-9_-]{1,128}$/.test(mark.actor))return false;
@@ -337,7 +343,7 @@ async function customerVisits(tx,business,uid,before){
   // One verified earlier visit establishes returning status. A broken claim
   // must not silently switch the customer to a different deposit rate.
   const prior=past.find(v=>v.outcome==='attended'&&v.date<before);
-  if(prior&&!await verifiedAttendance(tx,register.doc(prior.key)))return null;
+  if(prior&&!await verifiedAttendance(tx,register.doc(prior.key),prior))return null;
   return past;
 }
 module.exports.customerVisits=customerVisits;

@@ -4441,3 +4441,65 @@ test('Appointment refunds cannot be recorded before their own payment or earlier
     assert.equal(result.exceptions[0].reason,'invalid');
   }
 });
+
+test('customer rewards reuse transaction reads while checking every attendance audit at the history limit',async()=>{
+  const {customer}=require('./practice-loyalty.cjs');
+  const ref=path=>({path,id:path.split('/').pop(),collection:k=>ref(path+'/'+k),doc:k=>ref(path+'/'+k),
+    where:()=>ref(path),orderBy:()=>ref(path),limit:()=>ref(path)});
+  const shop=ref('synthetic');
+  const visits=Array.from({length:500},(_,i)=>({id:String(i),createTime:{toMillis:()=>1},
+    data:()=>({owner:'buyer',status:'confirmed',synthetic:true,date:'2020-01-02',start:'10:00',end:'10:30'})}));
+  const enrolment={active:true,at:1,revision:1};
+  const mark={outcome:'attended',actor:'owner',version:1,at:1};
+  const audit=value=>({docs:[{id:'1',data:()=>value}]});
+  let batched=0,direct=0,broken=false,active=0,peak=0;
+  const checked=new Set();
+  const tx={
+    async getAll(...refs){
+      batched+=refs.length;
+      return refs.map(r=>({id:r.id,data:()=>mark})).reverse();
+    },
+    async get({path}){
+      if(path.endsWith('/appointments'))return {size:visits.length,docs:visits};
+      if(path.includes('/practiceEnrolments/'))return path.endsWith('/audit')?audit(enrolment):{data:()=>enrolment};
+      if(path.includes('/practiceAttendance/')){
+        if(!path.endsWith('/audit')){direct++;return {data:()=>mark};}
+        checked.add(path);
+        peak=Math.max(peak,++active);
+        await new Promise(resolve=>setImmediate(resolve));
+        active--;
+        return audit(broken?{...mark,actor:'different'}:mark);
+      }
+      return {exists:false,docs:[],size:0};
+    }
+  };
+  const read=()=>customer(tx,shop,'buyer',{action:'myRewards'},{});
+  assert.equal((await read()).body.earned,500);
+  assert.equal(checked.size,500);
+  assert.ok(peak<=16);
+  assert.equal(batched,500);
+  assert.equal(direct,0);
+  broken=true;
+  assert.equal((await read()).status,409);
+  visits.push(visits[0]);
+  assert.equal((await read()).status,503);
+  assert.equal(batched,1000);
+});
+
+test('attendance reuse cannot cross transactions, shop paths or copied visits',async()=>{
+  const {customerVisits,verifiedAttendance}=require('./manual-payments.cjs');
+  const mark={outcome:'attended',actor:'owner',version:1,at:1};
+  const attendance=path=>({path,collection:()=>({orderBy:()=>({limit:()=> 'audit'})})});
+  const shop={id:'test',collection:()=>({where:()=>({limit:()=> 'visits'}),doc:id=>attendance('test/'+id)})};
+  const doc={id:'visit',createTime:{toMillis:()=>1},data:()=>({
+    owner:'buyer',status:'confirmed',synthetic:true,date:'2020-01-02',start:'10:00',end:'10:30'})};
+  const tx={getAll:async ref=>[{id:ref.path.split('/').pop(),data:()=>mark}],
+    get:async ref=>ref==='visits'?{docs:[doc],size:1}:ref==='audit'
+      ?{docs:[{id:'1',data:()=>mark}]}:{data:()=>undefined}};
+  const [visit]=await customerVisits(tx,shop,'buyer');
+  const correct=attendance('test/'+visit.key);
+  assert.equal(await verifiedAttendance(tx,correct,visit),true);
+  assert.equal(await verifiedAttendance({...tx},correct,visit),false);
+  assert.equal(await verifiedAttendance(tx,attendance('other/'+visit.key),visit),false);
+  assert.equal(await verifiedAttendance(tx,correct,{...visit}),false);
+});
