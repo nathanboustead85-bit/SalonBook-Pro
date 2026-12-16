@@ -25,6 +25,11 @@ function inspect(slug,rows,catalog,existing,calendar,skipExact){
       problem('Use a test name and an @example.test email');continue;
     }
     const id=hash(slug+':contact:'+email);
+    // Recheck persisted contacts on approval as well as preview. Contacts
+    // staged earlier in this file receive their marker only when written.
+    if(existing.has(id)&&existing.get(id)?.synthetic!==true){
+      problem('Existing contact is unavailable for practice import');continue;
+    }
     const prior=existing.get(id)||contacts.get(id);
     if(row.phone&&!/^07700900\d{3}$/.test(row.phone)){problem('Use a fictional 07700 900000–900999 number');continue;}
     if(row.phone&&phones.has(row.phone)&&phones.get(row.phone)!==id){problem('Telephone matches a different contact');continue;}
@@ -40,7 +45,7 @@ function inspect(slug,rows,catalog,existing,calendar,skipExact){
     if(prior&&(prior.name!==name||prior.email!==email)){problem('Email matches another name');continue;}
     if(!date&&!start&&!service&&!staff){
       if(prior){
-        if(skipExact&&extras.every(k=>row[k]===prior[k])&&(!existing.has(id)||prior.synthetic===true)){
+        if(skipExact&&extras.every(k=>row[k]===prior[k])){
           skipped.push(i+2);
         }else problem('Duplicate contact');
         continue;

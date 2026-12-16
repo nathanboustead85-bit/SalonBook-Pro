@@ -178,6 +178,29 @@ test('customer booking and employee calendar enforce independent identities and 
         await send({...batch,rows:Array(151).fill(visit)},400);
         await send({...batch,appointmentBatch:4},400);
         const checkLater={...batch,appointmentBatch:1,action:'checkAvailability'};
+        {
+          const id=require('node:crypto').createHash('sha256').update(slug+':contact:'+visit.email).digest('hex');
+          const existing=contacts.doc(id);
+          const priorVisitCount=(await calendar.get()).size;
+          const fixture={name:visit.name,email:visit.email,synthetic:true};
+          await existing.create(fixture);
+          try{
+            const reviewed=await send(batch);
+            assert.equal(reviewed.customers,0);
+            assert.equal(reviewed.appointments,1);
+            for(const marker of [false,null,'true']){
+              await existing.update({synthetic:marker});
+              for(const request of [batch,checkLater]){
+                const response=await send(request);
+                assert.ok(response.issues.length);
+                assert.equal(response.token,undefined);
+              }
+              await send({...batch,action:'approve',token:reviewed.token},409);
+              assert.equal((await calendar.get()).size,priorVisitCount);
+              assert.deepEqual((await existing.get()).data(),{...fixture,synthetic:marker});
+            }
+          }finally{await existing.delete();}
+        }
         await send(checkLater,403,other);
         await send({...checkLater,token:'forged'},400);
         await send({...checkLater,rows:Array(151).fill(visit)},400);
