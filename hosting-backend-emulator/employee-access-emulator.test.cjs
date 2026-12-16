@@ -1610,6 +1610,26 @@ test('customer booking and employee calendar enforce independent identities and 
           const audit=await business.collection('practiceOrders').doc(id).collection('returnEvents').doc('restockReturn').get();
           assert.equal(audit.data().at,responses[0].returnCase.restockedAt);
           assert.equal(audit.data().actor,owner.uid);
+          const completed=(await returnRef.get()).data();
+          const inventory=await shop(owner,200,{action:'inventory'});
+          try{
+            for(const patch of [{actor:buyer.uid},{amount:1},{at:audit.data().at+1},{action:'queueRefund'}]){
+              await audit.ref.set({...audit.data(),...patch});
+              await shop(owner,409,stock);
+              assert.deepEqual((await returnRef.get()).data(),completed);
+            }
+            await audit.ref.set(audit.data());
+            await returnRef.update({returnCase:approved});
+            await shop(owner,409,stock);
+            await returnRef.set(completed);
+            await audit.ref.delete();
+            await shop(owner,409,stock);
+            assert.deepEqual(await shop(owner,200,{action:'inventory'}),inventory);
+          }finally{
+            await returnRef.set(completed);
+            await audit.ref.set(audit.data());
+          }
+          assert.deepEqual(await shop(owner,200,stock),responses[0]);
           const ledger=await business.collection('privatePreview').doc('shop').collection('stockMovements').get();
           const returned=ledger.docs.map(d=>d.data()).filter(m=>m.orderId===id&&m.reason==='Return received');
           assert.equal(returned.length,1);

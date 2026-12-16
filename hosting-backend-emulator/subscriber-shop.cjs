@@ -345,9 +345,20 @@ async function access(db,body,actor){
         return {status:200,body:{...summary,retryRequested:true}};
       }
       const restock=action==='restockReturn',field=restock?'restockedAt':'queuedAt';
-      if(restock&&item.kind!=='return')return conflict;
+      if(restock){
+        if(item.kind!=='return')return conflict;
+        // A retry needs both halves of the original atomic restock. Never
+        // infer success or repeat a movement from one surviving record.
+        const event=(await tx.get(ref.collection('returnEvents').doc(action))).data();
+        if(event||Object.hasOwn(item,field)){
+          if(!timestamp(item.restockedAt)||item.restockedAt<item.reviewedAt||
+             event?.actor!==actor.uid||event.action!==action||
+             event.at!==item.restockedAt||event.amount!==amount)return conflict;
+        }
+      }
       if(item[field])return {status:200,body:{...summary,returnCase:item}};
       const at=Date.now();
+      if(at<item.reviewedAt)return conflict;
       if(restock){
         if(!canAdvance)return conflict;
         const pending=await tx.get(orders.where('status','==','pending'));
