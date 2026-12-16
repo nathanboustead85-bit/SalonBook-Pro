@@ -3,15 +3,61 @@ package com.salonbook.pro
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
+import com.google.gson.Strictness
+import com.google.gson.stream.JsonReader
+import com.google.gson.stream.JsonToken
+import org.json.JSONArray
 import org.json.JSONObject
 
-// A valid JSON prefix followed by another payload is not a confirmed response.
-internal fun singleReply(raw: String): JSONObject {
+// Keep integer revisions distinct from decimal values and reject duplicate fields
+// at every depth. Mutation receipts have a smaller, flat schema.
+internal fun singleReply(raw: String, flatReceipt: Boolean = false): JSONObject {
     check(raw.none { it < ' ' && it !in "\r\n\t" })
-    val input = org.json.JSONTokener(raw)
-    val result = input.nextValue()
-    check(result is JSONObject && input.nextClean() == '\u0000')
-    return result
+    return JsonReader(raw.reader()).use { input ->
+        input.strictness = Strictness.STRICT
+        fun value(depth: Int): Any {
+            check(depth <= 32)
+            return when (input.peek()) {
+                JsonToken.BEGIN_OBJECT -> {
+                    check(!flatReceipt || depth == 0)
+                    input.beginObject()
+                    val result = JSONObject()
+                    while (input.hasNext()) {
+                        val name = input.nextName()
+                        check(!result.has(name) && (!flatReceipt || result.length() < 6))
+                        result.put(name, value(depth + 1))
+                    }
+                    input.endObject()
+                    result
+                }
+                JsonToken.BEGIN_ARRAY -> {
+                    check(!flatReceipt || depth == 0)
+                    input.beginArray()
+                    val items = JSONArray()
+                    while (input.hasNext()) items.put(value(depth + 1))
+                    input.endArray()
+                    items
+                }
+                JsonToken.BOOLEAN -> input.nextBoolean()
+                JsonToken.STRING -> input.nextString()
+                JsonToken.NUMBER -> {
+                    val number = input.nextString()
+                    if (flatReceipt) number.toInt()
+                    else number.toIntOrNull() ?: number.toLongOrNull() ?: number.toBigDecimal()
+                }
+                JsonToken.NULL -> {
+                    check(!flatReceipt)
+                    input.nextNull()
+                    JSONObject.NULL
+                }
+                else -> error("Unexpected JSON value")
+            }
+        }
+        check(input.peek() == JsonToken.BEGIN_OBJECT)
+        val result = value(0) as JSONObject
+        check(input.peek() == JsonToken.END_DOCUMENT)
+        result
+    }
 }
 
 // JVM integration harness only; no production host or Android permission changes.

@@ -1,8 +1,5 @@
 package com.salonbook.pro
 
-import com.google.gson.Strictness
-import com.google.gson.stream.JsonReader
-import com.google.gson.stream.JsonToken
 import org.json.JSONObject
 
 // Isolated flavor only; no local appointment storage or production transport.
@@ -13,27 +10,6 @@ internal class SharedBookingPreview(
 ) {
     private fun currentSession() = try { session() } catch (_: Exception) { null }
     private fun connected() = try { online() } catch (_: Exception) { false }
-
-    // Mutation receipts are flat. Reject duplicate names and lenient JSON syntax
-    // before deciding whether a calendar change was confirmed.
-    private fun readConfirmation(raw: String): JSONObject = JsonReader(raw.reader()).use { input ->
-        input.strictness = Strictness.STRICT
-        val receipt = JSONObject()
-        input.beginObject()
-        while (input.hasNext()) {
-            val name = input.nextName()
-            check(!receipt.has(name) && receipt.length() < 6)
-            when (input.peek()) {
-                JsonToken.BOOLEAN -> receipt.put(name, input.nextBoolean())
-                JsonToken.STRING -> receipt.put(name, input.nextString())
-                JsonToken.NUMBER -> receipt.put(name, input.nextString().toInt())
-                else -> error("Unexpected receipt value")
-            }
-        }
-        input.endObject()
-        check(input.peek() == JsonToken.END_DOCUMENT)
-        receipt
-    }
 
     fun submit(route: String, body: JSONObject): JSONObject {
         require(route in setOf("business-booking", "business-manage"))
@@ -71,7 +47,7 @@ internal class SharedBookingPreview(
         check(connected() && currentSession() == before) { "Session or connection changed; reconcile before retrying" }
         check(status == 200 || status == 201) { "Change not confirmed; refresh calendar" }
         val receipt = try {
-            readConfirmation(raw)
+            singleReply(raw, flatReceipt = true)
         } catch (_: Exception) {
             error("Change unconfirmed. Refresh the calendar before retrying.")
         }

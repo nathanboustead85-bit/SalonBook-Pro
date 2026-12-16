@@ -233,6 +233,29 @@ class SharedBookingPreviewTest {
         assertTrue(runCatching { read(ByteArray(1048577),null) }.isFailure)
     }
 
+    @Test fun malformedCalendarRefreshClearsStaleRowsUntilCleanRecovery() {
+        val http=SharedBookingHttp()
+        val date="2027-01-12"
+        val valid="""{"slug":"kody-blends","date":"2027-01-12","previewOnly":true,"acceptingBookings":false,"appointments":[{"id":"synthetic-test","date":"2027-01-12","start":"09:00","end":"10:00","revision":1,"status":"cancelled","staffId":"kb-staff-001","staff":"Test","serviceId":"kb-service-001","service":"Styling"}]}"""
+        val session=SessionRead<JSONObject>({"kody-blends" to "test"},{true})
+        var shown:JSONObject?=null
+        fun refresh(raw:String) = session.refresh({shown=null},{shown=it}) { (slug,_) ->
+            http.parseCalendar(singleReply(raw),slug,date)
+        }
+        refresh(valid)
+        assertNotNull(shown)
+        for (bad in listOf(valid.replace("\"status\"","status"),valid.replace("true","TRUE"),
+            valid.replace("}]","},]"),valid.replace("\"revision\":1","\"revision\":0,\"revision\":1"),
+            valid.replace("\"revision\":1","\"revision\":1.0"),valid+valid)) {
+            refresh(bad)
+            assertNull(shown)
+            refresh(valid)
+            assertEquals("cancelled",shown!!.getJSONArray("appointments").getJSONObject(0).getString("status"))
+        }
+        val nested="{\"items\":"+"[".repeat(64)+"0"+"]".repeat(64)+"}"
+        assertTrue(runCatching { singleReply(nested) }.isFailure)
+    }
+
     @Test fun staffCalendarRejectsMixedDatesPrivateFieldsAndInvalidRevisions() {
         val http=SharedBookingHttp()
         val date="2027-01-12"
