@@ -374,7 +374,21 @@ function productMargins(inPeriod,byOrder){
 // Legacy statements may predate attempt tracking. When supplied, each successful
 // attempt must account for exactly one refund and no failed attempt can add cash.
 function refundAttemptsMatch(statement,allowPending=false){
-  if(!Object.hasOwn(statement,'refundAttempts'))return true;
+  if(!Object.hasOwn(statement,'refundAttempts')){
+    if(!Object.hasOwn(statement,'refundHistory'))return true;
+    if(!Array.isArray(statement.refundHistory))return false;
+    let sum=0,last=0;
+    for(const event of statement.refundHistory){
+      if(!event||!timestamp(event.at)||event.at<last||
+         !Number.isSafeInteger(event.amountMinor)||event.amountMinor<=0||
+         event.amountMinor>statement.refundedMinor-sum)return false;
+      sum+=event.amountMinor;
+      last=event.at;
+    }
+    // Older statements can list a subset of returns. Only the complete
+    // attempt trace below guarantees coverage of the cumulative total.
+    return true;
+  }
   const {refundAttempts,refundHistory,refundedMinor,paidMinor}=statement;
   if(!Array.isArray(refundAttempts)||!Array.isArray(refundHistory))return false;
   // A payment component has only one pending refund. Separate components may overlap.

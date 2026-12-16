@@ -2489,6 +2489,21 @@ test('Shop return history reconciles only matching confirmed refunds and separat
   const result=report();
   assert.equal(result.net,950);
   assert.equal(result.returns.reconciled,1000);
+  // Older snapshots can lack an attempt trace, but supplied refunds cannot exceed the total.
+  for(const refundHistory of [null,[null],[{at:stamp,amountMinor:'1000'}],
+    [{at:0,amountMinor:1000}],[{at:stamp,amountMinor:1001}],
+    [{at:stamp,amountMinor:1100},{at:stamp,amountMinor:-100}],
+    [{at:stamp,amountMinor:500},{at:stamp-1,amountMinor:500}]]){
+    const bad=report({},{refundHistory});
+    assert.equal(bad.matched,0);
+    assert.equal(bad.net,null);
+    assert.equal(bad.returns.restocked,1);
+    assert.equal(bad.returns.reconciled,0);
+  }
+  const partial=report({},{refundHistory:[{at:stamp,amountMinor:999}]});
+  assert.equal(partial.net,950);
+  assert.equal(partial.returns.reconciled,0);
+  assert.equal(report({},{refundHistory:[{at:stamp,amountMinor:400},{at:stamp,amountMinor:600}]}).net,950);
   const attempt={requestedAt:stamp-500,resolvedAt:stamp,amountMinor:1000,status:'succeeded'};
   const failed={...attempt,status:'failed',requestedAt:stamp-900,resolvedAt:stamp-750};
   assert.equal(report({},{refundAttempts:[failed,attempt]}).net,950);
