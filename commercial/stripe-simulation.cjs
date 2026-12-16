@@ -123,7 +123,13 @@ function engine({businessId,owner,account,customer,billingSecret,connectSecret,c
         record('billing',customer,'cancel_at_period_end',actor.uid);
       }
     }
-    return {simulation:true,endpoint:'/v1/billing_portal/sessions',customer,action};
+    // Keep the update and confirmation on the provider's hosted pages.
+    // Only a verified invoice event can establish payment after this flow.
+    const request={simulation:true,endpoint:'/v1/billing_portal/sessions',customer,action};
+    if(action==='payment_method_update')request.flow_data={
+      type:'payment_method_update',after_completion:{type:'hosted_confirmation'}
+    };
+    return request;
   }
   // Trusted invoice or order snapshot. A retry must retain the original amount and identity.
   // A cleared inbox does not resolve conflicting provider IDs. Derive the

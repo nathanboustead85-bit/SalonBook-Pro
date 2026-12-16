@@ -1349,3 +1349,30 @@ test('Premium distinguishes subscription parents from unrelated invoice sources'
   assert.equal(post({parent,subscription:'sub_A'}),'paid');
   assert.equal(post({parent,subscription:'sub_A'}),'duplicate');
 });
+
+test('Hosted payment method updates cannot settle a failed Premium invoice',()=>{
+  const {app,send}=fixture();
+  const plan=app.billing(owner,'subscribe');
+  app.prepare(owner,{...snapshot,kind:'invoice'});
+  const object={id:snapshot.id,customer:'cus_A',amount_due:2499,currency:'gbp',paid:false};
+  send('billing',{id:'evt_decline',type:'invoice.payment_failed',data:{object}});
+  const before=app.report(owner,'billing'),separate=app.report(owner,'connect');
+  const update=actor=>app.billing(actor,'payment_method_update');
+  assert.throws(()=>update(staff));
+  assert.throws(()=>update({...owner,businessId:'B'}));
+  const request=update(owner);
+  assert.deepEqual(request.flow_data,{type:'payment_method_update',after_completion:{type:'hosted_confirmation'}});
+  assert.equal(request.customer,'cus_A');
+  assert.equal(request.simulation,true);
+  assert.equal(request.stripeAccount,undefined);
+  assert.equal(app.billing(owner,'invoice_history').flow_data,undefined);
+  request.flow_data.type='subscription_cancel';
+  assert.equal(update(owner).flow_data.type,'payment_method_update');
+  assert.deepEqual(app.billing(owner,'subscribe'),plan);
+  assert.deepEqual(app.report(owner,'billing'),before);
+  assert.deepEqual(app.report(owner,'connect'),separate);
+  const paid={id:'evt_recovery',type:'invoice.paid',data:{object:{...object,paid:true,amount_paid:2499}}};
+  assert.equal(send('billing',paid),'paid');
+  assert.equal(send('billing',paid),'duplicate');
+  assert.equal(app.report(owner,'billing').paidMinor,2499);
+});
