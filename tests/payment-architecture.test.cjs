@@ -564,7 +564,7 @@ test('Billing recovery survives reopening and a stale worker retry without dupli
   const worker=open();
   const deliver=(app,id,attempt_count,paid=false)=>{
     const object={id:invoice.id,customer:config.customer,currency:'gbp',amount_due:2499,
-      amount_paid:paid?2499:0,paid,attempt_count};
+      amount_paid:paid?2499:0,paid,attempt_count,...(paid?{}:{next_payment_attempt:1800000000+attempt_count})};
     const raw=Buffer.from(JSON.stringify({livemode:false,id,data:{object},
       type:paid?'invoice.paid':'invoice.payment_failed'}));
     const mac=createHmac('sha256',config.billingSecret).update('1800000000.').update(raw).digest('hex');
@@ -577,7 +577,10 @@ test('Billing recovery survives reopening and a stale worker retry without dupli
   assert.deepEqual(recovered.billing(owner,'subscribe'),initial);
   assert.equal(recovered.report(owner,'billing').paidMinor,0);
   assert.equal(recovered.report(owner,'billing').collections.failedMinor,2499);
+  assert.deepEqual(recovered.report(owner,'billing').retryEvidence,[
+    {id:invoice.id,attemptCount:2,nextAttemptUnix:1800000002}]);
   assert.equal(deliver(recovered,'success',3,true),'paid');
+  assert.deepEqual(worker.report(owner,'billing').retryEvidence,[]);
   assert.equal(deliver(worker,'success',3,true),'duplicate');
   assert.throws(()=>deliver(first,'failure3',3));
   assert.throws(()=>deliver(worker,'success',4,true));
@@ -1420,4 +1423,28 @@ test('Trusted Premium subscription must match the first signed invoice',()=>{
   assert.throws(()=>post({}));
   assert.throws(()=>post({subscription:'sub_B'}));
   assert.equal(post({subscription:'sub_A'}),'paid');
+});
+
+test('Premium reports the highest failed attempt and withholds ambiguous retry times',()=>{
+  const {app,send}=fixture();
+  app.billing(owner,'subscribe');
+  for(const id of ['renew','legacy'])app.prepare(owner,{...snapshot,kind:'invoice',id});
+  const fail=(id,attempt_count,next_payment_attempt,invoice='renew')=>send('billing',{
+    id,type:'invoice.payment_failed',data:{object:{id:invoice,customer:'cus_A',currency:'gbp',
+      amount_due:2499,amount_paid:0,paid:false,attempt_count,next_payment_attempt}}});
+  const read=()=>app.report(owner,'billing').retryEvidence;
+  fail('evt_latest',2,1800000020);
+  fail('evt_late',1,1800000010);
+  assert.deepEqual(read(),[{id:'renew',attemptCount:2,nextAttemptUnix:1800000020}]);
+  fail('evt_conflict',2,1800000030);
+  assert.deepEqual(read(),[{id:'renew',attemptCount:2,nextAttemptUnix:null}]);
+  fail('evt_new',3,1800000050);
+  fail('evt_old',undefined,undefined,'legacy');
+  assert.deepEqual(read(),[{id:'renew',attemptCount:3,nextAttemptUnix:1800000050},
+    {id:'legacy',attemptCount:null,nextAttemptUnix:null}]);
+  fail('evt_missing',undefined,1800000100);
+  assert.deepEqual(read()[0],{id:'renew',attemptCount:null,nextAttemptUnix:null});
+  assert.equal(app.report(owner,'billing').collections.failedMinor,4998);
+  assert.throws(()=>app.report(staff,'billing'));
+  assert.equal(app.report(owner,'connect').retryEvidence,undefined);
 });

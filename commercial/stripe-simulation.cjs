@@ -469,7 +469,10 @@ function engine({businessId,owner,account,customer,billingSecret,connectSecret,c
     if(paidCharge)job.paidCharge=paidCharge;
     job.status=status;
     seen.set(key,digest);
-    record(lane,id,status,e.id,billing&&Object.hasOwn(obj,'attempt_count')?{attemptCount:obj.attempt_count}:{});
+    const details={};
+    if(billing&&Object.hasOwn(obj,'attempt_count'))details.attemptCount=obj.attempt_count;
+    if(billing&&obj.next_payment_attempt!=null)details.nextAttemptUnix=obj.next_payment_attempt;
+    record(lane,id,status,e.id,details);
     return status;
   }
   // Explicit operations have stable identities even if the caller loses the response.
@@ -506,7 +509,22 @@ function engine({businessId,owner,account,customer,billingSecret,connectSecret,c
     // A recovered invoice is already part of paid revenue.
     const exceptions=[];
     const disputed=new Set(history.filter(e=>e.status==='intent_mismatch').map(e=>e.id));
-    const failedBefore=new Set(lane==='billing'?history.filter(e=>e.status==='failed').map(e=>e.id):[]);
+    // Delivery order is unreliable. Only show a reported retry time when
+    // the highest numbered attempt agrees across all its deliveries.
+    const failures=new Map(),retryEvidence=[];
+    if(lane==='billing')for(const entry of history){
+      if(entry.status!=='failed')continue;
+      const {id,attemptCount=null,nextAttemptUnix=null}=entry;
+      const prior=failures.get(id);
+      if(attemptCount===null){
+        // Unnumbered evidence cannot be ordered relative to any other failure.
+        failures.set(id,{id,attemptCount:null,nextAttemptUnix:null});
+      }else if(!prior||(prior.attemptCount!==null&&attemptCount>prior.attemptCount)){
+        failures.set(id,{id,attemptCount,nextAttemptUnix});
+      }else if(attemptCount===prior.attemptCount&&nextAttemptUnix!==prior.nextAttemptUnix){
+        prior.nextAttemptUnix=null;
+      }
+    }
     const collections={pendingInvoices:0,failedInvoices:0,failedMinor:0,
       recoveredInvoices:0,recoveredMinor:0,paidInvoices:0};
     const shop={paidOrders:0,missingStatements:0,feeMinor:0,netSettlementMinor:0};
@@ -520,11 +538,12 @@ function engine({businessId,owner,account,customer,billingSecret,connectSecret,c
       if(lane==='billing'){
         if(paid){
           collections.paidInvoices++;
-          if(failedBefore.has(key.slice('billing:'.length))){
+          if(failures.has(key.slice('billing:'.length))){
             collections.recoveredInvoices++;
             collections.recoveredMinor+=job.amountMinor;
           }
         }else if(job.status==='failed'){
+          retryEvidence.push(failures.get(key.slice('billing:'.length)));
           collections.failedInvoices++;
           collections.failedMinor+=job.amountMinor;
         }else collections.pendingInvoices++;
@@ -568,7 +587,7 @@ function engine({businessId,owner,account,customer,billingSecret,connectSecret,c
     for(const group of [shop,appointments]){
       if(group.missingStatements)group.feeMinor=group.netSettlementMinor=null;
     }
-    return {history,paidMinor,refundedMinor,...(lane==='connect'?{shop,appointments,awaitingBinding,pendingRefundMinor,refundableMinor,exceptions}:{collections}),netBeforeFeesMinor:paidMinor-refundedMinor};
+    return {history,paidMinor,refundedMinor,...(lane==='connect'?{shop,appointments,awaitingBinding,pendingRefundMinor,refundableMinor,exceptions}:{collections,retryEvidence}),netBeforeFeesMinor:paidMinor-refundedMinor};
   }
   return {billing,prepare,prepareAppointment,reconcileAppointment,prepareShop,reconcileShop,bind,receive,refund,report};
 }
