@@ -1755,3 +1755,26 @@ test('An unbound Shop delivery withholds only Shop and combined settlement until
   assert.equal(read().shop.netSettlementMinor,2449);
   assert.equal(read().settlement.netSettlementMinor,2449);
 });
+
+test('Only a cycle invoice can explicitly identify a Premium renewal or retry',()=>{
+  const {app,send}=fixture();
+  app.billing(owner,'subscribe');
+  app.prepare(owner,{...snapshot,id:'renewal',kind:'invoice',subscription:'sub_A'});
+  const report=()=>app.report(owner,'billing');
+  for(const paid of [false,true]){
+    const deliver=billing_reason=>send('billing',{id:paid?'collected':'retry',
+      type:paid?'invoice.paid':'invoice.payment_failed',data:{object:{
+        id:'renewal',customer:'cus_A',subscription:'sub_A',amount_due:2499,currency:'gbp',
+        paid,amount_paid:paid?2499:0,billing_reason}}});
+    const before=report();
+    for(const reason of ['manual','subscription_create','subscription_update','subscription_threshold',
+        'upcoming',null,1,'']){
+      assert.throws(()=>deliver(reason));
+      assert.deepEqual(report(),before);
+    }
+    assert.equal(deliver('subscription_cycle'),paid?'paid':'failed');
+    assert.equal(deliver('subscription_cycle'),'duplicate');
+  }
+  assert.equal(report().paidMinor,2499);
+  assert.equal(app.report(owner,'connect').paidMinor,0);
+});

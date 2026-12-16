@@ -749,6 +749,7 @@ test('customer booking and employee calendar enforce independent identities and 
         for(const paid of [false,true]){
           const id=paid?'evt_cycle4_paid':'evt_cycle4_b';
           for(const patch of [{attempt_count:0},{attempted:false},{collection_method:'send_invoice'},
+            {billing_reason:'manual'},{billing_reason:'subscription_create'},{billing_reason:'subscription_update'},
             {issuer:{type:'account',account:'acct_other'}},{application_fee_amount:1},
             {paid_out_of_band:true},{transfer_data:{destination:'acct_other'}},{amount_overpaid:1},
             {status:paid?'open':'paid'},{amount_remaining:paid?2499:0},
@@ -758,7 +759,7 @@ test('customer booking and employee calendar enforce independent identities and 
           }
         }
         assert.deepEqual(await overview(),outstanding);
-        const retry4=sign('evt_cycle4_b',false,{...cycle4,attempt_count:2});
+        const retry4=sign('evt_cycle4_b',false,{...cycle4,attempt_count:2,billing_reason:'subscription_cycle'});
         assert.equal((await receiveFixture(db,slug,...retry4)).duplicate,false);
         assert.equal((await receiveFixture(db,slug,...retry4)).duplicate,true);
         const retried=await overview();
@@ -767,7 +768,7 @@ test('customer booking and employee calendar enforce independent identities and 
         assert.equal(retried.invoices.length,4);
         assert.equal(retried.invoices.filter(r=>r.status==='paid').length,3);
         assert.equal(await advanceFixture(db,slug,boundary(trial.endsAt,4)),'unsettled');
-        const paid4=sign('evt_cycle4_paid',true,{...cycle4,attempt_count:3});
+        const paid4=sign('evt_cycle4_paid',true,{...cycle4,attempt_count:3,billing_reason:'subscription_cycle'});
         await receiveFixture(db,slug,...paid4);
         assert.equal((await receiveFixture(db,slug,...fail4)).status,'paid');
         await assert.rejects(receiveFixture(db,slug,...sign('evt_cycle4_late',false,cycle4)));

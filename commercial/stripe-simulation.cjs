@@ -61,6 +61,9 @@ function checkPremiumInvoice(obj,status,amountMinor){
       obj.status==='paid'&&obj.amount_remaining===0&&obj.attempted===false&&
       obj.attempt_count===0&&obj.collection_method==='charge_automatically');
   }else{
+    // Legacy fixtures omit the reason. A supplied reason must describe the
+    // recurring Premium cycle, even when another invoice has the same amount.
+    if(Object.hasOwn(obj,'billing_reason'))check(obj.billing_reason==='subscription_cycle');
     if(Object.hasOwn(obj,'attempted'))check(obj.attempted===true);
     if(Object.hasOwn(obj,'attempt_count'))check(Number.isSafeInteger(obj.attempt_count)&&obj.attempt_count>0);
   }
