@@ -4159,3 +4159,26 @@ test('Appointment review retries repair damaged evidence and preserve unchanged 
     assert.equal(writes,before+1);
   }
 });
+
+test('Appointment reports exclude payment evidence inconsistent with agreed checkout',()=>{
+  const {appointmentPayments,combinedPayments}=require('./financial-report.cjs');
+  const checkout={version:0,totalMinor:6500,depositMinor:1625,choice:'required:0:6500:1625',selectedMinor:1625};
+  const visit={synthetic:true,status:'confirmed',date:'2026-12-02',source:'a',version:{isEqual:v=>v===1},checkout};
+  const review={simulation:true,source:'a',version:1,checkedAt:1,total:6500,deposit:1625,balance:0,
+    refunds:0,tips:0,outstanding:4875,review:false};
+  const read=(patch={},terms=checkout)=>appointmentPayments([{...visit,checkout:terms}],
+    new Map([['a',{...review,...patch}]]),'','');
+  assert.equal(read().netReceived,1625);
+  assert.equal(read({deposit:0,outstanding:6500}).matched,1);
+  assert.equal(read({balance:4875,outstanding:0}).netReceived,6500);
+  assert.equal(read({deposit:0,balance:6500,outstanding:0},
+    {...checkout,choice:'full:0:6500:1625',selectedMinor:6500}).matched,1);
+  for(const result of [read({total:6400,outstanding:4775}),read({deposit:1500,outstanding:5000}),
+    read({balance:1000,outstanding:3875}),read({},null),read({},{...checkout,selectedMinor:1})]){
+    assert.equal(result.invalid,1);
+    assert.equal(result.matched,0);
+    assert.equal(result.netReceived,null);
+    assert.deepEqual(result.exceptions,[{date:visit.date,time:null,ref:'a',reason:'invalid'}]);
+    assert.deepEqual(combinedPayments(result,{orders:0,matched:0}),{status:'review'});
+  }
+});

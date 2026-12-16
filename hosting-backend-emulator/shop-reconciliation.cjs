@@ -1,6 +1,6 @@
 'use strict';
 // Server-side fixture only. No HTTP route or provider calls.
-const {historyMatches}=require('./financial-report.cjs');
+const {historyMatches,consistentCheckout}=require('./financial-report.cjs');
 const {createHash}=require('node:crypto');
 const {entitlement}=require('../commercial/subscription-entitlements.cjs');
 async function withOwner(db,auth,token,slug,collection,id,callback){
@@ -173,18 +173,6 @@ async function reconcileOrder(tx,business,order,actor,simulation,slug,saveSnapsh
       tx.set(ref,{...snapshot,checkedAt:now});
   }
   return result;
-}
-
-// Validate the agreed amounts independently of later prices and deposit policies.
-function consistentCheckout(terms){
- if(!terms||typeof terms.choice!=='string')return false;
- const {choice,version,totalMinor,depositMinor,selectedMinor}=terms;
- const mode=choice.split(':')[0];
- return Number.isSafeInteger(version)&&version>=0&&
-   Number.isSafeInteger(totalMinor)&&totalMinor>=0&&totalMinor<=99999999&&
-   Number.isSafeInteger(depositMinor)&&depositMinor>=0&&depositMinor<=totalMinor&&
-   (mode==='full'||mode==='required')&&choice===[mode,version,totalMinor,depositMinor].join(':')&&
-   selectedMinor===(mode==='full'?totalMinor:depositMinor);
 }
 
 // Test terms are provisioned separately by the server fixture. Never use a manual receipt as a price.

@@ -467,6 +467,20 @@ function settlements(orders,snapshots,from,to){
 }
 module.exports.settlements=settlements;
 
+// Validate the agreed amounts independently of later prices and deposit policies.
+function consistentCheckout(terms){
+ if(!terms||typeof terms.choice!=='string')return false;
+ const {choice,version,totalMinor,depositMinor,selectedMinor}=terms;
+ const mode=choice.split(':')[0];
+ return Number.isSafeInteger(version)&&version>=0&&
+   Number.isSafeInteger(totalMinor)&&totalMinor>=0&&totalMinor<=99999999&&
+   Number.isSafeInteger(depositMinor)&&depositMinor>=0&&depositMinor<=totalMinor&&
+   (mode==='full'||mode==='required')&&choice===[mode,version,totalMinor,depositMinor].join(':')&&
+   selectedMinor===(mode==='full'?totalMinor:depositMinor);
+}
+
+module.exports.consistentCheckout=consistentCheckout;
+
 function appointmentPayments(visits,reviews,from,to){
   const totals={fees:0,feeChecks:[],exceptions:[],missing:0,stale:0,invalid:0,depositRefunds:0,balanceRefunds:0,tipRefunds:0,bookings:0,matched:0,review:0,deposit:0,balance:0,refunds:0,tips:0,outstanding:0,oldest:null};
   const keys=['deposit','balance','refunds','tips','outstanding'];
@@ -488,6 +502,15 @@ function appointmentPayments(visits,reviews,from,to){
        !timestamp(r.checkedAt)||typeof r.review!=='boolean'||
        ![...keys,'total'].every(k=>Number.isSafeInteger(r[k])&&r[k]>=0&&r[k]<=99999999)){exclude('invalid');continue;}
     const paid=r.deposit+r.balance;
+    if(Object.hasOwn(visit,'checkout')){
+      // A deposit may still be unpaid. A captured balance covers the remainder.
+      const terms=visit.checkout;
+      if(!consistentCheckout(terms)||r.total!==terms.totalMinor||
+         (r.deposit>0&&r.deposit!==terms.depositMinor)||(r.balance>0&&paid!==r.total)){
+        exclude('invalid');
+        continue;
+      }
+    }
     if(!historyMatches(r)||!r.total||paid>r.total||r.refunds>paid||r.outstanding!==(visit.status==='cancelled'?0:r.total-paid)){exclude('invalid');continue;}
     totals.matched++;
     const fee=r.appointmentFeeMinor;
