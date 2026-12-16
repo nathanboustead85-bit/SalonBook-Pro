@@ -319,11 +319,25 @@ async function loadOutcomes(tx,register,past){
   }
 }
 
-async function customerVisits(tx,business,uid){
+async function verifiedAttendance(tx,attendance){
+  const mark=(await tx.get(attendance)).data();
+  if(mark?.outcome!=='attended'||!Number.isSafeInteger(mark.version)||mark.version<=0||
+     !Number.isSafeInteger(mark.at)||mark.at<=0||mark.at>Date.now()||
+     typeof mark.actor!=='string'||!/^[A-Za-z0-9_-]{1,128}$/.test(mark.actor))return false;
+  const [latest]=(await tx.get(attendance.collection('audit').orderBy('version','desc').limit(1))).docs;
+  return latest?.id===String(mark.version)&&require('node:util').isDeepStrictEqual(latest.data(),mark);
+}
+module.exports.verifiedAttendance=verifiedAttendance;
+
+async function customerVisits(tx,business,uid,before){
   const rows=await tx.get(business.collection('appointments').where('owner','==',uid).limit(501));
   if(rows.size>500)return null;
   const {register,past}=visitRegister(business,rows);
   await loadOutcomes(tx,register,past);
+  // One verified earlier visit establishes returning status. A broken claim
+  // must not silently switch the customer to a different deposit rate.
+  const prior=past.find(v=>v.outcome==='attended'&&v.date<before);
+  if(prior&&!await verifiedAttendance(tx,register.doc(prior.key)))return null;
   return past;
 }
 module.exports.customerVisits=customerVisits;

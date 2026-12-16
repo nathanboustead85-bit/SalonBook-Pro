@@ -64,14 +64,15 @@ async function book(input,uid,actor=null){
  if(blocks.some(x=>!(minutes(x.start)<minutes(x.end))||a<minutes(x.end)&&end>minutes(x.start)))return {status:409};
  let agreed;
  if(checkout!==undefined){
-   const {depositPolicy,selectDeposit}=require('./shop-reconciliation.cjs');
+   const {depositPolicy,selectDeposit,needsVisitHistory}=require('./shop-reconciliation.cjs');
    const plan=(await tx.get(ref.collection('privatePreview').doc('subscription'))).data();
    if(plan?.businessId!==slug||!require('../commercial/subscription-entitlements.cjs').entitlement(plan,slug,Date.now()).commercialAccess)return {status:403};
    const policy=await depositPolicy(tx,ref);
    const totalMinor=Math.round(s.price*100);
    if(typeof s.price!=='number'||!Number.isSafeInteger(totalMinor)||totalMinor<0||totalMinor>99999999||
       Math.abs(s.price*100-totalMinor)>0.00001)return {status:400};
-   const history=await require('./manual-payments.cjs').customerVisits(tx,ref,uid);
+   const needsHistory=needsVisitHistory(policy,service);
+   const history=await require('./manual-payments.cjs').customerVisits(tx,ref,uid,needsHistory?date:undefined);
    if(!history)return {status:503};
    const returning=history.some(v=>v.outcome==='attended'&&v.date<date);
    const {depositMinor}=selectDeposit(policy,totalMinor,service,returning);

@@ -233,6 +233,10 @@ function validRules(rules){
       r.mode==='percent'&&r.scope!=='default'&&r.value>=0&&r.value<=100;
   });
 }
+function needsVisitHistory(policy,serviceId){
+  return policy.rules.some(r=>['new','returning'].includes(r.scope))&&
+    !policy.rules.some(r=>r.scope==='service:'+serviceId);
+}
 function selectDeposit(policy,total,serviceId,returning){
   for(const scope of ['service:'+serviceId,returning?'returning':'new','default']){
     const rule=policy.rules.find(r=>r.scope===scope);
@@ -266,8 +270,8 @@ async function provisionTerms(db,auth,token,slug,id,totalMinor){
     const policy=await depositPolicy(tx,business);
     const booking=doc.data();
     let returning=false;
-    if(policy.rules.some(r=>['new','returning'].includes(r.scope))&&typeof booking.owner==='string'&&booking.owner.trim()){
-      const visits=await require('./manual-payments.cjs').customerVisits(tx,business,booking.owner);
+    if(needsVisitHistory(policy,booking.serviceId)&&typeof booking.owner==='string'&&booking.owner.trim()){
+      const visits=await require('./manual-payments.cjs').customerVisits(tx,business,booking.owner,booking.date);
       if(!visits)throw Error('Review attendance history');
       returning=visits.some(v=>v.outcome==='attended'&&v.date<booking.date);
     }
@@ -277,7 +281,7 @@ async function provisionTerms(db,auth,token,slug,id,totalMinor){
     return terms;
   });
 }
-module.exports={consistentCheckout,retryShopRefund,processQueuedRefund,reviewOrder,receiveAppointment,reviewAppointment,depositPolicy,provisionTerms,validRules,selectDeposit};
+module.exports={needsVisitHistory,consistentCheckout,retryShopRefund,processQueuedRefund,reviewOrder,receiveAppointment,reviewAppointment,depositPolicy,provisionTerms,validRules,selectDeposit};
 
 module.exports.customerSummary=async function customerSummary(db,actor,body){
   if(process.env.GCLOUD_PROJECT!=='demo-boustio-backend'||process.env.FIRESTORE_EMULATOR_HOST!=='127.0.0.1:8080'||
@@ -303,18 +307,7 @@ module.exports.customerSummary=async function customerSummary(db,actor,body){
     if(!r||!require('./financial-report.cjs').appointmentPayments(
       [{...a,source,version:doc.updateTime}],new Map([[source,r]]),'','').matched)return unavailable;
     const {register,past}=require('./manual-payments.cjs').visitRegister(business,{docs:[doc]});
-    let attended=false;
-    if(past.length){
-      const attendance=register.doc(past[0].key);
-      const mark=(await tx.get(attendance)).data();
-      if(mark?.outcome==='attended'&&Number.isSafeInteger(mark.version)&&mark.version>0&&
-         Number.isSafeInteger(mark.at)&&mark.at>0&&mark.at<=Date.now()&&
-         typeof mark.actor==='string'&&/^[A-Za-z0-9_-]{1,128}$/.test(mark.actor)){
-        // An older attended mark can survive after a later correction.
-        const [latest]=(await tx.get(attendance.collection('audit').orderBy('version','desc').limit(1))).docs;
-        attended=latest?.id===String(mark.version)&&require('node:util').isDeepStrictEqual(latest.data(),mark);
-      }
-    }
+    const attended=past.length&&await require('./manual-payments.cjs').verifiedAttendance(tx,register.doc(past[0].key));
     if(!historyMatches(r))return unavailable;
     // A refunded tip can net to zero. Never reopen tipping on a contradictory
     // status flag or while a refund attempt needs review.

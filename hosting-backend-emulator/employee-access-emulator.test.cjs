@@ -1484,6 +1484,17 @@ test('customer booking and employee calendar enforce independent identities and 
           const current=await payments(owner,200,{action:'depositPolicy'});
           await payments(owner,200,{action:'setDeposit',version:current.version,percent:25,rules:[
             {scope:'new',mode:'percent',value:50},{scope:'returning',mode:'percent',value:0}]});
+          const proof=ref.collection('practiceAttendance').doc(mark.key).collection('audit').doc('2');
+          const originalProof=(await proof.get()).data();
+          try{
+            await proof.update({outcome:'missed'});
+            await assert.rejects(require('./shop-reconciliation.cjs').provisionTerms(
+              db,auth,owner.token,slug,returning.id,6500),/Review attendance history/);
+            assert.equal((await ref.collection('practiceBookingTerms').doc(returning.id).get()).exists,false);
+            await request('synthetic-booking',buyer.token,503,{slug,date,service:'initial-service',
+              staff:'initial-staff',start:'16:30',key:'attendance-evidence',checkout:'preview'});
+            assert.equal((await ref.collection('appointments').doc('synthetic-attendance-evidence').get()).exists,false);
+          }finally{await proof.set(originalProof);}
           const terms=await require('./shop-reconciliation.cjs').provisionTerms(db,auth,owner.token,slug,returning.id,6500);
           assert.equal(terms.scope,'returning');
           assert.equal(terms.depositMinor,0);
