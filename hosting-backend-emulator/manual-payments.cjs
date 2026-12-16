@@ -9,6 +9,16 @@ const denied={status:403},invalid={status:400},conflict={status:409};
 const positive=n=>Number.isSafeInteger(n)&&n>0&&n<=99999999;
 const exact=(body,keys)=>Object.keys(body).length===keys.length&&keys.every(k=>Object.hasOwn(body,k));
 
+// A mismatched source could hide another sale and expose this one for
+// duplicate recording. Never calculate totals from an ambiguous ledger.
+function validReceipt(doc){
+  const row=doc.data();
+  if(!row||row.source!==doc.id||!/^[a-f0-9]{64}$/.test(doc.id)||
+     typeof row.active!=='boolean'||!Number.isSafeInteger(row.version)||row.version<1)return false;
+  return !row.active||positive(row.amount)&&methods.includes(row.method)&&
+    ['shop','appointment'].includes(row.kind)&&Number.isSafeInteger(row.at)&&row.at>0&&row.at<=8640000000000000;
+}
+
 // Manual attestations only. Neither source documents nor provider settlement records are updated.
 async function manual(db,actor,body){
   if(process.env.FUNCTIONS_EMULATOR!=='true'||process.env.GCLOUD_PROJECT!=='demo-boustio-backend'||
@@ -148,6 +158,8 @@ async function manual(db,actor,body){
     const snapshotsRead=await Promise.all(collections.map(name=>tx.get(business.collection(name).limit(ledgerReadLimit+1))));
     if(snapshotsRead.some(s=>s.size>ledgerReadLimit))return {status:503};
     const [appointments,orders,entries]=snapshotsRead;
+    if(['read','report','record','void'].includes(action)&&!entries.docs.every(validReceipt))
+      return action==='read'||action==='report'?{status:503}:conflict;
     let activity,customerVisits,reportDay;
     if(['attendance','report','loyalty','redeem','setRewards'].includes(action)){
       const {activity:build}=require('./appointment-activity.cjs');
@@ -235,8 +247,7 @@ async function manual(db,actor,body){
       // Never write a 501st source that would make subsequent reads unavailable.
       // An existing source can still be voided or corrected at capacity.
       if(!old&&rows.size>=ledgerReadLimit)return conflict;
-      if(old&&(old.source!==source||typeof old.active!=='boolean'||!Number.isSafeInteger(old.version)||
-        old.version<1||old.version>=Number.MAX_SAFE_INTEGER))return conflict;
+      if(old?.version===Number.MAX_SAFE_INTEGER)return conflict;
       if((old?.version??0)!==version)return conflict;
       if(action==='record'&&(!sale||old?.active||sale.amount!==null&&amount!==sale.amount))return conflict;
       if(action==='void'&&!old?.active)return conflict;
