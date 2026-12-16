@@ -2698,6 +2698,14 @@ test('isolated history reads for 1000 synthetic shoppers across 20 businesses',a
   assert.equal(single.requests,100);
   assert.equal(single.missing,50);
   assert.ok(single.elapsedMs>0);
+  const paced=metrics.routes.pagedPaced;
+  assert.equal(paced.requests,1000);
+  assert.equal(paced.sessions,1000);
+  assert.equal(paced.clientPeak,100);
+  assert.equal(paced.waveCount,10);
+  assert.equal(paced.slowestFivePercent.count,50);
+  assert.ok(paced.elapsedMs>0&&paced.p50Ms>=0&&paced.p50Ms<=paced.p95Ms&&
+    paced.p95Ms<=paced.p99Ms&&paced.p99Ms<=paced.maxMs&&Number.isFinite(paced.maxMs));
   const surge=metrics.routes.surge;
   assert.equal(surge.sessions,100);
   assert.equal(surge.requests,100);
@@ -3086,7 +3094,7 @@ test('sustained Shop traffic uses 1000 distinct sessions and stops after an inco
 });
 
 test('subscriber first page validates the full practice receipt during a 1000-session wave',async()=>{
-  const {firstPageRead,historyRamp}=require('./shop-history-capacity.cjs');
+  const {firstPageRead,historyRamp,sustainedHistory}=require('./shop-history-capacity.cjs');
   const sessions=Array.from({length:1000},(_,i)=>({uid:'user-'+i,idToken:'private-'+i,
     id:'row-'+i,slug:'tenant-'+i%20,total:2000+i}));
   let patch=()=>{},calls=0;
@@ -3104,6 +3112,14 @@ test('subscriber first page validates the full practice receipt during a 1000-se
   const result=await historyRamp(sessions,read,false,true);
   assert.equal(calls,1000);
   assert.equal(result.steps[0].clientPeak,1000);
+  const paced=await sustainedHistory(sessions,read);
+  assert.equal(calls,2000);
+  assert.equal(paced.clientPeak,100);
+  assert.equal(paced.waves.length,10);
+  // A malformed page must prevent the next wave from starting.
+  patch=page=>{if(page.history[0].id==='row-247')page.nextCursor='unexpected';};
+  await assert.rejects(sustainedHistory(sessions,read),/History surge failures/);
+  assert.equal(calls,2300);
   for(patch of [p=>delete p.nextCursor,p=>p.nextCursor='private',p=>p.acceptingOrders=true,
     p=>p.history[0].lines[0].cost=1,p=>p.history[0].lines[0].price++,p=>p.customer='private']){
     await assert.rejects(read('private-0','tenant-0',200));

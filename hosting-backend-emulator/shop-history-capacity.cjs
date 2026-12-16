@@ -447,6 +447,20 @@ async function measureRoutes(auth,shoppers){
   const functionsRepeat=await timedRoute(true,true);
   const hostingRepeat=await timedRoute(false,true);
   const pagedHosting=await timedRoute(false,true,true);
+  // Same first page, shoppers and Hosting route as the burst. Bound only
+  // client concurrency and measure the time to finish all ten waves.
+  const beforePaced=requests;
+  const samplesPaced=[];
+  const paced=await withDispatchClock(clock=>{
+    const read=firstPageRead((token,slug,status,body)=>
+      shopRequest(token,slug,status,body,sample=>samplesPaced.push(sample),clock));
+    return sustainedHistory(all,read);
+  });
+  assert.equal(samplesPaced.length,users);
+  const {waves,...pagedPaced}=paced;
+  pagedPaced.requests=requests-beforePaced;
+  pagedPaced.waveCount=waves.length;
+  pagedPaced.slowestFivePercent=slowestFivePercent(samplesPaced);
   // Reuse one late session per shop without another sign-in. Check its own
   // receipt, then verify that switching storefronts reveals no order history.
   const tail=all.slice(-stores),postStart=performance.now(),priorRequests=requests;
@@ -485,7 +499,7 @@ async function measureRoutes(auth,shoppers){
     missing++;
   }));
   const singleShop={sessions:crowd.length,requests:requests-baseline,missing,elapsedMs:Math.round(performance.now()-singleStart)};
-  return {sessions:sessions.length,elapsedMs,crossShopChecks:sessions.length,mixed,recovery,authenticated,surge,sustained,ramp,functionsRamp,functionsRepeat,hostingRepeat,pagedHosting,afterLoad,singleShop};
+  return {sessions:sessions.length,elapsedMs,crossShopChecks:sessions.length,mixed,recovery,authenticated,surge,sustained,ramp,functionsRamp,functionsRepeat,hostingRepeat,pagedHosting,pagedPaced,afterLoad,singleShop};
 }
 // Replay existing synthetic orders only. A retry must never reserve stock or write another order.
 async function recoveryTraffic(db,shoppers,shops){
