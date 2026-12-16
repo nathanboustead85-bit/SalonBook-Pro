@@ -193,7 +193,7 @@ async function processImport(db,uid,body){
     if(result.contacts.size+result.visits.size+result.days.size>490)return invalid;
     if(result.issues.length)return commit?conflict:{status:200,body:summary};
     if(skipExact&&result.skipped.length===rows.length)return commit?conflict:{status:200,body:summary};
-    const {snapshot,diaryFingerprint}=require('./import-management.cjs');
+    const {snapshot,diaryFingerprint,previewRecord}=require('./import-management.cjs');
     const manifest={
       contacts:[...result.contacts].map(([id,p])=>snapshot({id,...p,synthetic:true,batch:session.id})),
       visits:[...result.visits].map(([id,a])=>snapshot({id,...a,batch:session.id}))
@@ -201,7 +201,7 @@ async function processImport(db,uid,body){
     const fingerprint=diaryFingerprint(session.id,uid,digest,summary,manifest);
     if(!commit){
       tx.set(business.collection('importRecovery').doc(digest),{session:session.id});
-      tx.create(session,{uid,digest,fingerprint,summary,expiresAt:now+600000});
+      tx.create(session,previewRecord(session.id,{uid,digest,fingerprint,summary,expiresAt:now+600000}));
       return {status:200,body:{...summary,token:session.id}};
     }
     // An in-flight legacy preview must still match its original plan exactly.

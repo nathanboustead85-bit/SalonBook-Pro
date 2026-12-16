@@ -184,7 +184,15 @@ function replayApproval(row,slug,recovered=false,now=Date.now(),token){
      !Number.isSafeInteger(now)||row.approvedAt>now)return conflict;
   return approvalReceipt(row,slug,recovered,token);
 }
+// Preserve reviewed metadata independently of any later catalogue or diary
+// edits. This checksum detects inconsistent storage, not caller identity.
+function previewRecord(token,{uid,digest:source,fingerprint,summary,expiresAt}){
+  const preview={uid,digest:source,fingerprint,summary,expiresAt};
+  return {...preview,previewDigest:digest([token,preview])};
+}
 function approvalReceipt(row,slug,recovered=false,token){
+  if(Object.hasOwn(row,'previewDigest')&&
+     (!token||row.previewDigest!==previewRecord(token,row).previewDigest))return conflict;
   // The preview is returned to the browser even when there is no approval record.
   if(!validSummary(row.summary,slug))return conflict;
   if(!Object.hasOwn(row,'approvedAt')&&!Object.hasOwn(row,'result')){
@@ -283,7 +291,7 @@ async function manage(db,business,uid,body){
     if(action==='catalogRecover')return restore(tx,business,uid,signature,now,{rows,catalogue:true});
     if(approve){
       if(!prior||prior.uid!==uid||prior.digest!==signature||prior.undoneAt||!matchesSource(prior.summary,{rows,catalogue:true}))return conflict;
-      const receipt=replayApproval(prior,slug,false,now);
+      const receipt=replayApproval(prior,slug,false,now,session.id);
       if(receipt)return receipt;
       if(!activePreview(prior.expiresAt,now))return conflict;
     }
@@ -294,7 +302,7 @@ async function manage(db,business,uid,body){
     const manifest={services:services.map(snapshot),staff:staff.map(snapshot)};
     if(!approve){
       tx.set(business.collection('importRecovery').doc(signature),{session:session.id});
-      tx.create(session,{uid,digest:signature,fingerprint:digest(manifest),summary,expiresAt:now+600000});
+      tx.create(session,previewRecord(session.id,{uid,digest:signature,fingerprint:digest(manifest),summary,expiresAt:now+600000}));
       return ok({...summary,token:session.id});
     }
     if(!matchesPreview(prior,digest(manifest),summary))return conflict;
@@ -307,4 +315,4 @@ async function manage(db,business,uid,body){
   });
   return mutate?withLease(db,slug,run):run();
 }
-module.exports={diaryFingerprint,mappedContact,contactFields,matchesSource,manage,historyEntry,snapshot,restore,activePreview,replayApproval,matchesPreview};
+module.exports={previewRecord,diaryFingerprint,mappedContact,contactFields,matchesSource,manage,historyEntry,snapshot,restore,activePreview,replayApproval,matchesPreview};

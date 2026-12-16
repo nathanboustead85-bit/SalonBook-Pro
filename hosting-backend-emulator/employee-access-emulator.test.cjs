@@ -206,6 +206,16 @@ test('customer booking and employee calendar enforce independent identities and 
         await send({...batch,appointmentBatch:1,action:'recover'},409);
         await send({...batch,appointmentBatch:1,action:'approve',token:firstBatch.token},409);
         assert.equal((await send({...batch,action:'recover'})).token,firstBatch.token);
+        const identical={...batch,appointmentBatch:1};
+        const twin=await send(identical);
+        assert.notEqual(twin.token,firstBatch.token);
+        await send({...identical,action:'recover'},403,other);
+        const twinSession=ref.collection('practiceImports').doc(twin.token);
+        // Both totals are plausible for a visit that might reuse an existing customer.
+        await twinSession.update({'summary.customers':twin.customers===1?0:1});
+        await send({...identical,action:'recover'},409);
+        await send({...identical,action:'approve',token:twin.token},409);
+        assert.equal((await send({...batch,action:'recover'})).token,firstBatch.token);
         const overlapResult=await send({...preview,rows:[visit,{...visit,email:'more@example.test',start:'10:15'}]});
         assert.deepEqual(overlapResult.issues,[{row:3,related:2,issue:'Appointment or break conflict'}]);
         const incomplete=await send({...preview,rows:[{...visit,staff:''}]});
@@ -3616,4 +3626,26 @@ test('Diary receipt recovery and undo require the exact ordered visits reviewed 
   await check({},409);
   delete approved.manifestVersion;
   await check({fingerprint:'a'.repeat(64)},200); // Legacy preview hash.
+});
+
+test('Recovery rejects a copied staged preview or changed totals before returning a token',async()=>{
+  const {restore,snapshot,replayApproval}=require('./import-management.cjs');
+  const token='01234567-89ab-4def-abcd-123456789012',now=1800000000000;
+  const business={id:'test',collection:name=>({doc:id=>({name,id})})};
+  const rows=[{email:'sample@example.test',date:'2027-02-02'}];
+  const summary={slug:'test',synthetic:true,issues:[],customers:1,appointments:1};
+  const preview={uid:'owner',digest:'stage-one',fingerprint:'diary-v2:'+'1'.repeat(64),summary,expiresAt:now+1000};
+  const row={...preview,previewDigest:snapshot([token,preview]).signature};
+  const read=async(patch,session=token)=>{
+    const value={...row,...patch};
+    return restore({get:async ref=>({data:()=>ref.name==='importRecovery'?{session}:value})},
+      business,'owner',value.digest,now,{rows});
+  };
+  assert.equal((await read({})).body.token,token);
+  assert.equal((await read({},'01234567-89ab-4def-abcd-123456789013')).status,409);
+  for(const patch of [{summary:{...summary,customers:0}},{digest:'stage-two'},
+    {fingerprint:'diary-v2:'+'2'.repeat(64)},{expiresAt:now+2000},{previewDigest:null}]){
+    assert.equal((await read(patch)).status,409);
+    assert.equal(replayApproval({...row,...patch},'test',false,now,token).status,409);
+  }
 });
