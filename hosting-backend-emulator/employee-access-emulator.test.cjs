@@ -1598,6 +1598,24 @@ test('customer booking and employee calendar enforce independent identities and 
         assert.equal((await shop(buyer,200,{...mineOnly,slug:second})).active,false);
         const adjusted=await payments(owner,200,{...planUpdate,revision:2});
         assert.equal(adjusted.history[0].points,5);
+        {
+          const settings=ref.collection('practiceSettings').doc('loyalty');
+          const saved=(await settings.get()).data();
+          const audit=settings.collection('audit');
+          const previous=(await audit.doc('2').get()).data();
+          try{
+            await settings.set(previous);
+            await payments(owner,409,loyalty);
+            await payments(owner,409,{...planUpdate,revision:2});
+            await shop(buyer,409,mineOnly);
+            assert.deepEqual((await settings.get()).data(),previous);
+            assert.equal((await audit.get()).size,3);
+          }finally{await settings.set(saved);}
+          const refreshed=await payments(owner,200,loyalty);
+          assert.equal(refreshed.revision,3);
+          assert.equal(refreshed.reward,planUpdate.reward);
+          assert.equal(refreshed.vipAt,planUpdate.vipAt);
+        }
         assert.equal(adjusted.members[0].balance,-1);
         assert.equal((await payments(owner,200,redeem)).history.length,1);
         assert.equal((await shop(buyer,200,mineOnly)).reward,4);

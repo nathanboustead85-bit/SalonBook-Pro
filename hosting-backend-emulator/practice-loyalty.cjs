@@ -52,8 +52,19 @@ async function validLedger(tx,business,events,rules){
   }
   // Resolve the actual price in points for each policy used, once per revision.
   const policies=new Map([[0,{reward:5,vipAt:10,revision:0,at:0}]]);
-  const revisions=[...new Set([rules.revision,...events.map(event=>event.revision??0)])].filter(Boolean);
+  const revisions=[...new Set(events.map(event=>event.revision??0))]
+    .filter(n=>n!==0&&n!==rules.revision);
   const audit=business.collection('practiceSettings').doc('loyalty').collection('audit');
+  // A matching older audit record cannot prove the current settings survived.
+  const [latest]=(await tx.get(audit.orderBy('revision','desc').limit(1))).docs;
+  if(rules.revision===0){
+    if(latest)return false;
+  }else{
+    if(latest?.id!==String(rules.revision)||typeof rules.actor!=='string'||
+       'test-'+hash(rules.actor).slice(0,32)!==slug||
+       !Number.isSafeInteger(rules.at)||rules.at<=0||rules.at>now)return false;
+    policies.set(rules.revision,latest.data());
+  }
   for(let offset=0;offset<revisions.length;offset+=100){
     const refs=revisions.slice(offset,offset+100).map(n=>audit.doc(String(n)));
     for(const doc of await tx.getAll(...refs)){
