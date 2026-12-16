@@ -3332,3 +3332,44 @@ test('import recovery counts only first occurrences that can create a contact',a
   row.summary=summary;
   assert.equal((await check()).body.token,session);
 });
+
+test('Shop retains checkout recovery at the final safe inventory revision',async t=>{
+  // Exercise the actual transaction callback with private synthetic snapshots only.
+  assert.equal(process.env.GCLOUD_PROJECT,'demo-boustio-backend');
+  assert.equal(process.env.FIRESTORE_EMULATOR_HOST,'127.0.0.1:8080');
+  const previous=process.env.FUNCTIONS_EMULATOR;
+  process.env.FUNCTIONS_EMULATOR='true';
+  t.after(()=>{if(previous===undefined)delete process.env.FUNCTIONS_EMULATOR;else process.env.FUNCTIONS_EMULATOR=previous;});
+  const {access}=require('./subscriber-shop.cjs');
+  const {startTrial}=require('../commercial/subscription-lifecycle.cjs');
+  const hash=s=>require('node:crypto').createHash('sha256').update(s).digest('hex');
+  const uid='shop-owner',slug='test-'+hash(uid).slice(0,32);
+  const actor={uid,firebase:{sign_in_provider:'password'}};
+  const buyer={...actor,uid:'buyer'};
+  const limit=Number.MAX_SAFE_INTEGER;
+  const product={id:'care',name:'Conditioner',description:'Care',price:2500,stock:3,visible:true};
+  const shop={synthetic:true,business:slug,owner:uid,revision:limit-1,listed:true,products:[product]};
+  const rows=new Map([[slug,{syntheticOwner:uid,business:{slug,acceptingBookings:false,published:true}}],
+    ['subscription',startTrial(null,slug,Date.now()-1000)],['shop',shop]]);
+  const ref=id=>({id,collection:ref,doc:ref});
+  const get=r=>({data:()=>structuredClone(rows.get(r.id))});
+  const writes=[];
+  const db={collection:ref,runTransaction:fn=>fn({get,getAll:(...refs)=>refs.map(get),
+    create:(r,value)=>{writes.push(r.id);rows.set(r.id,value);},
+    update:(r,value)=>{writes.push(r.id);Object.assign(rows.get(r.id),value);}
+  })};
+  const checkout={slug,action:'checkout',key:require('node:crypto').randomUUID(),
+    items:[{id:'care',quantity:1,price:2500}]};
+  const send=patch=>access(db,{...checkout,...patch},buyer);
+  const saved=await send({});
+  assert.equal(saved.status,200);
+  assert.equal(shop.revision,limit);
+  assert.equal(rows.get(String(limit)).revision,limit);
+  assert.deepEqual(await send({}),saved);
+  assert.deepEqual(await send({action:'checkOrder'}),saved);
+  const key=require('node:crypto').randomUUID();
+  assert.equal((await send({key,action:'checkOrder'})).body.found,false);
+  assert.equal((await send({key})).status,409);
+  assert.equal(shop.products[0].stock,2);
+  assert.deepEqual(writes,[String(limit),saved.body.id,'shop']);
+});

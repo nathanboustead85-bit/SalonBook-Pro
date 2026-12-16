@@ -247,6 +247,9 @@ async function access(db,body,actor){
     }
     const orders=business.collection('practiceOrders');
     const conflict={status:409};
+    // Protect both the stock ledger key and the optimistic edit version.
+    // Check only after replay handling so the last receipt remains recoverable.
+    const canAdvance=state.revision>=0&&state.revision<Number.MAX_SAFE_INTEGER;
     const ledger=shop.collection('stockMovements');
     const previous=new Map(state.products.map(p=>[p.id,p.stock]));
     const movements=[];
@@ -309,6 +312,7 @@ async function access(db,body,actor){
       if(item[field])return {status:200,body:{...summary,returnCase:item}};
       const at=Date.now();
       if(restock){
+        if(!canAdvance)return conflict;
         const pending=await tx.get(orders.where('status','==','pending'));
         const lines=item.selected||order.lines;
         for(const line of lines){
@@ -437,7 +441,7 @@ async function access(db,body,actor){
         return receipt(prior);
       }
       if(action==='checkOrder')return {status:200,body:{...summary,found:false,lookupId:id}};
-      if(method==='delivery'&&!delivery)return conflict;
+      if(!canAdvance||method==='delivery'&&!delivery)return conflict;
       let total=0;
       const lines=[];
       for(const {id,quantity,price} of items){
@@ -541,6 +545,7 @@ async function access(db,body,actor){
     if(action==='read'){
       if(!exact(body,['slug','action']))return invalid;
     }else{
+      if(!canAdvance)return (owner||edit&&action==='product')?conflict:denied;
       if(action==='advanceOrder'){
         if(!owner)return denied;
         if(!exact(body,['action','slug','revision','id','stage'])||typeof body.id!=='string'||
