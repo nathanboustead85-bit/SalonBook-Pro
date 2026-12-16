@@ -63,7 +63,18 @@ async function manage(tx,{ledger,plan},trial,current,uid,action,version){
     })).sort((a,b)=>b.revision-a.revision);
   // Newest revision wins. A failed attempt and its recovery share one invoice.
   const latest=new Map();
-  for(const row of history)if(!latest.has(row.cycle))latest.set(row.cycle,row);
+  for(const row of history){
+    if(!latest.has(row.cycle))latest.set(row.cycle,{...row});
+    const summary=latest.get(row.cycle);
+    // Revision orders deliveries, not collection attempts. Keep the original
+    // delivery history intact and omit ambiguous counts as in the simulator.
+    if(summary.status!=='failed'||row.status!=='failed')continue;
+    if(row.reference!==summary.reference||!(row.attemptCount>0)){
+      delete summary.attemptCount;
+    }else if(summary.attemptCount!==undefined){
+      summary.attemptCount=Math.max(summary.attemptCount,row.attemptCount);
+    }
+  }
   const invoices=[...latest.values()];
   const {amountMinor,currency}=sandboxCheckout(trial.businessId);
   return {synthetic:true,liveBillingEnabled:false,slug:trial.businessId,amountMinor,currency,

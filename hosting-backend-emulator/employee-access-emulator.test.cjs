@@ -768,6 +768,20 @@ test('customer booking and employee calendar enforce independent identities and 
         assert.equal(retried.invoices.length,4);
         assert.equal(retried.invoices.filter(r=>r.status==='paid').length,3);
         assert.equal(await advanceFixture(db,slug,boundary(trial.endsAt,4)),'unsettled');
+        // A stale failure is audit history, not a lower retry count.
+        await receiveFixture(db,slug,...sign('evt_cycle4_delayed',false,{...cycle4,attempt_count:1}));
+        const delayed=await overview();
+        assert.deepEqual(delayed.history.slice(0,3).map(r=>r.attemptCount),[1,2,1]);
+        assert.equal(delayed.invoices[0].attemptCount,2);
+        assert.equal(delayed.recoveryRequested,true);
+        // An unnumbered failure cannot be placed in provider attempt order.
+        await receiveFixture(db,slug,...sign('evt_cycle4_unknown',false,cycle4));
+        await receiveFixture(db,slug,...sign('evt_cycle4_repeat',false,{...cycle4,attempt_count:2}));
+        const uncertain=await overview();
+        assert.equal(uncertain.history[0].attemptCount,2);
+        assert.equal(Object.hasOwn(uncertain.invoices[0],'attemptCount'),false);
+        assert.equal(uncertain.invoices.length,4);
+        assert.equal(uncertain.recoveryRequested,true);
         const paid4=sign('evt_cycle4_paid',true,{...cycle4,attempt_count:3,billing_reason:'subscription_cycle'});
         await receiveFixture(db,slug,...paid4);
         assert.equal((await receiveFixture(db,slug,...fail4)).status,'paid');
@@ -777,6 +791,7 @@ test('customer booking and employee calendar enforce independent identities and 
         assert.deepEqual(settled.invoices.map(r=>r.cycle),[4,3,2,1]);
         assert.equal(settled.invoices.reduce((sum,r)=>sum+r.amountMinor,0),9996);
         assert.equal(settled.history[0].attemptCount,3);
+        assert.equal(settled.invoices[0].attemptCount,3);
         // A renewal can identify its subscription through the invoice parent.
         assert.equal(await advanceFixture(db,slug,boundary(trial.endsAt,4)),'created');
         const fifth=(await ledger.get()).data();
