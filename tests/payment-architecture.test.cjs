@@ -1641,6 +1641,8 @@ test('A paid legacy appointment without a visit cannot silently disappear from s
   const report=app.report(owner,'connect');
   assert.deepEqual(report.settlement,{charges:1,unresolved:1,feeMinor:null,netSettlementMinor:null});
   assert.deepEqual(report.exceptions,[{reference:'sale',kind:'appointment',reason:'missing_visit'}]);
+  assert.equal(report.appointments.netSettlementMinor,null);
+  assert.equal(report.shop.netSettlementMinor,0);
 });
 
 test('One successful charge cannot fund both a Shop sale and an appointment across workers',t=>{
@@ -1714,6 +1716,11 @@ test('A settled deposit cannot stand in for a visit with an unmatched balance',t
   const checkHeld=()=>{
     const report=read();
     assert.deepEqual(report.unreconciledParts,['balance']);
+    const totals=app.report(owner,'connect');
+    assert.equal(totals.appointments.netSettlementMinor,null);
+    assert.equal(totals.appointments.feeMinor,null);
+    assert.equal(totals.appointments.paidParts,1);
+    assert.equal(totals.shop.netSettlementMinor,0);
     assert.equal(report.appointmentFeeMinor,null);
     assert.equal(report.appointmentNetSettlementMinor,null);
     assert.equal(report.servicePaidMinor,1500);
@@ -1723,4 +1730,28 @@ test('A settled deposit cannot stand in for a visit with an unmatched balance',t
   app.bind(owner,balance.reference,'pi_balance');
   assert.equal(read().parts.balance.status,'intent_mismatch');
   checkHeld();
+});
+
+test('An unbound Shop delivery withholds only Shop and combined settlement until confirmed failure',t=>{
+  const {open,deliver}=diskFixture(t),app=open(true);
+  app.prepare(owner,snapshot);
+  app.bind(owner,'sale','pi_shop');
+  deliver(app,appointmentEvent('shop','sale',2499));
+  deliver(app,{id:'posted',type:'fixture.shop_statement',data:{object:{
+    id:'txn_sale',payment_intent:'pi_shop',currency:'gbp',amount:2499,refunded:0,
+    fee:50,net:2449,metadata:{reference:'sale'}}}});
+  app.prepare(owner,{...snapshot,id:'other'});
+  const read=()=>open().report(owner,'connect');
+  assert.equal(read().shop.netSettlementMinor,2449);
+  deliver(app,appointmentEvent('other','other',2499,false));
+  const held=read();
+  assert.equal(held.shop.netSettlementMinor,null);
+  assert.equal(held.shop.feeMinor,null);
+  assert.equal(held.shop.paidOrders,1);
+  assert.equal(held.shop.missingStatements,0);
+  assert.equal(held.appointments.netSettlementMinor,0);
+  assert.equal(held.settlement.netSettlementMinor,null);
+  app.bind(owner,'other','pi_other');
+  assert.equal(read().shop.netSettlementMinor,2449);
+  assert.equal(read().settlement.netSettlementMinor,2449);
 });

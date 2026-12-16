@@ -572,7 +572,7 @@ function engine({businessId,owner,account,customer,billingSecret,connectSecret,c
       recoveredInvoices:0,recoveredMinor:0,paidInvoices:0};
     const shop={paidOrders:0,missingStatements:0,feeMinor:0,netSettlementMinor:0};
     const combined={charges:0,unresolved:0,feeMinor:null,netSettlementMinor:null};
-    const sources=new Set(),settledCharges=new Set();
+    const sources=new Set(),settledCharges=new Set(),heldGroups=new Set();
     const appointments={paidVisits:0,paidParts:0,serviceNetMinor:0,tipNetMinor:0,
       missingStatements:0,feeMinor:0,netSettlementMinor:0};
     let paidMinor=0,refundedMinor=0,pendingRefundMinor=0,awaitingBinding=0,refundableMinor=0;
@@ -606,7 +606,11 @@ function engine({businessId,owner,account,customer,billingSecret,connectSecret,c
       const posted=paid&&linked&&!conflicting?settlement(job):null;
       if(paid)combined.charges++;
       // Count each held reference once, including early evidence before binding.
-      if(conflicting||job.inbox?.length||(paid&&!posted))combined.unresolved++;
+      const group=job.kind==='shop'?shop:appointments;
+      if(conflicting||job.inbox?.length||(paid&&!posted)){
+        combined.unresolved++;
+        heldGroups.add(group);
+      }
       // Return a single actionable reason per charge. Recompute on each read
       // so a recovered binding, refund or statement clears only its own issue.
       const reason=conflicting?'intent_mismatch':
@@ -617,7 +621,6 @@ function engine({businessId,owner,account,customer,billingSecret,connectSecret,c
           (job.settlement?'stale_statement':'missing_statement'):refundIssues.get(reference);
       if(reason)exceptions.push({reference,kind:job.kind,reason});
       if(paid&&linked){
-        const group=job.visit?appointments:shop;
         if(job.visit){
           sources.add(job.visit.source);
           appointments.paidParts++;
@@ -639,9 +642,9 @@ function engine({businessId,owner,account,customer,billingSecret,connectSecret,c
     }
     check([paidMinor,refundedMinor,pendingRefundMinor,collections.failedMinor,collections.recoveredMinor].every(Number.isSafeInteger));
     appointments.paidVisits=sources.size;
-    for(const group of [shop,appointments]){
-      if(group.missingStatements)group.feeMinor=group.netSettlementMinor=null;
-    }
+    // An unbound delivery can hold a subtotal even without a paid charge.
+    // Keep the missing statement count limited to known paid items.
+    for(const group of heldGroups)group.feeMinor=group.netSettlementMinor=null;
     if(!combined.unresolved){
       combined.feeMinor=shop.feeMinor+appointments.feeMinor;
       combined.netSettlementMinor=shop.netSettlementMinor+appointments.netSettlementMinor;
