@@ -1669,7 +1669,18 @@ test('customer booking and employee calendar enforce independent identities and 
           const queued=await Promise.all([shop(owner,200,queue),shop(owner,200,queue)]);
           assert.deepEqual(queued[0],queued[1]);
           const queuedOrder=business.collection('practiceOrders').doc(id);
-          const approvedCase=(await queuedOrder.get()).data().returnCase;
+          const queuedSnapshot=(await queuedOrder.get()).data();
+          const approvedCase=queuedSnapshot.returnCase;
+          try{
+            for(const signature of [null,JSON.stringify([['different',2,1000]])]){
+              await queuedOrder.update({signature});
+              await shop(owner,409,queue);
+              await shop(owner,409,stock);
+              await assert.rejects(processQueuedRefund(...args),/Return evidence/);
+              assert.equal(sim.report(actor,'connect').pendingRefundMinor,0);
+              assert.deepEqual((await queuedOrder.get()).data(),{...queuedSnapshot,signature});
+            }
+          }finally{await queuedOrder.set(queuedSnapshot);}
           const {amount:approvedAmount,...missingAmount}=approvedCase;
           assert.equal(approvedAmount,1000);
           for(const corrupted of [missingAmount,{...approvedCase,amount:2000},
@@ -3788,5 +3799,23 @@ test('Recovery rejects a copied staged preview or changed totals before returnin
     {fingerprint:'diary-v2:'+'2'.repeat(64)},{expiresAt:now+2000},{previewDigest:null}]){
     assert.equal((await read(patch)).status,409);
     assert.equal(replayApproval({...row,...patch},'test',false,now,token).status,409);
+  }
+});
+
+test('A refund must match the checkout method and ordered basket even when totals agree',async()=>{
+  const {approvedAmount,ReturnEvidenceError}=require('./return-evidence.cjs');
+  const lines=[{id:'care',price:500,quantity:2},{id:'oil',price:1000,quantity:1}];
+  const order={customer:'buyer',method:'collection',lines,total:2000,
+    signature:JSON.stringify(['collection',[['care',2,500],['oil',1,1000]]]),
+    returnCase:{kind:'refund',status:'approved',requestedAt:1,reviewedAt:2,queuedAt:3}};
+  const audit={request:{actor:'buyer',kind:'refund',status:'requested',at:1},
+    decision:{actor:'owner',kind:'refund',status:'approved',at:2},
+    queueRefund:{actor:'owner',action:'queueRefund',amount:2000,at:3}};
+  const read=patch=>approvedAmount({getAll:(...ids)=>ids.map(id=>({data:()=>audit[id]}))},
+    {data:()=>({...order,...patch}),ref:{collection:()=>({doc:id=>id})}},'owner');
+  assert.equal(await read({}),2000);
+  for(const patch of [{signature:null},{method:'delivery'},{lines:[...lines].reverse()},
+    {lines:[{...lines[0],quantity:1,price:1000},lines[1]]},{lines:[lines[1],lines[1]]}]){
+    await assert.rejects(read(patch),ReturnEvidenceError);
   }
 });

@@ -1,4 +1,5 @@
 'use strict';
+const {basketSignature,matchesBasket}=require('./return-evidence.cjs');
 const {withLease}=require('./booking-lease.cjs');
 const {createHash}=require('node:crypto');
 const {startTrial}=require('../commercial/subscription-lifecycle.cjs');
@@ -92,23 +93,13 @@ function validReturnTimeline(item,earliest){
   if(!['confirmed','failed','cancelled'].includes(item.refundStatus)||!since('refundAt',item.queuedAt))return false;
   return !has('retryRequestedAt')||(item.refundStatus!=='confirmed'&&since('retryRequestedAt',item.refundAt));
 }
-function basketSignature(lines,method){
-  const contents=lines.map(({id,quantity,price})=>[id,quantity,price]);
-  return JSON.stringify(method===undefined?contents:[method,contents]);
-}
 function validReceipt(order){
-  const {lines,method,status,total,createdAt,preparingAt,readyAt,resolvedAt,returnCase}=order;
+  const {lines,status,total,createdAt,preparingAt,readyAt,resolvedAt,returnCase}=order;
   const time=n=>Number.isSafeInteger(n)&&n>0&&n<=8640000000000000;
   if(!Array.isArray(lines)||!lines.length||lines.length>20||!lines.every(validReceiptLine)||
      total!==lines.reduce((n,line)=>n+line.quantity*line.price,0)||
      !['pending','fulfilled','cancelled'].includes(status)||
-     (method!==undefined&&!['collection','delivery'].includes(method)))return false;
-  // A legacy receipt can omit IDs and the basket signature. If supplied,
-  // checkout evidence must agree with the displayed and returnable items.
-  const ids=lines.map(line=>line.id).filter(id=>id!==undefined);
-  if(new Set(ids).size!==ids.length)return false;
-  if(Object.hasOwn(order,'signature')&&(ids.length!==lines.length||
-     order.signature!==basketSignature(lines,method)))return false;
+     !matchesBasket(order))return false;
   if(!time(createdAt)||(preparingAt!=null&&(!time(preparingAt)||preparingAt<createdAt))||
      (readyAt!=null&&(!time(readyAt)||preparingAt==null||readyAt<preparingAt)))return false;
   // Historical completed orders can lack a resolution timestamp.

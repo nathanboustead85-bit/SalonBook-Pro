@@ -1,9 +1,24 @@
 'use strict';
 const timestamp=at=>Number.isSafeInteger(at)&&at>0&&at<=8640000000000000;
 class ReturnEvidenceError extends Error {}
+function basketSignature(lines,method){
+  const contents=lines.map(({id,quantity,price})=>[id,quantity,price]);
+  return JSON.stringify(method===undefined?contents:[method,contents]);
+}
+// Older receipts may lack IDs or a signature. Never ignore contradictory
+// evidence when a checkout snapshot is present.
+function matchesBasket(order){
+  const {lines,method}=order;
+  if(method!==undefined&&!['collection','delivery'].includes(method))return false;
+  const ids=lines.map(line=>line.id).filter(id=>id!==undefined);
+  if(new Set(ids).size!==ids.length)return false;
+  return !Object.hasOwn(order,'signature')||
+    (ids.length===lines.length&&order.signature===basketSignature(lines,method));
+}
 // A missing partial amount must never turn into a full-order refund.
 async function approvedAmount(tx,doc,owner,requireQueue=true){
-  const {returnCase:item,customer,lines,total}=doc.data();
+  const order=doc.data();
+  const {returnCase:item,customer,lines,total}=order;
   const events=doc.ref.collection('returnEvents');
   const [request,decision,queue]=(await tx.getAll(...['request','decision','queueRefund']
     .map(id=>events.doc(id)))).map(snapshot=>snapshot.data());
@@ -17,6 +32,7 @@ async function approvedAmount(tx,doc,owner,requireQueue=true){
   requireMatch(Array.isArray(lines)&&lines.length>0&&lines.every(line=>line&&
     Number.isSafeInteger(line.price)&&line.price>0&&Number.isSafeInteger(line.quantity)&&line.quantity>0)&&
     Number.isSafeInteger(total)&&total===lines.reduce((sum,line)=>sum+line.price*line.quantity,0));
+  requireMatch(matchesBasket(order));
   const {isDeepStrictEqual}=require('node:util');
   const fields=['quantities','selected','reason','amount'];
   const partial=fields.some(k=>Object.hasOwn(request,k)||Object.hasOwn(item,k));
@@ -42,4 +58,4 @@ async function approvedAmount(tx,doc,owner,requireQueue=true){
   return amount;
 }
 
-module.exports={approvedAmount,ReturnEvidenceError,timestamp};
+module.exports={basketSignature,matchesBasket,approvedAmount,ReturnEvidenceError,timestamp};
