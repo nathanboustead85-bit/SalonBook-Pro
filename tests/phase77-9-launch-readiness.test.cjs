@@ -24,3 +24,31 @@ test('only explicit evidence can remove a readiness blocker',()=>{
  a.deepEqual(report.blockers,required.slice(1));
  a.equal(report.releaseApproved,false);
 });
+
+test('load rehearsals require explicit approval, limits and telemetry',()=>{
+ const {validateLoadPlan,stopReason}=require('../security/load-readiness.cjs');
+ const sample={estimatedCostGBP:0,p95Ms:750,errorRate:0,elapsedSeconds:10,
+  concurrentUsers:1000,duplicateBookings:0,isolationFailures:0,quotaPressure:0};
+ a.deepEqual(validateLoadPlan(plan),[100,500,1000]);
+ a.equal(stopReason(sample,plan),null);
+ const ids=Array(1);
+ Object.setPrototypeOf(ids,[plan.projectId]);
+ a.throws(()=>validateLoadPlan({...plan,approvedProjectIds:ids}),/allowlisted/);
+ for(const field of Object.keys(plan)){
+  const inherited=Object.assign(Object.create(plan),plan);
+  delete inherited[field];
+  a.throws(()=>buildLaunchReport(inherited,env));
+ }
+ for(const field of Object.keys(sample)){
+  const inherited=Object.assign(Object.create(sample),sample);
+  delete inherited[field];
+  a.equal(stopReason(inherited,plan),'missing or invalid telemetry');
+ }
+ for(const field of ['maxConcurrentUsers','budgetGBP','maxP95Ms','maxErrorRate','maxDurationSeconds']){
+  a.equal(stopReason(sample,{...plan,[field]:NaN}),'invalid load limits');
+ }
+ a.equal(stopReason({...sample,concurrentUsers:1001},plan),'load limit');
+ a.equal(stopReason({...sample,estimatedCostGBP:10},plan),'budget');
+ a.equal(stopReason({...sample,quotaPressure:0.8},plan),'quota pressure');
+ a.equal(stopReason({...sample,duplicateBookings:1},plan),'data integrity');
+});
