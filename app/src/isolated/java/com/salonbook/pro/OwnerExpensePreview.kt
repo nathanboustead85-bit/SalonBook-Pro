@@ -32,11 +32,16 @@ internal data class OwnerExpenses(
             check(get("from")==start.toString() && get("to")==end.toString())
             check(get("priorFrom")==start.minusDays(days).toString() && get("priorTo")==end.minusDays(days).toString())
         }
+        fun comparisonDays(from:LocalDate,to:LocalDate):Long {
+            check(from<=to && from.year>=1 && to.year<=9999)
+            val days=ChronoUnit.DAYS.between(from,to)+1
+            check(from.minusDays(days).year>=1)
+            return days
+        }
         fun parse(slug:String,from:LocalDate,to:LocalDate,data:JSONObject): OwnerExpenses {
             check(data.get("slug")==slug && data.get("currency")=="GBP" &&
                 data.get("synthetic")==true && data.get("verified")==false)
-            val days = ChronoUnit.DAYS.between(from,to)+1
-            check(days>0 && from.minusDays(days).year>=1 && to.year<=9999)
+            val days = comparisonDays(from,to)
             data.dates(from,to,days)
             val totals = data.pair()
             fun reconcile(rows:Collection<ExpensePair>) {
@@ -85,7 +90,8 @@ internal class OwnerExpensePreview(
     private val current = SessionRead<OwnerExpenses>(session,online)
     fun refresh(from: LocalDate,to: LocalDate,clear: () -> Unit,render: (OwnerExpenses) -> Unit) =
         current.refresh(clear,render) { (slug,token) ->
-            check(slug.matches(Regex("test-[a-f0-9]{32}")) && from<=to && from.year>=1 && to.year<=9999)
+            check(slug.matches(Regex("test-[a-f0-9]{32}")))
+            OwnerExpenses.comparisonDays(from,to)
             OwnerExpenses.parse(slug,from,to,read(slug,token,from.toString(),to.toString()))
         }
 }

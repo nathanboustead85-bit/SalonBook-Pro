@@ -544,6 +544,22 @@ class SharedBookingPreviewTest {
         assertNull(shown)
     }
 
+    @Test fun expenseComparisonNeedsARepresentablePriorPeriodBeforeReading() {
+        val first=java.time.LocalDate.of(1,1,1)
+        var reads=0
+        val reader=OwnerExpensePreview({"test-"+"a".repeat(32) to "sample"},{true}) { _,_,_,_ ->
+            reads++
+            error("Synthetic transport unavailable")
+        }
+        fun refresh(from:java.time.LocalDate,to:java.time.LocalDate) =
+            reader.refresh(from,to,{},{fail("Unexpected report")})
+        refresh(first,first)
+        refresh(first.plusDays(1),first.plusDays(2))
+        assertEquals(0,reads)
+        refresh(first.plusDays(1),first.plusDays(1))
+        assertEquals(1,reads)
+    }
+
     @Test fun contradictoryActiveReceiptClearsTotalsUntilCleanRecovery() {
         val slug="test-"+"a".repeat(32)
         val row=JSONObject().put("source","a".repeat(64)).put("kind","shop").put("amount",2500)

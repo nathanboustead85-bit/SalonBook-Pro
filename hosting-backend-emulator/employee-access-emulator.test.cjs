@@ -2966,6 +2966,25 @@ test('only confirmed conflicts replace an ambiguous transaction failure',async()
   assert.equal(writes,0);
 });
 
+test('Expense comparisons use civil years and include leap day in the short final interval',()=>{
+  const {date,validRange,report}=require('./financial-report.cjs');
+  assert.equal(date('0000-01-01'),false);
+  assert.equal(validRange('','0000-12-31'),false);
+  assert.equal(validRange('0001-01-01','9999-12-31'),true);
+  assert.equal(date('2023-02-29'),false);
+  const costs=['2024-02-20','2024-02-29','2024-03-01','2024-03-09','2024-03-10']
+    .map((day,i)=>({day,category:'Rent',amount:(i+1)*100,input:0,voided:false}));
+  const r=report([],[],'2024-03-01','2024-03-09',costs);
+  assert.equal(r.summary.expenses,700);
+  assert.equal(r.comparison.from,'2024-02-21');
+  assert.equal(r.comparison.to,'2024-02-29');
+  const trend=r.comparison.expenseTrend;
+  assert.equal(trend.length,5);
+  assert.deepEqual(trend.map(x=>[x.amount,x.prior]),[[300,0],[0,0],[0,0],[0,0],[400,200]]);
+  assert.equal(trend[4].priorFrom,'2024-02-29');
+  assert.equal(trend[4].priorTo,'2024-02-29');
+});
+
 test('London dates, voids, negative margins and receipts outside the fulfilment range',()=>{
   const {report}=require('./financial-report.cjs');
   const at=Date.parse('2026-07-01T23:30:00Z');

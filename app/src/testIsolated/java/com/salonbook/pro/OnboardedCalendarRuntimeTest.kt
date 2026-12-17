@@ -451,6 +451,19 @@ class OnboardedCalendarRuntimeTest {
             post("manual-payments",JSONObject(cost.toString()).put("amount",1300),409,alternate)
             assertEquals(ExpensePair(1200,0),requireNotNull(costs(day)).categories.getValue("Rent"))
             assertEquals(ExpensePair(0,1200),requireNotNull(costs(day.plusDays(1))).trend.single().totals)
+            // Nine days produce four two-day intervals and one final day.
+            // The same expense moves from the final current day into the prior range.
+            for(offset in listOf(0L,9L)){
+                val end=day.plusDays(offset)
+                expenses.refresh(end.minusDays(8),end,{visible=null},{visible=it})
+                val report=requireNotNull(visible)
+                val expected=if(offset==0L) ExpensePair(1200,0) else ExpensePair(0,1200)
+                assertEquals(expected,report.totals)
+                assertEquals(expected,report.categories.getValue("Rent"))
+                assertEquals(5,report.trend.size)
+                assertEquals(ExpenseInterval(end,end,expected),report.trend.last())
+                assertTrue(report.trend.dropLast(1).all { it.totals==ExpensePair(0,0) })
+            }
             expenseSession=separate to owner
             assertNull(costs(day))
             expenseSession=separate to buyer

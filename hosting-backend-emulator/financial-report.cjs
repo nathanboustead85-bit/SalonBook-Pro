@@ -12,7 +12,7 @@ function roundedPercent(numerator,denominator,digits=1){
 }
 
 function date(value){
-  return typeof value==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(value)&&
+  return typeof value==='string'&&!value.startsWith('0000-')&&/^\d{4}-\d{2}-\d{2}$/.test(value)&&
     Number.isFinite(Date.parse(value))&&new Date(value).toISOString().slice(0,10)===value;
 }
 function validRange(from,to){
