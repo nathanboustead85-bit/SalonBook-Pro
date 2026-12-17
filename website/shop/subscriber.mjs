@@ -641,6 +641,39 @@ function validReceiptLine(line){
     !/[\u0000-\u001f]/.test(line.name)&&Number.isSafeInteger(line.quantity)&&line.quantity>=1&&line.quantity<=99&&
     Number.isSafeInteger(line.price)&&line.price>=1&&line.price<=99999999
 }
+function validReceiptReturn(order,item){
+  if(!item||order.status!=='fulfilled'||!['return','refund'].includes(item.kind)||
+     !['requested','approved','declined'].includes(item.status))return false
+  const has=key=>Object.hasOwn(item,key)
+  const since=(key,at)=>receiptTime(item[key])&&item[key]>=at
+  if(!since('requestedAt',order.resolvedAt??order.readyAt??order.preparingAt??order.createdAt))return false
+  if(item.status==='requested'?has('reviewedAt'):!since('reviewedAt',item.requestedAt))return false
+  if(has('restockedAt')&&(item.kind!=='return'||item.status!=='approved'||!since('restockedAt',item.reviewedAt)))return false
+  if(has('queuedAt')&&(item.status!=='approved'||!since('queuedAt',item.reviewedAt)))return false
+  if(has('refundAttempt')&&(!has('queuedAt')||!Number.isSafeInteger(item.refundAttempt)||item.refundAttempt<1))return false
+  if(has('refundStatus')||has('refundAt')){
+    if(!has('queuedAt')||!['confirmed','failed','cancelled'].includes(item.refundStatus)||
+       !since('refundAt',item.queuedAt))return false
+  }
+  if(has('retryRequestedAt')&&(!has('refundAt')||item.refundStatus==='confirmed'||
+     !since('retryRequestedAt',item.refundAt)))return false
+  // Legacy full-order requests have no item selection.
+  if(!['quantities','selected','reason','amount'].some(has))return true
+  if(!['Changed mind','Damaged','Wrong item','Other'].includes(item.reason)||
+     !Array.isArray(item.quantities)||item.quantities.length!==order.lines.length||
+     !Array.isArray(item.selected))return false
+  let index=0,total=0
+  for(const [i,line] of order.lines.entries()){
+    const quantity=item.quantities[i]
+    if(!Number.isSafeInteger(quantity)||quantity<0||quantity>line.quantity)return false
+    if(!quantity)continue
+    const part=item.selected[index++]
+    if(!validReceiptLine(part)||part.quantity!==quantity||part.price!==line.price||
+       part.name!==line.name||part.id!==line.id)return false
+    total+=quantity*line.price
+  }
+  return total>0&&total===item.amount&&index===item.selected.length
+}
 function validOrderReceipt(order){
   if(!order||typeof order.id!=='string'||!/^[a-f0-9]{64}$/.test(order.id)||
      !['pending','fulfilled','cancelled'].includes(order.status)||
@@ -653,6 +686,7 @@ function validOrderReceipt(order){
      (preparingAt!=null&&(!receiptTime(preparingAt)||preparingAt<createdAt))||
      (readyAt!=null&&(!receiptTime(readyAt)||preparingAt==null||readyAt<preparingAt))||
      (resolvedAt!=null&&(order.status==='pending'||!receiptTime(resolvedAt)||resolvedAt<(readyAt??preparingAt??createdAt))))return false
+  if(order.returnCase!=null&&!validReceiptReturn(order,order.returnCase))return false
   if(payment===undefined)return true
   if(!payment||order.status!=='fulfilled'||!resolvedAt||payment.paid!==order.total||
      !Number.isSafeInteger(payment.refunded)||payment.refunded<0||payment.refunded>payment.paid)return false
@@ -771,11 +805,17 @@ function receiptCard(order,name,idToken,current){
           if(!historyActive(current))return
           panel.textContent='Sending request…'
           try{
-            const response=await post('/api/business-shop',{action:'requestReturn',slug,id:order.id,kind,quantities:inputs.map(i=>i.valueAsNumber),reason:reason.value},
+            const requested={action:'requestReturn',slug,id:order.id,kind,quantities:inputs.map(i=>i.valueAsNumber),reason:reason.value}
+            const response=await post('/api/business-shop',requested,
               {Authorization:'Bearer '+idToken,'X-Boustio-Synthetic':'emulator-test'})
             if(!acceptHistoryResponse(current,response))return
             const data=await response.json()
-            if(historyActive(current))show(data.returnCase)
+            if(!historyActive(current))return
+            if(data.slug!==slug||data.synthetic!==true||data.acceptingOrders!==false||
+               !validReceiptReturn(order,data.returnCase)||data.returnCase.kind!==kind||
+               data.returnCase.reason!==requested.reason||
+               !requested.quantities.every((n,i)=>data.returnCase.quantities[i]===n))throw Error()
+            show(data.returnCase)
           }catch{panel.textContent='Check your order history again to confirm the request.'}
         }
         panel.append(button)

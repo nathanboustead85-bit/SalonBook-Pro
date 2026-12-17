@@ -1743,6 +1743,7 @@ def subscriber_page(browser, width, height):
         for channel in ((0,104,95) if any((x-a)**2+(y-b)**2<18**2 for a,b in [(64,36),(37,72),(91,72)]) else (255,255,255))
     )).decode()
     order_faults, private_faults, held_requests, damaged_orders = [], {}, [], []
+    return_faults = []
     header_style="lagoon"
     with_photo = False
     attempts = []
@@ -1773,7 +1774,9 @@ def subscriber_page(browser, width, height):
                     revision=rev, active=rev == 1, earned=12, vip=True, vipAt=10, balance=7, reward=5))
             if payload["action"] == "requestReturn":
                 assert payload==dict(action="requestReturn",slug=slug,id="a"*64,kind="refund",quantities=[1],reason="Damaged")
-                return route.fulfill(json=dict(returnCase=dict(kind="refund",status="requested",requestedAt=1797010000000)))
+                return route.fulfill(json=dict(slug=slug,synthetic=True,acceptingOrders=False,returnCase=dict(kind="refund",status="requested",requestedAt=1797010000000,
+                    reason=return_faults.pop() if return_faults else "Damaged",amount=1200,quantities=[1],
+                    selected=[dict(name="Hydrating shampoo",price=1200,quantity=1)])))
             if payload["action"] == "history":
                 if damaged_orders:
                     sample = dict(id="a"*64,status="fulfilled",createdAt=1797000000000,resolvedAt=1797000600000,
@@ -2138,7 +2141,16 @@ def subscriber_page(browser, width, height):
     page.get_by_text("Leave practice rewards", exact=True).click()
     expect(page.locator("#myRewards")).to_contain_text("Join practice rewards")
     if width==390:
-        for patch in [dict(total=1201),dict(id="invalid"),dict(status="unknown"),dict(lines=[]),
+        selected = dict(kind="refund",status="requested",requestedAt=1797010000000,
+                        quantities=[1],amount=1200,reason="Damaged",
+                        selected=[dict(name="Sample order",price=1200,quantity=1)])
+        for patch in [dict(returnCase={**selected,"amount":1000}),
+                      dict(returnCase={**selected,"quantities":[2]}),
+                      dict(returnCase={**selected,"selected":[dict(name="Other",price=1200,quantity=1)]}),
+                      dict(returnCase={**selected,"queuedAt":1797010000001}),
+                      dict(returnCase={**selected,"status":"approved","reviewedAt":1797000000000}),
+                      dict(returnCase={**selected,"refundStatus":"confirmed","refundAt":1797010000002}),
+                      dict(total=1201),dict(id="invalid"),dict(status="unknown"),dict(lines=[]),
                       dict(lines=[dict(name="Item",quantity="1",price=1200)]),dict(readyAt=1797000000000),
                       dict(resolvedAt=1796999999999),dict(payment=dict(paid=1200,refunded=1201,history=None)),
                       dict(payment=dict(paid=1200,refunded=300,history=[dict(at=1797010000000,amountMinor=100)]))]:
@@ -2198,6 +2210,13 @@ def subscriber_page(browser, width, height):
         expect(page.locator("#receipts")).to_contain_text("fulfilled")
         expect(page.locator("#myRewards")).to_contain_text("Join practice rewards")
 
+    return_faults.append("Other")
+    page.locator(".returnCase select").select_option("Damaged")
+    page.get_by_text("Request refund",exact=True).click()
+    expect(page.locator(".returnCase")).to_contain_text("Check your order history again")
+    expect(page.locator(".returnCase")).not_to_contain_text("Awaiting review")
+    assert not return_faults
+    sign_in_again()
     private_faults["joinRewards"] = "hold"
     page.get_by_text("Join practice rewards",exact=True).click()
     expect(page.locator("#myRewards")).to_contain_text("Checking practice rewards")
