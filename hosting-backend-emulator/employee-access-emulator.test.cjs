@@ -3020,6 +3020,65 @@ test('Expense categories compare equal periods without voids or duplicate profit
   assert.equal(read('2026-12-02','2026-12-02').expenseCategories[0].share,null);
 });
 
+test('Expense reports and recovery agree on damaged records without losing unknown input VAT',async t=>{
+  assert.equal(process.env.GCLOUD_PROJECT,'demo-boustio-backend');
+  assert.equal(process.env.FIRESTORE_EMULATOR_HOST,'127.0.0.1:8080');
+  const previous=process.env.FUNCTIONS_EMULATOR;
+  process.env.FUNCTIONS_EMULATOR='true';
+  t.after(()=>{if(previous===undefined)delete process.env.FUNCTIONS_EMULATOR;else process.env.FUNCTIONS_EMULATOR=previous;});
+  const {manual}=require('./manual-payments.cjs');
+  const {startTrial}=require('../commercial/subscription-lifecycle.cjs');
+  const uid='expense-owner',slug='test-'+require('node:crypto').createHash('sha256').update(uid).digest('hex').slice(0,32);
+  const actor={uid,firebase:{sign_in_provider:'password'}},key=require('node:crypto').randomUUID();
+  const fields={day:'2026-12-02',category:'Rent',amount:1200,input:200};
+  const original={...fields,actor:uid,createdAt:100,voided:false};
+  let saved=original,writes=0;
+  const doc={id:key,data:()=>structuredClone(saved)};
+  const ref=id=>({id,doc:ref,collection:ref,limit:()=>id});
+  const db={collection:ref,runTransaction:fn=>fn({
+    getAll:()=>[{data:()=>({syntheticOwner:uid,staff:[],services:[],business:{slug,acceptingBookings:false}})},
+      {data:()=>startTrial(null,slug,Date.now()-1000)}],
+    get:r=>r.id===key?doc:r==='practiceExpenses'?{size:1,docs:[doc]}:{size:0,docs:[]},
+    update:(_,patch)=>{writes++;saved={...saved,...patch};}
+  })};
+  const request=(action,body)=>manual(db,actor,{slug,action,...body});
+  const range={from:fields.day,to:fields.day};
+  const report=()=>request('report',{...range,vat:'20'});
+  const summary=()=>request('expenseSummary',range);
+  const record=()=>request('expense',{...fields,key});
+  const cancel=()=>request('voidExpense',{key,reason:'incorrect'});
+  for(const patch of [{amount:'1200'},{amount:-1},{day:'2026-02-30'},{category:'Unknown'},
+      {actor:'other'},{createdAt:0},{voided:'false'},{reason:'duplicate'},{voidedBy:uid},{voidedAt:101},
+      {voided:true,reason:'incorrect',voidedAt:101,voidedBy:'other'},
+      {voided:true,reason:'incorrect',voidedAt:99,voidedBy:uid}]){
+    saved={...original,...patch};
+    assert.equal((await report()).status,503);
+    assert.equal((await summary()).status,503);
+    assert.equal((await record()).status,409);
+    assert.equal((await cancel()).status,409);
+    assert.equal(writes,0);
+    assert.deepEqual(saved,{...original,...patch});
+  }
+  for(const input of [null,1500]){
+    saved={...original,input};
+    const full=await report();
+    assert.equal(full.body.summary.expenses,1200);
+    assert.equal(full.body.summary.input,null);
+    assert.equal((await summary()).body.amount,1200);
+  }
+  saved={...original,createdAt:Date.now()+60000};
+  assert.equal((await cancel()).status,409);
+  assert.equal(writes,0);
+  saved=original;
+  assert.equal((await record()).status,200);
+  assert.equal((await report()).body.summary.input,200);
+  assert.equal((await cancel()).status,200);
+  assert.equal((await cancel()).status,200);
+  assert.equal(writes,1);
+  assert.equal((await summary()).body.amount,0);
+  assert.equal((await report()).body.summary.expenses,0);
+});
+
 test('manual receipt capacity preserves corrections and rejects damaged versions',async t=>{
   // Exercise the actual transaction callback with private synthetic snapshots only.
   assert.equal(process.env.GCLOUD_PROJECT,'demo-boustio-backend');

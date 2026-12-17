@@ -21,6 +21,19 @@ function validReceipt(doc){
     ['shop','appointment'].includes(row.kind)&&Number.isSafeInteger(row.at)&&row.at>0&&row.at<=8640000000000000;
 }
 
+// Both reporting paths read the same ledger. Missing or unusable input
+// VAT remains unknown and does not remove a valid cost from gross expenses.
+function validExpense(row,owner){
+  if(!row||!require('./financial-report.cjs').date(row.day)||!positive(row.amount)||
+     !expenseCategories.includes(row.category)||typeof row.voided!=='boolean')return false;
+  const stamp=value=>Number.isSafeInteger(value)&&value>0&&value<=8640000000000000;
+  if(Object.hasOwn(row,'actor')&&row.actor!==owner)return false;
+  if(Object.hasOwn(row,'createdAt')&&!stamp(row.createdAt))return false;
+  if(!row.voided)return !['reason','voidedBy','voidedAt'].some(key=>Object.hasOwn(row,key));
+  return ['duplicate','incorrect'].includes(row.reason)&&row.voidedBy===owner&&
+    stamp(row.voidedAt)&&row.voidedAt>=(row.createdAt??0);
+}
+
 // Manual attestations only. Neither source documents nor provider settlement records are updated.
 async function manual(db,actor,body){
   if(process.env.FUNCTIONS_EMULATOR!=='true'||process.env.GCLOUD_PROJECT!=='demo-boustio-backend'||
@@ -118,8 +131,7 @@ async function manual(db,actor,body){
       if(snapshot.size>500)return {status:503};
       const costs=snapshot.docs.map(doc=>doc.data());
       const finance=require('./financial-report.cjs');
-      if(costs.some(e=>!finance.date(e.day)||!positive(e.amount)||typeof e.voided!=='boolean'||
-        !expenseCategories.includes(e.category)))return {status:503};
+      if(!costs.every(row=>validExpense(row,actor.uid)))return {status:503};
       // Use the same UK calendar intervals as the website without reading orders or visits.
       const result=finance.report([],[],body.from,body.to,costs);
       if(!result.comparison)return invalid;
@@ -132,6 +144,7 @@ async function manual(db,actor,body){
     if(action==='expense'||action==='voidExpense'){
       const ref=expenses.doc(body.key);
       const old=(await tx.get(ref)).data();
+      if(old&&!validExpense(old,actor.uid))return conflict;
       if(action==='expense'){
         const record={day:body.day,category:body.category,amount,input:body.input};
         if(old){
@@ -142,7 +155,11 @@ async function manual(db,actor,body){
         }
       }else{
         if(!old||old.voided&&old.reason!==reason)return conflict;
-        if(!old.voided)tx.update(ref,{voided:true,reason,voidedBy:actor.uid,voidedAt:Date.now()});
+        if(!old.voided){
+          const patch={voided:true,reason,voidedBy:actor.uid,voidedAt:Date.now()};
+          if(!validExpense({...old,...patch},actor.uid))return conflict;
+          tx.update(ref,patch);
+        }
       }
       return {status:200,body:{slug,synthetic:true,verified:false,action,key:body.key}};
     }
@@ -206,6 +223,7 @@ async function manual(db,actor,body){
       }
       const snapshot=await tx.get(expenses.limit(501));
       if(snapshot.size>500)return {status:503};
+      if(!snapshot.docs.every(doc=>validExpense(doc.data(),actor.uid)))return {status:503};
       const costs=snapshot.docs.map(doc=>{
         const {day,amount,input,category,voided}=doc.data();
         return {key:doc.id,day,amount,input,category,voided};
