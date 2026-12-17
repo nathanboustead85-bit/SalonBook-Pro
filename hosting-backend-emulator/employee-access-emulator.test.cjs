@@ -3033,12 +3033,18 @@ test('Expense reports and recovery agree on damaged records without losing unkno
   const fields={day:'2026-12-02',category:'Rent',amount:1200,input:200};
   const original={...fields,actor:uid,createdAt:100,voided:false};
   let saved=original,writes=0;
+  const additional=[];
   const doc={id:key,data:()=>structuredClone(saved)};
-  const ref=id=>({id,doc:ref,collection:ref,limit:()=>id});
+  const ref=id=>({id,doc:ref,collection:ref,limit:n=>({collectionId:id,n})});
   const db={collection:ref,runTransaction:fn=>fn({
     getAll:()=>[{data:()=>({syntheticOwner:uid,staff:[],services:[],business:{slug,acceptingBookings:false}})},
       {data:()=>startTrial(null,slug,Date.now()-1000)}],
-    get:r=>r.id===key?doc:r==='practiceExpenses'?{size:1,docs:[doc]}:{size:0,docs:[]},
+    get:r=>{
+      if(r.id===key)return doc;
+      if(r.id)return {data:()=>undefined};
+      const docs=r.collectionId==='practiceExpenses'?[doc,...additional].slice(0,r.n):[];
+      return {size:docs.length,docs};
+    },
     update:(_,patch)=>{writes++;saved={...saved,...patch};}
   })};
   const request=(action,body)=>manual(db,actor,{slug,action,...body});
@@ -3059,11 +3065,13 @@ test('Expense reports and recovery agree on damaged records without losing unkno
     assert.equal(writes,0);
     assert.deepEqual(saved,{...original,...patch});
   }
-  for(const input of [null,1500]){
+  for(const input of [null,1500,undefined,-1,1.5,"200",{note:"synthetic-private"}]){
     saved={...original,input};
     const full=await report();
     assert.equal(full.body.summary.expenses,1200);
     assert.equal(full.body.summary.input,null);
+    assert.equal(full.body.overheads[0].input,null);
+    assert.deepEqual(saved.input,input);
     assert.equal((await summary()).body.amount,1200);
   }
   saved={...original,createdAt:Date.now()+60000};
@@ -3077,6 +3085,24 @@ test('Expense reports and recovery agree on damaged records without losing unkno
   assert.equal(writes,1);
   assert.equal((await summary()).body.amount,0);
   assert.equal((await report()).body.summary.expenses,0);
+
+  // One corrected entry and 499 active expenses fill the ledger.
+  for(let i=0;i<499;i++)additional.push({id:require('node:crypto').randomUUID(),
+    data:()=>({...original,day:i<250?fields.day:'2026-12-01'})});
+  const atLimit=await report(),mobile=await summary();
+  assert.equal(atLimit.body.summary.expenses,250*1200);
+  assert.equal(atLimit.body.summary.input,250*200);
+  assert.equal(atLimit.body.overheads.length,250);
+  assert.equal(mobile.body.amount,250*1200);
+  assert.equal(mobile.body.prior,249*1200);
+  assert.deepEqual(mobile.body.categories,atLimit.body.expenseCategories);
+  const extra={...fields,key:require('node:crypto').randomUUID()};
+  assert.equal((await request('expense',extra)).status,409);
+  assert.equal((await cancel()).status,200);
+  assert.equal(writes,1);
+  additional.push({id:extra.key,data:()=>original});
+  assert.equal((await report()).status,503);
+  assert.equal((await summary()).status,503);
 });
 
 test('manual receipt capacity preserves corrections and rejects damaged versions',async t=>{

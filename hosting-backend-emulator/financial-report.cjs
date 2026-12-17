@@ -94,7 +94,9 @@ function period(orders,entries,from,to,expenses=[],vat='unknown',dailyProfit){
     }
   }
   const items=[...products.values()].map(p=>({...p,cost:p.missing?null:p.cost,profit:p.missing?null:p.sales-p.cost}));
-  const overheads=expenses.filter(e=>!e.voided&&inside(e.day)).sort((a,b)=>b.day.localeCompare(a.day));
+  const overheads=expenses.filter(e=>!e.voided&&inside(e.day))
+    .map(e=>Number.isSafeInteger(e.input)&&e.input>=0&&e.input<=e.amount?e:{...e,input:null})
+    .sort((a,b)=>b.day.localeCompare(a.day));
   for(const e of overheads){
     const m=month(e.day);
     contribute(e.day,-e.amount);
@@ -102,7 +104,7 @@ function period(orders,entries,from,to,expenses=[],vat='unknown',dailyProfit){
     if(vat==='none')continue;
     // Older or damaged records can lack usable input VAT. Keep the expense
     // in pre-VAT profit, but never infer a credit or propagate NaN.
-    if(vat==='unknown'||!Number.isSafeInteger(e.input)||e.input<0||e.input>e.amount)m.input=null;
+    if(vat==='unknown'||e.input===null)m.input=null;
     else if(m.input!==null)m.input+=e.input;
   }
   function finish(m){
