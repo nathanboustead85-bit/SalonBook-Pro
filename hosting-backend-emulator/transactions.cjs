@@ -60,6 +60,8 @@ async function book(input,uid,actor=null){
  const day=['sunday','monday','tuesday','wednesday','thursday','friday','saturday'][d.getUTCDay()],h=(m.weeklySchedule||c.workingHours)[day],a=minutes(start),end=a+s.durationMinutes;
  if(!h||!(a>=minutes(h.open)&&end<=minutes(h.close)))return {status:409};
  const records=await tx.get(ref.collection('appointments').where('date','==',date));
+ // The staff calendar counts every row, including cancelled visits.
+ if(fixed(slug)&&records.docs.length>=500)return {status:409};
  const blocks=[...(m.weeklyBreaks||[]).filter(x=>x.day===day),...(m.timeOff||[]).filter(x=>x.date===date),...records.docs.map(x=>x.data()).filter(x=>x.staffId===staff&&x.status!=='cancelled')];
  if(blocks.some(x=>!(minutes(x.start)<minutes(x.end))||a<minutes(x.end)&&end>minutes(x.start)))return {status:409};
  let agreed;
@@ -125,6 +127,8 @@ async function manage(input,uid,businessScope=null){
  const locks=oldLock.path===newLock.path?[oldLock]:[oldLock,newLock].sort((x,y)=>x.path.localeCompare(y.path));
  const guards=await Promise.all(locks.map(x=>tx.get(x)));
  const records=await tx.get(ref.collection('appointments').where('date','==',date));
+ // Only a cross-day move consumes a new destination row.
+ if(fixed(slug)&&a.date!==date&&records.docs.length>=500)return {status:409};
  const blocks=[...(m.weeklyBreaks||[]).filter(x=>x.day===day),...(m.timeOff||[]).filter(x=>x.date===date),...records.docs.filter(x=>x.id!==id).map(x=>x.data()).filter(x=>x.staffId===a.staffId&&x.status!=='cancelled')];
  if(blocks.some(x=>!(minutes(x.start)<minutes(x.end))||t<minutes(x.end)&&end>minutes(x.start)))return {status:409};
  if(!advanceDays(tx,guards))return {status:409};

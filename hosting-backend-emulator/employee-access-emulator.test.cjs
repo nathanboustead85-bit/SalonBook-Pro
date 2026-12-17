@@ -2452,7 +2452,7 @@ test('customer booking and employee calendar enforce independent identities and 
     // Exercise both read limits with the same isolated day. The employee's
     // own customer history starts empty, independently of staff visibility.
     {
-      const busyDay='2032-02-29';
+      const busyDay=new Date(+day+7*86400000).toISOString().slice(0,10);
       const visits=business.collection('appointments');
       const fixture=()=>visits.doc('synthetic-'+visits.doc().id);
       const rows=Array.from({length:500},fixture);
@@ -2472,6 +2472,19 @@ test('customer booking and employee calendar enforce independent identities and 
       await seed.commit();
       try{
         await full();
+        const {book,manage}=require('./transactions.cjs');
+        const newVisit={...input,date:busyDay,key:'day-capacity'};
+        const move={slug,id:booking.id,action:'reschedule',date:busyDay,start:'09:00',revision:0};
+        const targetLock=business.collection('bookingLocks').doc(input.staff+'_'+busyDay);
+        const sourceLock=business.collection('bookingLocks').doc(input.staff+'_'+date);
+        const before=(await sourceLock.get()).data();
+        assert.equal((await book(newVisit,customer.uid)).status,409);
+        assert.equal((await manage(move,customer.uid)).status,409);
+        assert.equal((await visits.doc('synthetic-day-capacity').get()).exists,false);
+        assert.deepEqual((await appointment.get()).data(),original);
+        assert.deepEqual((await sourceLock.get()).data(),before);
+        assert.equal((await targetLock.get()).exists,false);
+        await full();
         await extra.create({...visit,owner:employee.uid});
         try{
           await request(onDate(busyDay),employee.token,503);
@@ -2480,6 +2493,14 @@ test('customer booking and employee calendar enforce independent identities and 
           assert.deepEqual((await request(history,customer.token,200)).appointments,customerRows);
         }finally{await extra.delete();}
         await full();
+        await rows.pop().delete();
+        const last=await book(newVisit,customer.uid);
+        assert.equal(last.status,201);
+        rows.push(visits.doc(last.id));
+        assert.equal((await book(newVisit,customer.uid)).status,200);
+        assert.equal((await manage({...move,id:last.id,start:'14:00'},customer.uid)).status,200);
+        await full();
+        console.log('Full day rejects new rows and preserves replay and same-day moves');
       }finally{
         const cleanup=db.batch();
         for(const ref of rows)cleanup.delete(ref);
