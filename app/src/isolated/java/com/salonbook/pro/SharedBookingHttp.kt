@@ -62,6 +62,10 @@ internal fun singleReply(raw: String, flatReceipt: Boolean = false): JSONObject 
 
 // JVM integration harness only; no production host or Android permission changes.
 internal class SharedBookingHttp {
+    private fun checkInterrupted() {
+        if (Thread.currentThread().isInterrupted) throw InterruptedException()
+    }
+
     private fun request(path: String, token: String, body: String? = null): Pair<Int,String> {
         require(token.matches(Regex("[A-Za-z0-9_.-]{1,8192}")))
         require(body == null || body.toByteArray(Charsets.UTF_8).size <= 65536)
@@ -79,7 +83,9 @@ internal class SharedBookingHttp {
                 c.setRequestProperty("Content-Type", "application/json")
                 writeSubmission(c,body)
             }
+            checkInterrupted()
             val status = c.responseCode
+            checkInterrupted()
             if (status !in 200..299) return status to ""
             return status to readReceipt(c.inputStream,c.getHeaderField("Content-Length"))
         } finally { c.disconnect() }
@@ -88,7 +94,14 @@ internal class SharedBookingHttp {
         // Avoid buffered POST replay if the server commits then drops the response.
         val bytes = body.toByteArray(Charsets.UTF_8)
         connection.setFixedLengthStreamingMode(bytes.size)
-        connection.outputStream.use { it.write(bytes) }
+        checkInterrupted()
+        connection.outputStream.use { stream ->
+            // Opening the stream may block. Cancellation here must precede the body.
+            checkInterrupted()
+            stream.write(bytes)
+        }
+        // Once bytes may have left the device the caller must reconcile, never replay.
+        checkInterrupted()
     }
     internal fun readReceipt(input: java.io.InputStream, length: String?): String {
         val output = java.io.ByteArrayOutputStream()
@@ -98,12 +111,11 @@ internal class SharedBookingHttp {
                 it.toInt().also { size -> require(size <= 1048576) }
             }
             val buffer = ByteArray(4096)
-            val worker = Thread.currentThread()
             while (true) {
-                if (worker.isInterrupted) throw InterruptedException()
+                checkInterrupted()
                 val n = stream.read(buffer)
                 // A read can return normally after cancellation, including at EOF.
-                if (worker.isInterrupted) throw InterruptedException()
+                checkInterrupted()
                 if (n == -1) break
                 check(n in 1..buffer.size && output.size() + n <= (expected ?: 1048576))
                 output.write(buffer,0,n)

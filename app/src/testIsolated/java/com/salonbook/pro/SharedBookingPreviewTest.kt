@@ -761,6 +761,46 @@ class SharedBookingPreviewTest {
         }
     }
 
+    @Test fun cancellationWhileOpeningSubmissionDoesNotSendTheBody() {
+        val worker = Thread.currentThread()
+        for (phase in listOf("before","opening","writing","closing")) {
+            var opened = 0
+            var closed = 0
+            val sent = object : java.io.ByteArrayOutputStream() {
+                override fun write(bytes:ByteArray, offset:Int, length:Int) {
+                    super.write(bytes,offset,length)
+                    if (phase=="writing") worker.interrupt()
+                }
+                override fun close() {
+                    closed++
+                    if (phase=="closing") worker.interrupt()
+                    super.close()
+                }
+            }
+            val connection = object : java.net.HttpURLConnection(java.net.URI("http://127.0.0.1:5000/").toURL()) {
+                override fun connect() = Unit
+                override fun disconnect() = Unit
+                override fun usingProxy() = false
+                override fun getOutputStream():java.io.OutputStream {
+                    opened++
+                    if (phase=="opening") worker.interrupt()
+                    return sent
+                }
+            }
+            try {
+                if (phase=="before") worker.interrupt()
+                val failure=runCatching { SharedBookingHttp().writeSubmission(connection,"{}") }.exceptionOrNull()
+                assertTrue(phase,failure is InterruptedException)
+                assertTrue(phase,worker.isInterrupted)
+                assertEquals(phase,if (phase=="before") 0 else 1,opened)
+                assertEquals(phase,opened,closed)
+                assertEquals(phase,if (phase=="writing" || phase=="closing") 2 else 0,sent.size())
+            } finally {
+                Thread.interrupted()
+            }
+        }
+    }
+
     @Test fun submissionStreamsOnceWithUtf8ByteLength() {
         val sent = java.io.ByteArrayOutputStream()
         val request = """{"name":"Zoë","note":"£25"}"""
