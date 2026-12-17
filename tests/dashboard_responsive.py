@@ -1785,7 +1785,26 @@ def subscriber_page(browser, width, height):
                     assert route.request.headers["authorization"] == "Bearer practice"
                     if payload["cursor"] is not None:
                         assert payload["cursor"] == f"{24:064x}"
-                        return route.fulfill(status=order_faults.pop(0),json={"error":"Unavailable"})
+                        outcome = order_faults.pop(0)
+                        if outcome=="lost":
+                            return route.abort()
+                        if isinstance(outcome,int):
+                            return route.fulfill(status=outcome,json={"error":"Unavailable"})
+                        first = dict(id=f"{123:064x}",status="cancelled",createdAt=1796990000000-25,total=500,
+                                     lines=[dict(name="Older order",price=500,quantity=1)])
+                        second = {**first, "id": f"{122:064x}"}
+                        if outcome=="newer":
+                            first["createdAt"] = 1796990000000
+                        elif outcome=="tie":
+                            second["id"] = f"{124:064x}"
+                        elif outcome=="duplicate":
+                            second["id"] = f"{24:064x}"
+                        elif outcome=="bad-total":
+                            second["total"] = 499
+                        else:
+                            assert outcome=="valid"
+                        return route.fulfill(json=dict(slug=slug,synthetic=True,acceptingOrders=False,
+                                                       name="Sample Cuts",nextCursor=None,history=[first,second]))
                     rows = [dict(id=f"{i:064x}",status="cancelled",createdAt=1796990000000-i,total=500,
                                  lines=[dict(name="Sample order",quantity=1,price=500)]) for i in range(25)]
                     return route.fulfill(json=dict(slug=slug,synthetic=True,acceptingOrders=False,
@@ -2131,6 +2150,25 @@ def subscriber_page(browser, width, height):
             expect(page.locator("#receipts section")).to_have_count(0)
             expect(page.locator("#myRewards")).to_be_empty()
             assert not damaged_orders
+    order_faults.extend(["lost","newer","tie","duplicate","bad-total","valid"])
+    page.fill("#lookup input[type=email]", "buyer@example.test")
+    page.fill("#lookup input[type=password]", "practice")
+    page.click("#lookup button")
+    expect(page.locator("#receipts section")).to_have_count(25)
+    page.get_by_text("Show older orders",exact=True).click()
+    retry = page.get_by_text("Retry older orders",exact=True)
+    for remaining in (5,4,3,2,1):
+        expect(retry).to_be_enabled()
+        assert len(order_faults)==remaining
+        expect(page.locator("#receipts section")).to_have_count(25)
+        expect(page.locator("#receipts")).not_to_contain_text("Older order")
+        retry.click()
+    expect(page.locator("#receipts section")).to_have_count(27)
+    expect(page.locator("#receipts section").last).to_contain_text("Older order")
+    expect(retry).to_be_hidden()
+    assert not order_faults
+    layout(page,width)
+    page.locator("#receipts section").last.screenshot(path=out / f"shop-older-order-{width}.png")
     for denial in (401,403,404):
         order_faults.extend([503,denial])
         page.fill("#lookup input[type=email]", "buyer@example.test")

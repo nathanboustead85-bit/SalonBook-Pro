@@ -808,7 +808,7 @@ lookup.onsubmit=async event=>{
     const note=element('p','')
     more.type=toggle.type='button'
     const loaded=new Map()
-    let cursor=null,onlyOpen=false
+    let cursor=null,onlyOpen=false,oldest=null
     const active=()=>historyActive(current)
     function filter(){
       let open=0
@@ -837,8 +837,14 @@ lookup.onsubmit=async event=>{
       if(next!==null&&(typeof next!=='string'||!/^[a-f0-9]{64}$/.test(next)||
           data.history.length!==25||next!==data.history.at(-1).id))throw Error()
       const ids=new Set()
+      // The Firestore cursor orders by creation time and then document ID,
+      // both descending. Keep the old boundary until the whole page passes.
+      let boundary=oldest
       const batch=data.history.map(order=>{
         if(loaded.has(order.id)||ids.has(order.id))throw Error()
+        if(boundary&&(order.createdAt>boundary.createdAt||
+           (order.createdAt===boundary.createdAt&&order.id>=boundary.id)))throw Error()
+        boundary={createdAt:order.createdAt,id:order.id}
         ids.add(order.id)
         return {id:order.id,card:receiptCard(order,data.name,idToken,current),pending:order.status==='pending'}
       })
@@ -847,6 +853,7 @@ lookup.onsubmit=async event=>{
         loaded.set(item.id,item)
         receipts.insertBefore(item.card,note)
       }
+      oldest=boundary
       cursor=next
       more.hidden=!cursor
       filter()
