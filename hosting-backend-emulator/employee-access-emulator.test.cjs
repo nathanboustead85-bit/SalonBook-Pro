@@ -37,7 +37,7 @@ test('customer booking and employee calendar enforce independent identities and 
     return { uid: user.uid, token: idToken, authTime: claims.auth_time };
   }
 
-  async function request(path, token, status, body) {
+  async function emulatorResponse(path, token, body) {
     const response = await fetch('http://127.0.0.1:5000/api/' + path, {
       method: body ? 'POST' : 'GET',
       headers: {
@@ -47,9 +47,14 @@ test('customer booking and employee calendar enforce independent identities and 
       },
       body: body && JSON.stringify(body)
     });
-    assert.equal(response.status, status, path);
     assert.equal(response.headers.get('cache-control'), 'no-store');
-    const data = await response.json();
+    return {status:response.status,body:await response.json()};
+  }
+
+  async function request(path, token, status, body) {
+    const response=await emulatorResponse(path,token,body);
+    assert.equal(response.status,status,path);
+    const data=response.body;
     if (status >= 400) assert.deepEqual(data, { error: 'Unavailable' });
     return data;
   }
@@ -377,8 +382,8 @@ test('customer booking and employee calendar enforce independent identities and 
             const importDay=(await guard.get()).data();
             const websiteDay=(await lockedDay.get()).data();
             const [fromWebsite,fromFile]=await Promise.all([
-              book(raceBooking,buyer.uid),
-              require('./smart-import.cjs').processImport(db,owner.uid,raceApproval)
+              emulatorResponse('synthetic-booking',buyer.token,raceBooking),
+              emulatorResponse('smart-import',owner.token,raceApproval)
             ]);
             const booked=fromWebsite.status===201;
             assert.deepEqual([fromWebsite.status,fromFile.status],booked?[201,409]:[409,200]);
@@ -386,6 +391,8 @@ test('customer booking and employee calendar enforce independent identities and 
             assert.equal((await raceDoc.get()).exists,booked);
             assert.equal((await contacts.get()).size,booked?0:1);
             if(booked){
+              assert.equal(fromWebsite.body.id,raceDoc.id);
+              assert.deepEqual(fromFile.body,{error:'Unavailable'});
               assert.ok(beforeRace.updateTime.isEqual((await raceSession.get()).updateTime));
               assert.deepEqual((await guard.get()).data(),importDay);
               await send(raceApproval,409);
