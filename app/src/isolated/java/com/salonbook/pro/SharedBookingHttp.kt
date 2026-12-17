@@ -198,17 +198,12 @@ internal class SharedBookingHttp {
         }
         val filter = search?.let { "&search="+URLEncoder.encode(it,"UTF-8") }.orEmpty()
         val path = "business-customers?slug=$slug&pageSize=100"+filter
-        val result = collectCustomers(slug,active) { cursor ->
+        return collectCustomers(slug,active,acceptLabel={ label ->
+            term == null || normalize(label).contains(term)
+        }) { cursor ->
             val suffix = cursor?.let { "&after="+URLEncoder.encode(it,"UTF-8") }.orEmpty()
             read(path+suffix)
         }
-        if (term!=null) {
-            val rows = result.getJSONArray("customers")
-            for (i in 0 until rows.length()) {
-                check(normalize(rows.getJSONObject(i).getString("label")).contains(term))
-            }
-        }
-        return result
     }
 
     fun customer(slug: String, token: String, id: String, active: () -> Boolean): JSONObject =
@@ -228,7 +223,9 @@ internal class SharedBookingHttp {
     }
 
     // Publish only a complete traversal. The emulator caps the source at 5,000 appointments.
-    internal fun collectCustomers(slug: String, active: () -> Boolean, page: (String?) -> JSONObject): JSONObject {
+    internal fun collectCustomers(slug: String, active: () -> Boolean,
+                                  acceptLabel: (String) -> Boolean = { true },
+                                  page: (String?) -> JSONObject): JSONObject {
         val all = org.json.JSONArray()
         var last: String? = null
         repeat(50) {
@@ -240,6 +237,8 @@ internal class SharedBookingHttp {
             for (index in 0 until rows.length()) {
                 val row = rows.getJSONObject(index)
                 val id = row.getString("id")
+                // A mismatched page invalidates the search before any further request.
+                check(acceptLabel(row.getString("label")))
                 last?.let { check(id > it) }
                 last = id
                 all.put(row)

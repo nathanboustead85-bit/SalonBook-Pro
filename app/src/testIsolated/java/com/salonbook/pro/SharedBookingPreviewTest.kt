@@ -687,4 +687,38 @@ class SharedBookingPreviewTest {
         }
         assertEquals(id,result.getJSONArray("customers").getJSONObject(0).getString("id"))
     }
+
+    @Test fun largeFilteredDirectoryStopsAtFirstInvalidPageAndRestartsFromZero() {
+        val http=SharedBookingHttp()
+        val preview=EmployeeReadPreview({"kody-blends" to "fixture"},{true}) { _,_,_ -> error("Unexpected read") }
+        var shown:JSONObject?=body()
+        var published=0
+        fun run(mode:String):Int {
+            var calls=0
+            preview.refreshDirectory({shown=null},{shown=it; published++}) { slug,_,active ->
+                http.customerPages(slug,"SYNTHETIC",active) { path ->
+                    val offset=calls++*100
+                    assertTrue(path.contains("&search=SYNTHETIC"))
+                    if (offset==0) assertFalse(path.contains("&after="))
+                    else assertTrue(path.endsWith("&after="+(offset-1).toString().padStart(5,'0')))
+                    if (mode=="interrupted" && calls==49) throw java.io.IOException()
+                    directoryPage(offset,100,calls<50).also { page ->
+                        if (mode=="mismatch" && calls==2)
+                            page.getJSONArray("customers").getJSONObject(99).put("label","Unrelated customer")
+                    }
+                }
+            }
+            return calls
+        }
+        assertEquals(2,run("mismatch"))
+        assertNull(shown)
+        assertEquals(49,run("interrupted"))
+        assertNull(shown)
+        assertEquals(0,published)
+        assertEquals(50,run("complete"))
+        assertEquals(1,published)
+        val rows=shown!!.getJSONArray("customers")
+        assertEquals(5000,rows.length())
+        repeat(5000) { assertEquals(it.toString().padStart(5,'0'),rows.getJSONObject(it).getString("id")) }
+    }
 }
