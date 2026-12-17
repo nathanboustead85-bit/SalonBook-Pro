@@ -4923,7 +4923,8 @@ test('Smart Import rechecks expiry after reads and preserves committed receipts'
     const docs=new Map([[base,{syntheticOwner:uid,business:{slug,acceptingBookings:false},staff:[],services:[]}],
       [base+'/privatePreview/subscription',startTrial(null,slug,now)]]);
     const ref=path=>({path,id:path.split('/').pop(),collection:k=>ref(path+'/'+k),doc:k=>ref(path+'/'+k),
-      orderBy:()=>ref(path),limit:()=>ref(path),create:async()=>({writeTime:1}),delete:async()=>{}});
+      orderBy:()=>ref(path),limit:()=>ref(path),
+      startAfter:cursor=>({limit:size=>({path,after:cursor.id,size})}),create:async()=>({writeTime:1}),delete:async()=>{}});
     let delay=0,writes=0,slowPath='/appointments';
     const snap=r=>({id:r.id,ref:r,exists:docs.has(r.path),createTime:{isEqual:()=>true},data:()=>structuredClone(docs.get(r.path))});
     const save=(r,data)=>{writes++;docs.set(r.path,data);};
@@ -4933,6 +4934,12 @@ test('Smart Import rechecks expiry after reads and preserves committed receipts'
         if(r.path.endsWith('/practiceImports')){
           now+=delay;
           const entries=[...docs].filter(([key,row])=>key.startsWith(r.path+'/')&&row.approvedAt);
+          if(r.after){
+            assert.equal(r.size,51);
+            assert.equal(entries.length,1);
+            assert.equal(entries[0][0],r.path+'/'+r.after);
+            return {docs:[]};
+          }
           return {docs:entries.map(([key])=>snap(ref(key)))};
         }
         if(r.path.includes('/practiceImports/')||r.path.endsWith(slowPath))now+=delay;
@@ -5021,6 +5028,16 @@ test('Smart Import rechecks expiry after reads and preserves committed receipts'
     assert.equal((await history()).body.history[0].token,fresh);
     assert.deepEqual(await history(),{status:403});
     assert.equal(now,expiry);
+    // The last approved receipt can be a continuation cursor. Even an
+    // empty final page must not look like a successful read after expiry.
+    const next=()=>processImport(db,uid,{slug,action:'history',paged:true,cursor:fresh});
+    now=expiry-2;
+    assert.deepEqual((await next()).body,{slug,synthetic:true,history:[],nextCursor:null});
+    assert.equal(now,expiry-1);
+    assert.deepEqual(await next(),{status:403});
+    assert.equal(now,expiry);
+    assert.deepEqual([...docs],saved);
+    assert.equal(writes,committed);
     now=expiry-1;
     assert.deepEqual(await undo(),{status:403});
     assert.equal(now,expiry);
