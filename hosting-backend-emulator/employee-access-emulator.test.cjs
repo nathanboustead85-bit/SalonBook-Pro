@@ -2575,6 +2575,12 @@ test('customer booking and employee calendar enforce independent identities and 
     await request(exact(customer.uid),foreign.token,403);
     await request(exact(customer.uid)+'&pageSize=10',reader.token,400);
     await request(exact('a/b'),reader.token,400);
+    for(const invalid of ['   ','a\nb','a\u0085b']){
+      await request(exact(invalid),reader.token,400);
+      await request(paged+'&after='+encodeURIComponent(invalid),reader.token,400);
+    }
+    await request(paged+'&search='+encodeURIComponent('ab\ncd'),reader.token,400);
+    assert.deepEqual((await request(exact('client +&?=£💇'),reader.token,200)).customers,[]);
     await request(exact(customer.uid)+'&customerId=other',reader.token,400);
     const searchPath=directory+'&pageSize=3&search='+encodeURIComponent('  SYNTHETIC CUSTOMER 89 ');
     const searchStart=Date.now();

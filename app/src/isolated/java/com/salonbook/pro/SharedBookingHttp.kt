@@ -183,13 +183,17 @@ internal class SharedBookingHttp {
         return singleReply(raw)
     }
 
+    // URL encoding otherwise substitutes a question mark for an unpaired surrogate.
+    private fun directoryText(value: String) = value.none { it.isISOControl() } &&
+        Charsets.UTF_8.newEncoder().canEncode(value)
+
     internal fun customerPages(slug: String, search: String?, active: () -> Boolean,
                                read: (String) -> JSONObject): JSONObject {
         require(slug in setOf("kody-blends","demo-boustio"))
         fun normalize(value: String) =
             java.text.Normalizer.normalize(value,java.text.Normalizer.Form.NFKC).trim().lowercase()
         val term = search?.let {
-            require(it.trim().length>=2 && it.length<=80 && it.none { c -> c.isISOControl() })
+            require(it.trim().length>=2 && it.length<=80 && directoryText(it))
             normalize(it).also { normalized -> require(normalized.isNotBlank()) }
         }
         val filter = search?.let { "&search="+URLEncoder.encode(it,"UTF-8") }.orEmpty()
@@ -213,7 +217,7 @@ internal class SharedBookingHttp {
     internal fun lookupCustomer(slug: String, id: String, active: () -> Boolean,
                                 read: (String) -> JSONObject): JSONObject {
         require(slug in setOf("kody-blends","demo-boustio"))
-        require(id.isNotBlank() && id.length<=128 && '/' !in id && id.none { it.isISOControl() })
+        require(id.isNotBlank() && id.length<=128 && '/' !in id && directoryText(id))
         val path = "business-customers?slug=$slug&customerId="+URLEncoder.encode(id,"UTF-8")
         check(active())
         val data = parseCustomers(read(path),slug)
@@ -262,8 +266,8 @@ internal class SharedBookingHttp {
             val id=row.get("id")
             val label=row.get("label")
             check(id is String && id.isNotBlank() && id.length<=128 &&
-                '/' !in id && id.none { it.isISOControl() } && seen.add(id))
-            check(label is String && label.isNotBlank() && label.none { it.isISOControl() })
+                '/' !in id && directoryText(id) && seen.add(id))
+            check(label is String && label.isNotBlank() && directoryText(label))
         }
         return data
     }

@@ -660,4 +660,31 @@ class SharedBookingPreviewTest {
             assertEquals("00200",visible!!.getJSONArray("customers").getJSONObject(0).getString("id"))
         }
     }
+
+    @Test fun directoryIdentifiersMustRoundTripWithoutReplacement() {
+        val http=SharedBookingHttp()
+        val slug="kody-blends"
+        fun page(id:String)=directoryPage(0,1,false).also {
+            it.getJSONArray("customers").getJSONObject(0).put("id",id)
+        }
+        var requests=0
+        for (broken in listOf("bad\uD800","bad\uDC00")) {
+            assertTrue(runCatching { http.lookupCustomer(slug,broken,{true}) {
+                requests++
+                page(broken).also { it.remove("nextCursor") }
+            } }.isFailure)
+            assertTrue(runCatching { http.customerPages(slug,broken,{true}) {
+                requests++
+                directoryPage(0,0,false)
+            } }.isFailure)
+            assertTrue(runCatching { http.parseCustomers(page(broken),slug,true) }.isFailure)
+        }
+        assertEquals(0,requests)
+        val id="client +&?=£\uD83D\uDC87"
+        val result=http.lookupCustomer(slug,id,{true}) { path ->
+            assertEquals(id,java.net.URLDecoder.decode(path.substringAfter("customerId="),"UTF-8"))
+            page(id).also { it.remove("nextCursor") }
+        }
+        assertEquals(id,result.getJSONArray("customers").getJSONObject(0).getString("id"))
+    }
 }

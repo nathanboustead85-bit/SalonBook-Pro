@@ -161,14 +161,16 @@ exports.previewApi=onRequest({region:'us-central1'},async (req,res)=>{
   }
   if(req.path==='/api/business-customers'){
     const {slug,pageSize,after,customerId,search}=req.query;
+    const directoryText=value=>typeof value==='string'&&!/[\u0000-\u001f\u007f-\u009f\uD800-\uDFFF]/u.test(value);
+    const directoryId=value=>directoryText(value)&&value.trim().length>0&&value.length<=128&&!value.includes('/');
     const searching=search!==undefined;
-    if(searching&&(typeof search!=='string'||search.trim().length<2||search.length>80||pageSize===undefined||customerId!==undefined))return fail(400);
+    if(searching&&(!directoryText(search)||search.trim().length<2||search.length>80||pageSize===undefined||customerId!==undefined))return fail(400);
     const normalize=value=>value.normalize('NFKC').trim().toLowerCase();
     const exact=customerId!==undefined;
-    if(exact&&(typeof customerId!=='string'||!customerId.length||customerId.length>128||customerId.includes('/')||pageSize!==undefined||after!==undefined))return fail(400);
+    if(exact&&(!directoryId(customerId)||pageSize!==undefined||after!==undefined))return fail(400);
     const paged=pageSize!==undefined;
     if(Object.keys(req.query).some(k=>!['slug','pageSize','after','customerId','search'].includes(k))||typeof slug!=='string'||!Object.hasOwn(files,slug))return fail(400);
-    if((paged&&(typeof pageSize!=='string'||!/^\d{1,3}$/.test(pageSize)||Number(pageSize)<1||Number(pageSize)>100))||(after!==undefined&&(!paged||typeof after!=='string'||!after.length||after.length>128||after.includes('/'))))return fail(400);
+    if((paged&&(typeof pageSize!=='string'||!/^\d{1,3}$/.test(pageSize)||Number(pageSize)<1||Number(pageSize)>100))||(after!==undefined&&(!paged||!directoryId(after))))return fail(400);
     if(claims.previewBusiness!==slug)return fail(403);
     try{
       const db=getFirestore(),ref=db.collection('previewBusinesses').doc(slug);
