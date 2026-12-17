@@ -316,6 +316,7 @@ def premium_controls(browser, width, height):
     imports = []
     templates = []
     batches = []
+    history_faults, pending_history, undo_attempts = [], [], []
 
     def fixture(route):
         url = route.request.url
@@ -481,11 +482,22 @@ def premium_controls(browser, width, height):
                 cursor = body.get("cursor")
                 if cursor:
                     assert cursor == batches[49]["token"]
+                if history_faults:
+                    fault = history_faults.pop(0)
+                    if fault == "hold":
+                        pending_history.append(route)
+                        return
+                    return route.fulfill(status=fault,json={"error":"Unavailable"})
                 start = 50 if cursor else 0
                 rows = batches[start:start+50]
                 more = rows[-1]["token"] if len(batches)>start+50 else None
                 return route.fulfill(json=dict(slug=slug, synthetic=True, history=rows, nextCursor=more))
             if body["action"] == "undo":
+                undo_attempts.append(body["token"])
+                if len(batches)==51:
+                    assert body["token"] == batches[-1]["token"]
+                    batches[-1].update(canUndo=False,undone=True,undoneAt=1799003600000)
+                    return route.abort()
                 assert body["token"] == "test-catalogue"
                 batches[0].update(canUndo=False, undone=True, undoneAt=1799003600000)
                 return route.fulfill(json=dict(slug=slug, synthetic=True, undone=True))
@@ -1233,6 +1245,38 @@ def premium_controls(browser, width, height):
     expect(page.locator("#historyList input").first).not_to_be_checked()
     page.click("#smartHistory summary")
     expect(page.locator("#historyPages")).to_be_hidden()
+    history_faults.append("hold")
+    page.click("#smartHistory summary")
+    expect(page.locator("#historyStatus")).to_contain_text("Loading")
+    page.click("#smartHistory summary")
+    expect(page.locator("#historyStatus")).to_be_empty()
+    page.click("#smartHistory summary")
+    expect(page.locator("#historyPage")).to_have_text("Page 1")
+    pending_history.pop().fulfill(status=409,json={"error":"Unavailable"})
+    history_faults.append(503)
+    page.click("#historyOlder")
+    expect(page.locator("#historyRetry")).to_have_text("Retry this page")
+    expect(page.locator("#historyList")).to_be_empty()
+    expect(page.locator("#historyExport")).to_be_hidden()
+    layout(page,width)
+    page.locator("#smartHistory").screenshot(path=out / f"import-retry-{width}.png")
+    page.click("#historyRetry")
+    expect(page.locator("#historyPage")).to_have_text("Page 2")
+    page.check("#historyList input")
+    page.click("#historyList button")
+    expect(page.locator("#historyRetry")).to_have_text("Check batch status")
+    page.click("#historyRetry")
+    expect(page.locator("#historyList")).to_contain_text("Undone")
+    assert undo_attempts == ["test-catalogue",batches[-1]["token"]]
+    page.click("#historyNewer")
+    expect(page.locator("#historyPage")).to_have_text("Page 1")
+    history_faults.append(409)
+    page.click("#historyOlder")
+    expect(page.locator("#historyRetry")).to_have_text("Show latest batches")
+    page.click("#historyRetry")
+    expect(page.locator("#historyPage")).to_have_text("Page 1")
+    page.click("#smartHistory summary")
+    expect(page.locator("#historyRetry")).to_be_hidden()
     del batches[1:]
     page.click("#billOpen")
     expect(page.locator("#billHistory")).to_contain_text("£24.99 · failed")

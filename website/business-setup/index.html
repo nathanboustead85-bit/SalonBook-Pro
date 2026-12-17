@@ -347,7 +347,7 @@ main button:disabled{color:#465f5e;background:#e2eeec}
 <strong id="historyPage"></strong>
 <button type="button" id="historyOlder">Older batches</button>
 </div>
-<p id="historyStatus" role="status"></p><ol id="historyList"></ol></details>
+<p id="historyStatus" role="status"></p><button type="button" id="historyRetry" hidden>Retry this page</button><ol id="historyList"></ol></details>
 <details id="smartContacts"><summary>View imported contacts</summary><ol id="contactList"></ol></details>
 </section><section id="premium" hidden>
 <header><h3><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="3"/><path d="M2 10h20M6 15h5"/></svg>Boustio Premium</h3>
@@ -2836,6 +2836,8 @@ function clearHistoryAudit(){
   $('historyAudit').hidden=true;
   $('historyTotals').textContent='';
   $('historyExport').onclick=null;
+  $('historyRetry').hidden=true;
+  $('historyRetry').onclick=null;
   $('historyPages').hidden=true;
   $('historyOlder').onclick=$('historyNewer').onclick=null;
   $('historyPage').textContent='';
@@ -2851,6 +2853,20 @@ async function loadHistory(batch,notice='',pages=[]){
   clearHistoryAudit();
   if(!$('smartHistory').open||!slug||!completed||!local||!token)return;
   if(Date.now()>=expiry){clear();return;}
+  const session=token;
+  const current=()=>seq===historyGeneration&&$('smartHistory').open&&slug===billingSlug&&token===session;
+  function recoverHistory(message,latest=false){
+    if(!current())return;
+    list.replaceChildren();clearHistoryAudit();
+    if(Date.now()>=expiry){clear();return;}
+    status.textContent=message;
+    const retry=$('historyRetry');
+    retry.textContent=latest?'Show latest batches':batch?'Check batch status':'Retry this page';
+    // A lost undo reply can mean the server already committed the change.
+    // Recovery reads history only. Never resubmit the removal.
+    retry.onclick=()=>{if(current())loadHistory(null,'',latest?[]:pages);};
+    retry.hidden=false;
+  }
   status.textContent=batch?'Checking dependencies…':'Loading history…';
   try{
     const payload=batch?{slug,action:'undo',token:batch}:{slug,action:'history',paged:true};
@@ -2858,12 +2874,14 @@ async function loadHistory(batch,notice='',pages=[]){
     const r=await fetch('/api/smart-import',{method:'POST',cache:'no-store',redirect:'error',
       headers:{Authorization:'Bearer '+token,'X-Boustio-Synthetic':'emulator-test','Content-Type':'application/json'},
       body:JSON.stringify(payload),signal:AbortSignal.timeout(15000)});
-    if(seq!==historyGeneration)return;
+    if(!current())return;
     if(r.status===401){clear();return;}
-    if(r.status===409){status.textContent=!batch?'History changed. Reopen to refresh.':'Undo blocked. A record changed or has linked bookings or payments. No records removed.';return;}
+    if(r.status===409)return recoverHistory(batch?
+      'Undo blocked. A record changed or has linked bookings or payments. No records removed.':
+      'History changed. Start again from the latest batches.',!batch);
     if(!r.ok)throw Error();
     const data=await r.json();
-    if(seq!==historyGeneration||!$('smartHistory').open)return;
+    if(!current())return;
     if(Date.now()>=expiry){clear();return;}
     if(data.synthetic!==true||data.slug!==slug)throw Error();
     if(batch){
@@ -2906,7 +2924,7 @@ async function loadHistory(batch,notice='',pages=[]){
           if(!check.checked)return;
           li.dataset.review='';review.hidden=false;button.disabled=false;disarm=reset;
         };
-        button.onclick=()=>{if(check.checked&&disarm===reset){reset();loadHistory(row.token,'',pages);}};
+        button.onclick=()=>{if(current()&&check.checked&&disarm===reset){reset();loadHistory(row.token,'',pages);}};
         li.append(confirm,review,button);
       }else li.append(row.undone?' · Undone'+(row.undoneAt?' '+uk(row.undoneAt):''):' · Read only');
       list.append(li);
@@ -2933,9 +2951,8 @@ async function loadHistory(batch,notice='',pages=[]){
       $('historyPages').hidden=false;
     }
     list.scrollTop=0;
-  }catch{if(seq===historyGeneration){
-    list.replaceChildren();clearHistoryAudit();
-    status.textContent=batch?'Unconfirmed. Reopen history to check the batch.':'History unavailable. Reopen to retry.';
-  }}
+  }catch{
+    recoverHistory(batch?'Undo unconfirmed. Check the batch status before trying again.':'Could not load this page of import history.');
+  }
 }
 </script></html>
