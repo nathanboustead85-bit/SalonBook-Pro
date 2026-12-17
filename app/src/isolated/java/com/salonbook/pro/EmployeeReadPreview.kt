@@ -18,12 +18,21 @@ internal class EmployeeReadPreview(
             else -> { clear(); throw IllegalArgumentException("Unknown route") }
         }
         current.refresh(clear,render) { (slug,token) ->
-            val data = read(route,slug,token)
-            check(data.getString("slug")==slug)
-            check(data.get("previewOnly")==true && data.get("acceptingBookings")==false)
-            data.getJSONArray(if(route=="calendar") "appointments" else "customers")
-            data
+            validate(route,slug,read(route,slug,token))
         }
+    }
+
+    fun refreshDirectory(clear: () -> Unit, render: (JSONObject) -> Unit,
+                         load: (String,String,() -> Boolean) -> JSONObject) =
+        customers.refreshCurrent(clear,render) { (slug,token), active ->
+            validate("customers",slug,load(slug,token,active))
+        }
+
+    private fun validate(route: String, slug: String, data: JSONObject): JSONObject {
+        check(data.getString("slug")==slug)
+        check(data.get("previewOnly")==true && data.get("acceptingBookings")==false)
+        data.getJSONArray(if(route=="calendar") "appointments" else "customers")
+        return data
     }
 }
 
@@ -34,7 +43,11 @@ internal class SessionRead<T : Any>(
 ) {
     private var latest: Any? = null
 
-    fun refresh(clear: () -> Unit, render: (T) -> Unit, load: (Pair<String,String>) -> T?) {
+    fun refresh(clear: () -> Unit, render: (T) -> Unit, load: (Pair<String,String>) -> T?) =
+        refreshCurrent(clear,render) { identity,_ -> load(identity) }
+
+    fun refreshCurrent(clear: () -> Unit, render: (T) -> Unit,
+                       load: (Pair<String,String>,() -> Boolean) -> T?) {
         val request = Any()
         synchronized(this) {
             latest = request
@@ -45,7 +58,10 @@ internal class SessionRead<T : Any>(
             if (before.first.isBlank() || before.second.isBlank() || !online()) return
             // Connectivity checks can change the session or trigger another refresh.
             if (session() != before || synchronized(this) { latest !== request }) return
-            val value = load(before) ?: return
+            // Check between pages as well as before publishing the final result.
+            val value = load(before) {
+                online() && session() == before && synchronized(this) { latest === request }
+            } ?: return
             if (!online()) return
             synchronized(this) {
                 if (session() == before && latest === request) render(value)

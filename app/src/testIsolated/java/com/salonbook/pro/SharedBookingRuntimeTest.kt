@@ -18,32 +18,32 @@ class SharedBookingRuntimeTest {
         var session: Pair<String,String>? = "kody-blends" to employee
         var online = true
         val preview = EmployeeReadPreview({session},{online}) { route,slug,token ->
-            if(route=="calendar") http.calendar(slug,date,token) else http.customers(slug,token) {
-                online && session == (slug to token)
-            }
+            check(route=="calendar")
+            http.calendar(slug,date,token)
         }
         for(route in listOf("calendar","customers")){
             var displayed: JSONObject? = JSONObject().put("stale",true)
-            fun refresh() = preview.refresh(route,{displayed=null},{displayed=it})
+            fun refresh() {
+                if (route=="customers") preview.refreshDirectory({displayed=null},{displayed=it},http::customers)
+                else preview.refresh(route,{displayed=null},{displayed=it})
+            }
             val allowed = mode=="both" || mode==route
             refresh()
             assertEquals(allowed,displayed!=null)
             if (route=="customers") {
                 val id = displayed?.getJSONArray("customers")?.getJSONObject(0)?.getString("id") ?: "missing"
                 val term = displayed?.getJSONArray("customers")?.getJSONObject(0)?.getString("label")?.take(80) ?: "missing"
-                val search = EmployeeReadPreview({session},{online}) { _,slug,token ->
-                    http.searchCustomers(slug,token,term) { online && session == (slug to token) }
+                preview.refreshDirectory({displayed=null},{displayed=it}) { slug,token,active ->
+                    http.searchCustomers(slug,token,term,active)
                 }
-                search.refresh(route,{displayed=null},{displayed=it})
                 assertEquals(allowed,displayed!=null)
                 if (allowed) {
                     val rows = displayed!!.getJSONArray("customers")
                     assertTrue((0 until rows.length()).any { rows.getJSONObject(it).getString("id")==id })
                 }
-                val lookup = EmployeeReadPreview({session},{online}) { _,slug,token ->
-                    http.customer(slug,token,id) { online && session == (slug to token) }
+                preview.refreshDirectory({displayed=null},{displayed=it}) { slug,token,active ->
+                    http.customer(slug,token,id,active)
                 }
-                lookup.refresh(route,{displayed=null},{displayed=it})
                 assertEquals(allowed,displayed!=null)
                 if (allowed) assertEquals(1,displayed!!.getJSONArray("customers").length())
             }

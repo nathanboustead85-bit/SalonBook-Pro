@@ -604,4 +604,60 @@ class SharedBookingPreviewTest {
         preview.refresh("customers",{visible=null},{visible=it})
         assertEquals(0,visible!!.getJSONArray("customers").length())
     }
+
+    @Test fun supersededSearchStopsBeforeRequestingAnotherDirectoryPage() {
+        val http=SharedBookingHttp()
+        var visible:JSONObject?=null
+        var oldReads=0
+        var term="Synthetic"
+        val preview=EmployeeReadPreview({"kody-blends" to "fixture"},{true}) { _,_,_ -> error("Unexpected read") }
+        fun refresh(): Unit = preview.refreshDirectory({visible=null},{visible=it}) { slug,_,active ->
+            http.customerPages(slug,term,active) { path ->
+                if ("search=Synthetic" in path) {
+                    oldReads++
+                    if (oldReads==1) {
+                        term="Latest"
+                        refresh()
+                        directoryPage(0,100,true)
+                    } else directoryPage(100,1,false)
+                } else {
+                    val page=directoryPage(200,1,false)
+                    page.getJSONArray("customers").getJSONObject(0).put("label","Latest match")
+                    page
+                }
+            }
+        }
+        refresh()
+        val rows=visible!!.getJSONArray("customers")
+        assertEquals(1,rows.length())
+        assertEquals("Latest match",rows.getJSONObject(0).getString("label"))
+        assertEquals(1,oldReads)
+    }
+
+    @Test fun directorySessionChangeOrDisconnectionStopsBeforeNextPage() {
+        for (switch in listOf(true,false)) {
+            var session="kody-blends" to "first"
+            var online=true
+            var visible:JSONObject?=body()
+            var calls=0
+            val preview=EmployeeReadPreview({session},{online}) { _,_,_ -> error("Unexpected read") }
+            val http=SharedBookingHttp()
+            fun refresh() = preview.refreshDirectory({visible=null},{visible=it}) { slug,_,active ->
+                http.customerPages(slug,null,active) { path ->
+                    check("&after=" !in path)
+                    if (++calls==1) {
+                        if (switch) session="kody-blends" to "second" else online=false
+                        directoryPage(0,100,true)
+                    } else directoryPage(200,1,false)
+                }
+            }
+            refresh()
+            assertNull(visible)
+            assertEquals(1,calls)
+            online=true
+            refresh()
+            assertEquals(2,calls)
+            assertEquals("00200",visible!!.getJSONArray("customers").getJSONObject(0).getString("id"))
+        }
+    }
 }
