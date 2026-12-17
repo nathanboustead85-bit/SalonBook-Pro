@@ -2154,3 +2154,43 @@ test('Expanded charge adjustments cannot silently become a fully refundable Shop
     assert.equal(app.report(owner,'billing').paidMinor,0);
   }
 });
+
+test('Delayed Premium deliveries recover once for each of 1000 isolated subscribers',()=>{
+  // Separate in-memory tenants, common simulated platform signer. This tests
+  // delivery correctness in waves, not network throughput or provider capacity.
+  const billingSecret=randomBytes(32),connectSecret=randomBytes(32);
+  const signed=1800000000;
+  const tenants=Array.from({length:1000},(_,i)=>{
+    const businessId='practice_'+i,uid='owner_'+i,customer='cus_'+i;
+    const actor={businessId,uid,active:true};
+    const app=simulation({businessId,owner:uid,customer,account:'acct_'+i,
+      billingSecret,connectSecret,clock:()=>signed*1000});
+    app.billing(actor,'subscribe');
+    app.prepare(actor,{...snapshot,businessId,kind:'invoice',id:'renewal'});
+    return {app,actor,customer};
+  });
+  function deliver({app},customer,paid){
+    const created=signed-86400;
+    const object={id:'renewal',customer,created,amount_due:2499,amount_paid:paid?2499:0,
+      currency:'gbp',paid,attempt_count:paid?2:1,
+      status_transitions:{finalized_at:created+30,paid_at:paid?created+3600:null}};
+    const raw=Buffer.from(JSON.stringify({livemode:false,id:(paid?'paid_':'fail_')+customer,
+      created:created+(paid?3600:60),type:paid?'invoice.paid':'invoice.payment_failed',data:{object}}));
+    const mac=createHmac('sha256',billingSecret).update(signed+'.').update(raw).digest('hex');
+    return app.receive('billing',raw,'t='+signed+',v1='+mac);
+  }
+  for(const tenant of tenants)assert.equal(deliver(tenant,tenant.customer,false),'failed');
+  for(const [i,tenant] of tenants.entries()){
+    const other=tenants[(i+1)%tenants.length];
+    assert.throws(()=>deliver(tenant,other.customer,true),/Rejected simulation/);
+    assert.equal(tenant.app.report(tenant.actor,'billing').paidMinor,0);
+    assert.equal(deliver(tenant,tenant.customer,true),'paid');
+  }
+  for(const tenant of tenants){
+    assert.equal(deliver(tenant,tenant.customer,true),'duplicate');
+    const report=tenant.app.report(tenant.actor,'billing');
+    assert.equal(report.paidMinor,2499);
+    assert.equal(report.collections.recoveredInvoices,1);
+    assert.equal(tenant.app.report(tenant.actor,'connect').paidMinor,0);
+  }
+});
