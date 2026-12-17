@@ -208,23 +208,34 @@ const {getAuth}=require('firebase-admin/auth');
  const manualLedger=await db.collection('previewBusinesses').doc(completed.setup.slug).collection('manualReceipts').get();
  assert.equal(manualLedger.size,1);
  const manualRow=manualLedger.docs[0];
- assert.equal(manualRow.data().active,false);
- assert.equal(manualRow.data().reason,'wrong_amount');
- assert.equal(manualRow.data().version,2);
+ const currentReceipt=manualRow.data();
+ assert.equal(currentReceipt.active,true);
+ assert.equal(currentReceipt.version,3);
+ assert.equal(currentReceipt.source,manualRow.id);
+ assert.equal(currentReceipt.amount,1350);
+ assert.equal(currentReceipt.method,'bank');
+ assert.equal(Object.hasOwn(currentReceipt,'reason'),false);
  const ledgerAudit=await manualRow.ref.collection('audit').get();
- assert.equal(ledgerAudit.size,2);
+ assert.deepEqual(ledgerAudit.docs.map(edit=>edit.id).sort(),['1','2','3']);
  for(const edit of ledgerAudit.docs){
   const entry=edit.data();
+  const replacement=edit.id==='3',voided=edit.id==='2';
   assert.equal(entry.actor,ownerLogin.localId);
-  assert.equal(entry.amount,1250);
-  assert.equal(entry.method,'cash');
+  assert.equal(entry.amount,replacement?1350:1250);
+  assert.equal(entry.method,replacement?'bank':'cash');
   assert.equal(entry.kind,'appointment');
   assert.equal(entry.source,manualRow.id);
-  assert.equal(edit.id,String(entry.version));
-  assert.equal(entry.action,edit.id==='1'?'record':'void');
-  assert.equal(entry.active,edit.id==='1');
+  assert.equal(entry.version,Number(edit.id));
+  assert.equal(entry.action,voided?'void':'record');
+  assert.equal(entry.active,!voided);
+  if(voided)assert.equal(entry.reason,'wrong_amount');
+  else assert.equal(Object.hasOwn(entry,'reason'),false);
+  if(replacement){
+   const {actor,action,...receipt}=entry;
+   assert.deepEqual(receipt,currentReceipt);
+  }
  }
- console.log('Verified isolated manual receipt and void recovery against two audit records');
+ console.log('Verified manual receipt replacement against three audit records after stale retries');
  const imported=db.collection('previewBusinesses').doc(separate.setup.slug);
  const approved=await imported.collection('practiceImports').where('kind','==','diary').get();
  assert.equal(approved.size,3);
