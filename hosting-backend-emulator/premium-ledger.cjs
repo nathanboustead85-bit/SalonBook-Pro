@@ -169,6 +169,11 @@ function currentCycle(state){
   const cycle=Object.hasOwn(state,'cycle')?state.cycle:1;
   requireValid(Number.isSafeInteger(cycle)&&cycle>=1&&cycle<Number.MAX_SAFE_INTEGER&&
     Number.isSafeInteger(state.revision)&&state.revision>=1&&state.revision<Number.MAX_SAFE_INTEGER);
+  // Legacy first invoices use the trial deadline directly. Later cycles
+  // must agree with the original UTC anchor, including short months.
+  if(cycle>1||Object.hasOwn(state,'periodStart')){
+    requireValid(state.periodStart===boundary(state.trialEndsAt,cycle-1));
+  }
   return cycle;
 }
 

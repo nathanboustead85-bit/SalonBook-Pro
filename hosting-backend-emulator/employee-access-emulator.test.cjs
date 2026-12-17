@@ -920,7 +920,8 @@ test('customer booking and employee calendar enforce independent identities and 
         // An invoice may have multiple failed collection attempts before one successful payment.
         // No malformed revision may consume an event ID or reserve the next invoice.
         const cycleThree=(await ledger.get()).data();
-        for(const patch of [{cycle:null},{cycle:'3'},{revision:0},{revision:Number.MAX_SAFE_INTEGER}]){
+        for(const patch of [{periodStart:null},{periodStart:cycleThree.periodStart+1},
+          {cycle:4},{cycle:null},{cycle:'3'},{revision:0},{revision:Number.MAX_SAFE_INTEGER}]){
           await ledger.set({...cycleThree,...patch});
           await assert.rejects(advanceFixture(db,slug,boundary(trial.endsAt,3)));
           assert.deepEqual((await ledger.get()).data(),{...cycleThree,...patch});
@@ -934,6 +935,12 @@ test('customer booking and employee calendar enforce independent identities and 
           await ledger.set({...fourth,revision});
           await assert.rejects(receiveFixture(db,slug,...fail4));
           assert.equal((await ledger.collection('audit').doc('evt_cycle4_a').get()).exists,false);
+        }
+        for(const periodStart of [null,fourth.periodStart-1,String(fourth.periodStart)]){
+          await ledger.set({...fourth,periodStart});
+          await assert.rejects(receiveFixture(db,slug,...fail4));
+          assert.equal((await ledger.collection('audit').doc('evt_cycle4_a').get()).exists,false);
+          assert.deepEqual((await ledger.get()).data(),{...fourth,periodStart});
         }
         await ledger.set(fourth);
         await receiveFixture(db,slug,...fail4);
