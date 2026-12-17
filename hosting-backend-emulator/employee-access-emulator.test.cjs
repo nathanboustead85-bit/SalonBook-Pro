@@ -5057,6 +5057,13 @@ test('Smart Import rechecks expiry after reads and preserves committed receipts'
     assert.equal(now,expiry);
     assert.deepEqual([...docs],saved);
     assert.equal(writes,committed);
+    // A cursor can become future-dated while waiting for the page.
+    // Reject it instead of reporting a successful end of history.
+    now=docs.get(base+'/practiceImports/'+fresh).approvedAt;
+    delay=-1;
+    assert.deepEqual(await next(),{status:409});
+    assert.deepEqual([...docs],saved);
+    assert.equal(writes,committed);
     // A backward clock step during the reads would create an undo
     // receipt that history could never validate.
     const approvedAt=docs.get(base+'/practiceImports/'+fresh).approvedAt;
@@ -5071,6 +5078,26 @@ test('Smart Import rechecks expiry after reads and preserves committed receipts'
     now=expiry-2;
     assert.equal((await undo()).body.undone,true);
     assert.equal(docs.get(base+'/practiceImports/'+fresh).undoneAt,expiry-1);
+    // An undo reply was lost. The same input can be reviewed again before
+    // the old client reconnects. Its retry must not undo the replacement.
+    delay=-1;
+    assert.deepEqual(await next(),{status:409});
+    now=expiry-1;
+    delay=0;
+    assert.deepEqual(await recover(),{status:409});
+    const replacement=(await preview()).body.token;
+    assert.notEqual(replacement,fresh);
+    assert.equal((await recover()).body.token,replacement);
+    assert.equal((await approve(replacement)).body.approved,true);
+    const restored=structuredClone([...docs]),afterReplacement=writes;
+    assert.equal((await undo()).body.undone,true);
+    assert.deepEqual(await approve(fresh),{status:409});
+    assert.equal((await recover()).body.approved,true);
+    assert.deepEqual([...docs],restored);
+    assert.equal(writes,afterReplacement);
+    const receipts=(await history()).body.history;
+    assert.equal(receipts.find(r=>r.token===fresh).canUndo,false);
+    assert.equal(receipts.find(r=>r.token===replacement).canUndo,true);
   }
 });
 

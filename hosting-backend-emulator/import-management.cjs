@@ -314,6 +314,9 @@ async function manage(db,business,uid,body){
       const docs=(await tx.get(query.limit(paged?51:50))).docs;
       const readAt=Date.now();
       if(!entitlement(plan.data(),slug,readAt).commercialAccess)return denied;
+      // The cursor was checked before the page read. A clock correction
+      // can now put its last recorded change in the future.
+      if(continuation&&(prior.undoneAt??prior.approvedAt)>readAt)return conflict;
       const history=docs.map(doc=>historyEntry(doc.id,doc.data(),slug,uid,readAt));
       if(history.includes(null))return conflict;
       if(!paged)return ok({slug,history});
