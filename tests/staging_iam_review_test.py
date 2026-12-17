@@ -578,7 +578,14 @@ class Review(unittest.TestCase):
                                 "2026-12-15T07:40:33Z", "2026-12-15T08:00:00Z")
 
         self.assertTrue(review.signing_observed(collect(valid)))
-        for bad in (dict(valid, textPayload="PRIVATE"), dict(valid, jsonPayload={}),
+        response = {"@type": "type.googleapis.com/google.iam.credentials.v1.SignBlobResponse"}
+        matching = dict(valid, protoPayload={**payload, "response": response})
+        self.assertTrue(review.signing_observed(collect(matching)))
+        for bad in (dict(valid, protoPayload={**payload, "response": "PRIVATE"}),
+                    dict(valid, protoPayload={**payload, "response": {"@type": None}}),
+                    dict(valid, protoPayload={**payload, "response": {
+                        "@type": "type.googleapis.com/google.iam.credentials.v1.SignJwtResponse"}}),
+                    dict(valid, textPayload="PRIVATE"), dict(valid, jsonPayload={}),
                     dict(valid, jsonPayload=None),
                     dict(valid, protoPayload={**payload, "@type": None}),
                     dict(valid, protoPayload={**payload, "@type": "PRIVATE"}),

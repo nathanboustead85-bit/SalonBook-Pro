@@ -348,6 +348,12 @@ def audit(post, start, end):
             if ("@type" in request and request["@type"] !=
                     "type.googleapis.com/google.iam.credentials.v1.SignBlobRequest"):
                 return report
+            # A response may be omitted or redacted. If typed, it must
+            # describe the same operation. Never include its contents in reports.
+            response = payload.get("response", {})
+            if not isinstance(response, dict) or ("@type" in response and response["@type"] !=
+                    "type.googleapis.com/google.iam.credentials.v1.SignBlobResponse"):
+                return report
             fallback = identity(request.get("name"))
             if "resourceName" not in payload:
                 target = fallback
