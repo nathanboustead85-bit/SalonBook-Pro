@@ -100,8 +100,8 @@ internal class SharedBookingHttp {
             val buffer = ByteArray(4096)
             while (true) {
                 val n = stream.read(buffer)
-                if (n < 0) break
-                check(output.size() + n <= 1048576)
+                if (n == -1) break
+                check(n in 1..buffer.size && output.size() + n <= (expected ?: 1048576))
                 output.write(buffer,0,n)
             }
             check(expected == null || output.size() == expected)

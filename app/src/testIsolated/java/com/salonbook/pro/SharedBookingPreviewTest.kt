@@ -329,6 +329,26 @@ class SharedBookingPreviewTest {
         assertTrue(runCatching { read(ByteArray(1048577),null) }.isFailure)
     }
 
+    @Test fun invalidReceiptStreamsCloseWithoutWaitingForMoreBytes() {
+        val http = SharedBookingHttp()
+        for (first in listOf(0,3)) {
+            var reads = 0
+            var closed = false
+            val stream = object : java.io.InputStream() {
+                override fun read(): Int = error("Unexpected single-byte read")
+                override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
+                    check(++reads == 1)
+                    return first
+                }
+                override fun close() { closed = true }
+            }
+            assertTrue(runCatching { http.readReceipt(stream,"2") }.isFailure)
+            assertTrue(closed)
+            assertEquals(1,reads)
+            assertEquals("{}",http.readReceipt("{}".byteInputStream(),"2"))
+        }
+    }
+
     @Test fun malformedCalendarRefreshClearsStaleRowsUntilCleanRecovery() {
         val http=SharedBookingHttp()
         val date="2027-01-12"
