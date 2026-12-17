@@ -139,6 +139,11 @@ class OnboardedCalendarRuntimeTest {
         assertTrue(all.none { it.getBoolean("canUndo") })
         assertTrue(all.last().getBoolean("undone"))
         assertEquals(1,all.count { it.getBoolean("undone") })
+        // An exhausted continuation returns no rows. Recover the newest page once.
+        historyReader.refresh(all.last().getString("token"),{recoveredPage=null},{recoveredPage=it})
+        assertTrue(requireNotNull(recoveredPage).restarted)
+        assertEquals(cursor,recoveredPage!!.data.getString("nextCursor"))
+        assertEquals(50,recoveredPage!!.data.getJSONArray("history").length())
         // Use the website's practice import endpoint and read the result from Android.
         val source = JSONObject().put("name","Practice Client").put("email","practice@example.test")
             .put("date",date).put("start","11:00").put("service","Styling").put("staff","Test professional")

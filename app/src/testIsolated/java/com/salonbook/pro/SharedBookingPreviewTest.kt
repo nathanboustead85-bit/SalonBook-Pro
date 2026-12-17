@@ -27,6 +27,25 @@ class SharedBookingPreviewTest {
         reject(page(50).put("nextCursor","other"))
         reject(page(50),id)
         reject(page(0),id)
+        val calls=mutableListOf<String?>()
+        var shown:ImportHistoryPage?=null
+        var reply=page(0)
+        val reader=ImportHistoryReader({slug to "sample"},{true}) { _,_,cursor ->
+            calls.add(cursor)
+            read(if(cursor==null) page(1) else reply,cursor)
+        }
+        reader.refresh(id,{shown=null},{shown=it})
+        assertEquals(listOf(id,null),calls)
+        assertTrue(requireNotNull(shown).restarted)
+        assertEquals(1,shown!!.data.getJSONArray("history").length())
+        for(bad in listOf(page(0).put("nextCursor",id),page(0).put("slug","other"),
+            page(0).put("synthetic",false),page(0).also { it.remove("nextCursor") })){
+            calls.clear()
+            reply=bad
+            reader.refresh(id,{shown=null},{shown=it})
+            assertEquals(listOf(id),calls)
+            assertNull(shown)
+        }
         reject(page(2).put("slug","test-"+"b".repeat(32)))
         for((key,value) in listOf("customers" to "1","appointments" to 151,"services" to 1,
             "staff" to -1,"private" to "hidden","undone" to true,"canUndo" to 1,

@@ -174,7 +174,7 @@ internal class SharedBookingHttp {
         val data=singleReply(raw)
         check(data.length()==4 && data.get("slug")==slug && data.get("synthetic")==true)
         val rows=data.getJSONArray("history")
-        check(rows.length()<=50 && (cursor==null || rows.length()>0))
+        check(rows.length()<=50)
         val seen=mutableSetOf<String>()
         var previous=Long.MAX_VALUE
         fun time(value:Any):Long {
@@ -205,6 +205,8 @@ internal class SharedBookingHttp {
         }
         val next=data.get("nextCursor")
         check(next===JSONObject.NULL || (rows.length()==50 && next==rows.getJSONObject(49).get("token")))
+        // Only a fully validated, exhausted continuation can restart the current session.
+        if(cursor!=null && rows.length()==0) throw HistoryCursorConflict()
         return data
     }
 
