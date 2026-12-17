@@ -22,7 +22,11 @@ const {cancel,statusAt}=require('../commercial/subscription-lifecycle.cjs');
 // Private management state is independent of invoice settlement and cannot mark an invoice paid.
 async function manage(tx,{ledger,plan},trial,current,uid,action,version){
   const ref=ledger.collection('management').doc('settings');
-  const [settings,events]=await Promise.all([tx.get(ref),tx.get(ledger.collection('audit'))]);
+  const failed=current?.status==='failed';
+  const requestRef=failed?ledger.collection('recovery').doc(current.invoice):null;
+  const [settings,events,request]=await Promise.all([
+    tx.get(ref),tx.get(ledger.collection('audit')),failed?tx.get(requestRef):null
+  ]);
   // Sequence zero belongs only to the implicit state before the first
   // management action. Every persisted settings record has an audit entry.
   const control=settings.exists?settings.data():{sequence:0};
@@ -32,7 +36,22 @@ async function manage(tx,{ledger,plan},trial,current,uid,action,version){
   const state=statusAt(trial,now);
   const open=['trial','active'].includes(state);
   const invoiceStatus=current?.status??'unprepared';
-  const failed=invoiceStatus==='failed';
+  // A later failed attempt may follow a valid review request on the same invoice.
+  // Never acknowledge a missing request or silently overwrite an orphaned one.
+  if(failed){
+    requireValid(request.exists===(control.requestedFor===current.invoice));
+    if(request.exists||action==='recover'){
+      const saved=request.exists?request.data():{invoiceRevision:current.revision,requestedAt:now,actor:uid};
+      requireValid(saved?.actor===uid&&Number.isSafeInteger(saved.requestedAt)&&
+        saved.requestedAt>0&&saved.requestedAt<=now&&Number.isSafeInteger(saved.invoiceRevision)&&
+        saved.invoiceRevision>0&&saved.invoiceRevision<=current.revision&&
+        !Object.hasOwn(saved,'resolvedAt')&&!Object.hasOwn(saved,'resolvedRevision'));
+      const matches=events.docs.map(doc=>doc.data()).filter(row=>row.revision===saved.invoiceRevision);
+      requireValid(matches.length===1&&matches[0].slug===trial.businessId&&matches[0].invoice===current.invoice&&
+        matches[0].status==='failed'&&Number.isSafeInteger(matches[0].at)&&matches[0].at>0&&
+        matches[0].at<=saved.requestedAt);
+    }
+  }
   const stamp=()=>hash(JSON.stringify([trial.businessId,trial.endsAt,trial.cancelAtEnd,state,
     current?.revision??-1,control.sequence]));
   if(action!=='overview'){
@@ -47,7 +66,7 @@ async function manage(tx,{ledger,plan},trial,current,uid,action,version){
     }else if(action==='recover'&&failed&&!trial.cancelAtEnd&&control.requestedFor!==current.invoice){
       control.requestedFor=current.invoice;
       // Internal review request only. A signed event is still required for settlement.
-      tx.create(ledger.collection('recovery').doc(current.invoice),{
+      tx.create(requestRef,{
         requestedAt:now,actor:uid,invoiceRevision:current.revision
       });
     }else return null;

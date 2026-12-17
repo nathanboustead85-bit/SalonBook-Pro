@@ -831,6 +831,18 @@ test('customer booking and employee calendar enforce independent identities and 
         const freshApp=initializeApp({projectId:'demo-boustio-backend'},'billing-restart');
         try{
           const fresh=getFirestore(freshApp);
+          // Reconcile the lost management response before replaying any invoice events.
+          const reopened=(action,version)=>require('./premium-ledger.cjs').ownerState(fresh,owner.uid,slug,action,version);
+          assert.deepEqual(await reopened('overview'),requested);
+          assert.deepEqual(await reopened('recover',failed.version),{conflict:true});
+          const reviewRef=ledger.collection('recovery').doc(ids.invoice);
+          const reviewRecord=(await reviewRef.get()).data();
+          try{
+            await reviewRef.update({actor:other.uid});
+            await assert.rejects(reopened('overview'),/Invalid billing fixture/);
+            await assert.rejects(reopened('cancel',requested.version),/Invalid billing fixture/);
+          }finally{await reviewRef.set(reviewRecord);}
+          assert.deepEqual(await reopened('overview'),requested);
           const results=await Promise.all([receiveFixture(db,slug,...event),receiveFixture(fresh,slug,...event)]);
           assert.deepEqual(results.map(r=>r.duplicate).sort(),[false,true]);
           assert.equal((await receiveFixture(fresh,slug,...failure)).status,'paid');
@@ -5528,6 +5540,63 @@ test('Shop rechecks access after the order read before reserving or confirming a
   assert.equal(shop.products[0].stock,0);
 });
 
+test('Premium recovery after lost replies requires a matching failed invoice and saved request',async t=>{
+  const {ownerState}=require('./premium-ledger.cjs');
+  const {startTrial}=require('../commercial/subscription-lifecycle.cjs');
+  const uid='recovery-owner',slug='test-'+require('node:crypto').createHash('sha256').update(uid).digest('hex').slice(0,32);
+  const now=Date.now();
+  t.mock.method(Date,'now',()=>now);
+  const invoice='in_practice',trial={...startTrial(null,slug,now-1000)};
+  const current={owner:uid,slug,synthetic:true,status:'failed',invoice,revision:2,amountMinor:2499,trialEndsAt:trial.endsAt};
+  const profile={syntheticOwner:uid,business:{slug,acceptingBookings:false}};
+  const events=[{slug,invoice,status:'failed',revision:2,at:now-1}];
+  const entries=new Map();
+  const ref=id=>({id,doc:ref,collection:ref});
+  const snapshot=value=>({exists:value!==undefined,data:()=>structuredClone(value)});
+  let writes=0;
+  // A fresh transaction adapter shares only the committed synthetic records.
+  const run=(action,version)=>ownerState({collection:ref,runTransaction:fn=>fn({
+    getAll:()=>[profile,trial,current].map(snapshot),
+    get:r=>r.id==='audit'?{docs:events.map(snapshot)}:snapshot(entries.get(r.id)),
+    create:(r,v)=>{assert.ok(!entries.has(r.id));entries.set(r.id,structuredClone(v));writes++;},
+    set:(r,v)=>{entries.set(r.id,structuredClone(v));writes++;},
+    update:(r,v)=>{assert.equal(r.id,'subscription');Object.assign(trial,v);writes++;}
+  })},uid,slug,action,version);
+  for(const op of ['cancel','resume','recover']){
+    const before=await run('overview'),count=writes;
+    await run(op,before.version);
+    assert.deepEqual(await run(op,before.version),{conflict:true});
+    const restored=await run('overview');
+    assert.equal(restored.cancelAtEnd,op==='cancel');
+    assert.equal(restored.recoveryRequested,op==='recover');
+    assert.equal(restored.liveBillingEnabled,false);
+    assert.equal(writes,count+3);
+  }
+  assert.deepEqual(['1','2','3'].map(id=>entries.get(id).action),['cancel','resume','recover']);
+  const saved=entries.get(invoice),settings=entries.get('settings');
+  current.revision=3;
+  events.push({...events[0],revision:3,at:now});
+  const later=await run('overview');
+  assert.equal(later.recoveryRequested,true);
+  const reject=async()=>{
+    await assert.rejects(run('overview'),/Invalid billing fixture/);
+    await assert.rejects(run('cancel',later.version),/Invalid billing fixture/);
+    assert.equal(writes,9);
+  };
+  entries.delete(invoice);
+  await reject();
+  for(const patch of [{actor:'other'},{invoiceRevision:1},{invoiceRevision:4},{requestedAt:now-2},
+      {requestedAt:now+1},{resolvedAt:now},{resolvedRevision:3}]){
+    entries.set(invoice,{...saved,...patch});
+    await reject();
+  }
+  entries.set(invoice,saved);
+  entries.set('settings',{...settings,requestedFor:'different'});
+  await reject();
+  entries.set('settings',settings);
+  assert.deepEqual(await run('overview'),later);
+});
+
 test('Premium management uses the decision time after settings and invoice reads',async t=>{
   const {ownerState}=require('./premium-ledger.cjs');
   const {startTrial}=require('../commercial/subscription-lifecycle.cjs');
@@ -5545,11 +5614,11 @@ test('Premium management uses the decision time after settings and invoice reads
       getAll:()=>[{data:()=>({syntheticOwner:uid,business:{slug,acceptingBookings:false}})},
         {data:()=>trial},{data:()=>current}],
       get:async r=>{
-        if(r.id==='settings')return {exists:false};
+        if(r.id==='settings'||r.id===current.invoice)return {exists:false};
         assert.equal(r.id,'audit');
         await Promise.resolve();
         now=afterRead;
-        return {docs:[]};
+        return {docs:[{data:()=>({slug,invoice:current.invoice,status:'failed',revision:2,at:start})}]};
       },
       create:write,set:write,update:write
     })};
