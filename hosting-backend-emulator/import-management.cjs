@@ -267,6 +267,12 @@ async function restore(tx,business,uid,signature,clock,source){
   if(!row.summary||!activePreview(row.expiresAt,now))return conflict;
   return ok({...row.summary,token:session.id,recovered:true,expiresAt:row.expiresAt});
 }
+// A recovery request can wait on a competing approval. Check the same
+// subscription snapshot against the clock after the final read.
+async function restoreWithAccess(tx,business,uid,signature,source,plan){
+  const result=await restore(tx,business,uid,signature,Date.now,source);
+  return entitlement(plan,business.id,Date.now()).commercialAccess?result:denied;
+}
 async function manage(db,business,uid,body){
   const {slug,action,token,rows}=body;
   if(process.env.FIRESTORE_EMULATOR_HOST!=='127.0.0.1:8080'||process.env.GCLOUD_PROJECT!=='demo-boustio-backend'||
@@ -293,7 +299,7 @@ async function manage(db,business,uid,body){
     }
     if(action==='undo')return undo(tx,business,p,session,prior,uid);
     const signature=digest([slug,uid,rows]);
-    if(action==='catalogRecover')return restore(tx,business,uid,signature,Date.now,{rows,catalogue:true});
+    if(action==='catalogRecover')return restoreWithAccess(tx,business,uid,signature,{rows,catalogue:true},plan.data());
     if(approve){
       if(!prior||prior.uid!==uid||prior.digest!==signature||prior.undoneAt||!matchesSource(prior.summary,{rows,catalogue:true}))return conflict;
       const receipt=replayApproval(prior,slug,false,now,session.id);
@@ -323,4 +329,4 @@ async function manage(db,business,uid,body){
   });
   return mutate?withLease(db,slug,run):run();
 }
-module.exports={previewRecord,diaryFingerprint,mappedContact,contactFields,matchesSource,manage,historyEntry,snapshot,restore,activePreview,replayApproval,matchesPreview};
+module.exports={previewRecord,diaryFingerprint,mappedContact,contactFields,matchesSource,manage,historyEntry,snapshot,restore,restoreWithAccess,activePreview,replayApproval,matchesPreview};

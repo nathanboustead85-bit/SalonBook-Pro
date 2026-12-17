@@ -4883,6 +4883,16 @@ test('Smart Import rechecks expiry after reads and preserves committed receipts'
     now+=600001;
     assert.equal((await approve(fresh)).body.approved,true);
     assert.equal((await recover()).body.approved,true);
+    // The saved receipt remains valid, but a slow read must not outlive
+    // commercial access. Cross the boundary on the final session read.
+    const expiry=docs.get(base+'/privatePreview/subscription').endsAt;
+    now=expiry-2;
+    assert.equal((await recover()).body.approved,true);
+    assert.equal(now,expiry-1);
+    const saved=structuredClone([...docs]);
+    assert.deepEqual(await recover(),{status:403});
+    assert.equal(now,expiry);
+    assert.deepEqual([...docs],saved);
     assert.equal(writes,committed);
   }
 });

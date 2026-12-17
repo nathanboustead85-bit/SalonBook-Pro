@@ -230,7 +230,7 @@ async function processImport(db,uid,body){
     const c=profile.data(),prior=review.data(),now=Date.now();
     if(c?.syntheticOwner!==uid||c.business?.slug!==slug||c.business.acceptingBookings!==false||
        plan.data()?.businessId!==slug||!entitlement(plan.data(),slug,now).commercialAccess)return denied;
-    if(recover)return require('./import-management.cjs').restore(tx,business,uid,digest,Date.now,{rows:normalized,skipExact});
+    if(recover)return require('./import-management.cjs').restoreWithAccess(tx,business,uid,digest,{rows:normalized,skipExact},plan.data());
     if(commit){
       if(!prior||prior.digest!==digest||prior.uid!==uid)return conflict;
       if(prior.undoneAt||!require('./import-management.cjs').matchesSource(prior.summary,{rows:normalized,skipExact,manifest:prior.manifest,session:token}))return conflict;
