@@ -245,6 +245,32 @@ class OnboardedCalendarRuntimeTest {
         assertTrue(submitBatch(revertContacts).getBoolean("undone"))
         post("smart-import",contactsBatch("recover"),409,alternate)
         assertEquals(0,contactCount())
+        // Re-import the same diary. A delayed retry from the first session
+        // cannot remove its replacement or make the old approval usable.
+        run {
+            loseReply(batch("preview"))
+            val replacement=submitBatch(batch("recover")).getString("token")
+            assertNotEquals(approval,replacement)
+            loseReply(batch("approve").put("token",replacement))
+            val replacementId=importedRows().getJSONObject(0).getString("id")
+            assertTrue(submitBatch(undo).getBoolean("undone"))
+            post("smart-import",commit,409,alternate)
+            assertTrue(submitBatch(batch("recover")).getBoolean("approved"))
+            val currentRows=importedRows()
+            assertEquals(1,currentRows.length())
+            assertEquals(replacementId,currentRows.getJSONObject(0).getString("id"))
+            assertEquals(1,contactCount())
+            val page=historyClient.importHistoryPage(separate,alternate)
+            val receipts=page.getJSONArray("history")
+            assertEquals(3,receipts.length())
+            val byToken=(0 until receipts.length()).map { receipts.getJSONObject(it) }.associateBy { it.getString("token") }
+            assertEquals(undone.getLong("undoneAt"),byToken.getValue(approval).getLong("undoneAt"))
+            assertFalse(byToken.getValue(approval).getBoolean("canUndo"))
+            assertTrue(byToken.getValue(replacement).getBoolean("canUndo"))
+            loseReply(JSONObject(undo.toString()).put("token",replacement))
+            assertEquals(0,importedRows().length())
+            assertEquals(0,contactCount())
+        }
         token=owner
         second.refresh({snapshot=null},{snapshot=it})
         assertNull(snapshot)
