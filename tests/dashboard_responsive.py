@@ -1742,7 +1742,7 @@ def subscriber_page(browser, width, height):
         channel for y in range(128) for x in range(128)
         for channel in ((0,104,95) if any((x-a)**2+(y-b)**2<18**2 for a,b in [(64,36),(37,72),(91,72)]) else (255,255,255))
     )).decode()
-    order_faults = []
+    order_faults, private_faults, held_requests = [], {}, []
     header_style="lagoon"
     with_photo = False
     attempts = []
@@ -1756,6 +1756,12 @@ def subscriber_page(browser, width, height):
                 json=identity)
         if url == base + "/api/business-shop":
             payload = route.request.post_data_json
+            if payload["action"] in private_faults:
+                fault = private_faults.pop(payload["action"])
+                if fault == "hold":
+                    held_requests.append(route)
+                    return
+                return route.fulfill(status=fault,json={"error":"Unavailable"})
             if payload["action"] in ("myRewards", "joinRewards", "leaveRewards"):
                 action = payload["action"]
                 assert route.request.headers["authorization"] == "Bearer practice"
@@ -2128,6 +2134,31 @@ def subscriber_page(browser, width, height):
     page.click("#lookup button")
     expect(page.locator("#receipts")).to_contain_text("fulfilled")
     expect(page.locator("#myRewards")).to_contain_text("Join practice rewards")
+    def sign_in_again():
+        page.fill("#lookup input[type=email]", "buyer@example.test")
+        page.fill("#lookup input[type=password]", "practice")
+        page.click("#lookup button")
+        expect(page.locator("#receipts")).to_contain_text("fulfilled")
+        expect(page.locator("#myRewards")).to_contain_text("Join practice rewards")
+
+    private_faults["joinRewards"] = "hold"
+    page.get_by_text("Join practice rewards",exact=True).click()
+    expect(page.locator("#myRewards")).to_contain_text("Checking practice rewards")
+    sign_in_again()
+    with page.expect_response(lambda response: response.status == 403):
+        held_requests.pop().fulfill(status=403,json={"error":"Unavailable"})
+    expect(page.locator("#receipts section")).to_have_count(3)
+    expect(page.locator("#myRewards")).to_contain_text("Join practice rewards")
+    for action,button,code in [("joinRewards","Join practice rewards",403),("requestReturn","Request refund",401)]:
+        private_faults[action] = code
+        page.get_by_text(button,exact=True).click()
+        expect(page.locator("#receipts")).to_contain_text("Order access ended")
+        expect(page.locator("#receipts section")).to_have_count(0)
+        expect(page.locator("#myRewards")).to_be_empty()
+        assert not private_faults
+        layout(page,width)
+        page.locator("#tracking").screenshot(path=out / f"shop-access-ended-{width}.png")
+        sign_in_again()
     # Simulate a sleeping tab whose cleanup timer hasn't run yet.
     page.evaluate("() => {const now=Date.now; Date.now=()=>now()+60001}")
     page.get_by_text("Join practice rewards", exact=True).click()

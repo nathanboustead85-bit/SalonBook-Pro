@@ -577,6 +577,17 @@ function historyActive(current){
   clearHistory()
   return false
 }
+// A rejection from an earlier sign-in must never reset the current view.
+function acceptHistoryResponse(current,response,historyPage=false){
+  if(!historyActive(current))return false
+  if(response.status===401||response.status===403||(historyPage&&response.status===404)){
+    clearHistory()
+    receipts.textContent=response.status===404?'Order history changed. Sign in again to refresh.':'Order access ended. Sign in again to check your orders.'
+    return false
+  }
+  if(!response.ok)throw Error()
+  return true
+}
 const rewards=byId('myRewards')
 function clearRewards(){
   rewards.hidden=true
@@ -590,7 +601,7 @@ async function showRewards(current,idToken,request={action:'myRewards'}){
   try{
     const response=await post('/api/business-shop',{slug,...request},
       {Authorization:'Bearer '+idToken,'X-Boustio-Synthetic':'emulator-test'})
-    if(!response.ok)throw Error()
+    if(!acceptHistoryResponse(current,response))return
     const data=await response.json()
     if(!valid())return
     if(data.slug!==slug||data.synthetic!==true||data.acceptingOrders!==false||
@@ -735,7 +746,7 @@ function receiptCard(order,name,idToken,current){
           try{
             const response=await post('/api/business-shop',{action:'requestReturn',slug,id:order.id,kind,quantities:inputs.map(i=>i.valueAsNumber),reason:reason.value},
               {Authorization:'Bearer '+idToken,'X-Boustio-Synthetic':'emulator-test'})
-            if(!response.ok)throw Error()
+            if(!acceptHistoryResponse(current,response))return
             const data=await response.json()
             if(historyActive(current))show(data.returnCase)
           }catch{panel.textContent='Check your order history again to confirm the request.'}
@@ -789,13 +800,7 @@ lookup.onsubmit=async event=>{
       if(!active())return
       const response=await post('/api/business-shop',{action:'history',slug,cursor},
         {Authorization:'Bearer '+idToken,'X-Boustio-Synthetic':'emulator-test'})
-      if(!active())return
-      if([401,403,404].includes(response.status)){
-        clearHistory()
-        receipts.textContent=response.status===404?'Order history changed. Sign in again to refresh.':'Order access ended. Sign in again to check your orders.'
-        return
-      }
-      if(!response.ok)throw Error()
+      if(!acceptHistoryResponse(current,response,true))return
       const data=await response.json()
       if(!active())return
       if(data.slug!==slug||data.synthetic!==true||data.acceptingOrders!==false||
