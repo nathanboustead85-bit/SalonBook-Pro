@@ -157,6 +157,56 @@ internal class SharedBookingHttp {
         check(status == 200)
         return singleReply(raw)
     }
+    private val historyId=Regex("[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}")
+
+    fun importHistoryPage(slug:String, token:String, cursor:String?=null):JSONObject {
+        require(slug.matches(Regex("test-[a-f0-9]{32}")))
+        require(cursor==null || historyId.matches(cursor))
+        val body=JSONObject().put("action","history").put("slug",slug).put("paged",true)
+        if(cursor!=null) body.put("cursor",cursor)
+        val (status,raw)=request("smart-import",token,body.toString())
+        check(status==200)
+        return parseImportHistory(raw,slug,cursor)
+    }
+
+    internal fun parseImportHistory(raw:String,slug:String,cursor:String?=null):JSONObject {
+        val data=singleReply(raw)
+        check(data.length()==4 && data.get("slug")==slug && data.get("synthetic")==true)
+        val rows=data.getJSONArray("history")
+        check(rows.length()<=50 && (cursor==null || rows.length()>0))
+        val seen=mutableSetOf<String>()
+        var previous=Long.MAX_VALUE
+        fun time(value:Any):Long {
+            check(value is Int || value is Long)
+            return (value as Number).toLong().also { check(it in 1L..8640000000000000L) }
+        }
+        for(i in 0 until rows.length()){
+            val row=rows.getJSONObject(i)
+            val id=row.get("token")
+            check(row.length()==9 && id is String && id.matches(historyId) && id!=cursor && seen.add(id))
+            val at=time(row.get("approvedAt"))
+            check(at<=previous)
+            previous=at
+            val undone=row.get("undone")
+            val canUndo=row.get("canUndo")
+            check(undone is Boolean && canUndo is Boolean)
+            if(undone) check(!canUndo && time(row.get("undoneAt"))>=at)
+            else check(row.get("undoneAt")===JSONObject.NULL)
+            fun count(key:String,max:Int):Int {
+                val value=row.get(key)
+                check(value is Int && value in 0..max)
+                return value
+            }
+            val diary=count("customers",400)+count("appointments",150)
+            val staff=count("staff",100)
+            val services=count("services",100)
+            check(if(staff+services>0) staff>0 && diary==0 else diary>0)
+        }
+        val next=data.get("nextCursor")
+        check(next===JSONObject.NULL || (rows.length()==50 && next==rows.getJSONObject(49).get("token")))
+        return data
+    }
+
     fun calendar(slug: String, date: String, token: String): JSONObject {
         require(slug in setOf("kody-blends","demo-boustio"))
         require(java.time.LocalDate.parse(date).toString() == date)

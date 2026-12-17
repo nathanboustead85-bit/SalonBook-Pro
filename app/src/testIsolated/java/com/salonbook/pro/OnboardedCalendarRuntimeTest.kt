@@ -113,7 +113,8 @@ class OnboardedCalendarRuntimeTest {
         assertEquals(0,snapshot!!.getJSONArray("appointments").length())
         // Read the same cursor contract as the website through Android's bounded transport.
         fun historyPage() = JSONObject().put("slug",slug).put("action","history").put("paged",true)
-        val firstPage=post("smart-import",historyPage(),200,requireNotNull(owner))
+        val historyClient=SharedBookingHttp()
+        val firstPage=historyClient.importHistoryPage(slug,requireNotNull(owner))
         val firstRows=firstPage.getJSONArray("history")
         assertEquals(50,firstRows.length())
         val cursor=firstPage.getString("nextCursor")
@@ -122,7 +123,7 @@ class OnboardedCalendarRuntimeTest {
         post("smart-import",older,403,alternate)
         post("smart-import",historyPage().put("slug",separate).put("cursor",cursor),409,alternate)
         post("smart-import",older,200,owner,discard=true)
-        val lastPage=post("smart-import",older,200,owner)
+        val lastPage=historyClient.importHistoryPage(slug,owner,cursor)
         assertTrue(lastPage.has("nextCursor") && lastPage.isNull("nextCursor"))
         assertEquals(1,lastPage.getJSONArray("history").length())
         val all=(0 until 50).map { firstRows.getJSONObject(it) }+lastPage.getJSONArray("history").getJSONObject(0)
@@ -180,7 +181,7 @@ class OnboardedCalendarRuntimeTest {
         fun importHistory(): JSONObject {
             val history = submitBatch(JSONObject().put("slug",separate).put("action","history")).getJSONArray("history")
             assertEquals(1,history.length())
-            val paged=submitBatch(JSONObject().put("slug",separate).put("action","history").put("paged",true))
+            val paged=historyClient.importHistoryPage(separate,alternate)
             assertTrue(paged.has("nextCursor") && paged.isNull("nextCursor"))
             assertEquals(1,paged.getJSONArray("history").length())
             val current=paged.getJSONArray("history").getJSONObject(0)

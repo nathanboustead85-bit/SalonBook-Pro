@@ -4,6 +4,39 @@ import org.junit.Test
 import org.junit.Assert.*
 
 class SharedBookingPreviewTest {
+    @Test fun importHistoryChecksEveryRowBeforeOfferingUndo() {
+        val http=SharedBookingHttp()
+        val slug="test-"+"a".repeat(32)
+        fun row(i:Int)=JSONObject().put("token","00000000-0000-4000-8000-"+i.toString().padStart(12,'0'))
+            .put("approvedAt",1700000000000L).put("undone",false).put("undoneAt",JSONObject.NULL)
+            .put("canUndo",true).put("staff",0).put("services",0).put("customers",1).put("appointments",1)
+        fun page(n:Int):JSONObject {
+            val rows=org.json.JSONArray()
+            repeat(n){rows.put(row(it))}
+            return JSONObject().put("slug",slug).put("synthetic",true).put("history",rows).put("nextCursor",JSONObject.NULL)
+        }
+        fun read(data:JSONObject,cursor:String?=null)=http.parseImportHistory(data.toString(),slug,cursor)
+        val id=row(49).getString("token")
+        read(page(0))
+        read(page(50).put("nextCursor",id))
+        fun reject(data:JSONObject,cursor:String?=null){
+            assertTrue(runCatching { read(data,cursor) }.isFailure)
+        }
+        reject(page(51))
+        reject(page(1).put("nextCursor",id))
+        reject(page(50).put("nextCursor","other"))
+        reject(page(50),id)
+        reject(page(0),id)
+        reject(page(2).put("slug","test-"+"b".repeat(32)))
+        for((key,value) in listOf("customers" to "1","appointments" to 151,"services" to 1,
+            "staff" to -1,"private" to "hidden","undone" to true,"canUndo" to 1,
+            "token" to id,"approvedAt" to 1800000000000L,"undoneAt" to 1)){
+            val data=page(50)
+            data.getJSONArray("history").getJSONObject(48).put(key,value)
+            reject(data)
+        }
+    }
+
     private fun body() = JSONObject().put("slug","kody-blends")
     @Test fun nonJsonReceiptsNeverConfirmOrReplayASubmission() {
         for (route in listOf("business-booking","business-manage")) {
