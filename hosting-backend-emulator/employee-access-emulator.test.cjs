@@ -125,12 +125,23 @@ test('customer booking and employee calendar enforce independent identities and 
             assert.equal(row.date,i<250?'2032-02-29':'2032-03-01');
             assert.deepEqual(Object.keys(row).sort(),['date','end','id','revision','service','staff','start','status']);
           });
+          const {book}=require('./transactions.cjs');
+          const input={slug,service:'initial-service',staff:'initial-staff',date,start:'11:00',key:'owner-bound'};
+          assert.equal((await book(input,owner.uid)).status,409);
+          assert.equal((await visits.doc('synthetic-owner-bound').get()).exists,false);
+          assert.deepEqual(await request(path,owner.token,200),full);
           await extra.create({...entry,date:'2032-03-02'});
           try{
             await request(path,owner.token,404);
             assert.deepEqual(await request(path,other.token,200),separate);
           }finally{await extra.delete();}
           assert.deepEqual(await request(path,owner.token,200),full);
+          await fixtures.pop().delete();
+          const finalVisit=await book(input,owner.uid);
+          assert.equal(finalVisit.status,201);
+          fixtures.push(visits.doc(finalVisit.id));
+          assert.equal((await book(input,owner.uid)).status,200);
+          assert.equal((await request(path,owner.token,200)).appointments.length,500);
         }finally{
           const cleanup=db.batch();
           for(const row of fixtures)cleanup.delete(row);
@@ -2493,6 +2504,11 @@ test('customer booking and employee calendar enforce independent identities and 
           assert.deepEqual((await request(history,customer.token,200)).appointments,customerRows);
         }finally{await extra.delete();}
         await full();
+        // A different date has space but the customer's history is full.
+        const historyVisit={...input,date:new Date(+day+14*86400000).toISOString().slice(0,10),key:'history-bound'};
+        assert.equal((await book(historyVisit,employee.uid)).status,409);
+        assert.equal((await visits.doc('synthetic-history-bound').get()).exists,false);
+        await full();
         await rows.pop().delete();
         const last=await book(newVisit,customer.uid);
         assert.equal(last.status,201);
@@ -2500,6 +2516,13 @@ test('customer booking and employee calendar enforce independent identities and 
         assert.equal((await book(newVisit,customer.uid)).status,200);
         assert.equal((await manage({...move,id:last.id,start:'14:00'},customer.uid)).status,200);
         await full();
+        await rows[0].delete();
+        const hundredth=await book(historyVisit,employee.uid);
+        assert.equal(hundredth.status,201);
+        rows[0]=visits.doc(hundredth.id);
+        assert.equal((await book(historyVisit,employee.uid)).status,200);
+        await checkIds(history,rows.slice(0,100));
+        console.log('Customer history and owner calendar enforce capacity before booking and allow retries');
         console.log('Full day rejects new rows and preserves replay and same-day moves');
       }finally{
         const cleanup=db.batch();

@@ -64,6 +64,15 @@ async function book(input,uid,actor=null){
  if(fixed(slug)&&records.docs.length>=500)return {status:409};
  const blocks=[...(m.weeklyBreaks||[]).filter(x=>x.day===day),...(m.timeOff||[]).filter(x=>x.date===date),...records.docs.map(x=>x.data()).filter(x=>x.staffId===staff&&x.status!=='cancelled')];
  if(blocks.some(x=>!(minutes(x.start)<minutes(x.end))||a<minutes(x.end)&&end>minutes(x.start)))return {status:409};
+ // Protect the existing unpaged preview views. Project document IDs only,
+ // and check after replay handling so a retry never consumes another slot.
+ const visits=ref.collection('appointments');
+ const historyRows=await tx.get(visits.where('owner','==',uid).limit(100).select());
+ if(historyRows.size>=100)return {status:409};
+ if(!fixed(slug)){
+   const calendarRows=await tx.get(visits.limit(500).select());
+   if(calendarRows.size>=500)return {status:409};
+ }
  let agreed;
  if(checkout!==undefined){
    const {depositPolicy,selectDeposit,needsVisitHistory}=require('./shop-reconciliation.cjs');
