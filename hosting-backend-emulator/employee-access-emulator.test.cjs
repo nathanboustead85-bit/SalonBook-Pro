@@ -302,6 +302,34 @@ test('customer booking and employee calendar enforce independent identities and 
           await seed.commit();
           try{
             assert.deepEqual(await send(checkLater),{slug,synthetic:true,issues:[]});
+            // A website booking on another date consumes the last owner row
+            // after preview. The import must recheck capacity before writing.
+            const pending=await send(batch);
+            assert.equal(pending.appointments,1);
+            const session=ref.collection('practiceImports').doc(pending.token);
+            const before=await session.get();
+            const guard=ref.collection('bookingLocks').doc('initial-staff_'+visit.date);
+            const guardBefore=(await guard.get()).data();
+            const bookingDate=new Date(+day+21*86400000).toISOString().slice(0,10);
+            const payload={slug,service:'initial-service',staff:'initial-staff',date:bookingDate,
+              start:'11:00',key:'import-last-row'};
+            const buyer=await createIdentity('import-last-row');
+            const receipt=await request('synthetic-booking',buyer.token,201,payload);
+            const winner=calendar.doc(receipt.id);
+            try{
+              const saved=await winner.get();
+              const approve={...batch,action:'approve',token:pending.token};
+              await send(approve,409);
+              assert.equal((await send({...batch,action:'recover'})).token,pending.token);
+              await send(approve,409);
+              assert.equal((await calendar.get()).size,500);
+              assert.equal((await contacts.get()).size,0);
+              assert.deepEqual((await guard.get()).data(),guardBefore);
+              assert.ok(before.updateTime.isEqual((await session.get()).updateTime));
+              assert.ok(saved.updateTime.isEqual((await winner.get()).updateTime));
+              assert.equal((await request('synthetic-booking',buyer.token,200,payload)).id,receipt.id);
+              console.log('Last calendar row preserved across Smart Import approval, recovery and retry');
+            }finally{await winner.delete();}
             await fixtures.at(-1).create({synthetic:true,status:'cancelled'});
             await send(checkLater,409);
             await send(batch,409);
