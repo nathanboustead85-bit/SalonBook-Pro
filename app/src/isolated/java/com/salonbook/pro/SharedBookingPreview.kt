@@ -8,11 +8,19 @@ internal class SharedBookingPreview(
     private val online: () -> Boolean,
     private val transport: (String, String, String) -> Pair<Int, String>
 ) {
-    private fun currentSession() = try { session() } catch (_: Exception) { null }
-    private fun connected() = try { online() } catch (_: Exception) { false }
+    private fun currentSession() = try { session() } catch (e: Exception) {
+        if (e is InterruptedException) Thread.currentThread().interrupt()
+        null
+    }
+    private fun connected() = try { online() } catch (e: Exception) {
+        if (e is InterruptedException) Thread.currentThread().interrupt()
+        false
+    }
 
     fun submit(route: String, body: JSONObject): JSONObject {
         require(route in setOf("business-booking", "business-manage"))
+        val worker = Thread.currentThread()
+        check(!worker.isInterrupted) { "Cancelled before submission" }
         val before = currentSession()?.takeIf { it.first.isNotBlank() && it.second.isNotBlank() }
             ?: error("Test session required")
         val payload = body.toString()
@@ -36,14 +44,17 @@ internal class SharedBookingPreview(
         check(currentSession() == before && body.toString() == payload) {
             "Session or request changed. No change submitted."
         }
+        check(!worker.isInterrupted) { "Cancelled before submission" }
         val (status, raw) = try {
             transport(route, before.second, payload)
         } catch (failure: Exception) {
             // A malformed length or broken stream can follow a successful server commit.
-            if (failure !is java.io.IOException && failure !is IllegalStateException &&
+            if (failure is InterruptedException) worker.interrupt()
+            else if (failure !is java.io.IOException && failure !is IllegalStateException &&
                 failure !is IllegalArgumentException) throw failure
             error("Change unconfirmed. Refresh the calendar before retrying.")
         }
+        check(!worker.isInterrupted) { "Change unconfirmed. Refresh the calendar before retrying." }
         check(connected() && currentSession() == before) { "Session or connection changed; reconcile before retrying" }
         check(status == 200 || status == 201) { "Change not confirmed; refresh calendar" }
         val receipt = try {
@@ -87,6 +98,7 @@ internal class SharedBookingPreview(
         check(body.toString() == payload) {
             "Request changed during submission. Refresh the calendar before retrying."
         }
+        check(!worker.isInterrupted) { "Change unconfirmed. Refresh the calendar before retrying." }
         return receipt
     }
 }

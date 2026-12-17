@@ -130,6 +130,36 @@ class SharedBookingPreviewTest {
         }
         assertEquals("synthetic-test",client.submit("business-booking",body()).getString("id"))
     }
+    @Test fun cancelledSubmissionNeverSendsOrConfirmsAfterInterruption() {
+        val worker=Thread.currentThread()
+        for (phase in listOf("before","session","online","transport","reply")) {
+            var sends=0
+            val client=SharedBookingPreview({
+                if (phase=="session") throw InterruptedException()
+                "kody-blends" to "test"
+            },{
+                if (phase=="online") throw InterruptedException()
+                true
+            }) { _,_,_ ->
+                sends++
+                if (phase=="transport") throw InterruptedException()
+                worker.interrupt()
+                201 to """{"synthetic":true,"acceptingBookings":false,"id":"synthetic-test"}"""
+            }
+            try {
+                if (phase=="before") worker.interrupt()
+                val failure=runCatching { client.submit("business-booking",body()) }.exceptionOrNull()
+                assertTrue(phase,failure is IllegalStateException)
+                assertTrue(phase,worker.isInterrupted)
+                val sent=phase=="transport" || phase=="reply"
+                assertEquals(phase,if (sent) 1 else 0,sends)
+                if (sent) assertTrue(failure!!.message.orEmpty().contains("Refresh the calendar"))
+            } finally {
+                Thread.interrupted()
+            }
+        }
+    }
+
     @Test fun editedRequestCannotConfirmAnEarlierSubmission() {
         for (action in listOf("book","cancel","reschedule")) {
             val booking=action=="book"
