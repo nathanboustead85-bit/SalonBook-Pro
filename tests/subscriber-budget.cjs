@@ -36,7 +36,7 @@ async function check(){
           if(cursors.length===2)return route.fulfill({status:503,json:{}})
           const history=Array.from({length:request.cursor?1:25},(_,i)=>({
             id:(request.cursor?26:i+1).toString(16).padStart(64,'0'),total:1250,
-            createdAt:1797321600000-i*1000,status:i?'fulfilled':'pending',
+            createdAt:1797321600000-(request.cursor?25:i)*1000,status:i?'fulfilled':'pending',
             lines:[{name:'Silk shampoo',quantity:1,price:1250}]
           }))
           return route.fulfill({json:{slug,synthetic:true,name:'Willow Studio',acceptingOrders:false,
