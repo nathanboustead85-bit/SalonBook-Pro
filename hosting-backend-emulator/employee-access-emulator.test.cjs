@@ -364,6 +364,44 @@ test('customer booking and employee calendar enforce independent identities and 
               assert.ok(saved.updateTime.isEqual((await replacement.get()).updateTime));
               console.log('Smart Import approval at capacity, undo and website booking recovery verified');
             }finally{await replacement.delete();}
+            // Race the two transaction paths for the last row. They use
+            // different dates so only the shared owner capacity can conflict.
+            const raceBatch={...batch,rows:[{...visit,email:'capacity-race@example.test'}]};
+            const review=await send(raceBatch);
+            assert.equal(review.appointments,1);
+            const raceApproval={...raceBatch,action:'approve',token:review.token};
+            const raceBooking={...payload,key:'race-for-last-row'};
+            const raceSession=ref.collection('practiceImports').doc(review.token);
+            const beforeRace=await raceSession.get();
+            const raceDoc=calendar.doc('synthetic-'+raceBooking.key);
+            const importDay=(await guard.get()).data();
+            const websiteDay=(await lockedDay.get()).data();
+            const [fromWebsite,fromFile]=await Promise.all([
+              book(raceBooking,buyer.uid),
+              require('./smart-import.cjs').processImport(db,owner.uid,raceApproval)
+            ]);
+            const booked=fromWebsite.status===201;
+            assert.deepEqual([fromWebsite.status,fromFile.status],booked?[201,409]:[409,200]);
+            assert.equal((await calendar.get()).size,500);
+            assert.equal((await raceDoc.get()).exists,booked);
+            assert.equal((await contacts.get()).size,booked?0:1);
+            if(booked){
+              assert.ok(beforeRace.updateTime.isEqual((await raceSession.get()).updateTime));
+              assert.deepEqual((await guard.get()).data(),importDay);
+              await send(raceApproval,409);
+              assert.equal((await book(raceBooking,buyer.uid)).id,raceDoc.id);
+              await raceDoc.delete();
+            }else{
+              assert.equal(fromFile.body.approved,true);
+              assert.deepEqual((await lockedDay.get()).data(),websiteDay);
+              assert.equal((await book(raceBooking,buyer.uid)).status,409);
+              assert.equal((await send(raceApproval)).approved,true);
+              assert.equal((await send({action:'undo',slug,token:review.token})).undone,true);
+            }
+            assert.equal((await contacts.get()).size,0);
+            assert.equal((await calendar.get()).size,499);
+            assert.equal((await db.collection('syntheticBookingLeases').doc(slug).get()).exists,false);
+            console.log('Simultaneous booking and Smart Import left one winner and no stranded lease');
             await fixtures.at(-1).create({synthetic:true,status:'cancelled'});
             await send(checkLater,409);
             await send(batch,409);
