@@ -22,9 +22,13 @@ internal data class OwnerExpenses(
             check(n is Int || n is Long)
             return (n as Number).toLong()
         }
+        private const val MAX_PENCE = 99999999L
+        private const val MAX_RECORDS = 500L
+        private fun minimumRecords(pence:Long) = (pence+MAX_PENCE-1)/MAX_PENCE
+
         private fun JSONObject.pair(): ExpensePair {
             val result = ExpensePair(integer("amount"),integer("prior"))
-            val range = 0L..(500L*99999999L)
+            val range = 0L..(MAX_RECORDS*MAX_PENCE)
             check(result.amount in range && result.prior in range && result.amount+result.prior in range)
             return result
         }
@@ -57,12 +61,11 @@ internal data class OwnerExpenses(
                 val pair = row.pair()
                 val count = row.integer("count")
                 check(name in allowed && name !in categories && pair.change==row.integer("change"))
-                check(count in 0L..500L && pair.amount in count..(count*99999999L))
+                check(count in 0L..MAX_RECORDS && pair.amount in count..(count*MAX_PENCE))
                 check(pair.amount>0 || pair.prior>0)
                 records += count
                 categories[name] = pair
             }
-            check(records<=500)
             reconcile(categories.values)
             val trend = mutableListOf<ExpenseInterval>()
             val intervals = data.getJSONArray("trend")
@@ -78,6 +81,12 @@ internal data class OwnerExpenses(
                 trend.add(ExpenseInterval(start,end,pair))
             }
             reconcile(trend.map { it.totals })
+            // Each expense belongs to one category and one date interval.
+            // Both views describe the same rows, so use the larger lower bound.
+            check(trend.sumOf { minimumRecords(it.totals.amount) } <= records)
+            val priorMinimum = maxOf(categories.values.sumOf { minimumRecords(it.prior) },
+                trend.sumOf { minimumRecords(it.totals.prior) })
+            check(records + priorMinimum <= MAX_RECORDS)
             return OwnerExpenses(slug,from,to,totals,categories.toMap(),trend.toList())
         }
     }

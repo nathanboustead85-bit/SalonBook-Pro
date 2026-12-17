@@ -544,6 +544,45 @@ class SharedBookingPreviewTest {
         assertNull(shown)
     }
 
+    @Test fun expenseIntervalsAndCategoriesMustFitTheSameLedger() {
+        val slug="test-"+"a".repeat(32)
+        val from=java.time.LocalDate.of(2026,12,3)
+        fun interval(day:Int)=JSONObject().put("from",from.plusDays(day.toLong()).toString())
+            .put("to",from.plusDays(day.toLong()).toString())
+            .put("priorFrom",from.minusDays(2L-day).toString()).put("priorTo",from.minusDays(2L-day).toString())
+            .put("amount",300).put("prior",100).put("difference",200)
+        val rent=JSONObject().put("category","Rent").put("amount",600).put("prior",200).put("change",400)
+        val data=JSONObject().put("synthetic",true).put("verified",false).put("currency","GBP").put("slug",slug)
+            .put("from","2026-12-03").put("to","2026-12-04").put("priorFrom","2026-12-01").put("priorTo","2026-12-02")
+            .put("amount",600).put("prior",200).put("categories",org.json.JSONArray().put(rent))
+            .put("trend",org.json.JSONArray().put(interval(0)).put(interval(1)))
+        val reader=OwnerExpensePreview({slug to "sample"},{true}) { _,_,_,_ -> data }
+        var shown:OwnerExpenses?=null
+        fun refresh(count:Int) {
+            rent.put("count",count)
+            reader.refresh(from,from.plusDays(1),{shown=null},{shown=it})
+        }
+        // Both days of each period have expenses. One record cannot span two days.
+        for(count in listOf(1,499,500)){
+            refresh(498)
+            assertEquals(ExpensePair(600,200),shown!!.totals)
+            refresh(count)
+            assertNull(shown)
+        }
+        refresh(2)
+        assertEquals(2,shown!!.trend.size)
+        // A third prior category also needs its own record even across just two days.
+        rent.put("prior",100).put("change",500)
+        for(name in listOf("Fees","Other")){
+            data.getJSONArray("categories").put(JSONObject().put("category",name).put("count",0)
+                .put("amount",0).put("prior",50).put("change",-50))
+        }
+        refresh(498)
+        assertNull(shown)
+        refresh(497)
+        assertEquals(3,shown!!.categories.size)
+    }
+
     @Test fun expenseComparisonNeedsARepresentablePriorPeriodBeforeReading() {
         val first=java.time.LocalDate.of(1,1,1)
         var reads=0
