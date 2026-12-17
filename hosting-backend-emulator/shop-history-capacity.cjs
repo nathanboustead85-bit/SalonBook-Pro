@@ -112,7 +112,15 @@ async function mixedTraffic(sessions,history){
 // One emulator password identity per shopper. No tokens, URLs or response bodies in test output.
 // Client-side concurrency is distinct from server worker capacity.
 // Classify only fixed labels. Never emit exceptions, request data or raw headers.
+const timingFailures=new WeakMap();
+function requireTiming(valid,phase){
+  if(valid)return;
+  const error=Object.assign(new Error('Invalid emulator timing'),{code:'INVALID_TIMING'});
+  timingFailures.set(error,'TIMING_'+phase);
+  throw error;
+}
 function readFailure(error){
+  if(timingFailures.has(error))return timingFailures.get(error);
   if(error?.name==='TimeoutError')return 'TIMEOUT';
   if(error?.name==='SyntaxError')return 'JSON';
   const code=error?.cause?.code;
@@ -193,21 +201,23 @@ async function sustainedHistory(sessions,history){
 }
 function historyTiming(header,elapsed){
   const match=/^handler;dur=([0-9]+(?:\.[0-9]+)?),\s*shop;dur=([0-9]+(?:\.[0-9]+)?)$/.exec(header);
-  assert.ok(match&&Number.isFinite(elapsed));
+  requireTiming(match&&Number.isFinite(elapsed),'HEADER');
   const handler=Number(match[1]),shop=Number(match[2]);
-  assert.ok(shop<=handler&&handler<=elapsed);
+  requireTiming(shop<=handler,'SHOP');
+  requireTiming(handler<=elapsed,'ELAPSED');
   // Includes queueing, local transport, response parsing and client scheduling.
   return {handler,shop,outside:elapsed-handler};
 }
 // Same-host emulator only. Split each request before computing percentiles.
 function historyPhases(header,entered,sent,received,end){
   const timing=historyTiming(header,end-sent);
-  assert.ok([sent,received,end].every(Number.isFinite)&&sent<=received&&received<=end);
-  assert.ok(typeof entered==='string'&&/^\d{13}\.\d{3}$/.test(entered));
+  requireTiming([sent,received,end].every(Number.isFinite)&&sent<=received&&received<=end,'CLIENT');
+  requireTiming(typeof entered==='string'&&/^\d{13}\.\d{3}$/.test(entered),'ENTRY');
   const before=Number(entered)-sent;
   const after=received-Number(entered)-timing.handler;
   // Permit sub-millisecond timer rounding between Node processes.
-  assert.ok(before>=-0.5&&after>=-0.5);
+  requireTiming(before>=-0.5,'BEFORE');
+  requireTiming(after>=-0.5,'AFTER');
   return {...timing,beforeHandler:Math.max(0,before),afterHandlerToHeaders:Math.max(0,after),body:end-received};
 }
 // Keep timing state per request. Never copy URLs, headers, credentials or bodies.
@@ -239,8 +249,9 @@ async function withDispatchClock(run){
   }
 }
 function dispatchPhases(sent,dispatch,entered){
-  assert.ok([sent,dispatch,entered].every(Number.isFinite));
-  assert.ok(sent<=dispatch&&dispatch<=entered+0.5);
+  requireTiming([sent,dispatch,entered].every(Number.isFinite),'CLOCK');
+  requireTiming(sent<=dispatch,'SEND');
+  requireTiming(dispatch<=entered+0.5,'ARRIVAL');
   return {clientDispatch:dispatch-sent,dispatchToHandler:Math.max(0,entered-dispatch)};
 }
 // Rank by observed elapsed time once. Independent percentiles can describe
@@ -377,7 +388,8 @@ async function measureRoutes(auth,shoppers,pagedReader){
         const phases=historyPhases(response.headers.get('server-timing'),entered,start,
           performance.timeOrigin+received,performance.timeOrigin+performance.now());
         capture({...phases,...dispatchPhases(start,dispatch,Number(entered))});
-      }catch{
+      }catch(error){
+        if(timingFailures.has(error))throw error;
         throw Object.assign(new Error('Invalid emulator timing'),{code:'INVALID_TIMING'});
       }
     }

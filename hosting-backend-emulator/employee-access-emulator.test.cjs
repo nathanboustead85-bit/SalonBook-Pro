@@ -3934,6 +3934,17 @@ test('simultaneous history requests require distinct users and scoped private re
     assert.doesNotMatch(error.stack,/private-|receipt-|buyer-/);
     return true;
   });
+  const {dispatchPhases,historyPhases}=require('./shop-history-capacity.cjs');
+  await assert.rejects(historySurge(sessions,async(token,slug)=>{
+    if(token==='private-0')dispatchPhases(0,3,2);
+    if(token==='private-1')historyPhases(token,token,0,1,2);
+    if(token==='private-2')throw Object.assign(new Error(token),{code:'INVALID_TIMING',phase:token});
+    return read(token,slug);
+  }),error=>{
+    assert.equal(error.code,'HISTORY_READS_100_FAILED_3_TIMEOUTS_0_TIMING_ARRIVAL_1_TIMING_HEADER_1_TIMING_1');
+    assert.doesNotMatch(error.stack,/private-|receipt-|buyer-/);
+    return true;
+  });
   await assert.rejects(historySurge(sessions.slice(1),read));
   await assert.rejects(historySurge([...sessions.slice(0,99),sessions[0]],read));
   await assert.rejects(historySurge(sessions.map(s=>({...s,slug:'one'})),read));
