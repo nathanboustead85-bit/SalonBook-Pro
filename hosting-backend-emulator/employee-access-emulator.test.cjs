@@ -4814,11 +4814,32 @@ test('Reconciliation excludes reviews dated after the report and Shop checks bef
   }
   assert.equal(shop(now-10).net,950);
   assert.equal(shop(now).net,950);
+  const refunded=(at,trace=true)=>{
+    const entry={...statement,checkedAt:now,review:'refunded',refundedMinor:1000,netSettlementMinor:-50,
+      refundHistory:[{at,amountMinor:1000}]};
+    if(trace)entry.refundAttempts=[{status:'succeeded',requestedAt:now-1,resolvedAt:at,amountMinor:1000}];
+    return settlements([order],new Map([['a',entry]]),'','',now);
+  };
+  for(const trace of [false,true]){
+    assert.equal(refunded(now,trace).net,-50);
+    assert.equal(refunded(now+1,trace).details[0].status,'invalid');
+    assert.equal(refunded(now+1,trace).net,null);
+  }
   const visit={synthetic:true,status:'confirmed',date:'2026-06-01',source:'a',version:{isEqual:v=>v===1}};
   const review={simulation:true,source:'a',version:1,total:1000,deposit:0,balance:1000,
     refunds:0,tips:0,outstanding:0,review:false};
   const read=checkedAt=>appointmentPayments([visit],new Map([['a',{...review,checkedAt}]]),'','',now);
   assert.equal(read(now).matched,1);
+  const audited=(at,refundAttempts=[])=>appointmentPayments([visit],new Map([['a',{...review,
+    checkedAt:now,review:true,transactions:[{kind:'balance',at,amountMinor:1000}],refundAttempts}]]),'','',now);
+  const pending={kind:'balance',status:'pending',requestedAt:now,resolvedAt:null,amountMinor:100};
+  assert.equal(audited(now,[pending]).matched,1);
+  for(const invalid of [audited(now+1),audited(now,[{...pending,requestedAt:now+1}]),
+    audited(now,[{...pending,status:'failed',resolvedAt:now+1}])]){
+    assert.equal(invalid.exceptions[0].reason,'invalid');
+    assert.equal(invalid.netReceived,null);
+    assert.equal(invalid.feeChecks.length,0);
+  }
   const future=read(now+1);
   assert.equal(future.exceptions[0].reason,'invalid');
   assert.deepEqual([future.matched,future.oldest,future.netReceived],[0,null,null]);

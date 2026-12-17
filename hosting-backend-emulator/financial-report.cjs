@@ -373,13 +373,13 @@ function productMargins(inPeriod,byOrder){
 
 // Legacy statements may predate attempt tracking. When supplied, each successful
 // attempt must account for exactly one refund and no failed attempt can add cash.
-function refundAttemptsMatch(statement,allowPending=false){
+function refundAttemptsMatch(statement,allowPending=false,asOf=Date.now()){
   if(!Object.hasOwn(statement,'refundAttempts')){
     if(!Object.hasOwn(statement,'refundHistory'))return true;
     if(!Array.isArray(statement.refundHistory))return false;
     let sum=0,last=0;
     for(const event of statement.refundHistory){
-      if(!event||!timestamp(event.at)||event.at<last||
+      if(!event||!timestamp(event.at)||event.at>asOf||event.at<last||
          !Number.isSafeInteger(event.amountMinor)||event.amountMinor<=0||
          event.amountMinor>statement.refundedMinor-sum)return false;
       sum+=event.amountMinor;
@@ -394,14 +394,14 @@ function refundAttemptsMatch(statement,allowPending=false){
   // A payment component has only one pending refund. Separate components may overlap.
   let index=0,total=0,lastResolved=0;
   for(const [position,attempt] of refundAttempts.entries()){
-    if(!attempt||!timestamp(attempt.requestedAt)||attempt.requestedAt<lastResolved||
+    if(!attempt||!timestamp(attempt.requestedAt)||attempt.requestedAt>asOf||attempt.requestedAt<lastResolved||
        !Number.isSafeInteger(attempt.amountMinor)||attempt.amountMinor<=0||attempt.amountMinor>paidMinor-total)return false;
     if(attempt.status==='pending'){
       return allowPending&&position===refundAttempts.length-1&&attempt.resolvedAt===null&&
         index===refundHistory.length&&total===refundedMinor;
     }
     if(!['succeeded','failed','canceled'].includes(attempt.status)||
-       !timestamp(attempt.resolvedAt)||attempt.requestedAt>attempt.resolvedAt)return false;
+       !timestamp(attempt.resolvedAt)||attempt.resolvedAt>asOf||attempt.requestedAt>attempt.resolvedAt)return false;
     lastResolved=attempt.resolvedAt;
     if(attempt.status!=='succeeded')continue;
     const event=refundHistory[index++];
@@ -437,7 +437,7 @@ function settlements(orders,snapshots,from,to,asOf=Date.now()){
        s.paidMinor<=0||s.review!==(s.refundedMinor===0?'paid':s.refundedMinor===s.paidMinor?'refunded':'partially_refunded')||
        ![s.paidMinor,s.feeMinor,s.refundedMinor,s.netSettlementMinor].every(Number.isSafeInteger)||
        s.feeMinor<0||s.feeMinor>s.paidMinor||s.refundedMinor<0||s.refundedMinor>s.paidMinor||
-       s.netSettlementMinor!==s.paidMinor-s.refundedMinor-s.feeMinor||!refundAttemptsMatch(s))continue;
+       s.netSettlementMinor!==s.paidMinor-s.refundedMinor-s.feeMinor||!refundAttemptsMatch(s,false,asOf))continue;
     Object.assign(item,{status:s.review,gross:s.paidMinor,refunds:s.refundedMinor,fees:s.feeMinor,net:s.netSettlementMinor});
     result.matched++;
     result.oldest=Math.min(result.oldest??s.checkedAt,s.checkedAt);
@@ -512,7 +512,7 @@ function appointmentPayments(visits,reviews,from,to,asOf=Date.now()){
         continue;
       }
     }
-    if(!historyMatches(r)||!r.total||paid>r.total||r.refunds>paid||r.outstanding!==(visit.status==='cancelled'?0:r.total-paid)){exclude('invalid');continue;}
+    if(!historyMatches(r,asOf)||!r.total||paid>r.total||r.refunds>paid||r.outstanding!==(visit.status==='cancelled'?0:r.total-paid)){exclude('invalid');continue;}
     totals.matched++;
     const fee=r.appointmentFeeMinor;
     if(!Number.isSafeInteger(fee)||fee<0||!r.transactions||
@@ -544,7 +544,7 @@ function appointmentPayments(visits,reviews,from,to,asOf=Date.now()){
 module.exports.appointmentPayments=appointmentPayments;
 
  // Older snapshots have no history field. An explicit history must reconcile by component.
-function historyMatches(r){
+function historyMatches(r,asOf=Date.now()){
   if(r.transactions===undefined)return !Object.hasOwn(r,'refundAttempts');
   if(!Array.isArray(r.transactions))return false;
   const paid={deposit:0,balance:0,tip:0};
@@ -553,7 +553,7 @@ function historyMatches(r){
   const latest={deposit:0,balance:0,tip:0};
   for(const t of r.transactions){
     if(!t||!['deposit','balance','tip'].includes(t.kind)||!Number.isSafeInteger(t.amountMinor)||
-       !t.amountMinor||!timestamp(t.at))return false;
+       !t.amountMinor||!timestamp(t.at)||t.at>asOf)return false;
     const {kind,amountMinor}=t;
     if(t.at<latest[kind])return false;
     latest[kind]=t.at;
@@ -571,7 +571,7 @@ function historyMatches(r){
       const refundAttempts=r.refundAttempts.filter(a=>a.kind===kind);
       const refundHistory=r.transactions.filter(t=>t.kind===kind&&t.amountMinor<0)
         .map(t=>({at:t.at,amountMinor:-t.amountMinor}));
-      if(!refundAttemptsMatch({paidMinor:paid[kind],refundedMinor:refunded[kind],refundAttempts,refundHistory},r.review===true))return false;
+      if(!refundAttemptsMatch({paidMinor:paid[kind],refundedMinor:refunded[kind],refundAttempts,refundHistory},r.review===true,asOf))return false;
     }
   }
   return paid.deposit===r.deposit&&paid.balance===r.balance&&
