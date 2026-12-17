@@ -10,8 +10,13 @@ function createCommercialGuard({db,verifyIdToken,clock=Date.now}){
  const owner=await tx.get(db.collection('businesses').doc(businessId));
  if(!owner.exists||owner.data().ownerUid!==uid)throw Error('Forbidden');
  const sub=await tx.get(db.collection('commercialSubscriptions').doc(businessId));
- const access=requireEntitlement(sub.exists?sub.data():null,businessId,clock());
- return operation(tx,Object.freeze({uid,businessId,status:access.status}));
+ const plan=sub.exists?sub.data():null;
+ const access=requireEntitlement(plan,businessId,clock());
+ const result=await operation(tx,Object.freeze({uid,businessId,status:access.status}));
+ // The plan snapshot stays fixed for this attempt, but time can advance.
+ // Reject inside the transaction so any staged changes are discarded.
+ requireEntitlement(plan,businessId,clock());
+ return result;
  });
  };
 }

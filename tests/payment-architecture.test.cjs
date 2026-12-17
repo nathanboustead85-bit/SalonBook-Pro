@@ -1896,3 +1896,50 @@ test('Trial activation retries return the effective status without extending the
   await assert.rejects(request('other'),/Forbidden/);
   assert.equal(creates,1);
 });
+
+test('Commercial guard discards staged changes if access ends during work or a transaction retry',async()=>{
+  const {createCommercialGuard}=require('../commercial/subscription-enforcement.cjs');
+  const {startTrial}=require('../commercial/subscription-lifecycle.cjs');
+  const trial=startTrial(null,'A',1800000000000);
+  for(const status of ['trial','active']){
+    const record={...trial,status,cancelAtEnd:true};
+    const committed=[];
+    let now=record.endsAt-2,retry=false,calls=0;
+    const db={
+      collection:name=>({doc:id=>name+'/'+id}),
+      async runTransaction(work){
+        for(;;){
+          const staged=[];
+          const result=await work({
+            get:async path=>({exists:true,data:()=>path==='businesses/A'?{ownerUid:'owner'}:structuredClone(record)}),
+            create:(key,value)=>staged.push([key,value])
+          });
+          if(retry){retry=false;now=record.endsAt;continue;}
+          committed.push(...staged);
+          return result;
+        }
+      }
+    };
+    const guard=createCommercialGuard({db,verifyIdToken:async uid=>({uid,email_verified:true}),clock:()=>now});
+    const run=(finish,uid='owner')=>guard({authorization:'Bearer '+uid,businessId:'A'},async(tx,context)=>{
+      calls++;
+      assert.deepEqual(context,{uid:'owner',businessId:'A',status});
+      tx.create('synthetic',status);
+      await Promise.resolve();
+      now=finish;
+      return 'confirmed';
+    });
+    await assert.rejects(run(record.endsAt),/Subscription required/);
+    assert.deepEqual(committed,[]);
+    now=record.endsAt-2;
+    retry=true;
+    await assert.rejects(run(record.endsAt-1),/Subscription required/);
+    assert.equal(calls,2);
+    assert.deepEqual(committed,[]);
+    now=record.endsAt-2;
+    await assert.rejects(run(now,'other'),/Forbidden/);
+    assert.equal(await run(record.endsAt-1),'confirmed');
+    assert.equal(calls,3);
+    assert.deepEqual(committed,[['synthetic',status]]);
+  }
+});
