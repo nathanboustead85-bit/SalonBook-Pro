@@ -87,13 +87,16 @@ function historyEntry(token,row,slug,uid,now){
   return {token,approvedAt,undone,undoneAt:undoneAt??null,canUndo:!!manifest&&!undone,
     customers:r.customers??0,appointments:r.appointments??0,staff:r.staff??0,services:r.services??0};
 }
-async function undo(tx,business,profile,session,prior,uid){
+async function undo(tx,business,profile,session,prior,uid,plan){
   const slug=business.id;
   if(!historyEntry(session.id,prior,slug,uid,Date.now())||!prior.manifest)return conflict;
   if(prior.undoneAt)return ok({slug,undone:true});
   const manifest=prior.manifest;
   const bookings=await tx.get(business.collection('appointments').limit(501));
   if(bookings.size>500)return conflict;
+  // Check immediately before the first staged write in each branch.
+  // Returning a denial after staging updates would still commit them.
+  let undoneAt;
   if(prior.kind==='catalogue'){
     const services=new Set(manifest.services.map(s=>s.id)),staff=new Set(manifest.staff.map(m=>m.id));
     for(const key of ['staff','services']){
@@ -113,6 +116,8 @@ async function undo(tx,business,profile,session,prior,uid){
     }
     const kept=profile.staff.filter(m=>!staff.has(m.id));
     if(kept.some(m=>m.serviceIds.some(id=>services.has(id))))return conflict;
+    undoneAt=Date.now();
+    if(!entitlement(plan,slug,undoneAt).commercialAccess)return denied;
     tx.update(business,{staff:kept,services:profile.services.filter(s=>!services.has(s.id))});
   }else{
     const contacts=manifest.contacts.map(p=>business.collection('importContacts').doc(p.id));
@@ -140,11 +145,13 @@ async function undo(tx,business,profile,session,prior,uid){
     const locks=new Set([...visits].map(id=>{const a=docs.get(id).data();return a.staffId+'_'+a.date;}));
     const refs=[...locks].sort().map(id=>business.collection('bookingLocks').doc(id));
     const guards=refs.length?await tx.getAll(...refs):[];
+    undoneAt=Date.now();
+    if(!entitlement(plan,slug,undoneAt).commercialAccess)return denied;
     if(!advanceDays(tx,guards))return conflict;
     for(const id of visits)tx.delete(docs.get(id).ref);
     for(const doc of people)tx.delete(doc.ref);
   }
-  tx.update(session,{undoneAt:Date.now(),undoneBy:uid});
+  tx.update(session,{undoneAt,undoneBy:uid});
   return ok({slug,undone:true});
 }
 // No unapproved import may outlive its ten-minute review window.
@@ -293,11 +300,13 @@ async function manage(db,business,uid,body){
        plan.data()?.businessId!==slug||!entitlement(plan.data(),slug,now).commercialAccess)return denied;
     if(action==='history'){
       const docs=(await tx.get(sessions.orderBy('approvedAt','desc').limit(50))).docs;
-      const history=docs.map(doc=>historyEntry(doc.id,doc.data(),slug,uid,now));
+      const readAt=Date.now();
+      if(!entitlement(plan.data(),slug,readAt).commercialAccess)return denied;
+      const history=docs.map(doc=>historyEntry(doc.id,doc.data(),slug,uid,readAt));
       if(history.includes(null))return conflict;
       return ok({slug,history});
     }
-    if(action==='undo')return undo(tx,business,p,session,prior,uid);
+    if(action==='undo')return undo(tx,business,p,session,prior,uid,plan.data());
     const signature=digest([slug,uid,rows]);
     if(action==='catalogRecover')return restoreWithAccess(tx,business,uid,signature,{rows,catalogue:true},plan.data());
     if(approve){

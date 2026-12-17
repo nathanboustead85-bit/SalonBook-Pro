@@ -4845,17 +4845,22 @@ test('Smart Import rechecks expiry after reads and preserves committed receipts'
     const docs=new Map([[base,{syntheticOwner:uid,business:{slug,acceptingBookings:false},staff:[],services:[]}],
       [base+'/privatePreview/subscription',startTrial(null,slug,now)]]);
     const ref=path=>({path,id:path.split('/').pop(),collection:k=>ref(path+'/'+k),doc:k=>ref(path+'/'+k),
-      limit:()=>ref(path),create:async()=>({writeTime:1}),delete:async()=>{}});
+      orderBy:()=>ref(path),limit:()=>ref(path),create:async()=>({writeTime:1}),delete:async()=>{}});
     let delay=0,writes=0;
-    const snap=r=>({id:r.id,data:()=>structuredClone(docs.get(r.path))});
+    const snap=r=>({id:r.id,ref:r,exists:docs.has(r.path),createTime:{isEqual:()=>true},data:()=>structuredClone(docs.get(r.path))});
     const save=(r,data)=>{writes++;docs.set(r.path,data);};
     const db={collection:ref,runTransaction:fn=>fn({
       getAll:async(...refs)=>refs.map(snap),
       async get(r){
+        if(r.path.endsWith('/practiceImports')){
+          now+=delay;
+          const entries=[...docs].filter(([key,row])=>key.startsWith(r.path+'/')&&row.approvedAt);
+          return {docs:entries.map(([key])=>snap(ref(key)))};
+        }
         if(r.path.includes('/practiceImports/')||r.path.endsWith('/appointments'))now+=delay;
         return {...snap(r),docs:[],size:0};
       },
-      set:save,create:save,update:(r,data)=>save(r,{...docs.get(r.path),...data})
+      delete:r=>{writes++;docs.delete(r.path);},set:save,create:save,update:(r,data)=>save(r,{...docs.get(r.path),...data})
     })};
     const run=(action,token)=>processImport(db,uid,{slug,rows,action,...(token?{token}:{})});
     const preview=()=>run(catalogue?'catalogPreview':'preview');
@@ -4892,8 +4897,21 @@ test('Smart Import rechecks expiry after reads and preserves committed receipts'
     const saved=structuredClone([...docs]);
     assert.deepEqual(await recover(),{status:403});
     assert.equal(now,expiry);
+    const history=()=>processImport(db,uid,{slug,action:'history'});
+    const undo=()=>processImport(db,uid,{slug,action:'undo',token:fresh});
+    now=expiry-2;
+    assert.equal((await history()).body.history[0].token,fresh);
+    assert.deepEqual(await history(),{status:403});
+    assert.equal(now,expiry);
+    now=expiry-1;
+    assert.deepEqual(await undo(),{status:403});
+    assert.equal(now,expiry);
     assert.deepEqual([...docs],saved);
     assert.equal(writes,committed);
+    // Prove the same fixture can be undone while the plan is still active.
+    now=expiry-2;
+    assert.equal((await undo()).body.undone,true);
+    assert.equal(docs.get(base+'/practiceImports/'+fresh).undoneAt,expiry-1);
   }
 });
 
