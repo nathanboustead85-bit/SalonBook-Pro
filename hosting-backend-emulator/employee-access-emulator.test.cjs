@@ -845,7 +845,11 @@ test('customer booking and employee calendar enforce independent identities and 
           assert.deepEqual(await reopened('overview'),requested);
           const results=await Promise.all([receiveFixture(db,slug,...event),receiveFixture(fresh,slug,...event)]);
           assert.deepEqual(results.map(r=>r.duplicate).sort(),[false,true]);
+          const resolved=(await reviewRef.get()).data();
+          assert.ok(resolved.resolvedAt>=resolved.requestedAt);
+          assert.equal(resolved.resolvedRevision,(await ledger.get()).data().revision);
           assert.equal((await receiveFixture(fresh,slug,...failure)).status,'paid');
+          assert.deepEqual((await reviewRef.get()).data(),resolved);
           await assert.rejects(receiveFixture(fresh,slug,...sign('evt_late',false)));
         }finally{await deleteApp(freshApp);}
         const recovered=await api(owner,200,{action:'read'});
@@ -5538,6 +5542,55 @@ test('Shop rechecks access after the order read before reserving or confirming a
   assert.equal((await access(db,second,buyer)).status,200);
   assert.equal(writes,6);
   assert.equal(shop.products[0].stock,0);
+});
+
+test('Premium payment delivery can precede a concurrent recovery request without backdating resolution',async t=>{
+  const {receiveFixture}=require('./premium-ledger.cjs');
+  const {randomBytes,createHmac}=require('node:crypto');
+  const slug='test-'+'b'.repeat(32),arrival=Date.now(),secret=randomBytes(32);
+  const state={synthetic:true,slug,owner:'owner',customer:'cus_test',subscription:'sub_test',
+    invoice:'in_test',amountMinor:2499,currency:'GBP',trialEndsAt:arrival-5000,status:'failed',revision:3};
+  const raw=Buffer.from(JSON.stringify({id:'evt_overlap',livemode:false,type:'invoice.paid',
+    data:{object:{object:'invoice',id:state.invoice,customer:state.customer,subscription:state.subscription,
+      currency:'gbp',amount_due:2499,amount_paid:2499,paid:true}}}));
+  const seconds=Math.floor(arrival/1000);
+  const signature='t='+seconds+',v1='+createHmac('sha256',secret).update(seconds+'.').update(raw).digest('hex');
+  let now=arrival,finish=arrival+2;
+  t.mock.method(Date,'now',()=>now);
+  const review={actor:state.owner,invoiceRevision:2,requestedAt:arrival+1};
+  const writes=[];
+  const ref=id=>({id,collection:ref,doc:ref});
+  const db={collection:ref,runTransaction:fn=>fn({
+    getAll:()=>[{data:()=>state},{exists:false}],
+    get:r=>{
+      assert.equal(r.id,state.invoice);
+      now=finish;
+      return {exists:true,data:()=>review};
+    },
+    update:(r,value)=>writes.push([r.id,value]),
+    create:(r,value)=>writes.push([r.id,value])
+  })};
+  const run=()=>receiveFixture(db,slug,raw,signature,secret);
+  assert.equal((await run()).status,'paid');
+  assert.deepEqual(writes.find(([id])=>id===state.invoice)[1],{resolvedAt:finish,resolvedRevision:4});
+  assert.equal(writes.find(([id])=>id==='evt_overlap')[1].at,arrival);
+  now=finish=arrival;
+  writes.length=0;
+  await assert.rejects(run(),/Invalid billing fixture/);
+  assert.equal(writes.length,0);
+  finish=arrival+2;
+  const original={...review};
+  for(const patch of [{actor:'other'},{invoiceRevision:4},{invoiceRevision:0},{resolvedRevision:3},{resolvedAt:arrival}]){
+    now=arrival;
+    Object.assign(review,patch);
+    await assert.rejects(run(),/Invalid billing fixture/);
+    assert.equal(writes.length,0);
+    for(const key of Object.keys(patch))delete review[key];
+    Object.assign(review,original);
+  }
+  now=finish=review.requestedAt;
+  assert.equal((await run()).status,'paid');
+  assert.equal(writes.find(([id])=>id===state.invoice)[1].resolvedAt,review.requestedAt);
 });
 
 test('Premium recovery after lost replies requires a matching failed invoice and saved request',async t=>{

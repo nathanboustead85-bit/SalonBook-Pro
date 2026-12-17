@@ -270,7 +270,18 @@ async function receiveFixture(db,slug,raw,signature,secret){
       cycle:currentCycle(state),periodStart:state.periodStart??state.trialEndsAt,amountMinor:state.amountMinor};
     if(paid&&state.status==='failed'){
       const review=ledger.collection('recovery').doc(state.invoice);
-      if((await tx.get(review)).exists)tx.update(review,{resolvedAt:now,resolvedRevision:revision});
+      const pending=await tx.get(review);
+      if(pending.exists){
+        // A transaction retry can see a request created after event delivery.
+        // Keep the original arrival time on the event and date resolution here.
+        const request=pending.data(),resolvedAt=Date.now();
+        requireValid(request.actor===state.owner&&Number.isSafeInteger(request.invoiceRevision)&&
+          request.invoiceRevision>0&&request.invoiceRevision<=state.revision&&
+          Number.isSafeInteger(request.requestedAt)&&request.requestedAt>0&&
+          resolvedAt>=request.requestedAt&&resolvedAt>=now&&
+          !Object.hasOwn(request,'resolvedAt')&&!Object.hasOwn(request,'resolvedRevision'));
+        tx.update(review,{resolvedAt,resolvedRevision:revision});
+      }
     }
     tx.create(receipt,{...transition,digest});
     tx.create(ledger.collection('audit').doc(event.id),transition);
