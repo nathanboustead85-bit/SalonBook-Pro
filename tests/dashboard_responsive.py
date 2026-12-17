@@ -477,7 +477,14 @@ def premium_controls(browser, width, height):
             body = route.request.post_data_json
             assert body["slug"] == slug
             if body["action"] == "history":
-                return route.fulfill(json=dict(slug=slug, synthetic=True, history=batches))
+                assert body["paged"] is True
+                cursor = body.get("cursor")
+                if cursor:
+                    assert cursor == batches[49]["token"]
+                start = 50 if cursor else 0
+                rows = batches[start:start+50]
+                more = rows[-1]["token"] if len(batches)>start+50 else None
+                return route.fulfill(json=dict(slug=slug, synthetic=True, history=rows, nextCursor=more))
             if body["action"] == "undo":
                 assert body["token"] == "test-catalogue"
                 batches[0].update(canUndo=False, undone=True, undoneAt=1799003600000)
@@ -1203,6 +1210,30 @@ def premium_controls(browser, width, height):
     page.locator("#smartHistory").screenshot(path=out / f"import-audit-{width}.png")
     page.click("#smartHistory summary")
     expect(page.locator("#historyList")).to_be_empty()
+    batches.extend(dict(token=f"{i:08d}-0000-4000-8000-000000000000",approvedAt=1799000000000-i,
+                        customers=i,appointments=0,canUndo=True) for i in range(1,51))
+    page.click("#smartHistory summary")
+    expect(page.locator("#historyNewer")).to_be_disabled()
+    expect(page.locator("#historyList li")).to_have_count(50)
+    page.locator("#historyList input").first.check()
+    page.click("#historyOlder")
+    expect(page.locator("#historyPage")).to_have_text("Page 2")
+    expect(page.locator("#historyOlder")).to_be_disabled()
+    expect(page.locator("#historyList li")).to_have_count(1)
+    expect(page.locator("#historyList")).to_contain_text("Customers 50")
+    expect(page.locator("#historyList button")).to_be_disabled()
+    with page.expect_download() as older:
+        page.click("#historyExport")
+    csv = older.value.path().read_text()
+    assert len(csv.splitlines())==2 and csv.endswith(",50,0,0,0")
+    layout(page,width)
+    page.locator("#smartHistory").screenshot(path=out / f"import-pages-{width}.png")
+    page.click("#historyNewer")
+    expect(page.locator("#historyPage")).to_have_text("Page 1")
+    expect(page.locator("#historyList input").first).not_to_be_checked()
+    page.click("#smartHistory summary")
+    expect(page.locator("#historyPages")).to_be_hidden()
+    del batches[1:]
     page.click("#billOpen")
     expect(page.locator("#billHistory")).to_contain_text("£24.99 · failed")
     layout(page, width)

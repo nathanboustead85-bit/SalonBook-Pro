@@ -186,6 +186,10 @@ main button:disabled{color:#465f5e;background:#e2eeec}
 #smart input{min-width:0}
 @media(max-width:490px){#mapFields{grid-template-columns:1fr}#smart button{width:100%}}
 #smart summary{cursor:pointer;color:#005550;font-weight:700;padding:10px 0}
+#historyPages:not([hidden]){display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:10px;color:#064f4c}
+#smart #historyPages button{width:auto;min-height:44px;padding:8px 14px;background:#00675f;color:white}
+#smart #historyPages button:disabled{background:#e5efee;color:#536b69}
+@media(max-width:490px){#historyPages{flex-wrap:wrap}#historyPage{order:-1;width:100%;text-align:center}#smart #historyPages button{flex:1;padding:8px 4px;font-size:14px}}
 #historyAudit{padding:14px;background:#effaf8;border:1px solid #b4dfd9;border-radius:12px;color:#064f4c}
 #historyAudit strong,#historyList strong:not([hidden]){display:block;margin-bottom:6px}
 #historyList li[data-review]{background:#fff9ea;border-left:4px solid #ad720e;padding:12px}
@@ -335,9 +339,14 @@ main button:disabled{color:#465f5e;background:#e2eeec}
 <button id="smartApprove" hidden>Approve practice import</button>
 <button id="smartClear" hidden>Clear preview</button>
 <details id="smartHistory"><summary>Import history</summary>
-<p>Latest 50 batches. Undo removes only unchanged records without later dependencies.</p>
+<p>50 batches per page. Undo removes only unchanged records without later dependencies.</p>
 <div id="historyAudit" hidden><strong id="historyTotals"></strong>
-<button type="button" id="historyExport">Download import history CSV</button></div>
+<button type="button" id="historyExport">Download this page as CSV</button></div>
+<div id="historyPages" hidden>
+<button type="button" id="historyNewer">Newer batches</button>
+<strong id="historyPage"></strong>
+<button type="button" id="historyOlder">Older batches</button>
+</div>
 <p id="historyStatus" role="status"></p><ol id="historyList"></ol></details>
 <details id="smartContacts"><summary>View imported contacts</summary><ol id="contactList"></ol></details>
 </section><section id="premium" hidden>
@@ -2827,13 +2836,16 @@ function clearHistoryAudit(){
   $('historyAudit').hidden=true;
   $('historyTotals').textContent='';
   $('historyExport').onclick=null;
+  $('historyPages').hidden=true;
+  $('historyOlder').onclick=$('historyNewer').onclick=null;
+  $('historyPage').textContent='';
 }
 function closeHistory(){
   clearHistoryAudit();
   historyGeneration++;$('smartHistory').open=false;$('historyList').replaceChildren();$('historyStatus').textContent='';
 }
 $('smartHistory').ontoggle=()=>loadHistory();
-async function loadHistory(batch,notice=''){
+async function loadHistory(batch,notice='',pages=[]){
   const seq=++historyGeneration,slug=billingSlug,list=$('historyList'),status=$('historyStatus');
   list.replaceChildren();status.textContent='';
   clearHistoryAudit();
@@ -2841,13 +2853,14 @@ async function loadHistory(batch,notice=''){
   if(Date.now()>=expiry){clear();return;}
   status.textContent=batch?'Checking dependencies…':'Loading history…';
   try{
-    const payload=batch?{slug,action:'undo',token:batch}:{slug,action:'history'};
+    const payload=batch?{slug,action:'undo',token:batch}:{slug,action:'history',paged:true};
+    if(!batch&&pages.length)payload.cursor=pages.at(-1);
     const r=await fetch('/api/smart-import',{method:'POST',cache:'no-store',redirect:'error',
       headers:{Authorization:'Bearer '+token,'X-Boustio-Synthetic':'emulator-test','Content-Type':'application/json'},
       body:JSON.stringify(payload),signal:AbortSignal.timeout(15000)});
     if(seq!==historyGeneration)return;
     if(r.status===401){clear();return;}
-    if(r.status===409){status.textContent='Undo blocked. A record changed or has linked bookings or payments. No records removed.';return;}
+    if(r.status===409){status.textContent=!batch?'History changed. Reopen to refresh.':'Undo blocked. A record changed or has linked bookings or payments. No records removed.';return;}
     if(!r.ok)throw Error();
     const data=await r.json();
     if(seq!==historyGeneration||!$('smartHistory').open)return;
@@ -2856,8 +2869,12 @@ async function loadHistory(batch,notice=''){
     if(batch){
       if(!data.undone)throw Error();
       clearImport();hideContacts();resetManual();refreshCalendar();
-      return loadHistory(null,'Batch undone. History retained.');
+      return loadHistory(null,'Batch undone. History retained.',pages);
     }
+    const next=data.nextCursor;
+    if(!Array.isArray(data.history)||data.history.length>50||
+       (next!==null&&(typeof next!=='string'||!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(next)||
+        data.history.length!==50||data.history.at(-1).token!==next||pages.includes(next))))throw Error();
     status.textContent=notice||(data.history.length?'':'No approved batches yet.');
     const undone=data.history.filter(row=>row.undone).length;
     const report=[['Batch in this report','Approved UTC','Status','Undone UTC','Customers','Appointments','Services','Staff']];
@@ -2889,7 +2906,7 @@ async function loadHistory(batch,notice=''){
           if(!check.checked)return;
           li.dataset.review='';review.hidden=false;button.disabled=false;disarm=reset;
         };
-        button.onclick=()=>{if(check.checked&&disarm===reset){reset();loadHistory(row.token);}};
+        button.onclick=()=>{if(check.checked&&disarm===reset){reset();loadHistory(row.token,'',pages);}};
         li.append(confirm,review,button);
       }else li.append(row.undone?' · Undone'+(row.undoneAt?' '+uk(row.undoneAt):''):' · Read only');
       list.append(li);
@@ -2903,6 +2920,22 @@ async function loadHistory(batch,notice=''){
       };
       $('historyAudit').hidden=false;
     }
-  }catch{if(seq===historyGeneration)status.textContent='Unconfirmed. Reopen history to check the batch.';}
+    if(pages.length||next){
+      const go=path=>{
+        if(seq!==historyGeneration||slug!==billingSlug||!$('smartHistory').open)return;
+        loadHistory(null,'',path);
+      };
+      $('historyPage').textContent='Page '+(pages.length+1);
+      $('historyNewer').disabled=!pages.length;
+      $('historyOlder').disabled=!next;
+      $('historyNewer').onclick=()=>go(pages.slice(0,-1));
+      $('historyOlder').onclick=()=>go([...pages,next]);
+      $('historyPages').hidden=false;
+    }
+    list.scrollTop=0;
+  }catch{if(seq===historyGeneration){
+    list.replaceChildren();clearHistoryAudit();
+    status.textContent=batch?'Unconfirmed. Reopen history to check the batch.':'History unavailable. Reopen to retry.';
+  }}
 }
 </script></html>
