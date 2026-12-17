@@ -498,10 +498,23 @@ function engine({businessId,owner,account,customer,billingSecret,connectSecret,c
       {'payment_intent.succeeded':'paid','payment_intent.payment_failed':'failed'};
     check(Object.hasOwn(transitions,e.type));
     const status=transitions[e.type];
-    let paidCharge,subscription;
+    let paidCharge,subscription,invoiceTimes;
     if(billing){
       subscription=checkPremiumInvoice(obj,status,job.amountMinor);
       if(job.subscription!==undefined)check(subscription===job.subscription);
+      // Sparse retries may omit immutable invoice dates. Never erase earlier
+      // evidence or accept a different chronology after reopening the journal.
+      const created=obj.created??job.invoiceTimes?.created;
+      const finalized=obj.status_transitions?.finalized_at??job.invoiceTimes?.finalized;
+      if(job.invoiceTimes?.created!==undefined)check(created===job.invoiceTimes.created);
+      if(job.invoiceTimes?.finalized!==undefined)check(finalized===job.invoiceTimes.finalized);
+      if(created!==undefined&&finalized!==undefined)check(created<=finalized);
+      const earliest=finalized??created;
+      if(earliest!==undefined){
+        if(e.created!==undefined)check(earliest<=e.created);
+        if(obj.next_payment_attempt!=null)check(earliest<=obj.next_payment_attempt);
+        invoiceTimes={created,finalized};
+      }
     }else{
       // Direct charges belong to the connected shop. Provider processing fees
       // are reconciled separately and never represent a Boustio commission.
@@ -541,6 +554,7 @@ function engine({businessId,owner,account,customer,billingSecret,connectSecret,c
     // counting retries as revenue or reopening an invoice that has already been paid.
     check(job.status==='pending'||(job.status==='failed'&&(billing||status==='paid')));
     // Keep legacy fixtures usable until a validated delivery identifies the subscription.
+    if(invoiceTimes)job.invoiceTimes=invoiceTimes;
     if(subscription!==undefined)job.subscription=subscription;
     if(paidCharge)job.paidCharge=paidCharge;
     job.status=status;

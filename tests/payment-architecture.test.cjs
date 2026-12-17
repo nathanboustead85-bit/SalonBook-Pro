@@ -2194,3 +2194,39 @@ test('Delayed Premium deliveries recover once for each of 1000 isolated subscrib
     assert.equal(tenant.app.report(tenant.actor,'connect').paidMinor,0);
   }
 });
+
+test('Premium retry retains invoice creation and finalisation across restart and sparse deliveries',t=>{
+  const {config,open}=diskFixture(t);
+  const worker=open(true);
+  worker.billing(owner,'subscribe');
+  worker.prepare(owner,{...snapshot,kind:'invoice',subscription:'sub_A'});
+  const created=1799999000,finalized_at=created+30;
+  function deliver(app,id,paid,fields={},when=created+180){
+    const object={id:snapshot.id,customer:'cus_A',currency:'gbp',subscription:'sub_A',
+      amount_due:2499,amount_paid:paid?2499:0,paid,...fields};
+    const raw=Buffer.from(JSON.stringify({livemode:false,id,created:when,data:{object},
+      type:paid?'invoice.paid':'invoice.payment_failed'}));
+    const mac=createHmac('sha256',config.billingSecret).update('1800000000.').update(raw).digest('hex');
+    return app.receive('billing',raw,'t=1800000000,v1='+mac);
+  }
+  assert.equal(deliver(worker,'declined',false,{created,status_transitions:{finalized_at}}),'failed');
+  const retry=open();
+  assert.equal(deliver(retry,'again',false),'failed');
+  const before=worker.report(owner,'billing');
+  const paid_at=created+90;
+  const recovered=open();
+  for(const patch of [{created:created-1},{created:created+1},
+    {status_transitions:{finalized_at:finalized_at+1,paid_at}}]){
+    assert.throws(()=>deliver(recovered,'paid',true,patch),/Rejected simulation/);
+  }
+  assert.throws(()=>deliver(worker,'late',false,{next_payment_attempt:finalized_at-1}),/Rejected simulation/);
+  assert.throws(()=>deliver(worker,'paid',true,{},finalized_at-1),/Rejected simulation/);
+  assert.deepEqual(recovered.report(owner,'billing'),before);
+  const corrected={created,status_transitions:{finalized_at,paid_at}};
+  assert.equal(deliver(recovered,'paid',true,corrected),'paid');
+  assert.equal(deliver(worker,'paid',true,corrected),'duplicate');
+  const report=open().report(owner,'billing');
+  assert.equal(report.paidMinor,2499);
+  assert.equal(report.collections.recoveredInvoices,1);
+  assert.equal(worker.report(owner,'connect').history.length,0);
+});
