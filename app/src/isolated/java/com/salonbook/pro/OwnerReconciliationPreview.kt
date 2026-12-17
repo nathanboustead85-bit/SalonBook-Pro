@@ -19,6 +19,7 @@ internal data class OwnerReconciliation(
 
         private fun JSONObject.population(key:String): ReviewPopulation {
             val row = getJSONObject(key)
+            check(row.length()==3)
             val total = row.get("total") as Int
             val count = row.get("count") as Int
             check(total in 0..500 && count in 0..total)
@@ -26,7 +27,8 @@ internal data class OwnerReconciliation(
             if (total==0) check(percent===JSONObject.NULL)
             else {
                 val tenths = (2000*count+total)/(2*total)
-                check(percent is Number && percent.toDouble()==tenths/10.0)
+                check(percent is Number && percent.toString().toBigDecimal().compareTo(
+                    java.math.BigDecimal.valueOf(tenths.toLong(),1))==0)
             }
             return ReviewPopulation(total,count)
         }
@@ -43,9 +45,10 @@ internal data class OwnerReconciliation(
             return reasons.toMap()
         }
         fun parse(slug:String,from:String,to:String,data:JSONObject): OwnerReconciliation {
-            check(data.get("slug")==slug && data.get("synthetic")==true && data.get("verified")==false)
+            check(data.length()==8 && data.get("slug")==slug && data.get("synthetic")==true && data.get("verified")==false)
             check(data.get("from")==from && data.get("to")==to)
             val groups = data.getJSONObject("groups")
+            check(groups.length()==3)
             val bookings = groups.population("bookings")
             val orders = groups.population("orders")
             val fees = groups.population("fees")

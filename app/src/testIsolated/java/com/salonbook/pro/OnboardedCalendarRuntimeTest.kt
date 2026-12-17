@@ -486,8 +486,8 @@ class OnboardedCalendarRuntimeTest {
             var reviewSession: Pair<String,String>? = slug to owner
             var shown: OwnerReconciliation? = null
             val reviews=OwnerReconciliationPreview({reviewSession},{online})
-            fun exceptions(at:java.time.LocalDate?):OwnerReconciliation? {
-                reviews.refresh(at,at,{shown=null},{shown=it})
+            fun exceptions(at:java.time.LocalDate?,until:java.time.LocalDate?=at):OwnerReconciliation? {
+                reviews.refresh(at,until,{shown=null},{shown=it})
                 return shown
             }
             val today=requireNotNull(exceptions(day))
@@ -496,6 +496,11 @@ class OnboardedCalendarRuntimeTest {
             assertEquals(ReviewPopulation(0,0),today.fees)
             assertEquals(ReviewPopulation(0,0),today.orders)
             assertEquals(ReviewPopulation(0,0),requireNotNull(exceptions(day.plusDays(1))).bookings)
+            // Open-ended filters include the boundary and exclude its neighbour.
+            assertEquals(today.bookingReasons,requireNotNull(exceptions(null,day)).bookingReasons)
+            assertEquals(today.bookingReasons,requireNotNull(exceptions(day,null)).bookingReasons)
+            assertEquals(ReviewPopulation(0,0),requireNotNull(exceptions(null,day.minusDays(1))).bookings)
+            assertEquals(ReviewPopulation(0,0),requireNotNull(exceptions(day.plusDays(1),null)).bookings)
             online=false
             assertNull(exceptions(day))
             online=true

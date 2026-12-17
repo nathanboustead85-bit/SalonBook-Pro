@@ -595,6 +595,13 @@ class EmployeeReadPreviewTest {
         reject(fees,"total",3)
         reject(appointments,"count","2")
         reject(appointments,"percent",66.6)
+        reject(appointments,"percent",java.math.BigDecimal("66.700000000000001"))
+        for(row in listOf(data,groups,appointments,orders,fees)){
+            row.put("unexpected",JSONObject().put("source","synthetic"))
+            assertNull(read())
+            row.remove("unexpected")
+            assertNotNull(read())
+        }
         reject(orders,"total",501)
         reject(shop,"refund_pending",2)
         data.put("orderReasons",JSONObject().put("intent_mismatch",1))
