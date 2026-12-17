@@ -1680,18 +1680,9 @@ test('Already settled legacy duplicate charges block misleading totals and refun
     paid.data.object.latest_charge='ch_'+part;
     deliver(app,paid);
   }
-  // Recreate an authenticated old fixture using only this test's temporary key.
-  const {DatabaseSync}=require('node:sqlite');
-  const {serialize,deserialize}=require('node:v8');
-  const db=new DatabaseSync(file);
-  try{
-    const state=deserialize(Buffer.from(db.prepare('SELECT payload FROM fixture WHERE id=1').get().payload));
+  legacyPaymentState({file,storage,config},state=>{
     state.jobs.get('connect:sale').paidCharge='ch_visit';
-    const payload=serialize(state);
-    const scope=JSON.stringify(['boustio-fixture-v1',config.businessId,config.owner,config.account,config.customer]);
-    const mac=createHmac('sha256',storage).update(scope).update(payload).digest();
-    db.prepare('UPDATE fixture SET payload=?,mac=? WHERE id=1').run(payload,mac);
-  }finally{db.close();}
+  });
   const worker=open();
   assert.throws(()=>worker.report(owner,'connect'),/Duplicate settled charge/);
   assert.throws(()=>app.refund(owner,'sale'));
@@ -2046,4 +2037,60 @@ test('A Premium invoice with credits or a different total cannot settle an exact
   assert.equal(read().collections.recoveredMinor,2499);
   assert.equal(read().paidMinor,2499);
   assert.equal(app.report(owner,'connect').paidMinor,0);
+});
+
+function legacyPaymentState({file,storage,config},change){
+  // Recreate an authenticated old fixture using only this test's temporary key.
+  const {DatabaseSync}=require('node:sqlite');
+  const {serialize,deserialize}=require('node:v8');
+  const db=new DatabaseSync(file);
+  try{
+    const state=deserialize(Buffer.from(db.prepare('SELECT payload FROM fixture WHERE id=1').get().payload));
+    change(state);
+    const payload=serialize(state);
+    const scope=JSON.stringify(['boustio-fixture-v1',config.businessId,config.owner,config.account,config.customer]);
+    const mac=createHmac('sha256',storage).update(scope).update(payload).digest();
+    db.prepare('UPDATE fixture SET payload=?,mac=? WHERE id=1').run(payload,mac);
+  }finally{db.close();}
+}
+
+test('An outstanding legacy Shop claim holds a matching deposit in both settlement views',t=>{
+  const fixture=diskFixture(t),{open,deliver}=fixture,app=open(true);
+  const {reference}=app.prepareAppointment(owner,visit,'deposit');
+  app.bind(owner,reference,'pi_deposit');
+  const deposit=appointmentEvent('deposit',reference,1500);
+  deposit.data.object.latest_charge='ch_dep';
+  deliver(app,deposit);
+  deliver(app,{id:'posted',type:'fixture.appointment_statement',data:{object:{
+    id:'txn_dep',payment_intent:'pi_deposit',currency:'gbp',amount:1500,refunded:0,
+    fee:40,net:1460,metadata:{reference}}}});
+  app.prepare(owner,{...snapshot,amountMinor:1500});
+  const early=appointmentEvent('shop','sale',1500);
+  early.data.object.latest_charge='ch_shop';
+  assert.equal(deliver(app,early),'queued');
+  assert.equal(app.report(owner,'connect').appointments.netSettlementMinor,1460);
+  legacyPaymentState(fixture,state=>{
+    state.jobs.get('connect:sale').inbox[0].paidCharge='ch_dep';
+  });
+  const worker=open();
+  assert.equal(worker.reconcileAppointment(owner,visit).appointmentNetSettlementMinor,null);
+  assert.throws(()=>worker.refund(owner,reference));
+  const report=app.report(owner,'connect');
+  assert.equal(report.appointments.netSettlementMinor,null);
+  assert.equal(report.appointments.feeMinor,null);
+  assert.equal(report.refundableMinor,0);
+  assert.equal(report.settlement.unresolved,2);
+  assert.deepEqual(report.exceptions,[
+    {reference,kind:'deposit',reason:'intent_mismatch'},
+    {reference:'sale',kind:'shop',reason:'awaiting_binding'}
+  ]);
+  assert.equal(worker.report(owner,'billing').paidMinor,0);
+  // Binding isolates the conflicting Shop evidence from the original charge.
+  worker.bind(owner,'sale','pi_shop');
+  const resolved=app.report(owner,'connect');
+  assert.equal(resolved.appointments.netSettlementMinor,1460);
+  assert.equal(resolved.refundableMinor,1500);
+  assert.equal(resolved.settlement.unresolved,1);
+  assert.deepEqual(resolved.exceptions,[{reference:'sale',kind:'shop',reason:'intent_mismatch'}]);
+  assert.equal(worker.reconcileAppointment(owner,visit).appointmentNetSettlementMinor,1460);
 });

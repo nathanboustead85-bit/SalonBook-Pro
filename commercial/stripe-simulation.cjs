@@ -598,6 +598,12 @@ function engine({businessId,owner,account,customer,billingSecret,connectSecret,c
       recoveredInvoices:0,recoveredMinor:0,paidInvoices:0};
     const shop={paidOrders:0,missingStatements:0,feeMinor:0,netSettlementMinor:0};
     const combined={charges:0,unresolved:0,feeMinor:null,netSettlementMinor:null};
+    // Older files can contain a queued claim against a charge already
+    // settled elsewhere. Index those claims once for the whole report.
+    const queuedCharges=new Set();
+    if(lane==='connect')for(const job of jobs.values()){
+      for(const item of job.inbox??[])if(item.paidCharge)queuedCharges.add(item.paidCharge);
+    }
     const sources=new Set(),settledCharges=new Set(),heldGroups=new Set();
     const appointments={paidVisits:0,paidParts:0,serviceNetMinor:0,tipNetMinor:0,
       missingStatements:0,feeMinor:0,netSettlementMinor:0};
@@ -627,7 +633,7 @@ function engine({businessId,owner,account,customer,billingSecret,connectSecret,c
         settledCharges.add(job.paidCharge);
       }
       const reference=key.slice('connect:'.length);
-      const conflicting=disputed.has(reference);
+      const conflicting=disputed.has(reference)||queuedCharges.has(job.paidCharge);
       const linked=job.kind==='shop'||job.visit;
       const posted=paid&&linked&&!conflicting?settlement(job):null;
       if(paid)combined.charges++;
