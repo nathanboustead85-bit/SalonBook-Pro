@@ -165,6 +165,8 @@ exports.previewApi=onRequest({region:'us-central1'},async (req,res)=>{
     const searching=search!==undefined;
     if(searching&&(!directoryText(search)||search.trim().length<2||search.length>80||pageSize===undefined||customerId!==undefined))return fail(400);
     const normalize=value=>value.normalize('NFKC').trim().toLowerCase();
+    const term=searching?normalize(search):null;
+    if(searching&&(term.length<2||term.length>80))return fail(400);
     const exact=customerId!==undefined;
     if(exact&&(!directoryId(customerId)||pageSize!==undefined||after!==undefined))return fail(400);
     const paged=pageSize!==undefined;
@@ -185,7 +187,6 @@ exports.previewApi=onRequest({region:'us-central1'},async (req,res)=>{
       let ids=[...new Set(rows.docs.map(d=>d.data()).filter(a=>a.synthetic===true&&typeof a.owner==='string').map(a=>a.owner))];
       if(paged)ids=ids.sort().filter(id=>after===undefined||id>after);
       const customers=[],size=paged?Number(pageSize):Infinity;
-      const term=searching?normalize(search):null;
       // Resolve in UID order. A disabled, missing or staff identity must never become a cursor.
       for(let offset=0;offset<ids.length&&customers.length<=size;offset+=100){
         const group=ids.slice(offset,offset+100);

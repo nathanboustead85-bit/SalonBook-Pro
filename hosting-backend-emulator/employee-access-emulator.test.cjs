@@ -2597,6 +2597,11 @@ test('customer booking and employee calendar enforce independent identities and 
     assert.deepEqual((await request(directory+'&pageSize=10&search=nonexistent-label',reader.token,200)).customers,[]);
     await request(directory+'&search=synthetic',reader.token,400);
     await request(directory+'&pageSize=10&search=a',reader.token,400);
+    for(const term of ['e\u0301','\uFB03'.repeat(27)]){
+      await request(paged+'&search='+encodeURIComponent(term),reader.token,400);
+    }
+    const fullWidth=await request(paged+'&search='+encodeURIComponent('Ｓｙｎｔｈｅｔｉｃ customer 894'),reader.token,200);
+    assert.deepEqual(fullWidth.customers,found.customers);
     await request(directory+'&pageSize=10&search=abc&search=def',reader.token,400);
     await request(searchPath,foreign.token,403);
     const privateSearch=await request(directory+'&pageSize=100&search=sentinel8472',reader.token,200);

@@ -194,7 +194,7 @@ internal class SharedBookingHttp {
             java.text.Normalizer.normalize(value,java.text.Normalizer.Form.NFKC).trim().lowercase()
         val term = search?.let {
             require(it.trim().length>=2 && it.length<=80 && directoryText(it))
-            normalize(it).also { normalized -> require(normalized.isNotBlank()) }
+            normalize(it).also { normalized -> require(normalized.length in 2..80) }
         }
         val filter = search?.let { "&search="+URLEncoder.encode(it,"UTF-8") }.orEmpty()
         val path = "business-customers?slug=$slug&pageSize=100"+filter

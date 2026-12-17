@@ -721,4 +721,26 @@ class SharedBookingPreviewTest {
         assertEquals(5000,rows.length())
         repeat(5000) { assertEquals(it.toString().padStart(5,'0'),rows.getJSONObject(it).getString("id")) }
     }
+
+    @Test fun searchLengthAppliesAfterUnicodeNormalization() {
+        val http=SharedBookingHttp()
+        var reads=0
+        for (term in listOf("e\u0301","\uFB03".repeat(27))) {
+            assertThrows(IllegalArgumentException::class.java) {
+                http.customerPages("kody-blends",term,{true}) {
+                    reads++
+                    directoryPage(0,0,false)
+                }
+            }
+        }
+        assertEquals(0,reads)
+        for (term in listOf("Él","E\u0301l")) {
+            val data=http.customerPages("kody-blends",term,{true}) {
+                directoryPage(0,1,false).also { page ->
+                    page.getJSONArray("customers").getJSONObject(0).put("label","Élodie")
+                }
+            }
+            assertEquals(1,data.getJSONArray("customers").length())
+        }
+    }
 }
