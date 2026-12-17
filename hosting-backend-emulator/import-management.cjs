@@ -117,6 +117,7 @@ async function undo(tx,business,profile,session,prior,uid,plan){
     const kept=profile.staff.filter(m=>!staff.has(m.id));
     if(kept.some(m=>m.serviceIds.some(id=>services.has(id))))return conflict;
     undoneAt=Date.now();
+    if(!Number.isSafeInteger(undoneAt)||undoneAt<prior.approvedAt)return conflict;
     if(!entitlement(plan,slug,undoneAt).commercialAccess)return denied;
     tx.update(business,{staff:kept,services:profile.services.filter(s=>!services.has(s.id))});
   }else{
@@ -146,6 +147,7 @@ async function undo(tx,business,profile,session,prior,uid,plan){
     const refs=[...locks].sort().map(id=>business.collection('bookingLocks').doc(id));
     const guards=refs.length?await tx.getAll(...refs):[];
     undoneAt=Date.now();
+    if(!Number.isSafeInteger(undoneAt)||undoneAt<prior.approvedAt)return conflict;
     if(!entitlement(plan,slug,undoneAt).commercialAccess)return denied;
     if(!advanceDays(tx,guards))return conflict;
     for(const id of visits)tx.delete(docs.get(id).ref);

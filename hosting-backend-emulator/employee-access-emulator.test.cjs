@@ -5057,6 +5057,16 @@ test('Smart Import rechecks expiry after reads and preserves committed receipts'
     assert.equal(now,expiry);
     assert.deepEqual([...docs],saved);
     assert.equal(writes,committed);
+    // A backward clock step during the reads would create an undo
+    // receipt that history could never validate.
+    const approvedAt=docs.get(base+'/practiceImports/'+fresh).approvedAt;
+    now=approvedAt;
+    delay=-1;
+    assert.deepEqual(await undo(),{status:409});
+    assert.ok(now<approvedAt);
+    assert.deepEqual([...docs],saved);
+    assert.equal(writes,committed);
+    delay=1;
     // Prove the same fixture can be undone while the plan is still active.
     now=expiry-2;
     assert.equal((await undo()).body.undone,true);
