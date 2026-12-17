@@ -2411,6 +2411,46 @@ test('customer booking and employee calendar enforce independent identities and 
     assert.deepEqual(visible.appointments.map(row => row.id), [booking.id]);
     assert.equal(visible.appointments[0].start, '09:00');
     assert.equal(visible.appointments[0].revision, 0);
+    // Exercise both read limits with the same isolated day. The employee's
+    // own customer history starts empty, independently of staff visibility.
+    {
+      const busyDay='2032-02-29';
+      const visits=business.collection('appointments');
+      const fixture=()=>visits.doc('synthetic-'+visits.doc().id);
+      const rows=Array.from({length:500},fixture);
+      const extra=fixture();
+      const visit={synthetic:true,date:busyDay,start:'09:00',end:'09:30',revision:1,
+        status:'cancelled',staffId:'kb-staff-001',serviceId:'kb-service-001'};
+      const seed=db.batch();
+      rows.forEach((ref,i)=>seed.create(ref,{...visit,owner:i<100?employee.uid:'synthetic-other'}));
+      const checkIds=async(path,refs)=>{
+        const data=await request(path,employee.token,200);
+        assert.deepEqual(data.appointments.map(row=>row.id).sort(),refs.map(ref=>ref.id).sort());
+      };
+      const full=async()=>{
+        await checkIds(onDate(busyDay),rows);
+        await checkIds(history,rows.slice(0,100));
+      };
+      await seed.commit();
+      try{
+        await full();
+        await extra.create({...visit,owner:employee.uid});
+        try{
+          await request(onDate(busyDay),employee.token,503);
+          await request(history,employee.token,503);
+          assert.deepEqual((await request(calendar,employee.token,200)).appointments,visible.appointments);
+          assert.deepEqual((await request(history,customer.token,200)).appointments,customerRows);
+        }finally{await extra.delete();}
+        await full();
+      }finally{
+        const cleanup=db.batch();
+        for(const ref of rows)cleanup.delete(ref);
+        await cleanup.commit();
+      }
+      await checkIds(onDate(busyDay),[]);
+      await checkIds(history,[]);
+      console.log('Calendar 500/501 and customer history 100/101 overflow, isolation and recovery verified');
+    }
     await business.collection('memberships').doc(foreign.uid).set({ ...grant, uid: foreign.uid });
     await request(calendar, foreign.token, 403);
 
