@@ -5528,6 +5528,55 @@ test('Shop rechecks access after the order read before reserving or confirming a
   assert.equal(shop.products[0].stock,0);
 });
 
+test('Premium management uses the decision time after settings and invoice reads',async t=>{
+  const {ownerState}=require('./premium-ledger.cjs');
+  const {startTrial}=require('../commercial/subscription-lifecycle.cjs');
+  const uid='premium-clock',slug='test-'+require('node:crypto').createHash('sha256').update(uid).digest('hex').slice(0,32);
+  const start=Date.now();
+  let now=start,afterRead=start;
+  t.mock.method(Date,'now',()=>now);
+  const ref=id=>({id,doc:ref,collection:ref});
+  for(const [action,scheduled] of [['cancel',false],['resume',true],['recover',false]]){
+    const trial={...startTrial(null,slug,start),cancelAtEnd:scheduled};
+    const current={owner:uid,slug,synthetic:true,status:'failed',invoice:'test-cycle',revision:2};
+    const writes=[];
+    const write=(r,body)=>writes.push({id:r.id,body});
+    const db={collection:ref,runTransaction:fn=>fn({
+      getAll:()=>[{data:()=>({syntheticOwner:uid,business:{slug,acceptingBookings:false}})},
+        {data:()=>trial},{data:()=>current}],
+      get:async r=>{
+        if(r.id==='settings')return {exists:false};
+        assert.equal(r.id,'audit');
+        await Promise.resolve();
+        now=afterRead;
+        return {docs:[]};
+      },
+      create:write,set:write,update:write
+    })};
+    const run=(op,version)=>ownerState(db,uid,slug,op,version);
+    now=afterRead=trial.endsAt-1;
+    const before=await run('overview');
+    assert.equal(before.state,'trial');
+    afterRead=trial.endsAt;
+    assert.deepEqual(await run(action,before.version),{conflict:true},action);
+    now=trial.endsAt-1;
+    const closed=await run('overview');
+    assert.equal(closed.state,scheduled?'cancelled':'expired');
+    assert.equal(closed.liveBillingEnabled,false);
+    assert.notEqual(closed.version,before.version);
+    assert.equal(await run(action,closed.version),null);
+    assert.deepEqual(writes,[]);
+    now=trial.endsAt-2;
+    afterRead=trial.endsAt-1;
+    const result=await run(action,before.version);
+    assert.equal(result.state,'trial');
+    assert.equal(result.liveBillingEnabled,false);
+    assert.equal(writes.length,3);
+    assert.equal(writes.find(w=>w.id==='1').body.at,afterRead);
+    if(action==='recover')assert.equal(writes.find(w=>w.id===current.invoice).body.requestedAt,afterRead);
+  }
+});
+
 test('Shop returns stop at expiry before restocking, simulated refunds or retry acknowledgements',async t=>{
   assert.equal(process.env.GCLOUD_PROJECT,'demo-boustio-backend');
   assert.equal(process.env.FIRESTORE_EMULATOR_HOST,'127.0.0.1:8080');

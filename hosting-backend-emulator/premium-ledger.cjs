@@ -21,13 +21,14 @@ const {cancel,statusAt}=require('../commercial/subscription-lifecycle.cjs');
 
 // Private management state is independent of invoice settlement and cannot mark an invoice paid.
 async function manage(tx,{ledger,plan},trial,current,uid,action,version){
-  const now=Date.now();
   const ref=ledger.collection('management').doc('settings');
   const [settings,events]=await Promise.all([tx.get(ref),tx.get(ledger.collection('audit'))]);
   // Sequence zero belongs only to the implicit state before the first
   // management action. Every persisted settings record has an audit entry.
   const control=settings.exists?settings.data():{sequence:0};
   requireValid(Number.isSafeInteger(control.sequence)&&control.sequence>=(settings.exists?1:0));
+  // Settings and audit reads can straddle the end of the subscription period.
+  const now=Date.now();
   const state=statusAt(trial,now);
   const open=['trial','active'].includes(state);
   const invoiceStatus=current?.status??'unprepared';
