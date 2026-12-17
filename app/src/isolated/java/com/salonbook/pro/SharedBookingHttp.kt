@@ -277,11 +277,32 @@ internal class SharedBookingHttp {
     }
 
     internal fun parsePreference(response: JSONObject): String? {
-        check(response.get("synthetic") == true && response.get("acceptingBookings") == false)
+        check(response.length() == 3 && response.get("synthetic") == true && response.get("acceptingBookings") == false)
         if (response.get("setup") === JSONObject.NULL) return null
         val setup = response.getJSONObject("setup")
         val name = setup.get("name")
         check(name is String && name.trim().length in 2..80)
+        // The emulator adds both the business slug and service details on completion.
+        val completed = setup.has("details")
+        check(completed == setup.has("slug"))
+        val expectedFields = (if (completed) 3 else 1) + (if (setup.has("paymentPreference")) 1 else 0)
+        check(setup.length() == expectedFields)
+        if (completed) {
+            val slug = setup.get("slug")
+            check(slug is String && slug.matches(Regex("test-[a-f0-9]{32}")))
+            val details = setup.getJSONObject("details")
+            val service = details.get("service")
+            val duration = details.get("duration")
+            val hours = details.getJSONArray("hours")
+            check(details.length() == 3 && service is String && service.trim().length in 2..80)
+            check(duration is Int && duration in 15..480 && hours.length() == 2)
+            fun minutes(index: Int): Int {
+                val value = hours.get(index)
+                check(value is String && value.matches(Regex("(?:[01][0-9]|2[0-3]):[0-5][0-9]")))
+                return value.take(2).toInt() * 60 + value.takeLast(2).toInt()
+            }
+            check(minutes(1) - minutes(0) >= duration)
+        }
         if (!setup.has("paymentPreference")) return "later"
         val preference = setup.get("paymentPreference")
         check(preference is String && preference in setOf(

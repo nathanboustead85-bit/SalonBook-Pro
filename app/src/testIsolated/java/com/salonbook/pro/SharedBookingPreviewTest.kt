@@ -319,6 +319,42 @@ class SharedBookingPreviewTest {
         assertNull(shown)
     }
 
+    @Test fun paymentPreferenceClearsUnexpectedSetupDataAndRecovers() {
+        val http=SharedBookingHttp()
+        val details=JSONObject().put("service","Test service").put("duration",30)
+            .put("hours",org.json.JSONArray().put("09:00").put("17:00"))
+        val setup=JSONObject().put("name","Demo Salon").put("paymentPreference","square")
+            .put("slug","test-"+"a".repeat(32)).put("details",details)
+        val valid=JSONObject().put("synthetic",true).put("acceptingBookings",false).put("setup",setup)
+        var reply=valid
+        var shown:String?=null
+        val preview=OwnerPreferencePreview({"owner" to "fixture"},{true}) { http.parsePreference(reply) }
+        fun refresh(value:JSONObject) {
+            reply=value
+            preview.refresh({shown=null},{shown=it})
+        }
+        fun altered(change:(JSONObject)->Unit)=JSONObject(valid.toString()).also { change(it.getJSONObject("setup")) }
+        for (bad in listOf(
+            JSONObject(valid.toString()).put("liveBillingEnabled",true),
+            altered { it.put("account","unexpected") },
+            altered { it.remove("slug") },
+            altered { it.remove("details") },
+            altered { it.put("slug","another") },
+            altered { it.getJSONObject("details").put("contact","unexpected") },
+            altered { it.getJSONObject("details").put("duration","30") },
+            altered { it.getJSONObject("details").put("duration",481) },
+            altered { it.getJSONObject("details").put("hours",org.json.JSONArray().put("09:00").put("09:15")) },
+            altered { it.getJSONObject("details").put("hours",org.json.JSONArray().put("09:00").put("25:00")) }
+        )) {
+            refresh(valid)
+            assertEquals("square",shown)
+            refresh(bad)
+            assertNull(shown)
+        }
+        refresh(altered { it.remove("paymentPreference") })
+        assertEquals("later",shown)
+    }
+
     @Test fun paymentChoicesStaySeparateFromActivationAndMissingSetup() {
         val http = SharedBookingHttp()
         val setup = JSONObject().put("name","Demo Salon")
