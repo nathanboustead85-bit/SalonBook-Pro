@@ -2029,13 +2029,21 @@ test('Premium rejects impossible invoice creation times without consuming a corr
     for(const invalid of [null,0,-1,String(created),created+0.5,created+1]){
       assert.throws(()=>post({created:invalid}),/Rejected simulation/);
     }
+    // Without an event timestamp the signature is still an upper bound.
+    const future=paid?{paid_at:signed+1}:{finalized_at:signed+1};
+    assert.throws(()=>post({status_transitions:{...obj.status_transitions,...future}},{}),/Rejected simulation/);
+    for(const marked of [created-1,created+121,created+181,'invalid',...(paid?[]:[created])]){
+      assert.throws(()=>post({status_transitions:{...obj.status_transitions,marked_uncollectible_at:marked}}),
+        /Rejected simulation/);
+    }
     const withoutTimes={status_transitions:undefined};
     assert.throws(()=>post({...withoutTimes,created:created+181}),/Rejected simulation/);
     assert.throws(()=>post({...withoutTimes,created:signed+1},{}),/Rejected simulation/);
     if(!paid)assert.throws(()=>post({...withoutTimes,next_payment_attempt:created-1}),/Rejected simulation/);
     assert.deepEqual(app.report(owner,'billing'),before);
-    assert.equal(post({}),paid?'paid':'failed');
-    assert.equal(post({}),'duplicate');
+    const corrected=paid?{status_transitions:{...obj.status_transitions,marked_uncollectible_at:created+60}}:{};
+    assert.equal(post(corrected),paid?'paid':'failed');
+    assert.equal(post(corrected),'duplicate');
   }
   assert.equal(app.report(owner,'billing').paidMinor,2499);
   assert.equal(app.report(owner,'billing').collections.recoveredInvoices,1);

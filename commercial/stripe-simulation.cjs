@@ -30,17 +30,17 @@ function verify(raw,header,secret,now){
   // coincide with the event snapshot.
   if(Object.hasOwn(event,'created')){
     check(Number.isSafeInteger(event.created)&&event.created>0&&event.created<=Number(t));
-    if(event.type==='invoice.paid'||event.type==='invoice.payment_failed'){
-      const times=object.status_transitions;
-      for(const value of [times?.finalized_at,times?.paid_at]){
-        if(value!=null)check(Number.isSafeInteger(value)&&value>0&&value<=event.created);
-      }
-    }
   }
-  if((event.type==='invoice.paid'||event.type==='invoice.payment_failed')&&Object.hasOwn(object,'created')){
-    // Legacy fixtures may omit the event timestamp. The signed delivery
-    // still bounds the creation time of the invoice it carries.
-    check(Number.isSafeInteger(object.created)&&object.created>0&&object.created<=(event.created??Number(t)));
+  if(event.type==='invoice.paid'||event.type==='invoice.payment_failed'){
+    // Without an event timestamp, transitions still cannot follow delivery.
+    const latest=event.created??Number(t);
+    const times=object.status_transitions;
+    for(const value of [times?.finalized_at,times?.marked_uncollectible_at,times?.paid_at]){
+      if(value!=null)check(Number.isSafeInteger(value)&&value>0&&value<=latest);
+    }
+    if(Object.hasOwn(object,'created')){
+      check(Number.isSafeInteger(object.created)&&object.created>0&&object.created<=latest);
+    }
   }
   check(!Object.hasOwn(object,'livemode')||object.livemode===false);
   return event;
@@ -104,6 +104,11 @@ function checkPremiumInvoice(obj,status,amountMinor){
     check(times.voided_at==null&&timestamp(times.finalized_at)&&times.finalized_at>=earliest);
     if(status==='paid')check(timestamp(times.paid_at)&&times.paid_at>=times.finalized_at);
     else check(times.paid_at==null);
+    // A written-off invoice can subsequently be paid, but is no longer open.
+    if(times.marked_uncollectible_at!=null){
+      const marked=times.marked_uncollectible_at;
+      check(status==='paid'&&timestamp(marked)&&times.finalized_at<=marked&&marked<=times.paid_at);
+    }
     if(obj.next_payment_attempt!=null)check(obj.next_payment_attempt>=times.finalized_at);
   }
   if(status==='paid')check(obj.paid===true&&obj.amount_paid===amountMinor);
