@@ -272,6 +272,20 @@ class Review(unittest.TestCase):
             self.assertNotIn("DO_NOT_EXPORT", json.dumps(evidence))
             return review.signing_observed(evidence)
 
+        # Resource names and IAM member strings are not principalEmail values.
+        for invalid in ("projects/-/serviceAccounts/" + review.ADMIN,
+                        "//iam.googleapis.com/projects/demo/serviceAccounts/" + review.ADMIN,
+                        "serviceAccount:" + review.ADMIN, "12345678901234567890"):
+            with self.subTest(email_format=invalid.split("@")[0][:5]):
+                self.assertFalse(observed({"principalEmail": invalid,
+                    "principalSubject": "serviceAccount:" + review.ADMIN}))
+            with self.subTest(delegated=True):
+                self.assertFalse(observed({"principalEmail": review.WRITER,
+                    "serviceAccountDelegationInfo": [{"firstPartyPrincipal": {"principalEmail": invalid}}]}))
+            with self.subTest(mixed=True):
+                self.assertFalse(observed({"principalEmail": review.ADMIN,
+                    "serviceAccountDelegationInfo": [{"firstPartyPrincipal": {"principalEmail": invalid}}]}))
+
         subject = "serviceAccount:" + review.ADMIN
         self.assertTrue(observed({"principalSubject": subject}))
         self.assertTrue(observed({"principalEmail": review.ADMIN, "principalSubject": subject}))

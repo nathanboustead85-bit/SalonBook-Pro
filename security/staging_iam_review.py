@@ -288,6 +288,12 @@ def audit_principal(record, delegated=False):
     source = record.get("firstPartyPrincipal", {}) if delegated else record
     if not isinstance(source, dict):
         return "UNRESOLVED"
+    # A resource path, numeric ID or IAM member may identify an account
+    # elsewhere in the log but cannot corroborate a principalEmail.
+    if "principalEmail" in source:
+        email = source["principalEmail"]
+        if not isinstance(email, str) or "@" not in email or identity(email) != email:
+            return "UNRESOLVED"
     values = [identity(obj[key]) for obj, key in
               ((source, "principalEmail"), (record, "principalSubject")) if key in obj]
     return values[0] if values and len(set(values)) == 1 else "UNRESOLVED"
