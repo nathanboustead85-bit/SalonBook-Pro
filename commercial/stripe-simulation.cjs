@@ -37,6 +37,11 @@ function verify(raw,header,secret,now){
       }
     }
   }
+  if((event.type==='invoice.paid'||event.type==='invoice.payment_failed')&&Object.hasOwn(object,'created')){
+    // Legacy fixtures may omit the event timestamp. The signed delivery
+    // still bounds the creation time of the invoice it carries.
+    check(Number.isSafeInteger(object.created)&&object.created>0&&object.created<=(event.created??Number(t)));
+  }
   check(!Object.hasOwn(object,'livemode')||object.livemode===false);
   return event;
 }
@@ -89,11 +94,14 @@ function checkPremiumInvoice(obj,status,amountMinor){
   // Older fixtures omit transition details. If supplied, they must agree
   // with an open retry or a completed collection before consuming the event.
   const timestamp=value=>Number.isSafeInteger(value)&&value>0;
-  if(obj.next_payment_attempt!=null)check(status==='failed'&&timestamp(obj.next_payment_attempt));
+  if(Object.hasOwn(obj,'created'))check(timestamp(obj.created));
+  const earliest=obj.created??0;
+  if(obj.next_payment_attempt!=null)check(status==='failed'&&timestamp(obj.next_payment_attempt)&&
+    obj.next_payment_attempt>=earliest);
   if(Object.hasOwn(obj,'status_transitions')){
     const times=obj.status_transitions;
     check(times&&typeof times==='object'&&!Array.isArray(times));
-    check(times.voided_at==null&&timestamp(times.finalized_at));
+    check(times.voided_at==null&&timestamp(times.finalized_at)&&times.finalized_at>=earliest);
     if(status==='paid')check(timestamp(times.paid_at)&&times.paid_at>=times.finalized_at);
     else check(times.paid_at==null);
     if(obj.next_payment_attempt!=null)check(obj.next_payment_attempt>=times.finalized_at);

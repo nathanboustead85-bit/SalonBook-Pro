@@ -2012,6 +2012,36 @@ test('Premium validates event chronology separately from the signature replay wi
   assert.equal(report().collections.recoveredInvoices,1);
 });
 
+test('Premium rejects impossible invoice creation times without consuming a corrected retry',()=>{
+  const {app,send,now}=fixture();
+  const signed=now/1000,created=signed-7200;
+  app.billing(owner,'subscribe');
+  app.prepare(owner,{...snapshot,kind:'invoice',subscription:'sub_A'});
+  const separate=app.report(owner,'connect');
+  for(const paid of [false,true]){
+    const obj={id:snapshot.id,customer:'cus_A',subscription:'sub_A',currency:'gbp',
+      created,amount_due:2499,amount_paid:paid?2499:0,paid,
+      status_transitions:{finalized_at:created,paid_at:paid?created+120:null}};
+    const post=(patch,meta={created:created+180})=>send('billing',{
+      id:paid?'evt_correct_paid':'evt_correct_failed',...meta,
+      type:paid?'invoice.paid':'invoice.payment_failed',data:{object:{...obj,...patch}}});
+    const before=app.report(owner,'billing');
+    for(const invalid of [null,0,-1,String(created),created+0.5,created+1]){
+      assert.throws(()=>post({created:invalid}),/Rejected simulation/);
+    }
+    const withoutTimes={status_transitions:undefined};
+    assert.throws(()=>post({...withoutTimes,created:created+181}),/Rejected simulation/);
+    assert.throws(()=>post({...withoutTimes,created:signed+1},{}),/Rejected simulation/);
+    if(!paid)assert.throws(()=>post({...withoutTimes,next_payment_attempt:created-1}),/Rejected simulation/);
+    assert.deepEqual(app.report(owner,'billing'),before);
+    assert.equal(post({}),paid?'paid':'failed');
+    assert.equal(post({}),'duplicate');
+  }
+  assert.equal(app.report(owner,'billing').paidMinor,2499);
+  assert.equal(app.report(owner,'billing').collections.recoveredInvoices,1);
+  assert.deepEqual(app.report(owner,'connect'),separate);
+});
+
 test('A Premium invoice with credits or a different total cannot settle an exact monthly collection',()=>{
   const {app,send}=fixture();
   app.billing(owner,'subscribe');
