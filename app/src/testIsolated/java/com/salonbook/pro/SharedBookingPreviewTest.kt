@@ -256,6 +256,52 @@ class SharedBookingPreviewTest {
         assertTrue(runCatching { singleReply(nested) }.isFailure)
     }
 
+    @Test fun calendarLimitsClearStaleRowsAndRecoverOnTheNextValidRead() {
+        val http=SharedBookingHttp()
+        val date="2027-01-12"
+        val ownerSlug="test-"+"a".repeat(32)
+        var count=500
+        var duplicateLast=false
+        fun rows(staff:Boolean):org.json.JSONArray {
+            val result=org.json.JSONArray()
+            repeat(count) { i ->
+                val key=if(duplicateLast && i==count-1) 0 else i
+                val row=JSONObject().put("id","synthetic-$key").put("date",date)
+                    .put("start","09:00").put("end","10:00").put("revision",1)
+                    .put("status","cancelled").put("staff","Test staff").put("service","Cut")
+                if(staff) row.put("staffId","staff-1").put("serviceId","cut")
+                result.put(row)
+            }
+            return result
+        }
+        val employee=EmployeeReadPreview({"kody-blends" to "staff"},{true}) { _,slug,_ ->
+            http.parseCalendar(body().put("date",date).put("previewOnly",true)
+                .put("acceptingBookings",false).put("appointments",rows(true)),slug,date)
+        }
+        val owner=OnboardedCalendarReader(ownerSlug,{"owner"},{true}) {
+            JSONObject().put("slug",ownerSlug).put("synthetic",true)
+                .put("acceptingBookings",false).put("appointments",rows(false))
+        }
+        var staffCount:Int?=null
+        var ownerCount:Int?=null
+        fun refresh(expected:Int?) {
+            employee.refresh("calendar",{staffCount=null},{staffCount=it.getJSONArray("appointments").length()})
+            owner.refresh({ownerCount=null},{ownerCount=it.getJSONArray("appointments").length()})
+            assertEquals(expected,staffCount)
+            assertEquals(expected,ownerCount)
+        }
+        refresh(500)
+        count=501
+        refresh(null)
+        count=500
+        refresh(500)
+        duplicateLast=true
+        refresh(null)
+        duplicateLast=false
+        count=0
+        refresh(0)
+    }
+
     @Test fun staffCalendarRejectsMixedDatesPrivateFieldsAndInvalidRevisions() {
         val http=SharedBookingHttp()
         val date="2027-01-12"
