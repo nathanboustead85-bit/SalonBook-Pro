@@ -108,26 +108,31 @@ async function manual(db,actor,body){
   return db.runTransaction(async tx=>{
     const [profile,sub]=await tx.getAll(business,business.collection('privatePreview').doc('subscription'));
     const p=profile.data(),plan=sub.data();
+    // A transaction can cross the subscription boundary while loading its ledger.
+    const hasAccess=(at=Date.now())=>entitlement(plan,slug,at).commercialAccess;
     if(!p?.syntheticOwner||'test-'+hash(p.syntheticOwner).slice(0,32)!==slug||p.business?.slug!==slug||
        p.business.acceptingBookings!==false||plan?.businessId!==slug||
-       !entitlement(plan,slug,Date.now()).commercialAccess)return denied;
+       !hasAccess())return denied;
     if(action==='depositPolicy'||action==='setDeposit'){
       const ref=business.collection('practiceSettings').doc('deposit');
       const services=(p.services??[]).filter(s=>s.active===true).map(({id,name})=>({id,name}));
       let policy=await require('./shop-reconciliation.cjs').depositPolicy(tx,business);
+      const at=Date.now();
+      if(!hasAccess(at))return denied;
       if(action==='setDeposit'){
         if(policy.version!==version||version===Number.MAX_SAFE_INTEGER)return conflict;
         const rules=body.rules??policy.rules;
         if(rules.some(r=>r.scope.startsWith('service:')&&!services.some(s=>'service:'+s.id===r.scope)))return invalid;
         policy={percent:body.percent,version:version+1,rules};
         tx.set(ref,policy);
-        tx.create(ref.collection('audit').doc(String(policy.version)),{...policy,actor:actor.uid,at:Date.now()});
+        tx.create(ref.collection('audit').doc(String(policy.version)),{...policy,actor:actor.uid,at});
       }
       return {status:200,body:{slug,synthetic:true,services,...policy}};
     }
     const expenses=business.collection('practiceExpenses');
     if(action==='expenseSummary'){
       const snapshot=await tx.get(expenses.limit(501));
+      if(!hasAccess())return denied;
       if(snapshot.size>500)return {status:503};
       const costs=snapshot.docs.map(doc=>doc.data());
       const finance=require('./financial-report.cjs');
@@ -144,19 +149,24 @@ async function manual(db,actor,body){
     if(action==='expense'||action==='voidExpense'){
       const ref=expenses.doc(body.key);
       const old=(await tx.get(ref)).data();
+      const checkedAt=Date.now();
+      if(!hasAccess(checkedAt))return denied;
       if(old&&!validExpense(old,actor.uid))return conflict;
       if(action==='expense'){
         const record={day:body.day,category:body.category,amount,input:body.input};
         if(old){
           if(old.voided||Object.keys(record).some(k=>old[k]!==record[k]))return conflict;
         }else{
-          if((await tx.get(expenses.limit(500))).size>=500)return conflict;
-          tx.create(ref,{...record,actor:actor.uid,createdAt:Date.now(),voided:false});
+          const existing=await tx.get(expenses.limit(500));
+          const createdAt=Date.now();
+          if(!hasAccess(createdAt))return denied;
+          if(existing.size>=500)return conflict;
+          tx.create(ref,{...record,actor:actor.uid,createdAt,voided:false});
         }
       }else{
         if(!old||old.voided&&old.reason!==reason)return conflict;
         if(!old.voided){
-          const patch={voided:true,reason,voidedBy:actor.uid,voidedAt:Date.now()};
+          const patch={voided:true,reason,voidedBy:actor.uid,voidedAt:checkedAt};
           if(!validExpense({...old,...patch},actor.uid))return conflict;
           tx.update(ref,patch);
         }
@@ -166,6 +176,7 @@ async function manual(db,actor,body){
     let write=owner;
     if(!owner){
       const m=(await tx.get(business.collection('memberships').doc(actor.uid))).data();
+      if(!hasAccess())return denied;
       if(m?.synthetic!==true||m.business!==slug||m.uid!==actor.uid||m.role!=='EMPLOYEE'||m.active!==true||
          !Array.isArray(m.grants)||!m.grants.includes('PAYMENTS_READ'))return denied;
       write=m.grants.includes('PAYMENTS_RECORD');
@@ -175,6 +186,7 @@ async function manual(db,actor,body){
     const collections=['appointments','practiceOrders'];
     if(!compact)collections.push('manualReceipts');
     const snapshotsRead=await Promise.all(collections.map(name=>tx.get(business.collection(name).limit(ledgerReadLimit+1))));
+    if(!hasAccess())return denied;
     if(snapshotsRead.some(s=>s.size>ledgerReadLimit))return {status:503};
     const [appointments,orders,entries]=snapshotsRead;
     if(['read','report','record','void'].includes(action)&&!entries.docs.every(validReceipt))
@@ -186,14 +198,17 @@ async function manual(db,actor,body){
       if(action==='attendance'){
         if(!past.some(a=>a.key===body.key))return conflict;
         const ref=register.doc(body.key),old=(await tx.get(ref)).data();
+        const at=Date.now();
+        if(!hasAccess(at))return denied;
         if(old===undefined?version!==0:
            !old||old.version!==version||version<1||version===Number.MAX_SAFE_INTEGER)return conflict;
-        const value={outcome:body.outcome,version:version+1,actor:actor.uid,at:Date.now()};
+        const value={outcome:body.outcome,version:version+1,actor:actor.uid,at};
         tx.create(ref.collection('audit').doc(String(value.version)),value);
         tx.set(ref,value);
         return {status:200,body:{slug,synthetic:true,version:value.version}};
       }
       await loadOutcomes(tx,register,past);
+      if(!hasAccess())return denied;
       if(action==='loyalty'||action==='redeem'||action==='setRewards')
         return require('./practice-loyalty.cjs').loyalty(tx,business,actor,body,past);
       activity=build(p,visits,body.from,body.to);
@@ -205,11 +220,13 @@ async function manual(db,actor,body){
       const sales=orders.docs.map(doc=>({...doc.data(),orderCreated:doc.createTime.toMillis(),reference:doc.id.slice(0,8),source:hash(slug+':order:'+doc.id)}));
       const fulfilled=sales.filter(o=>o.status==='fulfilled');
       const checks=fulfilled.length?await tx.getAll(...fulfilled.map(o=>business.collection('practiceSettlements').doc(o.source))):[];
+      if(!hasAccess())return denied;
       const statements=new Map(checks.map(d=>[d.id,d.data()]));
       const settlements=finance.settlements(sales,statements,body.from,body.to);
       const booked=appointments.docs.map(doc=>({...doc.data(),version:doc.updateTime,
         source:hash(slug+':appointment:'+doc.id)}));
       const snapshots=booked.length?await tx.getAll(...booked.map(v=>business.collection('practiceBookingReviews').doc(v.source))):[];
+      if(!hasAccess())return denied;
       const reviews=new Map(snapshots.map(d=>[d.id,d.data()]));
       const appointmentPayments=finance.appointmentPayments(booked,reviews,body.from,body.to);
       if(compact){
@@ -222,6 +239,7 @@ async function manual(db,actor,body){
           groups,bookingReasons,orderReasons}};
       }
       const snapshot=await tx.get(expenses.limit(501));
+      if(!hasAccess())return denied;
       if(snapshot.size>500)return {status:503};
       if(!snapshot.docs.every(doc=>validExpense(doc.data(),actor.uid)))return {status:503};
       const costs=snapshot.docs.map(doc=>{
@@ -286,6 +304,7 @@ async function manual(db,actor,body){
       }
       row.version=version+1;
       row.at=Date.now();
+      if(!hasAccess(row.at))return denied;
       const ref=ledger.doc(source);
       tx.create(ref.collection('audit').doc(String(row.version)),{...row,actor:actor.uid,action});
       tx.set(ref,row);

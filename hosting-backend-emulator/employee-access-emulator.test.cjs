@@ -3020,6 +3020,81 @@ test('Expense categories compare equal periods without voids or duplicate profit
   assert.equal(read('2026-12-02','2026-12-02').expenseCategories[0].share,null);
 });
 
+test('Financial reports and manual entries recheck subscription expiry after ledger reads',async t=>{
+  assert.equal(process.env.GCLOUD_PROJECT,'demo-boustio-backend');
+  assert.equal(process.env.FIRESTORE_EMULATOR_HOST,'127.0.0.1:8080');
+  const previous=process.env.FUNCTIONS_EMULATOR;
+  process.env.FUNCTIONS_EMULATOR='true';
+  t.after(()=>{if(previous===undefined)delete process.env.FUNCTIONS_EMULATOR;else process.env.FUNCTIONS_EMULATOR=previous;});
+  const {manual}=require('./manual-payments.cjs');
+  const {startTrial}=require('../commercial/subscription-lifecycle.cjs');
+  const {createHash}=require('node:crypto');
+  const actor=uid=>({uid,firebase:{sign_in_provider:'password'}});
+  const owner=actor('ledger-owner');
+  const slug='test-'+createHash('sha256').update(owner.uid).digest('hex').slice(0,32);
+  const trial=startTrial(null,slug,Date.now());
+  let now=trial.endsAt-1,expireAt;
+  t.mock.method(Date,'now',()=>now);
+  const source=createHash('sha256').update(slug+':order:sale').digest('hex');
+  const key=require('node:crypto').randomUUID();
+  const range={from:'2026-12-01',to:'2026-12-01'};
+  const expense={key,day:range.from,amount:1200,input:200,category:'Rent'};
+  const profile={syntheticOwner:owner.uid,business:{slug,acceptingBookings:false},staff:[],services:[]};
+  const ref=id=>({id,doc:ref,collection:ref,limit:()=>id});
+  let writes,action;
+  function step(name){if(name===expireAt)now=trial.endsAt;}
+  const write=()=>{writes++;};
+  const db={collection:ref,runTransaction:fn=>fn({
+    getAll(...refs){
+      if(refs[0].id===slug)return [{data:()=>profile},{data:()=>trial}];
+      step('settlements');
+      return refs.map(({id})=>({id,data:()=>undefined}));
+    },
+    get(r){
+      step(r.id??r);
+      if(r.id==='staff')return {data:()=>({uid:'staff',business:slug,synthetic:true,active:true,role:'EMPLOYEE',grants:['PAYMENTS_READ']})};
+      if(r.id===key)return {data:()=>action==='voidExpense'?
+        {...expense,createdAt:trial.startedAt,actor:owner.uid,voided:false}:undefined};
+      if(r.id==='deposit')return {exists:false,data:()=>undefined};
+      const docs=[];
+      if(r==='practiceOrders')docs.push({id:'sale',createTime:{toMillis:()=>trial.startedAt},
+        data:()=>({status:'fulfilled',total:1200,resolvedAt:trial.startedAt+1,lines:[]})});
+      if(r==='manualReceipts'&&action==='void')docs.push({id:source,data:()=>({
+        source,version:1,active:true,method:'cash',kind:'shop',at:trial.startedAt,amount:1200})});
+      return {docs,size:docs.length};
+    },
+    create:write,set:write,update:write
+  })};
+  const staff={...actor('staff'),previewBusiness:slug};
+  expireAt='staff';
+  assert.deepEqual(await manual(db,staff,{slug,action:'read'}),{status:403});
+  now=trial.endsAt-1;expireAt=null;
+  assert.equal((await manual(db,staff,{slug,action:'read'})).status,200);
+  for(const [body,stages,expectedWrites] of [
+    [{action:'read'},['manualReceipts'],0],
+    [{action:'record',source,version:0,amount:1200,method:'cash'},['practiceOrders'],2],
+    [{action:'void',source,version:1,reason:'duplicate'},['manualReceipts'],2],
+    [{action:'expense',...expense},[key,'practiceExpenses'],1],
+    [{action:'voidExpense',key,reason:'incorrect'},[key],1],
+    [{action:'expenseSummary',...range},['practiceExpenses'],0],
+    [{action:'reconciliationSummary',...range},['practiceOrders','settlements'],0],
+    [{action:'report',...range},['manualReceipts','settlements','practiceExpenses'],0],
+    [{action:'depositPolicy'},['deposit'],0],
+    [{action:'setDeposit',version:0,percent:20},['deposit'],2]
+  ]){
+    action=body.action;
+    const run=()=>manual(db,owner,{slug,...body});
+    for(const stage of stages){
+      writes=0;now=trial.endsAt-1;expireAt=stage;
+      assert.deepEqual(await run(),{status:403},action+' at '+stage);
+      assert.equal(writes,0);
+    }
+    writes=0;now=trial.endsAt-1;expireAt=null;
+    assert.equal((await run()).status,200,action);
+    assert.equal(writes,expectedWrites,action);
+  }
+});
+
 test('Expense reports and recovery agree on damaged records without losing unknown input VAT',async t=>{
   assert.equal(process.env.GCLOUD_PROJECT,'demo-boustio-backend');
   assert.equal(process.env.FIRESTORE_EMULATOR_HOST,'127.0.0.1:8080');
