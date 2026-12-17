@@ -115,6 +115,11 @@ class OnboardedCalendarRuntimeTest {
         fun historyPage() = JSONObject().put("slug",slug).put("action","history").put("paged",true)
         val historyClient=SharedBookingHttp()
         val firstPage=historyClient.importHistoryPage(slug,requireNotNull(owner))
+        val historyReader=ImportHistoryReader({slug to owner},{online})
+        var recoveredPage:ImportHistoryPage?=null
+        historyReader.refresh("ffffffff-ffff-4fff-8fff-ffffffffffff",{recoveredPage=null},{recoveredPage=it})
+        assertTrue(requireNotNull(recoveredPage).restarted)
+        assertEquals(firstPage.getString("nextCursor"),recoveredPage!!.data.getString("nextCursor"))
         val firstRows=firstPage.getJSONArray("history")
         assertEquals(50,firstRows.length())
         val cursor=firstPage.getString("nextCursor")
@@ -123,7 +128,9 @@ class OnboardedCalendarRuntimeTest {
         post("smart-import",older,403,alternate)
         post("smart-import",historyPage().put("slug",separate).put("cursor",cursor),409,alternate)
         post("smart-import",older,200,owner,discard=true)
-        val lastPage=historyClient.importHistoryPage(slug,owner,cursor)
+        historyReader.refresh(cursor,{recoveredPage=null},{recoveredPage=it})
+        assertFalse(requireNotNull(recoveredPage).restarted)
+        val lastPage=recoveredPage!!.data
         assertTrue(lastPage.has("nextCursor") && lastPage.isNull("nextCursor"))
         assertEquals(1,lastPage.getJSONArray("history").length())
         val all=(0 until 50).map { firstRows.getJSONObject(it) }+lastPage.getJSONArray("history").getJSONObject(0)

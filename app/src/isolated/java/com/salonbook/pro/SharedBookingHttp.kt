@@ -165,6 +165,7 @@ internal class SharedBookingHttp {
         val body=JSONObject().put("action","history").put("slug",slug).put("paged",true)
         if(cursor!=null) body.put("cursor",cursor)
         val (status,raw)=request("smart-import",token,body.toString())
+        if(status==409 && cursor!=null) throw HistoryCursorConflict()
         check(status==200)
         return parseImportHistory(raw,slug,cursor)
     }
@@ -405,4 +406,27 @@ internal object CalendarRows {
             check(ids.add(checkedId(rows.getJSONObject(i),expectedDate)))
         }
     }
+}
+
+internal class HistoryCursorConflict : IllegalStateException()
+internal data class ImportHistoryPage(val data:JSONObject,val restarted:Boolean)
+
+// One reader per subscriber view. Only a rejected continuation can restart
+// history, and a newer refresh or changed identity cancels that fallback.
+internal class ImportHistoryReader(
+    session:()->Pair<String,String>?,
+    online:()->Boolean,
+    private val read:(String,String,String?)->JSONObject=SharedBookingHttp()::importHistoryPage
+) {
+    private val current=SessionRead<ImportHistoryPage>(session,online)
+
+    fun refresh(cursor:String?,clear:()->Unit,render:(ImportHistoryPage)->Unit) =
+        current.refreshCurrent(clear,render) { (slug,token),active ->
+            try {
+                ImportHistoryPage(read(slug,token,cursor),false)
+            } catch (_:HistoryCursorConflict) {
+                if(cursor==null || !active()) null
+                else ImportHistoryPage(read(slug,token,null),true)
+            }
+        }
 }

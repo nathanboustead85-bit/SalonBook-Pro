@@ -37,6 +37,50 @@ class SharedBookingPreviewTest {
         }
     }
 
+    @Test fun staleImportPagesRestartOnceOnlyForTheCurrentSession() {
+        val identity="test-"+"a".repeat(32) to "owner"
+        var session:Pair<String,String>?=identity
+        var online=true
+        val calls=mutableListOf<String?>()
+        var shown:ImportHistoryPage?=null
+        var mode="stale"
+        lateinit var reader:ImportHistoryReader
+        fun refresh(cursor:String?)=reader.refresh(cursor,{shown=null},{shown=it})
+        reader=ImportHistoryReader({session},{online}) { _,_,cursor ->
+            calls.add(cursor)
+            if(cursor=="next"){
+                when(mode){
+                    "logout" -> session=null
+                    "switch" -> session=identity.first to "another"
+                    "offline" -> online=false
+                    "superseded" -> refresh("newer")
+                    "denied" -> error("Forbidden")
+                }
+                throw HistoryCursorConflict()
+            }
+            if(mode=="secondConflict") throw HistoryCursorConflict()
+            if(mode=="lateLogout") session=null
+            JSONObject().put("page",cursor?:"first")
+        }
+        refresh("next")
+        assertEquals(listOf("next",null),calls)
+        assertTrue(shown!!.restarted)
+        assertEquals("first",shown!!.data.getString("page"))
+        for(scenario in listOf("logout","switch","offline","denied","secondConflict","lateLogout","superseded")){
+            calls.clear();mode=scenario;session=identity;online=true
+            refresh("next")
+            when(mode){
+                "superseded" -> {
+                    assertEquals(listOf("next","newer"),calls)
+                    assertFalse(shown!!.restarted)
+                    assertEquals("newer",shown!!.data.getString("page"))
+                }
+                "secondConflict","lateLogout" -> {assertEquals(listOf("next",null),calls);assertNull(shown)}
+                else -> {assertEquals(listOf("next"),calls);assertNull(shown)}
+            }
+        }
+    }
+
     private fun body() = JSONObject().put("slug","kody-blends")
     @Test fun nonJsonReceiptsNeverConfirmOrReplayASubmission() {
         for (route in listOf("business-booking","business-manage")) {
