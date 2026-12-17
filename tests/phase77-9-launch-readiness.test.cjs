@@ -52,3 +52,21 @@ test('load rehearsals require explicit approval, limits and telemetry',()=>{
  a.equal(stopReason({...sample,quotaPressure:0.8},plan),'quota pressure');
  a.equal(stopReason({...sample,duplicateBookings:1},plan),'data integrity');
 });
+
+test('the 1000-user dataset requires explicit loopback settings for readiness',()=>{
+ const {dataset,assertLocal}=require('../security/synthetic-dataset.cjs');
+ for(const k of Object.keys(env)){
+  const partial=Object.assign(Object.create(env),env);
+  delete partial[k];
+  a.throws(()=>buildLaunchReport(plan,partial),/Emulator only/);
+  const computed=Object.defineProperty({...env},k,{get(){throw Error('computed configuration');}});
+  a.throws(()=>assertLocal(computed),/Emulator only/);
+ }
+ assertLocal(Object.assign(Object.create(null),env));
+ const rows=dataset(1000);
+ a.equal(rows.length,1000);
+ a.equal(new Set(rows.map(x=>x.id)).size,1000);
+ a.equal(new Set(rows.map(x=>x.email)).size,1000);
+ a.ok(rows.every(x=>x.synthetic===true&&x.email===x.id+'@example.test'));
+ a.throws(()=>dataset(1001));
+});
