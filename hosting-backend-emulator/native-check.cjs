@@ -273,7 +273,7 @@ const {getAuth}=require('firebase-admin/auth');
  assert.equal(order.total,1950);
  assert.equal(order.status,'cancelled');
  const inventory=(await imported.collection('privatePreview').doc('shop').get()).data();
- assert.equal(inventory.revision,7);
+ assert.equal(inventory.revision,9);
  assert.equal(inventory.products.length,1);
  assert.equal(inventory.products[0].id,'care');
  assert.equal(inventory.products[0].stock,3);
@@ -290,11 +290,22 @@ const {getAuth}=require('firebase-admin/auth');
  assert.equal(fulfilled.data().total,1950);
  const saleEvents=movementLog.docs.map(doc=>doc.data()).filter(row=>row.orderId===fulfilled.id)
    .sort((a,b)=>a.revision-b.revision);
- assert.deepEqual(saleEvents.map(row=>[row.revision,row.reason]),[[5,'Reserved'],[6,'Fulfilled'],[7,'Return received']]);
+ assert.deepEqual(saleEvents.map(row=>[row.revision,row.reason]),[[5,'Reserved'],[8,'Fulfilled'],[9,'Return received']]);
  assert.deepEqual(saleEvents.map(row=>row.changes.map(c=>[c.id,c.before,c.after,c.quantity])),
    [[['care',4,2,2]],[['care',2,2,2]],[['care',2,3,1]]]);
  assert.equal(saleEvents[1].actor,alternate.localId);
  assert.equal(saleEvents[2].actor,alternate.localId);
+ const handoff=fulfilled.data();
+ assert.equal(handoff.method,'collection');
+ assert.ok(handoff.createdAt<=handoff.preparingAt&&handoff.preparingAt<=handoff.readyAt&&
+   handoff.readyAt<=handoff.resolvedAt);
+ const stageLog=await fulfilled.ref.collection('fulfilmentEvents').get();
+ assert.deepEqual(stageLog.docs.map(doc=>doc.id).sort(),['preparing','ready']);
+ for(const stage of stageLog.docs){
+  assert.deepEqual(stage.data(),{actor:alternate.localId,at:handoff[stage.id+'At']});
+ }
+ assert.equal(saleEvents[1].at,handoff.resolvedAt);
+ console.log('Verified Shop preparation and collection recovery with one event per stage');
  const returned=fulfilled.data().returnCase;
  assert.equal(returned.status,'approved');
  assert.equal(returned.kind,'return');

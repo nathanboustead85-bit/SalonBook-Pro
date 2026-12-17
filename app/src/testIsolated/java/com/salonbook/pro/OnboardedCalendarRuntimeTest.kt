@@ -545,7 +545,40 @@ class OnboardedCalendarRuntimeTest {
             val saleId=post("business-shop",saleCart,200,buyer).getString("id")
             assertNotEquals(order.getString("id"),saleId)
             verifyStock(5,2,2)
-            val complete=action("resolve").put("revision",5).put("id",saleId).put("status","fulfilled")
+            fun buyerReceipt():JSONObject {
+                val history=post("business-shop",action("history").put("cursor",JSONObject.NULL),200,buyer)
+                    .getJSONArray("history")
+                return (0 until history.length()).map { history.getJSONObject(it) }
+                    .single { it.getString("id")==saleId }
+            }
+            fun advance(stage:String, revision:Int)=action("advanceOrder").put("id",saleId)
+                .put("stage",stage).put("revision",revision)
+            fun recoverStage(stage:String, revision:Int):JSONObject {
+                val edit=advance(stage,revision)
+                post("business-shop",edit,200,alternate,discard=true)
+                online=false
+                assertNull(inventory())
+                online=true
+                post("business-shop",edit,409,alternate)
+                post("business-shop",advance(stage,revision+1),409,alternate)
+                verifyStock(revision+1,2,2)
+                return buyerReceipt().also {
+                    assertEquals("pending",it.getString("status"))
+                    assertEquals("collection",it.getString("method"))
+                    assertEquals(1950,it.getInt("total"))
+                    assertFalse(it.has("payment"))
+                }
+            }
+            post("business-shop",advance("ready",5),409,alternate)
+            val preparing=recoverStage("preparing",5)
+            val started=preparing.getLong("preparingAt")
+            assertTrue(started>=preparing.getLong("createdAt"))
+            assertFalse(preparing.has("readyAt"))
+            val ready=recoverStage("ready",6)
+            assertEquals(started,ready.getLong("preparingAt"))
+            val readyAt=ready.getLong("readyAt")
+            assertTrue(readyAt>=started)
+            val complete=action("resolve").put("revision",7).put("id",saleId).put("status","fulfilled")
             post("business-shop",complete,200,alternate,discard=true)
             online=false
             assertNull(inventory())
@@ -559,8 +592,14 @@ class OnboardedCalendarRuntimeTest {
                 assertEquals(1950,recovered.getInt("total"))
             }
             post("business-shop",complete,409,alternate)
-            post("business-shop",JSONObject(complete.toString()).put("revision",6).put("status","cancelled"),409,alternate)
-            verifyStock(6,2,0)
+            post("business-shop",JSONObject(complete.toString()).put("revision",8).put("status","cancelled"),409,alternate)
+            verifyStock(8,2,0)
+
+            val collected=buyerReceipt()
+            assertEquals("fulfilled",collected.getString("status"))
+            assertEquals(started,collected.getLong("preparingAt"))
+            assertEquals(readyAt,collected.getLong("readyAt"))
+            assertTrue(collected.getLong("resolvedAt")>=readyAt)
 
             // Manual cash is not provider settlement evidence.
             val unresolved=requireNotNull(exceptions(null))
@@ -579,7 +618,7 @@ class OnboardedCalendarRuntimeTest {
             readerTotals.refresh({saleTotals=null},{saleTotals=it})
             assertEquals(OwnerManualTotals(separate,0,1950,mapOf("cash" to 1950L),1,0),saleTotals)
             assertEquals(unresolved,exceptions(null))
-            verifyStock(6,2,0)
+            verifyStock(8,2,0)
 
             // Return one unit. Recover each lost response without changing the cash receipt.
             val partial=action("requestReturn").put("id",saleId).put("kind","return")
@@ -605,18 +644,18 @@ class OnboardedCalendarRuntimeTest {
             post("business-shop",approve,200,alternate,discard=true)
             post("business-shop",approve,200,alternate)
             assertEquals("approved",returnStatus().getJSONObject("returnCase").getString("status"))
-            verifyStock(6,2,0)
+            verifyStock(8,2,0)
             post("business-shop",receive,200,alternate,discard=true)
             online=false
             assertNull(inventory())
             online=true
-            verifyStock(7,3,0)
+            verifyStock(9,3,0)
             post("business-shop",receive,200,alternate)
             val received=returnStatus().getJSONObject("returnCase")
             assertEquals(requested.getLong("requestedAt"),received.getLong("requestedAt"))
             assertTrue(received.getLong("restockedAt")>=received.getLong("reviewedAt"))
             assertFalse(received.has("queuedAt"))
-            verifyStock(7,3,0)
+            verifyStock(9,3,0)
             readerTotals.refresh({saleTotals=null},{saleTotals=it})
             assertEquals(OwnerManualTotals(separate,0,1950,mapOf("cash" to 1950L),1,0),saleTotals)
             assertEquals(unresolved,exceptions(null))
