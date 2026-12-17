@@ -185,8 +185,23 @@ const {getAuth}=require('firebase-admin/auth');
  assert.match(separate.setup.slug,/^test-[a-f0-9]{32}$/);
  assert.notEqual(completed.setup.slug,separate.setup.slug);
  const shopBuyer=await setupSession('native-shop-buyer@example.test');
+ const archived=db.collection('previewBusinesses').doc(completed.setup.slug).collection('practiceImports');
+ const archiveBatch=db.batch(),approvedAt=Date.now()-1000;
+ const archiveRows=Array.from({length:51},(_,i)=>archived.doc('00000000-0000-4000-8000-'+String(i).padStart(12,'0')));
+ const archiveSummary={slug:completed.setup.slug,synthetic:true,customers:1,appointments:0,issues:[]};
+ archiveRows.forEach((doc,i)=>archiveBatch.create(doc,{uid:ownerLogin.localId,approvedAt,summary:archiveSummary,
+   result:{...archiveSummary,approved:true},...(i===0?{undoneAt:approvedAt+1,undoneBy:ownerLogin.localId}:{})}));
+ const originalArchive=await archiveBatch.commit();
  const native=spawnSync('gradle',['--no-daemon',':app:testIsolatedDebugUnitTest','--tests','com.salonbook.pro.OnboardedCalendarRuntimeTest','--rerun-tasks'],{stdio:'inherit',env:{...process.env,BOUSTIO_SHOP_BUYER:shopBuyer.idToken,BOUSTIO_ONBOARD_OWNER:ownerLogin.idToken,BOUSTIO_ALTERNATE_OWNER:alternate.idToken,BOUSTIO_ALTERNATE_SLUG:separate.setup.slug,BOUSTIO_ONBOARD_CUSTOMER:c.idToken,BOUSTIO_ONBOARD_SLUG:completed.setup.slug,BOUSTIO_TEST_DATE:date}});
  assert.equal(native.status,0);
+ const checkedArchive=await db.getAll(...archiveRows);
+ const cleanupArchive=db.batch();
+ checkedArchive.forEach((doc,i)=>{
+   assert.ok(doc.updateTime.isEqual(originalArchive[i].writeTime));
+   cleanupArchive.delete(doc.ref,{lastUpdateTime:doc.updateTime});
+ });
+ await cleanupArchive.commit();
+ console.log('Android import history preserved 51 tied receipts across paging and lost replies');
  // Verify the Android scenario ran even if the Gradle task skipped its test.
  const manualLedger=await db.collection('previewBusinesses').doc(completed.setup.slug).collection('manualReceipts').get();
  assert.equal(manualLedger.size,1);
