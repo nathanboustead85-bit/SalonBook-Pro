@@ -1744,6 +1744,8 @@ def subscriber_page(browser, width, height):
     )).decode()
     order_faults, private_faults, held_requests, damaged_orders = [], {}, [], []
     return_faults = []
+    return_calls = []
+    lookups = []
     header_style="lagoon"
     with_photo = False
     attempts = []
@@ -1772,9 +1774,15 @@ def subscriber_page(browser, width, height):
                     assert payload["revision"] == rev - 1
                 return route.fulfill(json=dict(slug=slug, synthetic=True, acceptingOrders=False,
                     revision=rev, active=rev == 1, earned=12, vip=True, vipAt=10, balance=7, reward=5))
-            if payload["action"] == "requestReturn":
-                assert payload==dict(action="requestReturn",slug=slug,id="a"*64,kind="refund",quantities=[1],reason="Damaged")
-                return route.fulfill(json=dict(slug=slug,synthetic=True,acceptingOrders=False,returnCase=dict(kind="refund",status="requested",requestedAt=1797010000000,
+            if payload["action"] in ("requestReturn","checkReturn"):
+                return_calls.append(payload["action"])
+                lookup = {}
+                if payload["action"] == "checkReturn":
+                    lookup = lookups.pop(0)
+                    if lookup.get("found") is False:
+                        return route.fulfill(json=dict(slug=slug, synthetic=True, acceptingOrders=False, **lookup))
+                assert payload==dict(action=payload["action"],slug=slug,id="a"*64,kind="refund",quantities=[1],reason="Damaged")
+                return route.fulfill(json=dict(slug=slug,synthetic=True,acceptingOrders=False,**lookup,returnCase=dict(kind="refund",status="requested",requestedAt=1797010000000,
                     reason=return_faults.pop() if return_faults else "Damaged",amount=1200,quantities=[1],
                     selected=[dict(name="Hydrating shampoo",price=1200,quantity=1)])))
             if payload["action"] == "history":
@@ -2216,6 +2224,27 @@ def subscriber_page(browser, width, height):
     expect(page.locator(".returnCase")).to_contain_text("Check your order history again")
     expect(page.locator(".returnCase")).not_to_contain_text("Awaiting review")
     assert not return_faults
+    check = page.get_by_role("button",name="Check request status",exact=True)
+    expect(check).to_be_visible()
+    page.locator(".returnCase").screenshot(path=out / f"return-recovery-{width}.png")
+    lookups.extend([dict(lookupId="a"*64,found=False),dict(lookupId="b"*64,found=True),dict(lookupId="a"*64,found=True)])
+    for count in (1,2):
+        check.click()
+        expect(page.locator(".returnCase")).to_contain_text("Request still unconfirmed")
+        expect(page.locator(".returnCase")).not_to_contain_text("Awaiting review")
+        assert return_calls[-count:] == ["checkReturn"]*count
+    check.click()
+    expect(page.locator(".returnCase")).to_contain_text("Awaiting review")
+    assert return_calls[-4:] == ["requestReturn"]+["checkReturn"]*3 and not lookups
+    sign_in_again()
+    return_faults.append("Other")
+    page.locator(".returnCase select").select_option("Damaged")
+    page.get_by_text("Request refund",exact=True).click()
+    private_faults["checkReturn"] = 403
+    check.click()
+    expect(page.locator("#receipts")).to_contain_text("Order access ended")
+    expect(page.locator("#receipts section")).to_have_count(0)
+    expect(page.locator("#myRewards")).to_be_hidden()
     sign_in_again()
     private_faults["joinRewards"] = "hold"
     page.get_by_text("Join practice rewards",exact=True).click()

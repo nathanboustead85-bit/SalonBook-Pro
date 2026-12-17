@@ -803,20 +803,33 @@ function receiptCard(order,name,idToken,current){
         const button=element('button','Request '+kind)
         button.onclick=async()=>{
           if(!historyActive(current))return
-          panel.textContent='Sending request…'
-          try{
-            const requested={action:'requestReturn',slug,id:order.id,kind,quantities:inputs.map(i=>i.valueAsNumber),reason:reason.value}
-            const response=await post('/api/business-shop',requested,
-              {Authorization:'Bearer '+idToken,'X-Boustio-Synthetic':'emulator-test'})
-            if(!acceptHistoryResponse(current,response))return
-            const data=await response.json()
+          const requested={slug,id:order.id,kind,quantities:inputs.map(i=>i.valueAsNumber),reason:reason.value}
+          const send=async checking=>{
             if(!historyActive(current))return
-            if(data.slug!==slug||data.synthetic!==true||data.acceptingOrders!==false||
-               !validReceiptReturn(order,data.returnCase)||data.returnCase.kind!==kind||
-               data.returnCase.reason!==requested.reason||
-               !requested.quantities.every((n,i)=>data.returnCase.quantities[i]===n))throw Error()
-            show(data.returnCase)
-          }catch{panel.textContent='Check your order history again to confirm the request.'}
+            panel.textContent=checking?'Checking request…':'Sending request…'
+            try{
+              const action=checking?'checkReturn':'requestReturn'
+              const response=await post('/api/business-shop',{action,...requested},
+                {Authorization:'Bearer '+idToken,'X-Boustio-Synthetic':'emulator-test'})
+              if(!acceptHistoryResponse(current,response))return
+              const data=await response.json()
+              if(!historyActive(current))return
+              if(data.slug!==slug||data.synthetic!==true||data.acceptingOrders!==false||
+                 (checking&&(data.lookupId!==order.id||data.found!==true))||
+                 !validReceiptReturn(order,data.returnCase)||data.returnCase.kind!==kind||
+                 data.returnCase.reason!==requested.reason||
+                 !requested.quantities.every((n,i)=>data.returnCase.quantities[i]===n))throw Error()
+              show(data.returnCase)
+            }catch{
+              if(!historyActive(current))return
+              panel.textContent=checking?'Request still unconfirmed. Check again before resubmitting.':'Check your order history again to confirm the request.'
+              const check=element('button','Check request status')
+              check.type='button'
+              check.onclick=()=>send(true)
+              panel.append(check)
+            }
+          }
+          await send(false)
         }
         panel.append(button)
       }
