@@ -5398,6 +5398,66 @@ test('Shop rechecks access after the order read before reserving or confirming a
   assert.equal(shop.products[0].stock,0);
 });
 
+test('Shop stock and catalogue reads stop when a subscription expires mid-request',async t=>{
+  assert.equal(process.env.GCLOUD_PROJECT,'demo-boustio-backend');
+  assert.equal(process.env.FIRESTORE_EMULATOR_HOST,'127.0.0.1:8080');
+  const previous=process.env.FUNCTIONS_EMULATOR;
+  process.env.FUNCTIONS_EMULATOR='true';
+  t.after(()=>{if(previous===undefined)delete process.env.FUNCTIONS_EMULATOR;else process.env.FUNCTIONS_EMULATOR=previous;});
+  const {access}=require('./subscriber-shop.cjs');
+  const {startTrial}=require('../commercial/subscription-lifecycle.cjs');
+  const {createHash}=require('node:crypto');
+  const actor=uid=>({uid,firebase:{sign_in_provider:'password'}});
+  const owner=actor('history-owner');
+  const slug='test-'+createHash('sha256').update(owner.uid).digest('hex').slice(0,32);
+  const trial=startTrial(null,slug,Date.now());
+  let now=trial.endsAt-1,expireAt;
+  t.mock.method(Date,'now',()=>now);
+  const rows=new Map([[slug,{syntheticOwner:owner.uid,business:{slug,published:true,acceptingBookings:false}}],
+    ['subscription',trial],['shop',{synthetic:true,owner:owner.uid,business:slug,listed:true,revision:0,products:[]}]]);
+  const staff={...actor('staff'),previewBusiness:slug};
+  rows.set(staff.uid,{uid:staff.uid,business:slug,synthetic:true,active:true,role:'EMPLOYEE',grants:['SHOP_READ']});
+  const reads=[];
+  function step(stage){
+    reads.push(stage);
+    if(stage===expireAt)now=trial.endsAt;
+  }
+  const ref=id=>({id,collection:ref,doc:ref,where:()=>ref('pending'),
+    orderBy:()=>({limit:()=>ref('movements')})});
+  const db={collection:ref,runTransaction:fn=>fn({
+    get({id}){
+      if(['shopLogo','movements','pending','practiceOrders',staff.uid].includes(id))step(id);
+      if(id==='movements'||id==='pending')return {docs:[]};
+      if(id==='practiceOrders')return {docs:[{id:'sale',createTime:{toMillis:()=>trial.startedAt},
+        data:()=>({status:'fulfilled',resolvedAt:trial.endsAt-100,total:500,
+          lines:[{id:'care',name:'Care',quantity:1,price:500}]})}]};
+      return {data:()=>structuredClone(rows.get(id))};
+    },
+    getAll(...refs){
+      step('settlements');
+      return refs.map(({id})=>({id,exists:false}));
+    }
+  })};
+  for(const [action,identity,sequence] of [
+    ['inventory',owner,['pending']],['public',undefined,['shopLogo']],
+    ['read',staff,[staff.uid]],['read',owner,['shopLogo','movements','practiceOrders','settlements']]
+  ]){
+    const read=()=>access(db,{slug,action},identity);
+    for(const stage of sequence){
+      now=trial.endsAt-1;
+      expireAt=stage;
+      reads.length=0;
+      assert.deepEqual(await read(),{status:identity?403:404},stage);
+      assert.deepEqual(reads,sequence.slice(0,sequence.indexOf(stage)+1));
+    }
+    now=trial.endsAt-1;
+    expireAt=null;
+    reads.length=0;
+    assert.equal((await read()).status,200);
+    assert.deepEqual(reads,sequence);
+  }
+});
+
 test('Shop history stops at subscription expiry during cursor, page or settlement reads',async t=>{
   assert.equal(process.env.GCLOUD_PROJECT,'demo-boustio-backend');
   assert.equal(process.env.FIRESTORE_EMULATOR_HOST,'127.0.0.1:8080');

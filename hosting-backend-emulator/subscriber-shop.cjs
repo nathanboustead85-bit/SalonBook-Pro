@@ -271,6 +271,7 @@ async function access(db,body,actor){
     if(!actor){
       if(!state.listed||profile.business.published!==true)return absent;
       const logo=await readLogo();
+      if(!hasAccessAt(Date.now()))return unavailable;
       return {status:200,body:{...summary,...(logo?{logo}:{}),...(delivery?{delivery:true}:{}),...(state.welcome?{welcome:state.welcome}:{}),
         ...(state.headerStyle?{headerStyle:state.headerStyle}:{}),
         ...(state.collectionTitle&&state.products.some(p=>p.visible&&p.featured)?{collectionTitle:state.collectionTitle}:{}),products:state.products.filter(p=>p.visible).map(p=>({
@@ -527,15 +528,18 @@ async function access(db,body,actor){
       const held=new Map();
       const open=await tx.get(orders.where('status','==','pending'));
       const now=Date.now();
+      if(!hasAccessAt(now))return unavailable;
       for(const doc of open.docs)if(!reservePending(doc.data(),available,held,now))return conflict;
       return {status:200,body:{slug,owner,synthetic:true,acceptingOrders:false,listed:state.listed,
         revision:state.revision,products,reserved:Object.fromEntries(held)}};
     }
     let logo=owner?await readLogo():null;
+    if(owner&&!hasAccessAt(Date.now()))return unavailable;
     let edit=owner;
     if(!owner){
       if(actor.previewBusiness!==slug||!/^[a-zA-Z0-9-]{1,128}$/.test(actor.uid))return denied;
       const member=(await tx.get(business.collection('memberships').doc(actor.uid))).data();
+      if(!hasAccessAt(Date.now()))return unavailable;
       if(member?.synthetic!==true||member.uid!==actor.uid||member.business!==slug||
          member.active!==true||member.role!=='EMPLOYEE'||!Array.isArray(member.grants)||
          !member.grants.includes('SHOP_READ'))return denied;
@@ -557,6 +561,7 @@ async function access(db,body,actor){
     const recentOrders=[],returns=[],pending=[],reserved=new Map();
     if(owner){
       const recent=await tx.get(ledger.orderBy('revision','desc').limit(50));
+      if(!hasAccessAt(Date.now()))return unavailable;
       for(const doc of recent.docs){
         const {revision,at,reason,orderId,changes}=doc.data();
         movements.push({revision,at,reason,orderId,changes});
@@ -569,6 +574,7 @@ async function access(db,body,actor){
       const snapshot=await tx.get(owner?orders:orders.where('status','==','pending'));
       const available=new Map(state.products.map(p=>[p.id,p.stock]));
       reservationTime=Date.now();
+      if(!hasAccessAt(reservationTime))return unavailable;
       for(const doc of snapshot.docs){
         const order=doc.data();
         if(order.status==='pending'&&!reservePending(order,available,reserved,reservationTime))return conflict;
@@ -591,6 +597,7 @@ async function access(db,body,actor){
       const refs=fulfilled.filter(o=>o.resolvedAt>cutoff).map(o=>business.collection('practiceSettlements').doc(o.source));
       for(let i=0;i<refs.length;i+=100){
         for(const doc of await tx.getAll(...refs.slice(i,i+100)))if(doc.exists)statements.set(doc.id,doc.data());
+        if(!hasAccessAt(Date.now()))return unavailable;
       }
     }
     if(action==='read'){
