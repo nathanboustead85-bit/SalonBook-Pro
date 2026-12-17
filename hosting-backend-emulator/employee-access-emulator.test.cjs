@@ -101,6 +101,44 @@ test('customer booking and employee calendar enforce independent identities and 
       const slug=await setup(owner), second=await setup(other);
       assert.notEqual(slug,second);
       const ref=db.collection('previewBusinesses').doc(slug);
+      // Owner reads span multiple dates. A full calendar must never be
+      // confused with an empty calendar or reveal another subscriber's rows.
+      {
+        const path='business-setup?calendar=1';
+        const visits=ref.collection('appointments');
+        const fresh=()=>visits.doc('synthetic-'+visits.doc().id);
+        const fixtures=Array.from({length:500},fresh);
+        const extra=fresh();
+        const entry={synthetic:true,status:'cancelled',staffId:'initial-staff',serviceId:'initial-service',
+          start:'09:00',end:'09:30',revision:1,owner:'synthetic-guest',notes:'private fixture'};
+        const separate=await request(path,other.token,200);
+        assert.equal(separate.slug,second);
+        assert.deepEqual(separate.appointments,[]);
+        const seed=db.batch();
+        fixtures.forEach((row,i)=>seed.create(row,{...entry,date:i%2?'2032-02-29':'2032-03-01'}));
+        await seed.commit();
+        try{
+          const full=await request(path,owner.token,200);
+          assert.equal(full.slug,slug);
+          assert.deepEqual(full.appointments.map(a=>a.id).sort(),fixtures.map(row=>row.id).sort());
+          full.appointments.forEach((row,i)=>{
+            assert.equal(row.date,i<250?'2032-02-29':'2032-03-01');
+            assert.deepEqual(Object.keys(row).sort(),['date','end','id','revision','service','staff','start','status']);
+          });
+          await extra.create({...entry,date:'2032-03-02'});
+          try{
+            await request(path,owner.token,404);
+            assert.deepEqual(await request(path,other.token,200),separate);
+          }finally{await extra.delete();}
+          assert.deepEqual(await request(path,owner.token,200),full);
+        }finally{
+          const cleanup=db.batch();
+          for(const row of fixtures)cleanup.delete(row);
+          await cleanup.commit();
+        }
+        assert.deepEqual((await request(path,owner.token,200)).appointments,[]);
+        console.log('Owner calendar 500/501 multi-day projection, tenant isolation and recovery verified');
+      }
       const plan=ref.collection('privatePreview').doc('subscription');
       {
         const customer=await createIdentity('checkout-guest');
