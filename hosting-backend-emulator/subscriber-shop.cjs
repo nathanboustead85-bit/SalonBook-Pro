@@ -230,7 +230,8 @@ async function access(db,body,actor){
   const {slug,action}=body;
   if(!actor && action!=='public')return denied;
   const rewards=['myRewards','joinRewards','leaveRewards'].includes(action);
-  const checkout=action==='requestReturn'||action==='checkOrder'||rewards||action==='checkout'||action==='history';
+  const checkingReturn=action==='checkReturn';
+  const checkout=checkingReturn||action==='requestReturn'||action==='checkOrder'||rewards||action==='checkout'||action==='history';
   if(checkout && (!actor || actor.previewBusiness || actor.firebase?.sign_in_provider!=='password' ||
       slugFor(actor.uid)===slug))return denied;
   if(actor && !checkout && (actor.firebase?.sign_in_provider!=='password' ||
@@ -240,7 +241,7 @@ async function access(db,body,actor){
   const run=()=>db.runTransaction(async tx=>{
     // Batch the access checks for repeated customer reads. Keep order data
     // behind the tenant, subscription and storefront checks below.
-    const [businessDoc,planDoc,shopDoc]=action==='checkOrder'||action==='history'?
+    const [businessDoc,planDoc,shopDoc]=checkingReturn||action==='checkOrder'||action==='history'?
       await tx.getAll(business,subscription,shop):
       await Promise.all([tx.get(business),tx.get(subscription),tx.get(shop)]);
     const profile=businessDoc.data(),plan=planDoc.data(),state=shopDoc.data();
@@ -379,24 +380,27 @@ async function access(db,body,actor){
       tx.update(ref,{returnCase:next});
       return {status:200,body:{...summary,returnCase:next}};
     }
-    if(action==='requestReturn'||action==='reviewReturn'){
-      const request=action==='requestReturn';
+    if(checkingReturn||action==='requestReturn'||action==='reviewReturn'){
+      const request=checkingReturn||action==='requestReturn';
       if(!request&&(actor.previewBusiness||actor.uid!==state.owner))return denied;
       const specific=request&&Object.hasOwn(body,'quantities');
+      if(checkingReturn&&!specific)return invalid;
       if(!exact(body,['action','slug','id',request?'kind':'decision',...(specific?['quantities','reason']:[])])||
          typeof body.id!=='string'||!/^[a-f0-9]{64}$/.test(body.id)||
          (request?!['return','refund'].includes(body.kind):!['approved','declined'].includes(body.decision)))return invalid;
       const ref=orders.doc(body.id),order=(await tx.get(ref)).data();
+      if(!hasAccessAt(Date.now()))return unavailable;
       if(!order||(request&&order.customer!==actor.uid))return denied;
       if(order.status!=='fulfilled'||!validReceipt(order))return conflict;
       const prior=order.returnCase;
-      const respond=returnCase=>({status:200,body:{...summary,returnCase:receiptReturn(returnCase)}});
+      const respond=returnCase=>({status:200,body:{...summary,...(checkingReturn?{lookupId:body.id,found:true}:{}),returnCase:receiptReturn(returnCase)}});
       let detail={};
       if(specific){
         const {quantities,reason}=body;
         detail=returnSelection(order.lines,quantities,reason);
         if(!detail||detail.amount>order.total)return invalid;
       }
+      if(checkingReturn&&!prior)return {status:200,body:{...summary,lookupId:body.id,found:false}};
       if(request&&prior)return prior.kind===body.kind&&prior.reason===detail.reason&&
         JSON.stringify(prior.quantities)===JSON.stringify(detail.quantities)?respond(prior):conflict;
       if(!request&&prior?.status!=='requested')return prior?.status===body.decision?respond(prior):conflict;
