@@ -261,7 +261,15 @@ const {getAuth}=require('firebase-admin/auth');
  assert.equal(inventory.products.length,1);
  assert.equal(inventory.products[0].id,'care');
  assert.equal(inventory.products[0].stock,4);
+ const movementLog=await imported.collection('privatePreview').doc('shop').collection('stockMovements').get();
+ const changesForOrder=movementLog.docs.map(doc=>doc.data()).filter(row=>row.orderId===orders.docs[0].id)
+   .sort((a,b)=>a.revision-b.revision);
+ assert.deepEqual(changesForOrder.map(row=>[row.revision,row.reason]),[[3,'Reserved'],[4,'Restocked']]);
+ assert.deepEqual(changesForOrder.map(row=>row.changes.map(c=>[c.id,c.before,c.after,c.quantity])),
+   [[['care',4,2,2]],[['care',2,4,2]]]);
+ assert.equal(changesForOrder[1].actor,alternate.localId);
  console.log('Verified Android stock after website sale price, reservation, retry and cancellation');
+ console.log('Verified exactly one restock after lost cancellation reply, replay and conflicting fulfilment');
  const policyRef=imported.collection('practiceSettings').doc('deposit');
  const savedPolicy=(await policyRef.get()).data();
  assert.equal(savedPolicy.version,2);

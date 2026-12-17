@@ -326,7 +326,19 @@ class OnboardedCalendarRuntimeTest {
         verifyStock(3,2,2)
         assertEquals(order.getString("id"),reserve().getString("id"))
         verifyStock(3,2,2)
-        manage(action("resolve").put("revision",stock!!.revision).put("status","cancelled").put("id",order.getString("id")))
+        val cancellation=action("resolve").put("revision",stock!!.revision)
+            .put("status","cancelled").put("id",order.getString("id"))
+        post("business-shop",cancellation,200,alternate,discard=true)
+        online=false
+        assertNull(inventory())
+        online=true
+        assertEquals("cancelled",lookup().getString("status"))
+        verifyStock(4,4,0)
+        // The original request and a conflicting fulfilment at the current
+        // revision must both leave the released stock untouched.
+        post("business-shop",cancellation,409,alternate)
+        val fulfil=JSONObject(cancellation.toString()).put("revision",stock!!.revision).put("status","fulfilled")
+        post("business-shop",fulfil,409,alternate)
         verifyStock(4,4,0)
         val changed = JSONObject(cart.toString())
         changed.getJSONArray("items").getJSONObject(0).put("quantity",1)
