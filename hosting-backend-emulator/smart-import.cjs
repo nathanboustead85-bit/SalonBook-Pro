@@ -153,6 +153,7 @@ async function processImport(db,uid,body){
           services:services.filter(s=>m.serviceIds.includes(s.id)).map(s=>s.name.trim())}));
         const ref=business.collection('privatePreview').doc('appointmentTemplates');
         const stored=(await tx.get(ref)).data();
+        if(!entitlement(plan.data(),slug,Date.now()).commercialAccess)return denied;
         const templates=stored===undefined?[]:stored?.templates;
         if(!validTemplates(templates))return conflict;
         const reply=(entries=[])=>({status:200,body:{slug,synthetic:true,staff,services:services.map(s=>s.name.trim()),
@@ -187,6 +188,7 @@ async function processImport(db,uid,body){
         return {status:200,body:{slug,synthetic:true,services}};
       }
       const records=await tx.get(business.collection('importContacts').limit(1001));
+      if(!entitlement(plan.data(),slug,Date.now()).commercialAccess)return denied;
       if(records.size>1000)return conflict;
       const list=[];
       for(const doc of records.docs){
@@ -239,6 +241,9 @@ async function processImport(db,uid,body){
       if(!require('./import-management.cjs').activePreview(prior.expiresAt,now))return conflict;
     }
     const [people,bookings]=await Promise.all([tx.get(contacts.limit(1001)),tx.get(appointments.limit(501))]);
+    // Do not disclose conflicts or create a recovery pointer after a slow
+    // diary read has crossed the end of the subscription.
+    if(!entitlement(plan.data(),slug,Date.now()).commercialAccess)return denied;
     const result=inspect(slug,normalized,c,new Map(people.docs.map(d=>[d.id,d.data()])),bookings.docs.map(d=>({...d.data(),id:d.id})),skipExact);
     // An advisory result must respect the same read and capacity bounds as approval.
     if(people.size+result.contacts.size>1000||bookings.size+result.visits.size>500)return conflict;

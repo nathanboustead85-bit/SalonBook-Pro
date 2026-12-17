@@ -4846,7 +4846,7 @@ test('Smart Import rechecks expiry after reads and preserves committed receipts'
       [base+'/privatePreview/subscription',startTrial(null,slug,now)]]);
     const ref=path=>({path,id:path.split('/').pop(),collection:k=>ref(path+'/'+k),doc:k=>ref(path+'/'+k),
       orderBy:()=>ref(path),limit:()=>ref(path),create:async()=>({writeTime:1}),delete:async()=>{}});
-    let delay=0,writes=0;
+    let delay=0,writes=0,slowPath='/appointments';
     const snap=r=>({id:r.id,ref:r,exists:docs.has(r.path),createTime:{isEqual:()=>true},data:()=>structuredClone(docs.get(r.path))});
     const save=(r,data)=>{writes++;docs.set(r.path,data);};
     const db={collection:ref,runTransaction:fn=>fn({
@@ -4857,7 +4857,7 @@ test('Smart Import rechecks expiry after reads and preserves committed receipts'
           const entries=[...docs].filter(([key,row])=>key.startsWith(r.path+'/')&&row.approvedAt);
           return {docs:entries.map(([key])=>snap(ref(key)))};
         }
-        if(r.path.includes('/practiceImports/')||r.path.endsWith('/appointments'))now+=delay;
+        if(r.path.includes('/practiceImports/')||r.path.endsWith(slowPath))now+=delay;
         return {...snap(r),docs:[],size:0};
       },
       delete:r=>{writes++;docs.delete(r.path);},set:save,create:save,update:(r,data)=>save(r,{...docs.get(r.path),...data})
@@ -4897,6 +4897,46 @@ test('Smart Import rechecks expiry after reads and preserves committed receipts'
     const saved=structuredClone([...docs]);
     assert.deepEqual(await recover(),{status:403});
     assert.equal(now,expiry);
+    if(!catalogue){
+      const visit={...rows[0],date:'2032-02-02',start:'10:00',service:'Cut',staff:'Test'};
+      for(const request of [
+        {action:'preview',rows},
+        {action:'checkAvailability',version:2,appointmentBatch:1,rows:[visit]},
+        {action:'contacts'},
+        {action:'appointmentChoices'}
+      ]){
+        slowPath=({contacts:'/importContacts',appointmentChoices:'/appointmentTemplates'})[request.action]||'/appointments';
+        now=expiry-2;
+        if(request.action!=='preview')assert.equal((await processImport(db,uid,{slug,...request})).status,200);
+        else now=expiry-1;
+        assert.equal(now,expiry-1);
+        const state=structuredClone([...docs]),count=writes;
+        assert.deepEqual(await processImport(db,uid,{slug,...request}),{status:403});
+        assert.equal(now,expiry);
+        assert.deepEqual([...docs],state);
+        assert.equal(writes,count);
+      }
+      slowPath='/appointments';
+    }else{
+      slowPath='/appointmentTemplates';
+      const save={action:'saveMatches',slug,name:'Practice salon',
+        entries:[{kind:'service',source:'a'.repeat(64),target:'Test Cut'}]};
+      now=expiry-1;
+      assert.deepEqual(await processImport(db,uid,save),{status:403});
+      assert.equal(writes,committed);
+      const templatePath=base+'/privatePreview/appointmentTemplates';
+      const id='10000000-0000-4000-8000-000000000000';
+      docs.set(templatePath,{templates:[{id,name:save.name,entries:[{...save.entries[0],target:'b'.repeat(64)}]}]});
+      now=expiry-2;
+      assert.equal((await processImport(db,uid,{slug,action:'loadMatches',id})).status,200);
+      for(const action of ['loadMatches','deleteMatches']){
+        now=expiry-1;
+        assert.deepEqual(await processImport(db,uid,{slug,action,id}),{status:403});
+        assert.equal(writes,committed);
+      }
+      docs.delete(templatePath);
+      slowPath='/appointments';
+    }
     const history=()=>processImport(db,uid,{slug,action:'history'});
     const undo=()=>processImport(db,uid,{slug,action:'undo',token:fresh});
     now=expiry-2;
