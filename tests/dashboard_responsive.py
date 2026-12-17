@@ -2246,6 +2246,19 @@ def subscriber_page(browser, width, height):
     expect(page.locator("#receipts section")).to_have_count(0)
     expect(page.locator("#myRewards")).to_be_hidden()
     sign_in_again()
+    # A delayed denial belongs only to the sign-in that sent the lookup.
+    return_faults.append("Other")
+    page.locator(".returnCase select").select_option("Damaged")
+    page.get_by_text("Request refund",exact=True).click()
+    private_faults["checkReturn"] = "hold"
+    check.click()
+    expect(page.locator(".returnCase")).to_contain_text("Checking request")
+    sign_in_again()
+    with page.expect_response(lambda response: response.status == 403):
+        held_requests.pop().fulfill(status=403,json={"error":"Unavailable"})
+    expect(page.locator("#receipts section")).to_have_count(3)
+    expect(page.locator("#myRewards")).to_contain_text("Join practice rewards")
+    expect(check).to_have_count(0)
     private_faults["joinRewards"] = "hold"
     page.get_by_text("Join practice rewards",exact=True).click()
     expect(page.locator("#myRewards")).to_contain_text("Checking practice rewards")
