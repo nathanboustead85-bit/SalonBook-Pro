@@ -1943,3 +1943,50 @@ test('Commercial guard discards staged changes if access ends during work or a t
     assert.deepEqual(committed,[['synthetic',status]]);
   }
 });
+
+test('The 30-day trial starts on the successful creation attempt and concurrent activation keeps the winner',async()=>{
+  const {createTrialHandler}=require('../commercial/subscription-endpoint.cjs');
+  const {activateTrial}=require('../commercial/subscription-storage.cjs');
+  const {startTrial}=require('../commercial/subscription-lifecycle.cjs');
+  const start=Date.UTC(2027,0,1);
+  for(const concurrent of [false,true]){
+    let now=start,stored,attempts=0,commits=0;
+    const db={
+      collection:name=>({doc:id=>name+'/'+id}),
+      async runTransaction(work){
+        for(;;){
+          attempts++;
+          let proposed;
+          const result=await work({
+            get:async path=>{
+              if(path==='businesses/A')return {exists:true,data:()=>({ownerUid:'owner'})};
+              assert.equal(path,'commercialSubscriptions/A');
+              now+=500;
+              return {exists:!!stored,data:()=>structuredClone(stored)};
+            },
+            create:(path,value)=>{
+              assert.equal(path,'commercialSubscriptions/A');
+              assert.equal(stored,undefined);
+              proposed=value;
+            }
+          });
+          if(attempts===1){
+            assert.ok(proposed);
+            now+=1000;
+            if(concurrent)stored=startTrial(null,'A',now);
+            continue;
+          }
+          if(proposed){stored=proposed;commits++;}
+          return result;
+        }
+      }
+    };
+    const handle=createTrialHandler({db,clock:()=>now,verifyIdToken:async()=>({uid:'owner',email_verified:true})});
+    const result=await handle({authorization:'Bearer synthetic',body:{businessId:'A'}});
+    const expected=startTrial(null,'A',start+(concurrent?1500:2000));
+    assert.deepEqual(result,expected);
+    assert.deepEqual(stored,expected);
+    assert.deepEqual(await activateTrial(db,'owner','A',now),expected);
+    assert.equal(commits,concurrent?0:1);
+  }
+});
