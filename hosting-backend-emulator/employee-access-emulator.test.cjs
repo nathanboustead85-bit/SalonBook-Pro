@@ -929,7 +929,7 @@ test('customer booking and employee calendar enforce independent identities and 
         assert.equal(await advanceFixture(db,slug,boundary(trial.endsAt,3)),'created');
         const fourth=(await ledger.get()).data();
         const cycle4={id:fourth.invoice};
-        const fail4=sign('evt_cycle4_a',false,{...cycle4,attempt_count:1});
+        const fail4=sign('evt_cycle4_a',false,{...cycle4,attempt_count:1,created:90,status_transitions:{finalized_at:100}});
         for(const revision of [null,0,'2',0.5,Number.MAX_SAFE_INTEGER]){
           await ledger.set({...fourth,revision});
           await assert.rejects(receiveFixture(db,slug,...fail4));
@@ -946,7 +946,9 @@ test('customer booking and employee calendar enforce independent identities and 
         const outstanding=await overview();
         for(const paid of [false,true]){
           const id=paid?'evt_cycle4_paid':'evt_cycle4_b';
-          for(const patch of [{attempt_count:0},{attempted:false},{collection_method:'send_invoice'},
+          for(const patch of [{created:91},{next_payment_attempt:99},
+            {status_transitions:{finalized_at:101,paid_at:paid?150:null}},
+            {attempt_count:0},{attempted:false},{collection_method:'send_invoice'},
             {billing_reason:'manual'},{billing_reason:'subscription_create'},{billing_reason:'subscription_update'},
             {issuer:{type:'account',account:'acct_other'}},{application_fee_amount:1},
             {paid_out_of_band:true},{transfer_data:{destination:'acct_other'}},{amount_overpaid:1},
@@ -980,7 +982,8 @@ test('customer booking and employee calendar enforce independent identities and 
         assert.equal(Object.hasOwn(uncertain.invoices[0],'attemptCount'),false);
         assert.equal(uncertain.invoices.length,4);
         assert.equal(uncertain.recoveryRequested,true);
-        const paid4=sign('evt_cycle4_paid',true,{...cycle4,attempt_count:3,billing_reason:'subscription_cycle'});
+        await assert.rejects(receiveFixture(db,slug,...sign('evt_cycle4_paid',true,{...cycle4,created:91})));
+        const paid4=sign('evt_cycle4_paid',true,{...cycle4,created:90,status_transitions:{finalized_at:100,paid_at:150},attempt_count:3,billing_reason:'subscription_cycle'});
         await receiveFixture(db,slug,...paid4);
         assert.equal((await receiveFixture(db,slug,...fail4)).status,'paid');
         await assert.rejects(receiveFixture(db,slug,...sign('evt_cycle4_late',false,cycle4)));
@@ -992,11 +995,12 @@ test('customer booking and employee calendar enforce independent identities and 
         assert.equal(settled.invoices[0].attemptCount,3);
         // A renewal can identify its subscription through the invoice parent.
         assert.equal(await advanceFixture(db,slug,boundary(trial.endsAt,4)),'created');
+        assert.equal((await ledger.get()).data().invoiceTimes,null);
         const fifth=(await ledger.get()).data();
         const parentFor=subscription=>({type:'subscription_details',subscription_details:{subscription}});
         for(const paid of [false,true]){
           const post=patch=>receiveFixture(db,slug,...sign(paid?'evt_fifth_paid':'evt_fifth_failed',paid,
-            {id:fifth.invoice,subscription:undefined,...patch}));
+            {id:fifth.invoice,created:180,subscription:undefined,...patch}));
           const parent=parentFor(ids.subscription);
           await assert.rejects(post({parent:parentFor('sub_other')}));
           await assert.rejects(post({parent,subscription:'sub_other'}));

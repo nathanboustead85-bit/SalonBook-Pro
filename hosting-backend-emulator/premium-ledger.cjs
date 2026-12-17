@@ -2,7 +2,7 @@
 // Firestore emulator only. No transport, client events or entitlement writes.
 const {createHash}=require('node:crypto');
 const {sandboxCheckout}=require('../commercial/payment-foundation.cjs');
-const {verifyTestEvent,checkPremiumInvoice}=require('../commercial/stripe-simulation.cjs');
+const {verifyTestEvent,checkPremiumInvoice,mergeInvoiceTimes}=require('../commercial/stripe-simulation.cjs');
 const {trialEnd}=require('../commercial/subscription-policy.cjs');
 const hash=value=>createHash('sha256').update(value).digest('hex');
 function requireValid(condition){
@@ -193,7 +193,7 @@ async function advanceFixture(db,slug,now){
     const next={invoice,cycle,periodStart,status:'pending',revision,amountMinor:state.amountMinor};
     tx.create(binding,{slug});
     tx.create(ledger.collection('audit').doc('cycle_'+cycle),{...next,at:Date.now()});
-    tx.update(ledger,{...next,idempotencyKey});
+    tx.update(ledger,{...next,idempotencyKey,invoiceTimes:null});
     return 'created';
   });
 }
@@ -237,6 +237,7 @@ async function receiveFixture(db,slug,raw,signature,secret){
     // Multiple signed collection attempts can belong to one still-unpaid invoice.
     // Only a paid transition may resolve its open recovery request.
     requireValid(state.status==='pending'||state.status==='failed');
+    const invoiceTimes=mergeInvoiceTimes(state.invoiceTimes,event);
     const status=paid?'paid':'failed',revision=state.revision+1;
     const transition={slug,status,revision,invoice:state.invoice,at:now,event:event.id,
       ...(counted?{attemptCount:invoice.attempt_count}:{}),
@@ -247,7 +248,7 @@ async function receiveFixture(db,slug,raw,signature,secret){
     }
     tx.create(receipt,{...transition,digest});
     tx.create(ledger.collection('audit').doc(event.id),transition);
-    tx.update(ledger,{status,revision});
+    tx.update(ledger,{status,revision,invoiceTimes});
     return {duplicate:false,...summary({...state,status,revision})};
   });
 }

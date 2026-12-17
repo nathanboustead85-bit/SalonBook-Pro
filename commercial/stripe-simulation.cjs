@@ -112,6 +112,24 @@ function checkPremiumInvoice(obj,status,amountMinor){
   return subscription;
 }
 
+function mergeInvoiceTimes(prior,event){
+  const obj=event.data.object;
+  // Sparse retries may omit immutable invoice dates. Never erase earlier
+  // evidence or accept a different chronology after reopening the journal.
+  const created=obj.created??prior?.created;
+  const finalized=obj.status_transitions?.finalized_at??prior?.finalized;
+  if(prior?.created!==undefined)check(created===prior.created);
+  if(prior?.finalized!==undefined)check(finalized===prior.finalized);
+  if(created!==undefined&&finalized!==undefined)check(created<=finalized);
+  const earliest=finalized??created;
+  if(earliest!==undefined){
+    if(event.created!==undefined)check(earliest<=event.created);
+    if(obj.next_payment_attempt!=null)check(earliest<=obj.next_payment_attempt);
+    return {...(created!==undefined?{created}:{}),...(finalized!==undefined?{finalized}:{})};
+  }
+  return null;
+}
+
 // The fixture is server-owned. Never construct it from a client request.
 function simulation(options){
   return engine(options,emptyState());
@@ -502,19 +520,7 @@ function engine({businessId,owner,account,customer,billingSecret,connectSecret,c
     if(billing){
       subscription=checkPremiumInvoice(obj,status,job.amountMinor);
       if(job.subscription!==undefined)check(subscription===job.subscription);
-      // Sparse retries may omit immutable invoice dates. Never erase earlier
-      // evidence or accept a different chronology after reopening the journal.
-      const created=obj.created??job.invoiceTimes?.created;
-      const finalized=obj.status_transitions?.finalized_at??job.invoiceTimes?.finalized;
-      if(job.invoiceTimes?.created!==undefined)check(created===job.invoiceTimes.created);
-      if(job.invoiceTimes?.finalized!==undefined)check(finalized===job.invoiceTimes.finalized);
-      if(created!==undefined&&finalized!==undefined)check(created<=finalized);
-      const earliest=finalized??created;
-      if(earliest!==undefined){
-        if(e.created!==undefined)check(earliest<=e.created);
-        if(obj.next_payment_attempt!=null)check(earliest<=obj.next_payment_attempt);
-        invoiceTimes={created,finalized};
-      }
+      invoiceTimes=mergeInvoiceTimes(job.invoiceTimes,e);
     }else{
       // Direct charges belong to the connected shop. Provider processing fees
       // are reconciled separately and never represent a Boustio commission.
@@ -776,4 +782,4 @@ function persistentSimulation(options,file,storageKey,{create=false}={}){
   }
   return api;
 }
-module.exports={connectRefundKey,simulation,persistentSimulation,verifyTestEvent:verify,checkPremiumInvoice};
+module.exports={connectRefundKey,simulation,persistentSimulation,verifyTestEvent:verify,checkPremiumInvoice,mergeInvoiceTimes};
