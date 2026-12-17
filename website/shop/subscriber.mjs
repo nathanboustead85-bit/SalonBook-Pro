@@ -861,7 +861,7 @@ lookup.onsubmit=async event=>{
     const note=element('p','')
     more.type=toggle.type='button'
     const loaded=new Map()
-    let cursor=null,onlyOpen=false,oldest=null
+    let cursor=null,onlyOpen=false,oldest=null,emptyEnd=false
     const active=()=>historyActive(current)
     function filter(){
       let open=0
@@ -872,7 +872,7 @@ lookup.onsubmit=async event=>{
       toggle.hidden=!open||open===loaded.size
       toggle.textContent=onlyOpen?'Show all orders':'Show outstanding orders ('+open+')'
       note.textContent=!loaded.size?'No orders at this shop yet.':
-        cursor?loaded.size+' orders loaded'+(toggle.hidden?'': ' · Filter covers these orders only'):''
+        emptyEnd?'No older orders to show.':cursor?loaded.size+' orders loaded'+(toggle.hidden?'': ' · Filter covers these orders only'):''
       note.hidden=!note.textContent
     }
     toggle.onclick=()=>{if(!active())return;onlyOpen=!onlyOpen;filter()}
@@ -906,6 +906,7 @@ lookup.onsubmit=async event=>{
         loaded.set(item.id,item)
         receipts.insertBefore(item.card,note)
       }
+      emptyEnd=Boolean(cursor)&&batch.length===0
       oldest=boundary
       cursor=next
       more.hidden=!cursor
@@ -922,8 +923,9 @@ lookup.onsubmit=async event=>{
         more.disabled=false
         more.textContent='Show older orders'
         const first=batch.find(item=>!item.card.hidden)?.card
-        const target=first||(more.hidden?toggle:more)
-        if(first)first.tabIndex=-1
+        // An empty last page can leave both paging and filter controls hidden.
+        const target=first||(emptyEnd?note:more.hidden?toggle:more)
+        if(first||target===note)target.tabIndex=-1
         target.focus()
       }catch{
         if(active())more.textContent='Retry older orders'

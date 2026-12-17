@@ -1815,6 +1815,9 @@ def subscriber_page(browser, width, height):
                     if payload["cursor"] is not None:
                         assert payload["cursor"] == f"{24:064x}"
                         outcome = order_faults.pop(0)
+                        if outcome=="empty":
+                            return route.fulfill(json=dict(slug=slug, synthetic=True, acceptingOrders=False,
+                                                           name="Sample Cuts", nextCursor=None, history=[]))
                         if outcome=="lost":
                             return route.abort()
                         if isinstance(outcome,int):
@@ -2207,6 +2210,20 @@ def subscriber_page(browser, width, height):
     assert not order_faults
     layout(page,width)
     page.locator("#receipts section").last.screenshot(path=out / f"shop-older-order-{width}.png")
+    order_faults.append("empty")
+    page.fill("#lookup input[type=email]", "buyer@example.test")
+    page.fill("#lookup input[type=password]", "practice")
+    page.click("#lookup button")
+    older = page.get_by_text("Show older orders",exact=True)
+    older.focus()
+    page.keyboard.press("Enter")
+    end = page.get_by_text("No older orders to show.",exact=True)
+    expect(end).to_be_focused()
+    expect(older).to_be_hidden()
+    expect(page.locator("#receipts section")).to_have_count(25)
+    assert not order_faults
+    layout(page,width)
+    page.screenshot(path=out / f"shop-history-end-{width}.png")
     for denial in (401,403,404):
         order_faults.extend([503,denial])
         page.fill("#lookup input[type=email]", "buyer@example.test")
