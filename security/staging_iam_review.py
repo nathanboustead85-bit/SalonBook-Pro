@@ -325,16 +325,22 @@ def audit(post, start, end):
         for entry in entries:
             # A split LogEntry can omit status or delegation fields. Without
             # reassembly even an apparently successful fragment is inconclusive.
-            if isinstance(entry, dict) and "split" in entry:
+            # LogEntry permits only one payload. Reject ambiguous source data
+            # even when another entry on this page looks valid.
+            if isinstance(entry, dict) and any(k in entry for k in ("split", "jsonPayload", "textPayload")):
                 return report
             payload = field(entry, "protoPayload") or {}
             if (not isinstance(payload, dict) or not payload or not field(entry, "timestamp")
-                    or entry.get("logName") != log_name):
+                    or entry.get("logName") != log_name
+                    or ("@type" in payload and payload["@type"] != "type.googleapis.com/google.cloud.audit.AuditLog")):
                 return report
             auth = field(payload, "authenticationInfo") or {}
             target = identity(field(payload, "resourceName"))
             request = payload.get("request", {})
             if not isinstance(request, dict):
+                return report
+            if ("@type" in request and request["@type"] !=
+                    "type.googleapis.com/google.iam.credentials.v1.SignBlobRequest"):
                 return report
             fallback = identity(request.get("name"))
             if "resourceName" not in payload:

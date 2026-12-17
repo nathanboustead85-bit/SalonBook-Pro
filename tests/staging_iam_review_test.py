@@ -550,3 +550,30 @@ class Review(unittest.TestCase):
         ambiguous = {"firstPartyPrincipal": {"principalEmail": review.ADMIN},
                      "thirdPartyPrincipal": {"thirdPartyClaims": {"sub": "PRIVATE"}}}
         self.assertFalse(review.signing_observed(collect([], middle, ambiguous)))
+
+    def test_signing_rejects_conflicting_payload_sources(self):
+        payload = {"serviceName": "iamcredentials.googleapis.com", "methodName": "SignBlob",
+                   "@type": "type.googleapis.com/google.cloud.audit.AuditLog",
+                   "request": {"@type": "type.googleapis.com/google.iam.credentials.v1.SignBlobRequest"},
+                   "authenticationInfo": {"principalEmail": review.ADMIN},
+                   "resourceName": "projects/-/serviceAccounts/" + review.WRITER}
+        valid = dict(logName=DATA_LOG, timestamp="2026-12-15T07:50:00Z", protoPayload=payload)
+
+        def collect(*rows):
+            return review.audit(lambda *_: (200, {"entries": list(rows)}),
+                                "2026-12-15T07:40:33Z", "2026-12-15T08:00:00Z")
+
+        self.assertTrue(review.signing_observed(collect(valid)))
+        for bad in (dict(valid, textPayload="PRIVATE"), dict(valid, jsonPayload={}),
+                    dict(valid, jsonPayload=None),
+                    dict(valid, protoPayload={**payload, "@type": None}),
+                    dict(valid, protoPayload={**payload, "@type": "PRIVATE"}),
+                    dict(valid, protoPayload={**payload, "request": {"@type": []}}),
+                    dict(valid, protoPayload={**payload, "request": {
+                        "@type": "type.googleapis.com/google.iam.credentials.v1.SignJwtRequest"}})):
+            for rows in ((bad,), (valid, bad)):
+                with self.subTest(keys=list(bad), count=len(rows)):
+                    report = collect(*rows)
+                    self.assertFalse(review.signing_observed(report))
+                    self.assertEqual(report["coverage"], "UNVERIFIED")
+                    self.assertNotIn("PRIVATE", json.dumps(report))
