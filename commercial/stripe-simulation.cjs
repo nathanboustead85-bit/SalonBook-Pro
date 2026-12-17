@@ -117,6 +117,16 @@ function checkPremiumInvoice(obj,status,amountMinor){
   return subscription;
 }
 
+// Delayed failures remain part of the history. An unnumbered event
+// cannot erase the highest known attempt for this invoice.
+function mergeInvoiceAttempt(previous=0,invoice){
+  check(Number.isSafeInteger(previous)&&previous>=0);
+  const count=invoice.attempt_count;
+  if(count===undefined)return previous;
+  if(invoice.paid)check(count>=previous);
+  return Math.max(previous,count);
+}
+
 function mergeInvoiceTimes(prior,event){
   const obj=event.data.object;
   // Sparse retries may omit immutable invoice dates. Never erase earlier
@@ -521,11 +531,12 @@ function engine({businessId,owner,account,customer,billingSecret,connectSecret,c
       {'payment_intent.succeeded':'paid','payment_intent.payment_failed':'failed'};
     check(Object.hasOwn(transitions,e.type));
     const status=transitions[e.type];
-    let paidCharge,subscription,invoiceTimes;
+    let paidCharge,subscription,invoiceTimes,highestAttempt;
     if(billing){
       subscription=checkPremiumInvoice(obj,status,job.amountMinor);
       if(job.subscription!==undefined)check(subscription===job.subscription);
       invoiceTimes=mergeInvoiceTimes(job.invoiceTimes,e);
+      highestAttempt=mergeInvoiceAttempt(job.highestAttempt,obj);
     }else{
       // Direct charges belong to the connected shop. Provider processing fees
       // are reconciled separately and never represent a Boustio commission.
@@ -566,6 +577,7 @@ function engine({businessId,owner,account,customer,billingSecret,connectSecret,c
     check(job.status==='pending'||(job.status==='failed'&&(billing||status==='paid')));
     // Keep legacy fixtures usable until a validated delivery identifies the subscription.
     if(invoiceTimes)job.invoiceTimes=invoiceTimes;
+    if(highestAttempt)job.highestAttempt=highestAttempt;
     if(subscription!==undefined)job.subscription=subscription;
     if(paidCharge)job.paidCharge=paidCharge;
     job.status=status;
@@ -787,4 +799,4 @@ function persistentSimulation(options,file,storageKey,{create=false}={}){
   }
   return api;
 }
-module.exports={connectRefundKey,simulation,persistentSimulation,verifyTestEvent:verify,checkPremiumInvoice,mergeInvoiceTimes};
+module.exports={connectRefundKey,simulation,persistentSimulation,verifyTestEvent:verify,checkPremiumInvoice,mergeInvoiceTimes,mergeInvoiceAttempt};

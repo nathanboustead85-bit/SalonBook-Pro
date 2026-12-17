@@ -983,6 +983,8 @@ test('customer booking and employee calendar enforce independent identities and 
         assert.equal(uncertain.invoices.length,4);
         assert.equal(uncertain.recoveryRequested,true);
         await assert.rejects(receiveFixture(db,slug,...sign('evt_cycle4_paid',true,{...cycle4,created:91})));
+        await assert.rejects(receiveFixture(db,slug,...sign('evt_cycle4_paid',true,{...cycle4,attempt_count:1})));
+        assert.deepEqual(await overview(),uncertain);
         const paid4=sign('evt_cycle4_paid',true,{...cycle4,created:90,status_transitions:{finalized_at:100,paid_at:150},attempt_count:3,billing_reason:'subscription_cycle'});
         await receiveFixture(db,slug,...paid4);
         assert.equal((await receiveFixture(db,slug,...fail4)).status,'paid');
@@ -997,6 +999,7 @@ test('customer booking and employee calendar enforce independent identities and 
         assert.equal(await advanceFixture(db,slug,boundary(trial.endsAt,4)),'created');
         assert.equal((await ledger.get()).data().invoiceTimes,null);
         const fifth=(await ledger.get()).data();
+        assert.equal(fifth.highestAttempt,0);
         const parentFor=subscription=>({type:'subscription_details',subscription_details:{subscription}});
         for(const paid of [false,true]){
           const post=patch=>receiveFixture(db,slug,...sign(paid?'evt_fifth_paid':'evt_fifth_failed',paid,

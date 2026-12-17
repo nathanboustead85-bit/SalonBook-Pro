@@ -2217,20 +2217,21 @@ test('Premium retry retains invoice creation and finalisation across restart and
     const mac=createHmac('sha256',config.billingSecret).update('1800000000.').update(raw).digest('hex');
     return app.receive('billing',raw,'t=1800000000,v1='+mac);
   }
-  assert.equal(deliver(worker,'declined',false,{created,status_transitions:{finalized_at}}),'failed');
+  assert.equal(deliver(worker,'declined',false,{created,attempt_count:2,status_transitions:{finalized_at}}),'failed');
   const retry=open();
+  assert.equal(deliver(retry,'delayed',false,{attempt_count:1}),'failed');
   assert.equal(deliver(retry,'again',false),'failed');
   const before=worker.report(owner,'billing');
   const paid_at=created+90;
   const recovered=open();
-  for(const patch of [{created:created-1},{created:created+1},
+  for(const patch of [{attempt_count:1},{created:created-1},{created:created+1},
     {status_transitions:{finalized_at:finalized_at+1,paid_at}}]){
     assert.throws(()=>deliver(recovered,'paid',true,patch),/Rejected simulation/);
   }
   assert.throws(()=>deliver(worker,'late',false,{next_payment_attempt:finalized_at-1}),/Rejected simulation/);
   assert.throws(()=>deliver(worker,'paid',true,{},finalized_at-1),/Rejected simulation/);
   assert.deepEqual(recovered.report(owner,'billing'),before);
-  const corrected={created,status_transitions:{finalized_at,paid_at}};
+  const corrected={created,attempt_count:3,status_transitions:{finalized_at,paid_at}};
   assert.equal(deliver(recovered,'paid',true,corrected),'paid');
   assert.equal(deliver(worker,'paid',true,corrected),'duplicate');
   const report=open().report(owner,'billing');
