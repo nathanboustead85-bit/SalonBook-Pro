@@ -538,6 +538,51 @@ class OnboardedCalendarRuntimeTest {
             val empty=requireNotNull(exceptions(null))
             assertEquals(ReviewPopulation(0,0),empty.bookings)
             assertEquals(ReviewPopulation(0,0),empty.orders)
+
+            // A separate sale consumes its reservation once, even if the owner loses the reply.
+            shopSession=separate to alternate
+            val saleCart=JSONObject(cart.toString()).put("key",java.util.UUID.randomUUID().toString())
+            val saleId=post("business-shop",saleCart,200,buyer).getString("id")
+            assertNotEquals(order.getString("id"),saleId)
+            verifyStock(5,2,2)
+            val complete=action("resolve").put("revision",5).put("id",saleId).put("status","fulfilled")
+            post("business-shop",complete,200,alternate,discard=true)
+            online=false
+            assertNull(inventory())
+            assertNull(exceptions(null))
+            online=true
+            val lookupSale=JSONObject(saleCart.toString()).put("action","checkOrder")
+            for (request in listOf(lookupSale,saleCart)) {
+                val recovered=post("business-shop",request,200,buyer)
+                assertEquals(saleId,recovered.getString("id"))
+                assertEquals("fulfilled",recovered.getString("status"))
+                assertEquals(1950,recovered.getInt("total"))
+            }
+            post("business-shop",complete,409,alternate)
+            post("business-shop",JSONObject(complete.toString()).put("revision",6).put("status","cancelled"),409,alternate)
+            verifyStock(6,2,0)
+
+            // Manual cash is not provider settlement evidence.
+            val unresolved=requireNotNull(exceptions(null))
+            assertEquals(ReviewPopulation(1,1),unresolved.orders)
+            assertEquals(mapOf("missing" to 1),unresolved.orderReasons)
+            val query=JSONObject().put("slug",separate).put("action","read")
+            val sales=post("manual-payments",query,200,alternate).getJSONArray("choices")
+            val choice=(0 until sales.length()).map { sales.getJSONObject(it) }.single { it.getString("kind")=="shop" }
+            val cash=JSONObject().put("slug",separate).put("action","record").put("version",0)
+                .put("source",choice.getString("source")).put("method","cash").put("amount",1950)
+            post("manual-payments",JSONObject(cash.toString()).put("amount",1949),409,alternate)
+            post("manual-payments",cash,200,alternate,discard=true)
+            post("manual-payments",cash,409,alternate)
+            val readerTotals=OwnerReceiptPreview({shopSession},{online})
+            var saleTotals:OwnerManualTotals?=null
+            readerTotals.refresh({saleTotals=null},{saleTotals=it})
+            assertEquals(OwnerManualTotals(separate,0,1950,mapOf("cash" to 1950L),1,0),saleTotals)
+            assertEquals(unresolved,exceptions(null))
+            verifyStock(6,2,0)
+            shopSession=null
+            readerTotals.refresh({saleTotals=null},{saleTotals=it})
+            assertNull(saleTotals)
             reviewSession=null
             assertNull(exceptions(null))
         }

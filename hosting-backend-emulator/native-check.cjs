@@ -264,18 +264,21 @@ const {getAuth}=require('firebase-admin/auth');
  console.log('Verified lost replies and retained the replacement diary after stale approval and undo retries');
  console.log('Verified Android staged contact recovery, duplicate skip and undo');
  const orders=await imported.collection('practiceOrders').get();
- assert.equal(orders.size,1);
- const order=orders.docs[0].data();
+ assert.equal(orders.size,2);
+ const cancelled=orders.docs.find(doc=>doc.data().status==='cancelled');
+ const fulfilled=orders.docs.find(doc=>doc.data().status==='fulfilled');
+ assert.ok(cancelled&&fulfilled);
+ const order=cancelled.data();
  assert.equal(order.customer,shopBuyer.localId);
  assert.equal(order.total,1950);
  assert.equal(order.status,'cancelled');
  const inventory=(await imported.collection('privatePreview').doc('shop').get()).data();
- assert.equal(inventory.revision,4);
+ assert.equal(inventory.revision,6);
  assert.equal(inventory.products.length,1);
  assert.equal(inventory.products[0].id,'care');
- assert.equal(inventory.products[0].stock,4);
+ assert.equal(inventory.products[0].stock,2);
  const movementLog=await imported.collection('privatePreview').doc('shop').collection('stockMovements').get();
- const changesForOrder=movementLog.docs.map(doc=>doc.data()).filter(row=>row.orderId===orders.docs[0].id)
+ const changesForOrder=movementLog.docs.map(doc=>doc.data()).filter(row=>row.orderId===cancelled.id)
    .sort((a,b)=>a.revision-b.revision);
  assert.deepEqual(changesForOrder.map(row=>[row.revision,row.reason]),[[3,'Reserved'],[4,'Restocked']]);
  assert.deepEqual(changesForOrder.map(row=>row.changes.map(c=>[c.id,c.before,c.after,c.quantity])),
@@ -283,6 +286,27 @@ const {getAuth}=require('firebase-admin/auth');
  assert.equal(changesForOrder[1].actor,alternate.localId);
  console.log('Verified Android stock after website sale price, reservation, retry and cancellation');
  console.log('Verified exactly one restock after lost cancellation reply, replay and conflicting fulfilment');
+ assert.equal(fulfilled.data().customer,shopBuyer.localId);
+ assert.equal(fulfilled.data().total,1950);
+ const saleEvents=movementLog.docs.map(doc=>doc.data()).filter(row=>row.orderId===fulfilled.id)
+   .sort((a,b)=>a.revision-b.revision);
+ assert.deepEqual(saleEvents.map(row=>[row.revision,row.reason]),[[5,'Reserved'],[6,'Fulfilled']]);
+ assert.deepEqual(saleEvents.map(row=>row.changes.map(c=>[c.id,c.before,c.after,c.quantity])),
+   [[['care',4,2,2]],[['care',2,2,2]]]);
+ assert.equal(saleEvents[1].actor,alternate.localId);
+ const saleKey=require('node:crypto').createHash('sha256').update(separate.setup.slug+':order:'+fulfilled.id).digest('hex');
+ const shopLedger=await imported.collection('manualReceipts').get();
+ assert.equal(shopLedger.size,1);
+ const saleReceipt=shopLedger.docs[0];
+ assert.equal(saleReceipt.id,saleKey);
+ const saleAudit=await saleReceipt.ref.collection('audit').get();
+ assert.equal(saleAudit.size,1);
+ const saleRow=saleReceipt.data();
+ assert.deepEqual([saleRow.source,saleRow.kind,saleRow.amount,saleRow.method,saleRow.active,saleRow.version],
+   [saleKey,'shop',1950,'cash',true,1]);
+ assert.deepEqual(saleAudit.docs[0].data(),{...saleRow,actor:alternate.localId,action:'record'});
+ assert.equal((await imported.collection('practiceSettlements').doc(saleKey).get()).exists,false);
+ console.log('Verified Shop fulfilment recovery, one cash receipt and no provider settlement');
  const policyRef=imported.collection('practiceSettings').doc('deposit');
  const savedPolicy=(await policyRef.get()).data();
  assert.equal(savedPolicy.version,2);
