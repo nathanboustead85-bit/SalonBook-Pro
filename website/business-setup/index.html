@@ -1058,7 +1058,7 @@ function showBilling(data){
   $('billOpen').textContent='Refresh subscription';
   billing=data;
 }
-async function bill(action='overview'){
+async function bill(action='overview',notice=''){
   if(!local||!token||!completed||!billingSlug||$('billOpen').disabled)return;
   if(Date.now()>=expiry){clear();return;}
   const id=++billingGeneration,slug=billingSlug;
@@ -1069,23 +1069,38 @@ async function bill(action='overview'){
   }
   $('billOpen').disabled=true;$('billingBody').hidden=true;$('billConfirm').hidden=true;
   $('billingMessage').textContent='Checking subscription…';
+  let reconcile=action!=='overview';
+  let conflict=false;
   try{
     const r=await fetch('/api/premium-billing',{method:'POST',cache:'no-store',redirect:'error',
       headers:{Authorization:'Bearer '+token,'X-Boustio-Synthetic':'emulator-test','Content-Type':'application/json'},
       body:JSON.stringify(body),signal:AbortSignal.timeout(10000)});
     if(id!==billingGeneration)return;
     if(r.status===401){clear();return;}
-    if(!r.ok)throw Error();
+    if(!r.ok){
+      conflict=r.status===409;
+      reconcile=reconcile&&(conflict||r.status>=500||r.status===408);
+      throw Error();
+    }
     const data=await r.json();
+    reconcile=false;
     if(id!==billingGeneration)return;
     if(Date.now()>=expiry){clear();return;}
     if(data.synthetic!==true||data.liveBillingEnabled!==false||data.slug!==slug)throw Error();
     if(action==='prepare'){$('billOpen').disabled=false;return bill();}
     if(!Array.isArray(data.history)||!Array.isArray(data.invoices)||!data.version||data.amountMinor!==2499||data.currency!=='GBP')throw Error();
     showBilling(data);
+    if(notice)$('billingMessage').textContent=notice;
   }catch{
     if(id===billingGeneration){
       billing=null;$('billHistory').replaceChildren();
+      // Never replay a change. Only the current session may fetch the saved state once.
+      if(reconcile){
+        $('billOpen').disabled=false;
+        return bill('overview',conflict?
+          'Practice subscription changed elsewhere. Review the latest details below.':
+          'Latest subscription details loaded. Check the practice status before trying again.');
+      }
       $('billingMessage').textContent='Subscription unconfirmed. Refresh before trying again.';
     }
   }finally{if(id===billingGeneration)$('billOpen').disabled=false;}

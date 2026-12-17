@@ -302,6 +302,7 @@ def premium_controls(browser, width, height):
     product_requests=[]
     listed_preview=True
     actions = []
+    billing_faults = []
     overheads = []
     statements_complete = True
     state = dict(synthetic=True, liveBillingEnabled=False, slug=slug, amountMinor=2499,
@@ -633,14 +634,24 @@ def premium_controls(browser, width, height):
             body = route.request.post_data_json
             action = body["action"]
             assert body["slug"] == slug
+            fault = billing_faults.pop(0) if billing_faults else None
+            if fault in ("conflict", "denied", "offline"):
+                actions.append(action)
+                if fault == "offline":
+                    return route.abort()
+                if fault == "conflict":
+                    assert body["version"] != state["version"]
+                return route.fulfill(status=409 if fault == "conflict" else 403, json={})
             if action != "overview":
                 assert body["version"] == state["version"]
-                state["version"] = str(len(actions))*64
+                state["version"] = f"{len(actions):064x}"
             actions.append(action)
             if action == "recover":
                 state["recoveryRequested"] = True
             if action in ("cancel", "resume"):
                 state["cancelAtEnd"] = action == "cancel"
+            if fault == "lost":
+                return route.abort()
             return route.fulfill(json=state)
         errors.append(url)
         return route.abort()
@@ -1341,6 +1352,33 @@ def premium_controls(browser, width, height):
     page.click("#billChange")
     expect(page.locator("#billState")).to_have_text("Free trial")
     assert actions == ["overview", "recover", "cancel", "resume"]
+    # Lost reply after the write. Only a read may follow it.
+    billing_faults.append("lost")
+    page.click("#billChange")
+    page.click("#billYes")
+    expect(page.locator("#billState")).to_be_visible()
+    expect(page.locator("#billState")).to_have_text("Ending soon")
+    expect(page.locator("#billingMessage")).to_contain_text("Latest subscription")
+    assert actions[4:] == ["cancel","overview"]
+    # Another owner session resumed before this stale undo arrived.
+    state.update(cancelAtEnd=False,version="f"*64)
+    billing_faults.append("conflict")
+    page.click("#billChange")
+    expect(page.locator("#billState")).to_have_text("Free trial")
+    expect(page.locator("#billingMessage")).to_contain_text("changed elsewhere")
+    assert actions[6:] == ["resume","overview"]
+    layout(page,width)
+    page.locator("#premium").screenshot(path=out/f"premium-recovery-{width}.png")
+    for failures, expected in [(["offline","offline"],["cancel","overview"]),(["denied"],["cancel"])]:
+        start=len(actions)
+        billing_faults.extend(failures)
+        page.click("#billChange")
+        page.click("#billYes")
+        expect(page.locator("#billingMessage")).to_contain_text("unconfirmed")
+        expect(page.locator("#billingBody")).to_be_hidden()
+        assert actions[start:] == expected
+        page.click("#billOpen")
+        expect(page.locator("#billChange")).to_be_visible()
     page.click("#loadDeposit")
     expect(page.locator("#depositPercent")).to_have_value("25")
     expect(page.locator("#depositExample")).to_contain_text("£16.25 deposit · £48.75 remaining")
