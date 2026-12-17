@@ -789,6 +789,12 @@ lookup.onsubmit=async event=>{
       if(!active())return
       const response=await post('/api/business-shop',{action:'history',slug,cursor},
         {Authorization:'Bearer '+idToken,'X-Boustio-Synthetic':'emulator-test'})
+      if(!active())return
+      if([401,403,404].includes(response.status)){
+        clearHistory()
+        receipts.textContent=response.status===404?'Order history changed. Sign in again to refresh.':'Order access ended. Sign in again to check your orders.'
+        return
+      }
       if(!response.ok)throw Error()
       const data=await response.json()
       if(!active())return

@@ -1742,6 +1742,7 @@ def subscriber_page(browser, width, height):
         channel for y in range(128) for x in range(128)
         for channel in ((0,104,95) if any((x-a)**2+(y-b)**2<18**2 for a,b in [(64,36),(37,72),(91,72)]) else (255,255,255))
     )).decode()
+    order_faults = []
     header_style="lagoon"
     with_photo = False
     attempts = []
@@ -1768,6 +1769,15 @@ def subscriber_page(browser, width, height):
                 assert payload==dict(action="requestReturn",slug=slug,id="a"*64,kind="refund",quantities=[1],reason="Damaged")
                 return route.fulfill(json=dict(returnCase=dict(kind="refund",status="requested",requestedAt=1797010000000)))
             if payload["action"] == "history":
+                if order_faults:
+                    assert route.request.headers["authorization"] == "Bearer practice"
+                    if payload["cursor"] is not None:
+                        assert payload["cursor"] == f"{24:064x}"
+                        return route.fulfill(status=order_faults.pop(0),json={"error":"Unavailable"})
+                    rows = [dict(id=f"{i:064x}",status="cancelled",createdAt=1796990000000-i,total=500,
+                                 lines=[dict(name="Sample order",quantity=1,price=500)]) for i in range(25)]
+                    return route.fulfill(json=dict(slug=slug,synthetic=True,acceptingOrders=False,
+                                                   name="Sample Cuts",nextCursor=rows[-1]["id"],history=rows))
                 assert payload == {"action": "history", "slug": slug, "cursor": None}
                 assert route.request.headers["authorization"] == "Bearer practice"
                 return route.fulfill(json={"slug": slug, "synthetic": True, "acceptingOrders": False,
@@ -2095,6 +2105,28 @@ def subscriber_page(browser, width, height):
     layout(page,width)
     page.locator("#myRewards").screenshot(path=out / f"customer-rewards-{width}.png")
     page.get_by_text("Leave practice rewards", exact=True).click()
+    expect(page.locator("#myRewards")).to_contain_text("Join practice rewards")
+    for denial in (401,403,404):
+        order_faults.extend([503,denial])
+        page.fill("#lookup input[type=email]", "buyer@example.test")
+        page.fill("#lookup input[type=password]", "practice")
+        page.click("#lookup button")
+        expect(page.locator("#receipts section")).to_have_count(25)
+        expect(page.locator("#myRewards")).to_contain_text("Join practice rewards")
+        page.get_by_text("Show older orders",exact=True).click()
+        expect(page.locator("#receipts section")).to_have_count(25)
+        page.get_by_text("Retry older orders",exact=True).click()
+        expect(page.locator("#receipts")).to_contain_text("Sign in again")
+        expect(page.locator("#receipts section")).to_have_count(0)
+        expect(page.locator("#myRewards")).to_be_empty()
+        expect(page.locator("#lookup input[type=password]")).to_have_value("")
+        assert not order_faults
+    layout(page,width)
+    page.locator("#tracking").screenshot(path=out / f"shop-history-reset-{width}.png")
+    page.fill("#lookup input[type=email]", "buyer@example.test")
+    page.fill("#lookup input[type=password]", "practice")
+    page.click("#lookup button")
+    expect(page.locator("#receipts")).to_contain_text("fulfilled")
     expect(page.locator("#myRewards")).to_contain_text("Join practice rewards")
     # Simulate a sleeping tab whose cleanup timer hasn't run yet.
     page.evaluate("() => {const now=Date.now; Date.now=()=>now()+60001}")
