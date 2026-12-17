@@ -89,6 +89,31 @@ class OnboardedCalendarRuntimeTest {
             post("manual-payments",correction,200,ledgerOwner,discard=true)
             post("manual-payments",correction,409,ledgerOwner)
             assertEquals(OwnerManualTotals(slug,0,0,emptyMap(),0,1),readTotals())
+            // Re-open the same sale after voiding. Lose the replacement response too.
+            val reopened = post("manual-payments",query,200,ledgerOwner).getJSONArray("choices")
+            assertEquals(1,reopened.length())
+            val choice = reopened.getJSONObject(0)
+            assertEquals(source,choice.getString("source"))
+            assertEquals(2,choice.getInt("version"))
+            val replacement = JSONObject(record.toString()).put("version",choice.getInt("version"))
+                .put("amount",1350).put("method","bank")
+            post("manual-payments",replacement,200,ledgerOwner,discard=true)
+            online=false
+            assertNull(readTotals())
+            online=true
+            val corrected = OwnerManualTotals(slug,1350,0,mapOf("bank" to 1350L),1,0)
+            assertEquals(corrected,readTotals())
+            for (stale in listOf(record,correction,replacement)) {
+                post("manual-payments",stale,409,ledgerOwner)
+            }
+            val recovered = post("manual-payments",query,200,ledgerOwner)
+            assertEquals(0,recovered.getJSONArray("choices").length())
+            val rows = recovered.getJSONArray("rows")
+            assertEquals(1,rows.length())
+            assertEquals(source,rows.getJSONObject(0).getString("source"))
+            assertEquals(3,rows.getJSONObject(0).getInt("version"))
+            assertEquals(corrected,readTotals())
+            println("Verified Android manual receipt replacement after lost replies and stale retries")
             receiptSession=null
             assertNull(readTotals())
         }
