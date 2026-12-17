@@ -2922,7 +2922,7 @@ async function loadHistory(batch,notice='',pages=[]){
     if(Date.now()>=expiry){clear();return;}
     if(data.synthetic!==true||data.slug!==slug)throw Error();
     if(batch){
-      if(!data.undone)throw Error();
+      if(data.undone!==true)throw Error();
       clearImport();hideContacts();resetManual();refreshCalendar();
       return loadHistory(null,'Batch undone. History retained.',pages);
     }
@@ -2992,6 +2992,12 @@ async function loadHistory(batch,notice='',pages=[]){
     }
     list.scrollTop=0;
   }catch{
+    // The server may have removed these records before the reply was lost.
+    // Keep unrelated form drafts intact and never repeat the undo.
+    if(batch&&current()&&Date.now()<expiry){
+      hideContacts();
+      refreshCalendar();
+    }
     recoverHistory(batch?'Undo unconfirmed. Check the batch status before trying again.':'Could not load this page of import history.');
   }
 }

@@ -317,6 +317,7 @@ def premium_controls(browser, width, height):
     imports = []
     templates = []
     batches = []
+    calendar_reads = []
     history_faults, pending_history, undo_attempts = [], [], []
 
     def fixture(route):
@@ -333,6 +334,7 @@ def premium_controls(browser, width, height):
             return route.fulfill(json=dict(synthetic=True, acceptingBookings=False,
                 setup=dict(name="Sample Cuts", slug=slug, details=dict(service="Cut", duration=30, hours=["09:00", "17:00"]))))
         if url.endswith("/api/business-setup?calendar=1"):
+            calendar_reads.append(url)
             return route.fulfill(json=dict(appointments=[], synthetic=True, acceptingBookings=False))
         if url == base + "/shop/thumbnail.mjs":
             return route.fulfill(path=root / "shop" / "thumbnail.mjs")
@@ -1279,9 +1281,17 @@ def premium_controls(browser, width, height):
     page.locator("#smartHistory").screenshot(path=out / f"import-retry-{width}.png")
     page.click("#historyRetry")
     expect(page.locator("#historyPage")).to_have_text("Page 2")
+    page.click("#smartContacts summary")
+    expect(page.locator("#contactList")).to_contain_text("client@example.test")
+    before_undo = len(calendar_reads)
     page.check("#historyList input")
     page.click("#historyList button")
     expect(page.locator("#historyRetry")).to_have_text("Check batch status")
+    expect(page.locator("#contactList")).to_be_empty()
+    expect(page.locator("#calendarStatus")).to_have_text("0 test appointments")
+    assert len(calendar_reads) == before_undo + 1
+    layout(page,width)
+    page.locator("#smartHistory").screenshot(path=out / f"undo-unconfirmed-{width}.png")
     page.click("#historyRetry")
     expect(page.locator("#historyList")).to_contain_text("Undone")
     assert undo_attempts == ["aaaaaaaa-0000-4000-8000-000000000001",batches[-1]["token"]]
