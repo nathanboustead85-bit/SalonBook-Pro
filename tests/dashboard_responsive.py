@@ -1742,7 +1742,7 @@ def subscriber_page(browser, width, height):
         channel for y in range(128) for x in range(128)
         for channel in ((0,104,95) if any((x-a)**2+(y-b)**2<18**2 for a,b in [(64,36),(37,72),(91,72)]) else (255,255,255))
     )).decode()
-    order_faults, private_faults, held_requests = [], {}, []
+    order_faults, private_faults, held_requests, damaged_orders = [], {}, [], []
     header_style="lagoon"
     with_photo = False
     attempts = []
@@ -1775,6 +1775,12 @@ def subscriber_page(browser, width, height):
                 assert payload==dict(action="requestReturn",slug=slug,id="a"*64,kind="refund",quantities=[1],reason="Damaged")
                 return route.fulfill(json=dict(returnCase=dict(kind="refund",status="requested",requestedAt=1797010000000)))
             if payload["action"] == "history":
+                if damaged_orders:
+                    sample = dict(id="a"*64,status="fulfilled",createdAt=1797000000000,resolvedAt=1797000600000,
+                                  total=1200,lines=[dict(name="Sample order",price=1200,quantity=1)])
+                    broken = {**sample,"id":"b"*64,**damaged_orders.pop(0)}
+                    return route.fulfill(json=dict(slug=slug,synthetic=True,acceptingOrders=False,
+                                                   name="Sample Cuts",nextCursor=None,history=[sample,broken]))
                 if order_faults:
                     assert route.request.headers["authorization"] == "Bearer practice"
                     if payload["cursor"] is not None:
@@ -2112,6 +2118,19 @@ def subscriber_page(browser, width, height):
     page.locator("#myRewards").screenshot(path=out / f"customer-rewards-{width}.png")
     page.get_by_text("Leave practice rewards", exact=True).click()
     expect(page.locator("#myRewards")).to_contain_text("Join practice rewards")
+    if width==390:
+        for patch in [dict(total=1201),dict(id="invalid"),dict(status="unknown"),dict(lines=[]),
+                      dict(lines=[dict(name="Item",quantity="1",price=1200)]),dict(readyAt=1797000000000),
+                      dict(resolvedAt=1796999999999),dict(payment=dict(paid=1200,refunded=1201,history=None)),
+                      dict(payment=dict(paid=1200,refunded=300,history=[dict(at=1797010000000,amountMinor=100)]))]:
+            damaged_orders.append(patch)
+            page.fill("#lookup input[type=email]", "buyer@example.test")
+            page.fill("#lookup input[type=password]", "practice")
+            page.click("#lookup button")
+            expect(page.locator("#receipts")).to_contain_text("Unable to load orders")
+            expect(page.locator("#receipts section")).to_have_count(0)
+            expect(page.locator("#myRewards")).to_be_empty()
+            assert not damaged_orders
     for denial in (401,403,404):
         order_faults.extend([503,denial])
         page.fill("#lookup input[type=email]", "buyer@example.test")

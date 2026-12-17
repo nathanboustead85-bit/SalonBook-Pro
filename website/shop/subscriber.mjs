@@ -635,6 +635,33 @@ function clearHistory(){
 }
 tracking.ontoggle=()=>{if(!tracking.open)clearHistory()}
 lookup.oninput=()=>{clearTimeout(timeout);generation++;clearRewards();receipts.replaceChildren();lookup.querySelector('button').disabled=false}
+const receiptTime=value=>Number.isSafeInteger(value)&&value>0&&value<=8640000000000000
+function validReceiptLine(line){
+  return line&&typeof line.name==='string'&&line.name.trim().length>0&&line.name.length<=70&&
+    !/[\u0000-\u001f]/.test(line.name)&&Number.isSafeInteger(line.quantity)&&line.quantity>=1&&line.quantity<=99&&
+    Number.isSafeInteger(line.price)&&line.price>=1&&line.price<=99999999
+}
+function validOrderReceipt(order){
+  if(!order||typeof order.id!=='string'||!/^[a-f0-9]{64}$/.test(order.id)||
+     !['pending','fulfilled','cancelled'].includes(order.status)||
+     (order.method!==undefined&&!['collection','delivery'].includes(order.method))||
+     !Array.isArray(order.lines)||!order.lines.length||order.lines.length>20||
+     !order.lines.every(validReceiptLine)||
+     order.total!==order.lines.reduce((n,line)=>n+line.price*line.quantity,0))return false
+  const {createdAt,preparingAt,readyAt,resolvedAt,payment}=order
+  if(!receiptTime(createdAt)||
+     (preparingAt!=null&&(!receiptTime(preparingAt)||preparingAt<createdAt))||
+     (readyAt!=null&&(!receiptTime(readyAt)||preparingAt==null||readyAt<preparingAt))||
+     (resolvedAt!=null&&(order.status==='pending'||!receiptTime(resolvedAt)||resolvedAt<(readyAt??preparingAt??createdAt))))return false
+  if(payment===undefined)return true
+  if(!payment||order.status!=='fulfilled'||!resolvedAt||payment.paid!==order.total||
+     !Number.isSafeInteger(payment.refunded)||payment.refunded<0||payment.refunded>payment.paid)return false
+  // Older statements may only carry the aggregate refund.
+  const events=payment.history
+  return events===null||(Array.isArray(events)&&events.every(e=>e&&receiptTime(e.at)&&
+    Number.isSafeInteger(e.amountMinor)&&e.amountMinor>0)&&
+    events.reduce((n,e)=>n+e.amountMinor,0)===payment.refunded)
+}
 function receiptCard(order,name,idToken,current){
   const card=document.createElement('section')
   const date=n=>new Date(n).toLocaleString('en-GB',{timeZone:'Europe/London'})+' UK'
@@ -805,6 +832,7 @@ lookup.onsubmit=async event=>{
       if(!active())return
       if(data.slug!==slug||data.synthetic!==true||data.acceptingOrders!==false||
         !Array.isArray(data.history)||data.history.length>25)throw Error()
+      if(!data.history.every(validOrderReceipt))throw Error()
       const next=data.nextCursor
       if(next!==null&&(typeof next!=='string'||!/^[a-f0-9]{64}$/.test(next)||
           data.history.length!==25||next!==data.history.at(-1).id))throw Error()
