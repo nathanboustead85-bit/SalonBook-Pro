@@ -3037,7 +3037,7 @@ test('manual receipt capacity preserves corrections and rejects damaged versions
   assert.equal(receipts.size,500);
   const undo=version=>manual(db,actor,{slug,action:'void',source,version,reason:'wrong_method'});
   const original=receipts.get(source);
-  for(const patch of [{amount:'2500'},{amount:-1},{method:'later'},{kind:'other'},{at:0},
+  for(const patch of [{reason:'duplicate'},{reason:null},{amount:'2500'},{amount:-1},{method:'later'},{kind:'other'},{at:0},
     {at:8640000000000001},{source:other},{active:'true'},{version:0}]){
     receipts.set(source,{...original,...patch});
     assert.deepEqual(await manual(db,actor,{slug,action:'read'}),{status:503});

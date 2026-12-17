@@ -35,6 +35,7 @@ internal data class OwnerManualTotals(
                 check(kind in groups && method in methods && amount in 1..99999999L)
                 check(row.integer("version") in 1..9007199254740991L)
                 if (row.get("active") as Boolean) {
+                    check(!row.has("reason"))
                     active++
                     sums[method] = (sums[method] ?: 0L) + amount
                     groups[kind] = groups.getValue(kind) + amount

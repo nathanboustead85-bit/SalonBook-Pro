@@ -544,6 +544,29 @@ class SharedBookingPreviewTest {
         assertNull(shown)
     }
 
+    @Test fun contradictoryActiveReceiptClearsTotalsUntilCleanRecovery() {
+        val slug="test-"+"a".repeat(32)
+        val row=JSONObject().put("source","a".repeat(64)).put("kind","shop").put("amount",2500)
+            .put("method","cash").put("active",true).put("version",1)
+        val reply=JSONObject().put("slug",slug).put("synthetic",true).put("verified",false)
+            .put("owner",true).put("write",true).put("currency","GBP").put("total",2500)
+            .put("rows",org.json.JSONArray().put(row)).put("byMethod",JSONObject().put("cash",2500))
+            .put("byKind",JSONObject().put("shop",2500).put("appointment",0))
+        val reader=OwnerReceiptPreview({slug to "fixture"},{true}) { _,_ -> reply }
+        var shown:OwnerManualTotals?=null
+        fun refresh() = reader.refresh({shown=null},{shown=it})
+        refresh()
+        assertEquals(2500L,shown!!.total)
+        for(reason in listOf("duplicate",JSONObject.NULL)){
+            row.put("reason",reason)
+            refresh()
+            assertNull(shown)
+            row.remove("reason")
+            refresh()
+            assertEquals(2500L,shown!!.total)
+        }
+    }
+
     @Test fun paymentPreferenceClearsUnexpectedSetupDataAndRecovers() {
         val http=SharedBookingHttp()
         val details=JSONObject().put("service","Test service").put("duration",30)

@@ -15,7 +15,9 @@ function validReceipt(doc){
   const row=doc.data();
   if(!row||row.source!==doc.id||!/^[a-f0-9]{64}$/.test(doc.id)||
      typeof row.active!=='boolean'||!Number.isSafeInteger(row.version)||row.version<1)return false;
-  return !row.active||positive(row.amount)&&methods.includes(row.method)&&
+  // Void reasons belong only to inactive receipts. A correction replaces
+  // the old record, so an active row with a reason is inconsistent.
+  return !row.active||!Object.hasOwn(row,'reason')&&positive(row.amount)&&methods.includes(row.method)&&
     ['shop','appointment'].includes(row.kind)&&Number.isSafeInteger(row.at)&&row.at>0&&row.at<=8640000000000000;
 }
 
