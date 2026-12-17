@@ -410,6 +410,13 @@ function engine({businessId,owner,account,customer,billingSecret,connectSecret,c
     check(charge.transfer==null&&charge.transfer_data==null&&charge.on_behalf_of==null);
     check(charge.status===(paid?'succeeded':'failed')&&charge.paid===paid);
     check(charge.amount_captured===intent.amount_received);
+    // A payment snapshot cannot establish the outcome of a separate refund
+    // or dispute. Never expose the full amount as refundable on that basis.
+    check(!Object.hasOwn(charge,'amount_refunded')||charge.amount_refunded===0);
+    for(const field of ['refunded','disputed']){
+      if(Object.hasOwn(charge,field))check(charge[field]===false);
+    }
+    check(charge.dispute==null);
     if(paid)check(charge.captured===true&&charge.failure_code==null&&charge.failure_message==null);
     return charge.id;
   }

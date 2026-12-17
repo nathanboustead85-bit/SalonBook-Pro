@@ -2094,3 +2094,33 @@ test('An outstanding legacy Shop claim holds a matching deposit in both settleme
   assert.deepEqual(resolved.exceptions,[{reference:'sale',kind:'shop',reason:'intent_mismatch'}]);
   assert.equal(worker.reconcileAppointment(owner,visit).appointmentNetSettlementMinor,1460);
 });
+
+test('Expanded charge adjustments cannot silently become a fully refundable Shop payment',()=>{
+  for(const early of [true,false]){
+    const {app,send}=fixture();
+    app.prepare(owner,snapshot);
+    if(!early)app.bind(owner,'sale','pi_A');
+    const charge={object:'charge',id:'ch_A',payment_intent:'pi_A',livemode:false,currency:'gbp',
+      amount:2499,amount_captured:2499,paid:true,captured:true,status:'succeeded',
+      refunded:false,amount_refunded:0,disputed:false,dispute:null};
+    const post=patch=>send('connect',{id:'payment',account:'acct_A',type:'payment_intent.succeeded',
+      data:{object:{id:'pi_A',currency:'gbp',metadata:{reference:'sale'},amount:2499,
+        status:'succeeded',amount_received:2499,latest_charge:{...charge,...patch}}}});
+    const read=()=>app.report(owner,'connect');
+    const before=read();
+    for(const patch of [{amount_refunded:1},{amount_refunded:-1},{amount_refunded:'0'},
+        {refunded:true,amount_refunded:2499},{refunded:'false'},{disputed:true},
+        {disputed:0},{dispute:'dp_fixture'},{dispute:{id:'dp_fixture'}}]){
+      assert.throws(()=>post(patch),/Rejected simulation/);
+      assert.deepEqual(read(),before);
+      assert.throws(()=>app.refund(owner,'sale'));
+    }
+    assert.equal(post({}),early?'queued':'paid');
+    if(early)app.bind(owner,'sale','pi_A');
+    assert.equal(post({}),'duplicate');
+    assert.equal(read().refundableMinor,2499);
+    assert.equal(read().paidMinor,2499);
+    assert.equal(read().refundedMinor,0);
+    assert.equal(app.report(owner,'billing').paidMinor,0);
+  }
+});
