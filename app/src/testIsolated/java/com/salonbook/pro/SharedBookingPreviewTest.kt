@@ -349,6 +349,39 @@ class SharedBookingPreviewTest {
         }
     }
 
+    @Test fun interruptedCalendarWorkerStopsUntilCallerResumesIt() {
+        val session=SessionRead<String>({"test" to "owner"},{true})
+        val worker=Thread.currentThread()
+        var visible:String?="stale"
+        var calls=0
+        fun refresh(load: (() -> Boolean) -> String) =
+            session.refreshCurrent({visible=null},{visible=it}) { _,active ->
+                calls++
+                load(active)
+            }
+        try {
+            refresh { throw InterruptedException() }
+            assertNull(visible)
+            assertTrue(worker.isInterrupted)
+            refresh { "unexpected" }
+            assertEquals(1,calls)
+            assertNull(visible)
+            Thread.interrupted()
+            refresh { active ->
+                worker.interrupt()
+                assertFalse(active())
+                "late"
+            }
+            assertNull(visible)
+            assertTrue(worker.isInterrupted)
+        } finally {
+            Thread.interrupted()
+        }
+        refresh { "current" }
+        assertEquals(3,calls)
+        assertEquals("current",visible)
+    }
+
     @Test fun malformedCalendarRefreshClearsStaleRowsUntilCleanRecovery() {
         val http=SharedBookingHttp()
         val date="2027-01-12"

@@ -48,25 +48,29 @@ internal class SessionRead<T : Any>(
 
     fun refreshCurrent(clear: () -> Unit, render: (T) -> Unit,
                        load: (Pair<String,String>,() -> Boolean) -> T?) {
+        val worker = Thread.currentThread()
         val request = Any()
         synchronized(this) {
             latest = request
             clear()
         }
         try {
+            if (worker.isInterrupted) return
             val before = session() ?: return
             if (before.first.isBlank() || before.second.isBlank() || !online()) return
             // Connectivity checks can change the session or trigger another refresh.
-            if (session() != before || synchronized(this) { latest !== request }) return
+            if (session() != before || synchronized(this) { latest !== request } || worker.isInterrupted) return
             // Check between pages as well as before publishing the final result.
             val value = load(before) {
-                online() && session() == before && synchronized(this) { latest === request }
+                !worker.isInterrupted && online() && session() == before &&
+                    synchronized(this) { latest === request && !worker.isInterrupted }
             } ?: return
-            if (!online()) return
+            if (worker.isInterrupted || !online()) return
             synchronized(this) {
-                if (session() == before && latest === request) render(value)
+                if (session() == before && latest === request && !worker.isInterrupted) render(value)
             }
         } catch (e: Exception) {
+            if (e is InterruptedException) worker.interrupt()
             synchronized(this) { if (latest === request) clear() }
         }
     }
