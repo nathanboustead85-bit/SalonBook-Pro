@@ -4529,7 +4529,7 @@ test('A late failure for a different operation cannot authorise another Shop ref
   assert.equal(writes,0);
 });
 
-test('Shop catalogue limits and maximum baskets survive 1000 isolated customer checkouts and replays',async t=>{
+test('Shop catalogue limits and maximum baskets survive 1000 isolated checkouts, cancellations and replays',async t=>{
   assert.equal(process.env.GCLOUD_PROJECT,'demo-boustio-backend');
   assert.equal(process.env.FIRESTORE_EMULATOR_HOST,'127.0.0.1:8080');
   const previous=process.env.FUNCTIONS_EMULATOR;
@@ -4550,9 +4550,15 @@ test('Shop catalogue limits and maximum baskets survive 1000 isolated customer c
     const shop={owner:owner.uid,business:slug,synthetic:true,revision:0,listed:true,products};
     const rows=new Map([[slug,{syntheticOwner:owner.uid,business:{slug,published:true,acceptingBookings:false}}],
       ['subscription',startTrial(null,slug,Date.now()-1000)],['shop',shop]]);
-    const ref=id=>({id,collection:ref,doc:ref,where:()=>({pending:true})});
+    const ref=id=>({id,collection:ref,doc:ref,where:()=>({pending:true}),
+      orderBy:()=>({limit:()=>({movements:true})}),create:async()=>({writeTime:1}),delete:async()=>{}});
     const snapshot=id=>({id,data:()=>structuredClone(rows.get(id))});
-    const get=r=>r.pending?{docs:[...rows].filter(([,o])=>o.status==='pending').map(([id])=>snapshot(id))}:snapshot(r.id);
+    const get=r=>{
+      if(r.movements)return {docs:[...rows].filter(([,o])=>o.changes).slice(-50).reverse().map(([id])=>snapshot(id))};
+      if(r.pending||r.id==='practiceOrders')return {docs:[...rows].filter(([,o])=>
+        o.status==='pending'||(!r.pending&&o.status==='cancelled')).map(([id])=>snapshot(id))};
+      return snapshot(r.id);
+    };
     let writes=0;
     const db={collection:ref,runTransaction:fn=>fn({get,getAll:(...refs)=>refs.map(get),
       create:(r,value)=>{assert.ok(!rows.has(r.id));rows.set(r.id,value);writes++;},
@@ -4570,12 +4576,14 @@ test('Shop catalogue limits and maximum baskets survive 1000 isolated customer c
       }
       shop.products=products;
     }
+    const receipts=[];
     for(let i=0;i<50;i++){
       const buyer=actor('capacity-buyer-'+n+'-'+i);
       const result=await access(db,basket,buyer);
       assert.equal(result.status,200);
       assert.equal(result.body.total,20*99*99999999);
       orders.add(result.body.id);
+      receipts.push({buyer,id:result.body.id});
       assert.deepEqual(await access(db,basket,buyer),result);
       assert.equal(writes,(i+1)*3);
       assert.equal(rows.get(String(i+1)).changes.length,20);
@@ -4591,6 +4599,32 @@ test('Shop catalogue limits and maximum baskets survive 1000 isolated customer c
       assert.equal(inventory.body.reserved[p.id],4950);
     }
     assert.equal(writes,150);
+    // Lose the response, then retry cancellation and a conflicting fulfilment.
+    // Each order must restore its own 20 lines exactly once.
+    for(const [i,{buyer,id}] of receipts.reverse().entries()){
+      const cancel={slug,action:'resolve',id,status:'cancelled',revision:50+i};
+      assert.equal((await access(db,cancel,owner)).status,200);
+      assert.equal((await access(db,cancel,owner)).status,409);
+      assert.equal((await access(db,{...cancel,status:'fulfilled',revision:51+i},owner)).status,409);
+      for(const action of ['checkOrder','checkout']){
+        const replay=await access(db,{...basket,action},buyer);
+        assert.equal(replay.status,200);
+        assert.equal(replay.body.id,id);
+        assert.equal(replay.body.status,'cancelled');
+        assert.equal(replay.body.total,20*99*99999999);
+      }
+      const movement=rows.get(String(51+i));
+      assert.equal(movement.reason,'Restocked');
+      assert.equal(movement.orderId,id);
+      assert.equal(movement.actor,owner.uid);
+      assert.deepEqual(movement.changes.map(c=>[c.id,c.before,c.after,c.quantity]),
+        items.map(item=>[item.id,99*i,99*(i+1),99]));
+      assert.equal(writes,150+3*(i+1));
+    }
+    const restored=await access(db,{slug,action:'inventory'},owner);
+    assert.equal(restored.body.revision,100);
+    assert.deepEqual(restored.body.products.map(p=>p.stock),Array.from({length:200},(_,i)=>i<180?9999:4950));
+    assert.equal(Object.keys(restored.body.reserved??{}).length,0);
   }
   assert.equal(orders.size,1000);
 });
