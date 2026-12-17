@@ -746,6 +746,27 @@ class SharedBookingPreviewTest {
         assertEquals("synthetic-test",client.submit("business-booking",body()).getString("id"))
     }
 
+    @Test fun invalidAppointmentReferencesNeverReachTransport() {
+        var sent = 0
+        val client = SharedBookingPreview({"kody-blends" to "test"},{true}) { _,_,_ ->
+            sent++
+            200 to """{"synthetic":true,"acceptingBookings":false,"revision":1}"""
+        }
+        for (action in listOf("cancel","reschedule")) {
+            val change = body().put("action",action).put("revision",0)
+            if (action == "reschedule") change.put("date","2027-01-14").put("start","11:00")
+            for (id in listOf(null,JSONObject.NULL,42,"","synthetic-","other","synthetic-a/b","synthetic-"+"a".repeat(81))) {
+                change.put("id",id)
+                assertThrows(IllegalStateException::class.java) { client.submit("business-manage",change) }
+            }
+            assertEquals(0,sent)
+            change.put("id","synthetic-"+"a".repeat(80))
+            assertEquals(1,client.submit("business-manage",change).getInt("revision"))
+            assertEquals(1,sent)
+            sent = 0
+        }
+    }
+
     @Test fun interruptedSubmissionRequiresReconciliationWithoutReplaying() {
         for (route in listOf("business-booking","business-manage")) {
             var sent = 0
@@ -753,7 +774,8 @@ class SharedBookingPreviewTest {
                 sent++
                 throw java.net.SocketTimeoutException("private response")
             }
-            val request = body().put("key","request-1").put("action","cancel").put("revision",0)
+            val request = if (route == "business-booking") body().put("key","request-1")
+                else body().put("id","synthetic-test").put("action","cancel").put("revision",0)
             val failure = assertThrows(IllegalStateException::class.java) { client.submit(route,request) }
             assertEquals(1,sent)
             assertTrue(failure.message.orEmpty().contains("Refresh the calendar"))

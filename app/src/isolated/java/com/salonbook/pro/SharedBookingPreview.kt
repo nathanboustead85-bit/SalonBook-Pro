@@ -35,7 +35,8 @@ internal class SharedBookingPreview(
         val appointment = body.opt("id")
         if (route == "business-manage") {
             // A confirmed change must still fit the calendar's integer revision.
-            check(revision is Int && revision in 0 until Int.MAX_VALUE &&
+            check(appointment is String && appointment.matches(Regex("synthetic-[a-zA-Z0-9-]{1,80}")) &&
+                revision is Int && revision in 0 until Int.MAX_VALUE &&
                 (action == "cancel" || action == "reschedule")) {
                 "Invalid change request. Refresh the calendar before retrying."
             }
@@ -78,7 +79,6 @@ internal class SharedBookingPreview(
             val result = receipt.opt("revision")
             val repeatedLegacy = action == "cancel" && revision == 0 && result == 0 &&
                 receipt.opt("alreadyCancelled") == true && receipt.opt("slug") == before.first &&
-                appointment is String && appointment.matches(Regex("synthetic-[a-zA-Z0-9-]{1,80}")) &&
                 receipt.opt("id") == appointment
             check(receipt.length() == (if (repeatedLegacy) 6 else 3)) {
                 "Unexpected change fields. Refresh the calendar."
