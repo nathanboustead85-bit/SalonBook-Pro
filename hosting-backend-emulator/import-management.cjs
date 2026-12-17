@@ -287,24 +287,36 @@ async function manage(db,business,uid,body){
   const sessions=business.collection('practiceImports');
   const approve=action==='catalogApprove',mutate=approve||action==='undo';
   if(mutate&&(typeof token!=='string'||!/^[-a-f0-9]{36}$/.test(token)))return invalid;
-  if(Object.keys(body).length!==({history:2,undo:3,catalogPreview:3,catalogApprove:4,catalogRecover:3})[action])return invalid;
+  const paged=action==='history'&&body.paged===true;
+  const continuation=paged&&Object.hasOwn(body,'cursor');
+  if(continuation&&(typeof body.cursor!=='string'||!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(body.cursor)))return invalid;
+  if(Object.keys(body).length!==({history:paged?(continuation?4:3):2,undo:3,catalogPreview:3,catalogApprove:4,catalogRecover:3})[action])return invalid;
   if(action==='catalogPreview'||action==='catalogRecover'||approve){
     if(!Array.isArray(rows)||!rows.length||rows.length>100||rows.some(row=>!row||Object.keys(row).length!==4||
       !['service','staff','duration','price'].every(k=>typeof row[k]==='string'&&row[k]===row[k].trim()&&row[k].length<=80)))return invalid;
   }
-  const session=sessions.doc(mutate?token:randomUUID());
+  const session=sessions.doc(continuation?body.cursor:mutate?token:randomUUID());
   const run=()=>db.runTransaction(async tx=>{
     const [businessDoc,plan,review]=await tx.getAll(business,business.collection('privatePreview').doc('subscription'),session);
     const p=businessDoc.data(),prior=review.data(),now=Date.now();
     if(p?.syntheticOwner!==uid||p.business?.slug!==slug||p.business.acceptingBookings!==false||
        plan.data()?.businessId!==slug||!entitlement(plan.data(),slug,now).commercialAccess)return denied;
     if(action==='history'){
-      const docs=(await tx.get(sessions.orderBy('approvedAt','desc').limit(50))).docs;
+      // A snapshot cursor includes the document ID tie-breaker. Resolve it
+      // inside the authenticated business, in the same read as the page.
+      let query=sessions.orderBy('approvedAt','desc');
+      if(continuation){
+        if(!historyEntry(review.id,prior,slug,uid,now))return conflict;
+        query=query.startAfter(review);
+      }
+      const docs=(await tx.get(query.limit(paged?51:50))).docs;
       const readAt=Date.now();
       if(!entitlement(plan.data(),slug,readAt).commercialAccess)return denied;
       const history=docs.map(doc=>historyEntry(doc.id,doc.data(),slug,uid,readAt));
       if(history.includes(null))return conflict;
-      return ok({slug,history});
+      if(!paged)return ok({slug,history});
+      const nextCursor=history.length>50?history[49].token:null;
+      return ok({slug,history:history.slice(0,50),nextCursor});
     }
     if(action==='undo')return undo(tx,business,p,session,prior,uid,plan.data());
     const signature=digest([slug,uid,rows]);

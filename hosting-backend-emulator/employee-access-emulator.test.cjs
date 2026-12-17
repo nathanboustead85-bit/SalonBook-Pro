@@ -106,6 +106,47 @@ test('customer booking and employee calendar enforce independent identities and 
       const slug=await setup(owner), second=await setup(other);
       assert.notEqual(slug,second);
       const ref=db.collection('previewBusinesses').doc(slug);
+      // Equal timestamps exercise Firestore's document ID tie-breaker.
+      {
+        const sessions=ref.collection('practiceImports');
+        const approvedAt=Date.now()-1000;
+        const summary={slug,customers:1,appointments:0,issues:[],synthetic:true};
+        const row={uid:owner.uid,approvedAt,summary,result:{...summary,approved:true}};
+        const ids=Array.from({length:101},(_,i)=>'00000000-0000-4000-8000-'+String(i).padStart(12,'0'));
+        const seed=db.batch();
+        for(const id of ids)seed.create(sessions.doc(id),row);
+        await seed.commit();
+        const page={action:'history',slug,paged:true};
+        const read=(body,status=200,actor=owner)=>request('smart-import',actor.token,status,body);
+        try{
+          const first=await read(page);
+          assert.equal(first.history.length,50);
+          assert.equal(first.nextCursor,first.history.at(-1).token);
+          assert.deepEqual(await read({action:'history',slug}),{slug,synthetic:true,history:first.history});
+          const next={...page,cursor:first.nextCursor};
+          await read(next,403,other);
+          await read({...next,slug:second},409,other);
+          for(const cursor of [null,42,'../other','',[],{}])await read({...page,cursor},400);
+          await read({...next,paged:false},400);
+          const middle=await read(next);
+          assert.equal(middle.history.length,50);
+          assert.equal(middle.nextCursor,middle.history.at(-1).token);
+          const last=await read({...page,cursor:middle.nextCursor});
+          assert.equal(last.nextCursor,null);
+          assert.deepEqual([...first.history,...middle.history,...last.history].map(r=>r.token),ids.slice().reverse());
+          assert.deepEqual(await read(next),middle);
+          const anchor=sessions.doc(first.nextCursor);
+          await anchor.update({uid:other.uid});
+          await read(next,409);
+          await anchor.delete();
+          await read(next,409);
+          console.log('Smart Import paged 101 tied approvals without omissions or foreign cursors');
+        }finally{
+          const cleanup=db.batch();
+          for(const id of ids)cleanup.delete(sessions.doc(id));
+          await cleanup.commit();
+        }
+      }
       // Owner reads span multiple dates. A full calendar must never be
       // confused with an empty calendar or reveal another subscriber's rows.
       {
