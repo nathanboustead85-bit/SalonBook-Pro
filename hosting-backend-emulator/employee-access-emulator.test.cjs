@@ -4761,3 +4761,17 @@ test('Shop history stops at subscription expiry during cursor, page or settlemen
     assert.equal((await read()).body.history.length,1);
   }
 });
+
+test('Directory labels preserve full identities and remain readable without a usable display name',()=>{
+  const {directoryCustomer}=require('./directory-identity.cjs');
+  const uid='client7💇-test',email='example@example.test';
+  for(const displayName of ['   ','line\nbreak','bad\uD800',42,false,0]){
+    assert.deepEqual(directoryCustomer({uid,displayName,email}),{id:uid,label:'Test customer client7💇'});
+  }
+  assert.deepEqual(directoryCustomer({uid}),{id:uid,label:'Test customer client7💇'});
+  assert.deepEqual(directoryCustomer({uid,email}),{id:uid,label:email});
+  assert.deepEqual(directoryCustomer({uid,email,displayName:'Zoë 💇'}),{id:uid,label:'Zoë 💇'});
+  for(const invalid of ['\n','bad/id','bad\uDC00',' '.repeat(8),'x'.repeat(129)]){
+    assert.throws(()=>directoryCustomer({uid:invalid,email}));
+  }
+});

@@ -1,3 +1,4 @@
+const {directoryText,directoryId,directoryCustomer}=require('./directory-identity.cjs');
 const {readableRevision}=require('./booking-revisions.cjs');
 const {onRequest}=require('firebase-functions/v2/https');
 const {initializeApp}=require('firebase-admin/app');
@@ -161,8 +162,6 @@ exports.previewApi=onRequest({region:'us-central1'},async (req,res)=>{
   }
   if(req.path==='/api/business-customers'){
     const {slug,pageSize,after,customerId,search}=req.query;
-    const directoryText=value=>typeof value==='string'&&!/[\u0000-\u001f\u007f-\u009f\uD800-\uDFFF]/u.test(value);
-    const directoryId=value=>directoryText(value)&&value.trim().length>0&&value.length<=128&&!value.includes('/');
     const searching=search!==undefined;
     if(searching&&(!directoryText(search)||search.trim().length<2||search.length>80||pageSize===undefined||customerId!==undefined))return fail(400);
     const normalize=value=>value.normalize('NFKC').trim().toLowerCase();
@@ -195,9 +194,9 @@ exports.previewApi=onRequest({region:'us-central1'},async (req,res)=>{
         for(const id of group){
           const u=users.get(id);
           if(!u||u.disabled||u.customClaims?.previewBusiness)continue;
-          const label=u.displayName||u.email||'Test customer '+u.uid.slice(0,8);
-          if(searching&&!normalize(label).includes(term))continue;
-          customers.push({id:u.uid,label});
+          const customer=directoryCustomer(u);
+          if(searching&&!normalize(customer.label).includes(term))continue;
+          customers.push(customer);
           if(customers.length>size)break;
         }
       }
