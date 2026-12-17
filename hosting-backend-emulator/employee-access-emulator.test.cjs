@@ -5112,6 +5112,61 @@ test('Appointment refunds cannot be recorded before their own payment or earlier
   }
 });
 
+test('Rewards recheck the subscriber term after the last policy or enrolment read',async t=>{
+  assert.equal(process.env.GCLOUD_PROJECT,'demo-boustio-backend');
+  assert.equal(process.env.FIRESTORE_EMULATOR_HOST,'127.0.0.1:8080');
+  const previous=process.env.FUNCTIONS_EMULATOR;
+  process.env.FUNCTIONS_EMULATOR='true';
+  t.after(()=>{if(previous===undefined)delete process.env.FUNCTIONS_EMULATOR;else process.env.FUNCTIONS_EMULATOR=previous;});
+  const {access}=require('./subscriber-shop.cjs');
+  const {manual}=require('./manual-payments.cjs');
+  const {startTrial}=require('../commercial/subscription-lifecycle.cjs');
+  const {createHash}=require('node:crypto');
+  const actor=uid=>({uid,firebase:{sign_in_provider:'password'}});
+  const owner=actor('ledger-owner');
+  const slug='test-'+createHash('sha256').update(owner.uid).digest('hex').slice(0,32);
+  const buyer=actor('reward-buyer');
+  const trial=startTrial(null,slug,Date.now());
+  let now=trial.endsAt-1,expire=false,writes=0,active=false;
+  t.mock.method(Date,'now',()=>now);
+  const profile={syntheticOwner:owner.uid,business:{slug,published:true,acceptingBookings:false}};
+  const shop={synthetic:true,owner:owner.uid,business:slug,listed:true,revision:0,products:[]};
+  const ref=path=>({path,id:path.split('/').pop(),collection:k=>ref(path+'/'+k),doc:k=>ref(path+'/'+k),
+    where:()=>ref(path),orderBy:()=>ref(path),limit:()=>ref(path)});
+  const get=({id,path})=>{
+    if(id===slug||id==='subscription'||id==='shop')return {data:()=>id===slug?profile:id==='shop'?shop:trial};
+    if(path.includes('/practiceEnrolments/')){
+      const stored=active?{active:true,revision:1,at:trial.startedAt}:undefined;
+      if(id!=='audit')return {data:()=>stored};
+      if(expire==='enrolment')now=trial.endsAt;
+      return {docs:active?[{id:'1',data:()=>stored}]:[]};
+    }
+    if(id==='audit'&&expire==='policy')now=trial.endsAt;
+    return {exists:false,size:0,docs:[]};
+  };
+  const write=()=>{writes++;};
+  const db={collection:ref,runTransaction:fn=>fn({get,getAll:(...refs)=>refs.map(get),set:write,create:write})};
+  for(const [body,stage,count,enrolled=false] of [
+    [{action:'loyalty'},'policy',0],
+    [{action:'setRewards',reward:8,vipAt:12,revision:0},'policy',2],
+    [{action:'myRewards'},'enrolment',0],
+    [{action:'joinRewards',revision:0},'policy',2],
+    [{action:'myRewards'},'policy',0,true],
+    [{action:'joinRewards',revision:0},'policy',0,true],
+    [{action:'leaveRewards',revision:1},'enrolment',2,true]
+  ]){
+    active=enrolled;
+    const run=()=>['loyalty','setRewards'].includes(body.action)?
+      manual(db,owner,{slug,...body}):access(db,{slug,...body},buyer);
+    now=trial.endsAt-1;expire=stage;writes=0;
+    assert.deepEqual(await run(),{status:403},body.action);
+    assert.equal(writes,0);
+    now=trial.endsAt-1;expire=false;
+    assert.equal((await run()).status,200,body.action);
+    assert.equal(writes,count);
+  }
+});
+
 test('customer rewards reuse transaction reads while checking every attendance audit at the history limit',async()=>{
   const {customer}=require('./practice-loyalty.cjs');
   const ref=path=>({path,id:path.split('/').pop(),collection:k=>ref(path+'/'+k),doc:k=>ref(path+'/'+k),
@@ -5143,7 +5198,7 @@ test('customer rewards reuse transaction reads while checking every attendance a
       return {exists:false,docs:[],size:0};
     }
   };
-  const read=()=>customer(tx,shop,'buyer',{action:'myRewards'},{});
+  const read=()=>customer(tx,shop,'buyer',{action:'myRewards'},{},()=>true);
   assert.equal((await read()).body.earned,500);
   assert.equal(checked.size,500);
   assert.ok(peak<=16);
@@ -5229,7 +5284,7 @@ test('1000 synthetic rewards customers recover independently from missing attend
         return {docs:[{id:'1',data:()=>value}]};
       }
     };
-    const result=await customer(tx,shop,uid,{action:'myRewards'},{});
+    const result=await customer(tx,shop,uid,{action:'myRewards'},{},()=>true);
     if(affected&&!repair)assert.deepEqual(result,{status:409});
     else assert.deepEqual(result,{status:200,body:{active:true,revision:1,reward:5,vipAt:10,
       balance:count,earned:count,vip:count>=10}});

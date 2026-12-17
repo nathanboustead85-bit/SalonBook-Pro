@@ -210,7 +210,7 @@ async function manual(db,actor,body){
       await loadOutcomes(tx,register,past);
       if(!hasAccess())return denied;
       if(action==='loyalty'||action==='redeem'||action==='setRewards')
-        return require('./practice-loyalty.cjs').loyalty(tx,business,actor,body,past);
+        return require('./practice-loyalty.cjs').loyalty(tx,business,actor,body,past,hasAccess);
       activity=build(p,visits,body.from,body.to);
       reportDay=today;
       customerVisits=visits.map((v,i)=>({...v,source:hash(slug+':appointment:'+appointments.docs[i].id)}));

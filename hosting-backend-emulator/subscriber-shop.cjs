@@ -306,7 +306,7 @@ async function access(db,body,actor){
       const edit=action!=='myRewards';
       if(!exact(body,edit?['action','slug','revision']:['action','slug'])||
           edit&&(!Number.isSafeInteger(body.revision)||body.revision<0))return invalid;
-      return require('./practice-loyalty.cjs').customer(tx,business,actor.uid,body,summary);
+      return require('./practice-loyalty.cjs').customer(tx,business,actor.uid,body,summary,hasAccessAt);
     }
     if(action==='restockReturn'||action==='queueRefund'||action==='requestRefundRetry'){
       if(actor.previewBusiness||actor.uid!==state.owner)return denied;
