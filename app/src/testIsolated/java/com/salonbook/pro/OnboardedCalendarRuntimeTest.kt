@@ -319,7 +319,34 @@ class OnboardedCalendarRuntimeTest {
             assertEquals(undone.getLong("undoneAt"),byToken.getValue(approval).getLong("undoneAt"))
             assertFalse(byToken.getValue(approval).getBoolean("canUndo"))
             assertTrue(byToken.getValue(replacement).getBoolean("canUndo"))
-            loseReply(JSONObject(undo.toString()).put("token",replacement))
+            val replacementUndo=JSONObject(undo.toString()).put("token",replacement)
+            loseReply(replacementUndo)
+            // A new reader must clear the previous diary while offline, then
+            // reconcile the lost undo from history without submitting another write.
+            val reopened=OnboardedCalendarReader(separate,{token},{online})
+            fun reload() = reopened.refresh({snapshot=null},{snapshot=it})
+            assertEquals(1,snapshot!!.getJSONArray("appointments").length())
+            online=false
+            reload()
+            assertNull(snapshot)
+            online=true
+            fun reconciledUndo(): Long {
+                reload()
+                assertEquals(0,requireNotNull(snapshot).getJSONArray("appointments").length())
+                val history=SharedBookingHttp().importHistoryPage(separate,alternate).getJSONArray("history")
+                assertEquals(3,history.length())
+                val records=(0 until history.length()).map { history.getJSONObject(it) }.associateBy { it.getString("token") }
+                assertEquals(byToken.keys,records.keys)
+                assertTrue(records.values.all { it.getBoolean("undone") && !it.getBoolean("canUndo") })
+                val latest=records.getValue(replacement)
+                assertEquals(byToken.getValue(replacement).getLong("approvedAt"),latest.getLong("approvedAt"))
+                return latest.getLong("undoneAt")
+            }
+            val completedAt=reconciledUndo()
+            assertEquals(0,contactCount())
+            post("smart-import",batch("approve").put("token",replacement),409,alternate)
+            assertTrue(submitBatch(replacementUndo).getBoolean("undone"))
+            assertEquals(completedAt,reconciledUndo())
             assertEquals(0,importedRows().length())
             assertEquals(0,contactCount())
         }
