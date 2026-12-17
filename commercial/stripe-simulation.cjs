@@ -79,7 +79,13 @@ function checkPremiumInvoice(obj,status,amountMinor){
     if(Object.hasOwn(obj,'attempted'))check(obj.attempted===true);
     if(Object.hasOwn(obj,'attempt_count'))check(Number.isSafeInteger(obj.attempt_count)&&obj.attempt_count>0);
   }
-  if(Object.hasOwn(obj,'amount_overpaid'))check(obj.amount_overpaid===0);
+  // A matching amount due can include balance adjustments. Only an exact
+  // collection belongs in this fixture. Credits require separate reconciliation.
+  if(Object.hasOwn(obj,'total'))check(obj.total===amountMinor);
+  for(const field of ['amount_overpaid','starting_balance','ending_balance',
+      'pre_payment_credit_notes_amount','post_payment_credit_notes_amount']){
+    if(Object.hasOwn(obj,field))check(obj[field]===0);
+  }
   // Older fixtures omit transition details. If supplied, they must agree
   // with an open retry or a completed collection before consuming the event.
   const timestamp=value=>Number.isSafeInteger(value)&&value>0;

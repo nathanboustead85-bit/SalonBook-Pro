@@ -2020,3 +2020,30 @@ test('Premium validates event chronology separately from the signature replay wi
   assert.equal(report().paidMinor,2499);
   assert.equal(report().collections.recoveredInvoices,1);
 });
+
+test('A Premium invoice with credits or a different total cannot settle an exact monthly collection',()=>{
+  const {app,send}=fixture();
+  app.billing(owner,'subscribe');
+  app.prepare(owner,{...snapshot,kind:'invoice',subscription:'sub_A'});
+  const read=()=>app.report(owner,'billing');
+  for(const paid of [false,true]){
+    const invoice={id:snapshot.id,customer:'cus_A',subscription:'sub_A',currency:'gbp',
+      billing_reason:'subscription_cycle',total:2499,amount_due:2499,paid,amount_paid:paid?2499:0,
+      starting_balance:0,ending_balance:0,pre_payment_credit_notes_amount:0,post_payment_credit_notes_amount:0};
+    const post=patch=>send('billing',{id:paid?'recovery':'failed',type:paid?'invoice.paid':'invoice.payment_failed',
+      data:{object:{...invoice,...patch}}});
+    const before=read();
+    for(const patch of [{total:2500,starting_balance:-1},{total:2498,starting_balance:1},
+        {total:0},{total:null},{total:'2499'},{starting_balance:1},{ending_balance:-1},
+        {pre_payment_credit_notes_amount:1},{post_payment_credit_notes_amount:1},
+        {pre_payment_credit_notes_amount:'0'},{post_payment_credit_notes_amount:null}]){
+      assert.throws(()=>post(patch),/Rejected simulation/);
+      assert.deepEqual(read(),before);
+    }
+    assert.equal(post({}),paid?'paid':'failed');
+    assert.equal(post({}),'duplicate');
+  }
+  assert.equal(read().collections.recoveredMinor,2499);
+  assert.equal(read().paidMinor,2499);
+  assert.equal(app.report(owner,'connect').paidMinor,0);
+});
