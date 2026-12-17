@@ -326,13 +326,20 @@ internal class SharedBookingHttp {
 
 
     // Owner-scoped GET only. A saved preference grants no payment capability.
-    fun paymentPreference(token: String): String? {
-        val (status,raw) = request("business-setup",token)
-        check(status == 200)
-        return parsePreference(singleReply(raw))
+    fun paymentPreference(token: String): String? = readPreference(token,null)
+
+    fun onboardedPreference(slug: String, token: String): String? {
+        require(slug.matches(Regex("test-[a-f0-9]{32}")))
+        return readPreference(token,slug)
     }
 
-    internal fun parsePreference(response: JSONObject): String? {
+    private fun readPreference(token: String, expectedSlug: String?): String? {
+        val (status,raw) = request("business-setup",token)
+        check(status == 200)
+        return parsePreference(singleReply(raw),expectedSlug)
+    }
+
+    internal fun parsePreference(response: JSONObject, expectedSlug: String? = null): String? {
         check(response.length() == 3 && response.get("synthetic") == true && response.get("acceptingBookings") == false)
         if (response.get("setup") === JSONObject.NULL) return null
         val setup = response.getJSONObject("setup")
@@ -341,6 +348,7 @@ internal class SharedBookingHttp {
         // The emulator adds both the business slug and service details on completion.
         val completed = setup.has("details")
         check(completed == setup.has("slug"))
+        if (expectedSlug != null) check(completed && setup.get("slug") == expectedSlug)
         val expectedFields = (if (completed) 3 else 1) + (if (setup.has("paymentPreference")) 1 else 0)
         check(setup.length() == expectedFields)
         if (completed) {

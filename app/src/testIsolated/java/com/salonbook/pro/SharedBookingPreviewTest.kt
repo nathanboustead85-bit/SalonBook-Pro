@@ -553,7 +553,7 @@ class SharedBookingPreviewTest {
         val valid=JSONObject().put("synthetic",true).put("acceptingBookings",false).put("setup",setup)
         var reply=valid
         var shown:String?=null
-        val preview=OwnerPreferencePreview({"owner" to "fixture"},{true}) { http.parsePreference(reply) }
+        val preview=OwnerPreferencePreview({"owner" to "fixture"},{true}) { http.parsePreference(reply,setup.getString("slug")) }
         fun refresh(value:JSONObject) {
             reply=value
             preview.refresh({shown=null},{shown=it})
@@ -564,7 +564,9 @@ class SharedBookingPreviewTest {
             altered { it.put("account","unexpected") },
             altered { it.remove("slug") },
             altered { it.remove("details") },
+            altered { it.remove("slug"); it.remove("details") },
             altered { it.put("slug","another") },
+            altered { it.put("slug","test-"+"b".repeat(32)) },
             altered { it.getJSONObject("details").put("contact","unexpected") },
             altered { it.getJSONObject("details").put("duration","30") },
             altered { it.getJSONObject("details").put("duration",481) },

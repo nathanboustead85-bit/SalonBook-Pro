@@ -104,6 +104,33 @@ class OnboardedCalendarRuntimeTest {
         val alternate = requireNotNull(System.getenv("BOUSTIO_ALTERNATE_OWNER"))
         val separate = requireNotNull(System.getenv("BOUSTIO_ALTERNATE_SLUG"))
         assertNotEquals(slug,separate)
+        run {
+            var business=slug
+            var preference:String?=null
+            val http=SharedBookingHttp()
+            val reader=SessionRead<String>({token?.let { business to it }},{online})
+            fun readChoice():String? {
+                reader.refresh({preference=null},{preference=it}) { (selected,credential) ->
+                    http.onboardedPreference(selected,credential)
+                }
+                return preference
+            }
+            assertEquals("later",readChoice())
+            token=alternate
+            assertNull(readChoice())
+            business=separate
+            assertEquals("square",readChoice())
+            online=false
+            assertNull(readChoice())
+            online=true
+            assertEquals("square",readChoice())
+            token=null
+            assertNull(readChoice())
+            token=owner
+            assertNull(readChoice())
+            business=slug
+            assertEquals("later",readChoice())
+        }
         token=alternate
         refresh()
         assertNull(snapshot)
