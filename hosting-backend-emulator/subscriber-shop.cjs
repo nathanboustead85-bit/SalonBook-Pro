@@ -562,12 +562,16 @@ async function access(db,body,actor){
         movements.push({revision,at,reason,orderId,changes});
       }
     }
+    // Reuse the instant that validated the pending orders for the transition
+    // and its audit record, even if the wall clock moves during the scan.
+    let reservationTime;
     if(owner||action==='product'&&edit){
       const snapshot=await tx.get(owner?orders:orders.where('status','==','pending'));
-      const available=new Map(state.products.map(p=>[p.id,p.stock])),now=Date.now();
+      const available=new Map(state.products.map(p=>[p.id,p.stock]));
+      reservationTime=Date.now();
       for(const doc of snapshot.docs){
         const order=doc.data();
-        if(order.status==='pending'&&!reservePending(order,available,reserved,now))return conflict;
+        if(order.status==='pending'&&!reservePending(order,available,reserved,reservationTime))return conflict;
         if(owner&&order.status==='fulfilled'){
           order.source=createHash('sha256').update(slug+':order:'+doc.id).digest('hex');
           order.orderCreated=doc.createTime.toMillis();
@@ -600,7 +604,7 @@ async function access(db,body,actor){
         const order=pending.find(p=>p.id===body.id);
         if(!order||order.readyAt||body.revision!==state.revision||
            body.stage!==(order.preparingAt?'ready':'preparing'))return conflict;
-        const at=Date.now(),field=body.stage==='ready'?'readyAt':'preparingAt';
+        const at=reservationTime,field=body.stage==='ready'?'readyAt':'preparingAt';
         const ref=orders.doc(order.id);
         tx.create(ref.collection('fulfilmentEvents').doc(body.stage),{actor:actor.uid,at});
         tx.update(ref,{[field]:at});
@@ -618,8 +622,8 @@ async function access(db,body,actor){
             p.stock+=line.quantity;
           }
         }
-        record(body.status==='cancelled'?'Restocked':'Fulfilled',body.id,pending[index].lines);
-        const resolvedAt=Date.now();
+        const resolvedAt=reservationTime;
+        record(body.status==='cancelled'?'Restocked':'Fulfilled',body.id,pending[index].lines,resolvedAt);
         tx.update(orders.doc(body.id),{status:body.status,resolvedAt});
         for(const line of pending[index].lines)reserved.set(line.id,reserved.get(line.id)-line.quantity);
         report.pending--;

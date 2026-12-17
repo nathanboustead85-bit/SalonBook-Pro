@@ -3432,6 +3432,50 @@ test('Settlement totals require complete snapshots and UK fulfilment dates',()=>
   assert.equal(read({},[{...order,resolvedAt:order.resolvedAt-3600000}]).orders,0);
 });
 
+test('Shop preparation and resolution retain the validated reservation time',async t=>{
+  assert.equal(process.env.GCLOUD_PROJECT,'demo-boustio-backend');
+  assert.equal(process.env.FIRESTORE_EMULATOR_HOST,'127.0.0.1:8080');
+  const previous=process.env.FUNCTIONS_EMULATOR;
+  process.env.FUNCTIONS_EMULATOR='true';
+  t.after(()=>{if(previous===undefined)delete process.env.FUNCTIONS_EMULATOR;else process.env.FUNCTIONS_EMULATOR=previous;});
+  const {access}=require('./subscriber-shop.cjs');
+  const {startTrial}=require('../commercial/subscription-lifecycle.cjs');
+  const {createHash}=require('node:crypto');
+  const actor=uid=>({uid,firebase:{sign_in_provider:'password'}});
+  const owner=actor('shop-clock'),slug='test-'+createHash('sha256').update(owner.uid).digest('hex').slice(0,32);
+  const id='b'.repeat(64),createdAt=Date.now();
+  let now=createdAt;
+  t.mock.method(Date,'now',()=>now);
+  const order={customer:'buyer',status:'pending',createdAt,total:975,
+    lines:[{id:'care',name:'Care',price:975,quantity:1}]};
+  const products=[{id:'care',name:'Care',description:'',price:975,visible:true,stock:2}];
+  const rows=new Map([[slug,{syntheticOwner:owner.uid,business:{slug,published:true,acceptingBookings:false}}],
+    ['subscription',startTrial(null,slug,createdAt-10000)],
+    ['shop',{owner:owner.uid,business:slug,synthetic:true,revision:1,listed:true,products}],[id,order]]);
+  const ref=id=>({id,doc:ref,collection:ref,orderBy:()=>({limit:()=>({id:'movements'})}),
+    create:async()=>({writeTime:1}),delete:async()=>{}});
+  const get=r=>{
+    if(r.id==='movements')return {docs:[]};
+    // Step the wall clock backwards after the transaction samples the reservation time.
+    if(r.id==='practiceOrders')return {docs:[{id,data:()=>{now--;return structuredClone(order);}}]};
+    return {data:()=>structuredClone(rows.get(r.id))};
+  };
+  const db={collection:ref,runTransaction:fn=>fn({get,getAll:(...refs)=>refs.map(get),
+    create:(r,value)=>{assert.ok(!rows.has(r.id));rows.set(r.id,value);},
+    update:(r,patch)=>Object.assign(rows.get(r.id),patch)
+  })};
+  for(const [stage,revision] of [['preparing',1],['ready',2]]){
+    now=createdAt;
+    assert.equal((await access(db,{slug,id,action:'advanceOrder',revision,stage},owner)).status,200);
+    assert.equal(order[stage+'At'],createdAt);
+    assert.equal(rows.get(stage).at,createdAt);
+  }
+  now=createdAt;
+  assert.equal((await access(db,{slug,id,action:'resolve',revision:3,status:'fulfilled'},owner)).status,200);
+  assert.equal(order.resolvedAt,createdAt);
+  assert.equal(rows.get('4').at,order.resolvedAt);
+});
+
 test('Shop returns survive a clock rollback before request and review',async t=>{
   assert.equal(process.env.GCLOUD_PROJECT,'demo-boustio-backend');
   assert.equal(process.env.FIRESTORE_EMULATOR_HOST,'127.0.0.1:8080');
