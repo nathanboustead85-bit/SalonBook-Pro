@@ -379,6 +379,36 @@ class SharedBookingPreviewTest {
         }
     }
 
+    @Test fun interruptedReceiptClosesBeforeAnotherReadAndDiscardsCompletedBytes() {
+        val http = SharedBookingHttp()
+        val worker = Thread.currentThread()
+        for (interruptAt in 0..2) {
+            var reads = 0
+            var closed = false
+            val stream = object : java.io.InputStream() {
+                override fun read(): Int = error("Unexpected single-byte read")
+                override fun read(buffer:ByteArray, offset:Int, length:Int):Int {
+                    if (++reads == interruptAt) worker.interrupt()
+                    if (reads > 1) return -1
+                    "{}".toByteArray().copyInto(buffer,offset)
+                    return 2
+                }
+                override fun close() { closed = true }
+            }
+            try {
+                if (interruptAt == 0) worker.interrupt()
+                val failure = runCatching { http.readReceipt(stream,"2") }.exceptionOrNull()
+                assertTrue(failure is InterruptedException)
+                assertTrue(worker.isInterrupted)
+                assertTrue(closed)
+                assertEquals(interruptAt,reads)
+            } finally {
+                Thread.interrupted()
+            }
+            assertEquals("{}",http.readReceipt("{}".byteInputStream(),"2"))
+        }
+    }
+
     @Test fun interruptedCalendarWorkerStopsUntilCallerResumesIt() {
         val session=SessionRead<String>({"test" to "owner"},{true})
         val worker=Thread.currentThread()

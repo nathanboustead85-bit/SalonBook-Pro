@@ -98,8 +98,12 @@ internal class SharedBookingHttp {
                 it.toInt().also { size -> require(size <= 1048576) }
             }
             val buffer = ByteArray(4096)
+            val worker = Thread.currentThread()
             while (true) {
+                if (worker.isInterrupted) throw InterruptedException()
                 val n = stream.read(buffer)
+                // A read can return normally after cancellation, including at EOF.
+                if (worker.isInterrupted) throw InterruptedException()
                 if (n == -1) break
                 check(n in 1..buffer.size && output.size() + n <= (expected ?: 1048576))
                 output.write(buffer,0,n)
