@@ -273,10 +273,10 @@ const {getAuth}=require('firebase-admin/auth');
  assert.equal(order.total,1950);
  assert.equal(order.status,'cancelled');
  const inventory=(await imported.collection('privatePreview').doc('shop').get()).data();
- assert.equal(inventory.revision,6);
+ assert.equal(inventory.revision,7);
  assert.equal(inventory.products.length,1);
  assert.equal(inventory.products[0].id,'care');
- assert.equal(inventory.products[0].stock,2);
+ assert.equal(inventory.products[0].stock,3);
  const movementLog=await imported.collection('privatePreview').doc('shop').collection('stockMovements').get();
  const changesForOrder=movementLog.docs.map(doc=>doc.data()).filter(row=>row.orderId===cancelled.id)
    .sort((a,b)=>a.revision-b.revision);
@@ -290,10 +290,32 @@ const {getAuth}=require('firebase-admin/auth');
  assert.equal(fulfilled.data().total,1950);
  const saleEvents=movementLog.docs.map(doc=>doc.data()).filter(row=>row.orderId===fulfilled.id)
    .sort((a,b)=>a.revision-b.revision);
- assert.deepEqual(saleEvents.map(row=>[row.revision,row.reason]),[[5,'Reserved'],[6,'Fulfilled']]);
+ assert.deepEqual(saleEvents.map(row=>[row.revision,row.reason]),[[5,'Reserved'],[6,'Fulfilled'],[7,'Return received']]);
  assert.deepEqual(saleEvents.map(row=>row.changes.map(c=>[c.id,c.before,c.after,c.quantity])),
-   [[['care',4,2,2]],[['care',2,2,2]]]);
+   [[['care',4,2,2]],[['care',2,2,2]],[['care',2,3,1]]]);
  assert.equal(saleEvents[1].actor,alternate.localId);
+ assert.equal(saleEvents[2].actor,alternate.localId);
+ const returned=fulfilled.data().returnCase;
+ assert.equal(returned.status,'approved');
+ assert.equal(returned.kind,'return');
+ assert.deepEqual(returned.quantities,[1]);
+ assert.equal(returned.amount,975);
+ assert.equal(returned.reason,'Changed mind');
+ assert.ok(returned.requestedAt<=returned.reviewedAt&&returned.reviewedAt<=returned.restockedAt);
+ assert.equal(Object.hasOwn(returned,'queuedAt'),false);
+ const returnLog=await fulfilled.ref.collection('returnEvents').get();
+ const eventsById=new Map(returnLog.docs.map(doc=>[doc.id,doc.data()]));
+ assert.deepEqual([...eventsById.keys()].sort(),['decision','request','restockReturn']);
+ const requested=eventsById.get('request');
+ assert.equal(requested.actor,shopBuyer.localId);
+ assert.equal(requested.at,returned.requestedAt);
+ assert.deepEqual(requested.quantities,[1]);
+ assert.equal(requested.amount,975);
+ assert.deepEqual(eventsById.get('decision'),{actor:alternate.localId,at:returned.reviewedAt,
+   kind:'return',status:'approved'});
+ assert.deepEqual(eventsById.get('restockReturn'),{actor:alternate.localId,at:returned.restockedAt,
+   action:'restockReturn',amount:975});
+ console.log('Verified one partial Shop return after lost replies with no refund queued');
  const saleKey=require('node:crypto').createHash('sha256').update(separate.setup.slug+':order:'+fulfilled.id).digest('hex');
  const shopLedger=await imported.collection('manualReceipts').get();
  assert.equal(shopLedger.size,1);
