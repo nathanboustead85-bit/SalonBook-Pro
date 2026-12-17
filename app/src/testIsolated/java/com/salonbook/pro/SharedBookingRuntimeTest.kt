@@ -236,5 +236,36 @@ class SharedBookingRuntimeTest {
         assertEquals(2,submissions)
         reconcile("cancelled",1)
         println("Lost booking and cancellation responses reconciled on both clients")
+
+        // Move into the just-cancelled slot. Lose the response after the emulator
+        // commits and recover from both views without submitting the move again.
+        val lostMove=JSONObject().put("slug",slug).put("id",replacementId)
+            .put("action","reschedule").put("revision",0).put("date",target).put("start","14:00")
+        assertThrows(IllegalStateException::class.java) { interrupted.submit("business-manage",lostMove) }
+        assertEquals(3,submissions)
+        fun verifyMove() {
+            assertTrue(appointmentsOn(date,replacementId).isEmpty())
+            val destination=appointmentsOn(target,replacementId).single()
+            val customerHistory=history()
+            val customerVisit=(0 until customerHistory.length()).map { customerHistory.getJSONObject(it) }
+                .single { it.getString("id")==replacementId }
+            for (field in listOf("date","start","end","staffId","serviceId","revision","status"))
+                assertEquals(destination.get(field),customerVisit.get(field))
+            assertEquals(target,destination.getString("date"))
+            assertEquals("14:00",destination.getString("start"))
+            assertEquals("confirmed",destination.getString("status"))
+            assertEquals(1,destination.getInt("revision"))
+            assertEquals("cancelled",appointmentsOn(target,lostId).single().getString("status"))
+        }
+        verifyMove()
+        val stale=JSONObject().put("slug",slug).put("id",replacementId).put("action","cancel").put("revision",0)
+        assertEquals(409,web("synthetic-manage",stale).first)
+        assertEquals(409,web("synthetic-booking",payload("14:00","occupied-after-move").put("date",target)).first)
+        val freed=web("synthetic-booking",payload("09:00","freed-after-move"))
+        assertEquals(201,freed.first)
+        assertEquals(0,appointmentsOn(date,freed.second.getString("id")).single().getInt("revision"))
+        verifyMove()
+        assertEquals(3,submissions)
+        println("Lost Android reschedule reconciled with website history and both calendar days")
     }
 }
