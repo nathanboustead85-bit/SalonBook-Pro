@@ -2847,6 +2847,28 @@ function closeHistory(){
   historyGeneration++;$('smartHistory').open=false;$('historyList').replaceChildren();$('historyStatus').textContent='';
 }
 $('smartHistory').ontoggle=()=>loadHistory();
+// Validate the entire response before creating any undo or export controls.
+function validHistoryPage(rows,next,pages){
+  if(!Array.isArray(rows)||rows.length>50||(!rows.length&&pages.length))return false;
+  const seen=new Set(pages);
+  const count=(value,max)=>Number.isSafeInteger(value)&&value>=0&&value<=max;
+  const time=value=>Number.isSafeInteger(value)&&value>0&&Number.isFinite(new Date(value).getTime());
+  let previous=Infinity;
+  for(const row of rows){
+    if(!row||Object.keys(row).length!==9||typeof row.token!=='string'||
+       !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(row.token)||seen.has(row.token)||
+       !time(row.approvedAt)||row.approvedAt>previous||
+       typeof row.undone!=='boolean'||typeof row.canUndo!=='boolean'||
+       (row.undone?row.canUndo||!time(row.undoneAt)||row.undoneAt<row.approvedAt:row.undoneAt!==null)||
+       !count(row.customers,400)||!count(row.appointments,150)||!count(row.services,100)||!count(row.staff,100))return false;
+    if(row.staff||row.services){
+      if(!row.staff||row.customers||row.appointments)return false;
+    }else if(!row.customers&&!row.appointments)return false;
+    previous=row.approvedAt;
+    seen.add(row.token);
+  }
+  return next===null||(rows.length===50&&rows.at(-1).token===next);
+}
 async function loadHistory(batch,notice='',pages=[]){
   const seq=++historyGeneration,slug=billingSlug,list=$('historyList'),status=$('historyStatus');
   list.replaceChildren();status.textContent='';
@@ -2890,9 +2912,7 @@ async function loadHistory(batch,notice='',pages=[]){
       return loadHistory(null,'Batch undone. History retained.',pages);
     }
     const next=data.nextCursor;
-    if(!Array.isArray(data.history)||data.history.length>50||
-       (next!==null&&(typeof next!=='string'||!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(next)||
-        data.history.length!==50||data.history.at(-1).token!==next||pages.includes(next))))throw Error();
+    if(!validHistoryPage(data.history,next,pages))throw Error();
     status.textContent=notice||(data.history.length?'':'No approved batches yet.');
     const undone=data.history.filter(row=>row.undone).length;
     const report=[['Batch in this report','Approved UTC','Status','Undone UTC','Customers','Appointments','Services','Staff']];

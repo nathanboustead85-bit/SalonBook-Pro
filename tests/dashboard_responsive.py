@@ -487,6 +487,8 @@ def premium_controls(browser, width, height):
                     if fault == "hold":
                         pending_history.append(route)
                         return
+                    if isinstance(fault,dict):
+                        return route.fulfill(json=dict(slug=slug,synthetic=True,history=[batches[0],fault],nextCursor=None))
                     return route.fulfill(status=fault,json={"error":"Unavailable"})
                 start = 50 if cursor else 0
                 rows = batches[start:start+50]
@@ -498,7 +500,7 @@ def premium_controls(browser, width, height):
                     assert body["token"] == batches[-1]["token"]
                     batches[-1].update(canUndo=False,undone=True,undoneAt=1799003600000)
                     return route.abort()
-                assert body["token"] == "test-catalogue"
+                assert body["token"] == "aaaaaaaa-0000-4000-8000-000000000001"
                 batches[0].update(canUndo=False, undone=True, undoneAt=1799003600000)
                 return route.fulfill(json=dict(slug=slug, synthetic=True, undone=True))
             if body["action"] in ("catalogPreview", "catalogApprove"):
@@ -513,10 +515,10 @@ def premium_controls(browser, width, height):
                     return route.fulfill(json=dict(slug=slug,synthetic=True,services=0,staff=1,
                                                   issues=[],approved=True))
                 if approved:
-                    assert body["token"] == "test-catalogue"
-                    batches.append(dict(token="test-catalogue",approvedAt=1799000000000,services=1,staff=1,canUndo=True))
+                    assert body["token"] == "aaaaaaaa-0000-4000-8000-000000000001"
+                    batches.append(dict(token="aaaaaaaa-0000-4000-8000-000000000001",approvedAt=1799000000000,services=1,staff=1,canUndo=True,customers=0,appointments=0,undone=False,undoneAt=None))
                 return route.fulfill(json=dict(slug=slug, synthetic=True, approved=approved, services=1, staff=1,
-                                               issues=[],token="test-catalogue"))
+                                               issues=[],token="aaaaaaaa-0000-4000-8000-000000000001"))
             if body["action"] == "contacts":
                 return route.fulfill(json=dict(slug=slug, synthetic=True,
                     contacts=[dict(name="Test Client",email="client@example.test")]))
@@ -1218,12 +1220,12 @@ def premium_controls(browser, width, height):
         page.click("#historyExport")
     audit_csv=audit.value.path().read_text()
     assert '"Undone",' in audit_csv and audit_csv.count('Z"')==2 and audit_csv.endswith(',0,0,1,1')
-    assert "test-catalogue" not in audit_csv and "@" not in audit_csv
+    assert "aaaaaaaa-0000-4000-8000-000000000001" not in audit_csv and "@" not in audit_csv
     page.locator("#smartHistory").screenshot(path=out / f"import-audit-{width}.png")
     page.click("#smartHistory summary")
     expect(page.locator("#historyList")).to_be_empty()
     batches.extend(dict(token=f"{i:08d}-0000-4000-8000-000000000000",approvedAt=1799000000000-i,
-                        customers=i,appointments=0,canUndo=True) for i in range(1,51))
+                        customers=i,appointments=0,canUndo=True,services=0,staff=0,undone=False,undoneAt=None) for i in range(1,51))
     page.click("#smartHistory summary")
     expect(page.locator("#historyNewer")).to_be_disabled()
     expect(page.locator("#historyList li")).to_have_count(50)
@@ -1267,7 +1269,7 @@ def premium_controls(browser, width, height):
     expect(page.locator("#historyRetry")).to_have_text("Check batch status")
     page.click("#historyRetry")
     expect(page.locator("#historyList")).to_contain_text("Undone")
-    assert undo_attempts == ["test-catalogue",batches[-1]["token"]]
+    assert undo_attempts == ["aaaaaaaa-0000-4000-8000-000000000001",batches[-1]["token"]]
     page.click("#historyNewer")
     expect(page.locator("#historyPage")).to_have_text("Page 1")
     history_faults.append(409)
@@ -1277,6 +1279,18 @@ def premium_controls(browser, width, height):
     expect(page.locator("#historyPage")).to_have_text("Page 1")
     page.click("#smartHistory summary")
     expect(page.locator("#historyRetry")).to_be_hidden()
+    # A damaged second row must also suppress controls for the valid first row.
+    if width == 390:
+        for patch in (dict(customers="=1+1"),dict(token=batches[0]["token"]),dict(undone=True),
+                      dict(canUndo="yes"),dict(approvedAt=1800000000000),dict(email="private"),
+                      dict(customers=401),dict(services=1),dict(token="invalid")):
+            history_faults.append({**batches[1],**patch})
+            page.click("#smartHistory summary")
+            expect(page.locator("#historyRetry")).to_be_visible()
+            expect(page.locator("#historyList")).to_be_empty()
+            expect(page.locator("#historyExport")).to_be_hidden()
+            page.click("#smartHistory summary")
+            expect(page.locator("#historyRetry")).to_be_hidden()
     del batches[1:]
     page.click("#billOpen")
     expect(page.locator("#billHistory")).to_contain_text("£24.99 · failed")
