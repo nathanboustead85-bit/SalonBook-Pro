@@ -3432,6 +3432,50 @@ test('Settlement totals require complete snapshots and UK fulfilment dates',()=>
   assert.equal(read({},[{...order,resolvedAt:order.resolvedAt-3600000}]).orders,0);
 });
 
+test('Shop returns survive a clock rollback before request and review',async t=>{
+  assert.equal(process.env.GCLOUD_PROJECT,'demo-boustio-backend');
+  assert.equal(process.env.FIRESTORE_EMULATOR_HOST,'127.0.0.1:8080');
+  const previous=process.env.FUNCTIONS_EMULATOR;
+  process.env.FUNCTIONS_EMULATOR='true';
+  t.after(()=>{if(previous===undefined)delete process.env.FUNCTIONS_EMULATOR;else process.env.FUNCTIONS_EMULATOR=previous;});
+  const {access}=require('./subscriber-shop.cjs');
+  const {startTrial}=require('../commercial/subscription-lifecycle.cjs');
+  const {createHash}=require('node:crypto');
+  const actor=uid=>({uid,firebase:{sign_in_provider:'password'}});
+  const owner=actor('return-owner'),buyer=actor('return-buyer');
+  const slug='test-'+createHash('sha256').update(owner.uid).digest('hex').slice(0,32);
+  const id='a'.repeat(64),resolvedAt=Date.now();
+  let now=resolvedAt-1;
+  t.mock.method(Date,'now',()=>now);
+  const order={customer:buyer.uid,status:'fulfilled',createdAt:resolvedAt-100,resolvedAt,
+    lines:[{id:'care',name:'Care',price:975,quantity:2}],total:1950};
+  const rows=new Map([[slug,{syntheticOwner:owner.uid,business:{slug,published:true,acceptingBookings:false}}],
+    ['subscription',startTrial(null,slug,resolvedAt-1000)],
+    ['shop',{owner:owner.uid,business:slug,synthetic:true,revision:1,listed:true,products:[]}],[id,order]]);
+  const ref=id=>({id,collection:ref,doc:ref});
+  const get=r=>({data:()=>structuredClone(rows.get(r.id))});
+  const db={collection:ref,runTransaction:fn=>fn({get,getAll:(...refs)=>refs.map(get),
+    create:(r,event)=>{assert.ok(!rows.has(r.id));rows.set(r.id,event);},
+    update:(r,patch)=>Object.assign(rows.get(r.id),patch)
+  })};
+  const request={slug,id,action:'requestReturn',kind:'return',reason:'Changed mind',quantities:[1]};
+  const lookup=()=>access(db,{...request,action:'checkReturn'},buyer);
+  const review={slug,id,action:'reviewReturn',decision:'approved'};
+  assert.equal((await access(db,request,buyer)).status,409);
+  assert.equal(rows.has('request'),false);
+  assert.equal((await lookup()).body.found,false);
+  now=resolvedAt;
+  assert.equal((await access(db,request,buyer)).status,200);
+  now--;
+  assert.equal((await access(db,review,owner)).status,409);
+  assert.equal(rows.has('decision'),false);
+  assert.equal((await lookup()).body.returnCase.status,'requested');
+  now=resolvedAt;
+  assert.equal((await access(db,review,owner)).status,200);
+  assert.equal((await lookup()).body.returnCase.status,'approved');
+  assert.equal(rows.get('request').at,rows.get('decision').at);
+});
+
 test('Shop return history reconciles only matching confirmed refunds and separates stock from cash',()=>{
   const {settlements}=require('./financial-report.cjs');
   const order={source:'a',reference:'abc',status:'fulfilled',orderCreated:1,resolvedAt:Date.parse('2026-06-02T12:00Z'),

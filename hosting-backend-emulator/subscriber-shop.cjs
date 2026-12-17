@@ -407,6 +407,8 @@ async function access(db,body,actor){
       const at=Date.now();
       const next=request?{...detail,kind:body.kind,status:'requested',requestedAt:at}:
         {...prior,status:body.decision,reviewedAt:at};
+      // A clock step must not leave a receipt that its own recovery read rejects.
+      if(!validReceipt({...order,returnCase:next}))return conflict;
       tx.create(ref.collection('returnEvents').doc(request?'request':'decision'),
         {actor:actor.uid,at,kind:next.kind,status:next.status,...detail});
       tx.update(ref,{returnCase:next});
