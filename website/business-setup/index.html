@@ -2912,6 +2912,11 @@ async function loadHistory(batch,notice='',pages=[]){
       return loadHistory(null,'Batch undone. History retained.',pages);
     }
     const next=data.nextCursor;
+    if(Object.keys(data).length!==4)throw Error();
+    // A previously valid cursor can outlive the last row behind it.
+    // Offer a fresh read instead of repeatedly requesting the same empty page.
+    if(pages.length&&Array.isArray(data.history)&&data.history.length===0&&next===null)
+      return recoverHistory('No older batches remain. Return to the latest batches.',true);
     if(!validHistoryPage(data.history,next,pages))throw Error();
     status.textContent=notice||(data.history.length?'':'No approved batches yet.');
     const undone=data.history.filter(row=>row.undone).length;

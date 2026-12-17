@@ -484,6 +484,10 @@ def premium_controls(browser, width, height):
                     assert cursor == batches[49]["token"]
                 if history_faults:
                     fault = history_faults.pop(0)
+                    if fault in ("exhausted", "invalid-end"):
+                        assert cursor
+                        return route.fulfill(json=dict(slug=slug, synthetic=True, history=[],
+                                                       nextCursor=None if fault == "exhausted" else cursor))
                     if fault == "hold":
                         pending_history.append(route)
                         return
@@ -1272,6 +1276,20 @@ def premium_controls(browser, width, height):
     assert undo_attempts == ["aaaaaaaa-0000-4000-8000-000000000001",batches[-1]["token"]]
     page.click("#historyNewer")
     expect(page.locator("#historyPage")).to_have_text("Page 1")
+    history_faults.extend(["invalid-end", "exhausted"])
+    page.click("#historyOlder")
+    expect(page.locator("#historyRetry")).to_have_text("Retry this page")
+    page.click("#historyRetry")
+    expect(page.locator("#historyRetry")).to_have_text("Show latest batches")
+    expect(page.locator("#historyStatus")).to_contain_text("No older batches remain")
+    expect(page.locator("#historyList")).to_be_empty()
+    expect(page.locator("#historyExport")).to_be_hidden()
+    expect(page.locator("#historyOlder")).to_be_hidden()
+    page.locator("#smartHistory").screenshot(path=out / f"history-exhausted-{width}.png")
+    page.click("#historyRetry")
+    expect(page.locator("#historyPage")).to_have_text("Page 1")
+    expect(page.locator("#historyList li")).to_have_count(50)
+    assert len(undo_attempts) == 2 and not history_faults
     history_faults.append(409)
     page.click("#historyOlder")
     expect(page.locator("#historyRetry")).to_have_text("Show latest batches")
