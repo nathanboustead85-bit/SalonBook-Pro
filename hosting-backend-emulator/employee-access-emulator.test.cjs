@@ -330,6 +330,40 @@ test('customer booking and employee calendar enforce independent identities and 
               assert.equal((await request('synthetic-booking',buyer.token,200,payload)).id,receipt.id);
               console.log('Last calendar row preserved across Smart Import approval, recovery and retry');
             }finally{await winner.delete();}
+            // The original preview can be approved once the slot is available.
+            // Replay that approval at capacity, then undo and retry the booking.
+            const retry={...payload,key:'after-diary-approval'};
+            const {book}=require('./transactions.cjs');
+            const approve={...batch,action:'approve',token:pending.token};
+            assert.equal((await send(approve)).approved,true);
+            const savedSession=await session.get();
+            const imported=calendar.doc(savedSession.data().manifest.visits[0].id);
+            const savedImport=await imported.get();
+            assert.equal(savedImport.data().batch,pending.token);
+            assert.equal((await calendar.get()).size,500);
+            const lockedDay=ref.collection('bookingLocks').doc(payload.staff+'_'+bookingDate);
+            const lockedBefore=(await lockedDay.get()).data();
+            assert.equal((await book(retry,buyer.uid)).status,409);
+            assert.equal((await calendar.doc('synthetic-'+retry.key).get()).exists,false);
+            assert.deepEqual((await lockedDay.get()).data(),lockedBefore);
+            assert.equal((await send(approve)).approved,true);
+            assert.equal((await send({...batch,action:'recover'})).approved,true);
+            assert.ok(savedSession.updateTime.isEqual((await session.get()).updateTime));
+            assert.ok(savedImport.updateTime.isEqual((await imported.get()).updateTime));
+            const undo={action:'undo',slug,token:pending.token};
+            assert.equal((await send(undo)).undone,true);
+            assert.equal((await imported.get()).exists,false);
+            assert.equal((await contacts.get()).size,0);
+            const afterUndo=await request('synthetic-booking',buyer.token,201,retry);
+            const replacement=calendar.doc(afterUndo.id);
+            try{
+              const saved=await replacement.get();
+              assert.equal((await send(undo)).undone,true);
+              await send(approve,409);
+              assert.equal((await calendar.get()).size,500);
+              assert.ok(saved.updateTime.isEqual((await replacement.get()).updateTime));
+              console.log('Smart Import approval at capacity, undo and website booking recovery verified');
+            }finally{await replacement.delete();}
             await fixtures.at(-1).create({synthetic:true,status:'cancelled'});
             await send(checkLater,409);
             await send(batch,409);
