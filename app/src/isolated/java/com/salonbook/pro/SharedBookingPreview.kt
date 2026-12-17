@@ -25,7 +25,7 @@ internal class SharedBookingPreview(
             ?: error("Test session required")
         val payload = body.toString()
         require(body.getString("slug") == before.first)
-        val bookingKey = if (route == "business-booking" && body.has("key")) {
+        val bookingKey = if (route == "business-booking") {
             val key = body.opt("key")
             require(key is String && key.matches(Regex("[a-zA-Z0-9-]{1,80}")))
             key
@@ -72,7 +72,7 @@ internal class SharedBookingPreview(
             check(id is String && id.matches(Regex("synthetic-[a-zA-Z0-9-]{1,80}"))) {
                 "Missing booking receipt. Refresh the calendar."
             }
-            check(bookingKey == null || id == "synthetic-" + bookingKey) {
+            check(id == "synthetic-" + bookingKey) {
                 "Unexpected booking receipt. Refresh the calendar."
             }
         } else {
