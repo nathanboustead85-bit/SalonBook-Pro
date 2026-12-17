@@ -74,6 +74,19 @@ const {getAuth}=require('firebase-admin/auth');
  assert.equal(recoveredVisit.status,'cancelled');
  assert.equal(recoveredVisit.revision,1);
  console.log('Lost booking and cancellation replies verified against one stored emulator appointment');
+ const atTime=(snapshot,start)=>snapshot.docs.filter(doc=>{
+  const visit=doc.data();
+  return visit.owner===c.localId && visit.start===start && visit.status==='confirmed';
+ });
+ const source=await nativeVisits.where('date','==',monday.toISOString().slice(0,10)).get();
+ const movedRows=atTime(onDay,'15:00');
+ const reusedRows=atTime(source,'14:00');
+ assert.deepEqual(movedRows.map(doc=>doc.id),['synthetic-lost-cross-day']);
+ assert.deepEqual(reusedRows.map(doc=>doc.id),['synthetic-freed-after-move']);
+ assert.equal(movedRows[0].data().revision,1);
+ assert.equal(reusedRows[0].data().revision,0);
+ assert.equal((await nativeVisits.doc('synthetic-occupied-after-move').get()).exists,false);
+ console.log('Lost cross-day reschedule verified in storage with one destination and one reused source');
  // Separate synthetic employee and date; retain every existing native test.
  const employee=await auth.createUser({email:'native-employee@example.test',password});
  await auth.setCustomUserClaims(employee.uid,{previewBusiness:'kody-blends'});
