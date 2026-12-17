@@ -1990,3 +1990,33 @@ test('The 30-day trial starts on the successful creation attempt and concurrent 
     assert.equal(commits,concurrent?0:1);
   }
 });
+
+test('Premium validates event chronology separately from the signature replay window',()=>{
+  const {app,send,now}=fixture();
+  const signed=now/1000;
+  app.billing(owner,'subscribe');
+  app.prepare(owner,{...snapshot,id:'delayed',kind:'invoice',subscription:'sub_A'});
+  const report=()=>app.report(owner,'billing');
+  for(const paid of [false,true]){
+    const created=signed-(paid?3600:7200);
+    const times={finalized_at:signed-7600,paid_at:paid?created:null};
+    const event={id:paid?'collected':'declined',created,type:paid?'invoice.paid':'invoice.payment_failed',
+      data:{object:{id:'delayed',subscription:'sub_A',customer:'cus_A',amount_due:2499,currency:'gbp',
+        amount_paid:paid?2499:0,paid,status_transitions:times}}};
+    const before=report();
+    for(const invalid of [null,-1,0,String(created),created+0.5,signed+1]){
+      assert.throws(()=>send('billing',{...event,created:invalid}));
+    }
+    const later=paid?{paid_at:created+1}:{finalized_at:created+1};
+    assert.throws(()=>send('billing',{...event,data:{object:{...event.data.object,
+      status_transitions:{...times,...later}}}}));
+    for(const offset of [-301,301])assert.throws(()=>send('billing',event,offset));
+    assert.deepEqual(report(),before);
+    // An older event may arrive in a fresh, correctly signed delivery.
+    assert.equal(send('billing',event,-300),paid?'paid':'failed');
+    assert.equal(send('billing',event,300),'duplicate');
+    assert.throws(()=>send('billing',event,-301));
+  }
+  assert.equal(report().paidMinor,2499);
+  assert.equal(report().collections.recoveredInvoices,1);
+});

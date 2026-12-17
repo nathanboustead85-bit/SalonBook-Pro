@@ -25,6 +25,18 @@ function verify(raw,header,secret,now){
   const event=JSON.parse(new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(raw));
   check(event?.livemode===false&&typeof event.type==='string'&&valid(event.id)&&valid(event.data?.object?.id));
   const object=event.data.object;
+  // Retries can be signed long after the original event. The delivery window
+  // applies to the signature, while reported transitions must predate or
+  // coincide with the event snapshot.
+  if(Object.hasOwn(event,'created')){
+    check(Number.isSafeInteger(event.created)&&event.created>0&&event.created<=Number(t));
+    if(event.type==='invoice.paid'||event.type==='invoice.payment_failed'){
+      const times=object.status_transitions;
+      for(const value of [times?.finalized_at,times?.paid_at]){
+        if(value!=null)check(Number.isSafeInteger(value)&&value>0&&value<=event.created);
+      }
+    }
+  }
   check(!Object.hasOwn(object,'livemode')||object.livemode===false);
   return event;
 }
