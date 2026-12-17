@@ -311,6 +311,7 @@ async function access(db,body,actor){
     if(action==='restockReturn'||action==='queueRefund'||action==='requestRefundRetry'){
       if(actor.previewBusiness||actor.uid!==state.owner)return denied;
       const ref=orders.doc(body.id),doc=await tx.get(ref),order=doc.data(),item=order?.returnCase;
+      if(!hasAccessAt(Date.now()))return unavailable;
       if(order?.status!=='fulfilled'||item?.status!=='approved')return conflict;
       const {approvedAmount,ReturnEvidenceError,timestamp}=require('./return-evidence.cjs');
       let amount;
@@ -320,21 +321,24 @@ async function access(db,body,actor){
         if(error instanceof ReturnEvidenceError)return conflict;
         throw error;
       }
+      if(!hasAccessAt(Date.now()))return unavailable;
       if(action==='requestRefundRetry'){
         if(!item.queuedAt||!['failed','cancelled'].includes(item.refundStatus)||
            (item.refundAttempt??1)!==body.attempt)return conflict;
         const audit=ref.collection('returnEvents');
         const prior=(await tx.get(audit.doc(body.attempt===1?'refundResult':'refundResult-'+body.attempt))).data();
+        if(!hasAccessAt(Date.now()))return unavailable;
         if(!prior?.requestKey||prior.actor!==actor.uid||prior.refundStatus!==item.refundStatus||prior.amount!==amount||
            !timestamp(prior.at)||prior.at<item.queuedAt||prior.at!==item.refundAt)return conflict;
         const requestRef=audit.doc('requestRetry-'+body.attempt);
         const request=(await tx.get(requestRef)).data();
+        const at=Date.now();
+        if(!hasAccessAt(at))return unavailable;
         if(Object.hasOwn(item,'retryRequestedAt')){
           if(!timestamp(item.retryRequestedAt)||item.retryRequestedAt<prior.at||
              request?.actor!==actor.uid||request.at!==item.retryRequestedAt||request.amount!==amount)return conflict;
         }else{
           if(request)return conflict;
-          const at=Date.now();
           if(at<prior.at)return conflict;
           tx.create(requestRef,{actor:actor.uid,at,amount});
           tx.update(ref,{'returnCase.retryRequestedAt':at});
@@ -347,6 +351,7 @@ async function access(db,body,actor){
         // A retry needs both halves of the original atomic restock. Never
         // infer success or repeat a movement from one surviving record.
         const event=(await tx.get(ref.collection('returnEvents').doc(action))).data();
+        if(!hasAccessAt(Date.now()))return unavailable;
         if(event||Object.hasOwn(item,field)){
           if(!timestamp(item.restockedAt)||item.restockedAt<item.reviewedAt||
              event?.actor!==actor.uid||event.action!==action||
@@ -354,26 +359,28 @@ async function access(db,body,actor){
         }
       }
       if(item[field])return {status:200,body:{...summary,returnCase:item}};
+      if(restock&&!canAdvance)return conflict;
+      const source=createHash('sha256').update(slug+':order:'+body.id).digest('hex');
+      const evidence=await tx.get(restock?orders.where('status','==','pending'):
+        business.collection('practiceSettlements').doc(source));
       const at=Date.now();
+      if(!hasAccessAt(at))return unavailable;
       if(at<item.reviewedAt)return conflict;
       if(restock){
-        if(!canAdvance)return conflict;
-        const pending=await tx.get(orders.where('status','==','pending'));
         const held=new Map(),available=new Map(state.products.map(p=>[p.id,p.stock]));
-        for(const doc of pending.docs)if(!reservePending(doc.data(),available,held,at))return conflict;
+        for(const doc of evidence.docs)if(!reservePending(doc.data(),available,held,at))return conflict;
         const lines=item.selected||order.lines;
         for(const line of lines){
           const product=state.products.find(p=>p.id===line.id);
           if(!product||!units(product.stock+line.quantity+(held.get(line.id)||0)))return conflict;
           product.stock+=line.quantity;
         }
-        record('Return received',body.id,lines);
+        record('Return received',body.id,lines,at);
         tx.update(shop,{revision:state.revision+1,products:state.products});
       }else{
-        const source=createHash('sha256').update(slug+':order:'+body.id).digest('hex');
-        const statement=(await tx.get(business.collection('practiceSettlements').doc(source))).data();
+        const statement=evidence.data();
         const match=require('./financial-report.cjs').settlements([{...order,source,orderCreated:doc.createTime.toMillis()}],
-          new Map([[source,statement]]),'','');
+          new Map([[source,statement]]),'','',at);
         if(!match.matched||match.gross-match.refunds<amount)return conflict;
       }
       const next={...item,[field]:at};

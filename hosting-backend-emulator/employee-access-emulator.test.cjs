@@ -5528,6 +5528,70 @@ test('Shop rechecks access after the order read before reserving or confirming a
   assert.equal(shop.products[0].stock,0);
 });
 
+test('Shop returns stop at expiry before restocking, simulated refunds or retry acknowledgements',async t=>{
+  assert.equal(process.env.GCLOUD_PROJECT,'demo-boustio-backend');
+  assert.equal(process.env.FIRESTORE_EMULATOR_HOST,'127.0.0.1:8080');
+  const previous=process.env.FUNCTIONS_EMULATOR;
+  process.env.FUNCTIONS_EMULATOR='true';
+  t.after(()=>{if(previous===undefined)delete process.env.FUNCTIONS_EMULATOR;else process.env.FUNCTIONS_EMULATOR=previous;});
+  const {access}=require('./subscriber-shop.cjs');
+  const {startTrial}=require('../commercial/subscription-lifecycle.cjs');
+  const {createHash}=require('node:crypto');
+  const actor=uid=>({uid,firebase:{sign_in_provider:'password'}});
+  const owner=actor('return-owner');
+  const slug='test-'+createHash('sha256').update(owner.uid).digest('hex').slice(0,32);
+  const trial=startTrial(null,slug,Date.now());
+  let now=trial.endsAt-1,expireAt;
+  t.mock.method(Date,'now',()=>now);
+  const rows=new Map([[slug,{syntheticOwner:owner.uid,business:{slug,published:true,acceptingBookings:false}}],
+    ['subscription',trial],['shop',{synthetic:true,owner:owner.uid,business:slug,listed:true,revision:0,products:[{id:'care',name:'Care',price:500,stock:1,visible:true,description:''}]}]]);
+  const id='a'.repeat(64),source=createHash('sha256').update(slug+':order:'+id).digest('hex');
+  const at=trial.startedAt+1000;
+  const item={kind:'return',status:'approved',requestedAt:at,reviewedAt:at};
+  const order={createdAt:at,resolvedAt:at,customer:'buyer',status:'fulfilled',total:500,
+    lines:[{id:'care',name:'Care',price:500,quantity:1}],returnCase:item};
+  rows.set(id,order);
+  rows.set('request',{actor:'buyer',kind:'return',status:'requested',at});
+  rows.set('decision',{actor:owner.uid,kind:'return',status:'approved',at});
+  rows.set(source,{source,simulation:true,orderCreated:at,resolvedAt:at,checkedAt:at,orderMinor:500,
+    review:'paid',paidMinor:500,refundedMinor:0,feeMinor:0,netSettlementMinor:500});
+  const ref=id=>({id,collection:ref,doc:ref,where:()=>ref('pending'),
+    create:async()=>({writeTime:1}),delete:async()=>{}});
+  const writes=[];
+  const write=(r,value)=>writes.push([r.id,value]);
+  function get(r){
+    if(r.id===expireAt)now=trial.endsAt;
+    return {ref:r,id:r.id,createTime:{toMillis:()=>at},data:()=>structuredClone(rows.get(r.id)),docs:[]};
+  }
+  const db={collection:ref,runTransaction:fn=>fn({get,getAll:(...refs)=>refs.map(get),create:write,update:write})};
+  async function check(body,stages,count){
+    const run=()=>access(db,{slug,id,...body},owner);
+    for(const stage of stages){
+      now=trial.endsAt-1;expireAt=stage;writes.length=0;
+      assert.deepEqual(await run(),{status:403},body.action+' at '+stage);
+      assert.equal(writes.length,0);
+    }
+    now=trial.endsAt-1;expireAt=null;writes.length=0;
+    assert.equal((await run()).status,200,body.action);
+    assert.equal(writes.length,count);
+  }
+  await check({action:'restockReturn'},[id,'decision','restockReturn','pending'],4);
+  await check({action:'queueRefund'},['request',source],2);
+  item.restockedAt=at;
+  rows.set('restockReturn',{actor:owner.uid,action:'restockReturn',at,amount:500});
+  await check({action:'restockReturn'},['restockReturn'],0);
+  item.queuedAt=at;
+  rows.set('queueRefund',{actor:owner.uid,action:'queueRefund',at,amount:500});
+  await check({action:'queueRefund'},['queueRefund'],0);
+  Object.assign(item,{refundAt:at,refundStatus:'failed'});
+  rows.set('refundResult',{actor:owner.uid,at,amount:500,refundStatus:'failed',requestKey:'synthetic'});
+  const retry={action:'requestRefundRetry',attempt:1};
+  await check(retry,['refundResult','requestRetry-1'],2);
+  item.retryRequestedAt=at;
+  rows.set('requestRetry-1',{actor:owner.uid,at,amount:500});
+  await check(retry,['requestRetry-1'],0);
+});
+
 test('Shop stock and catalogue reads stop when a subscription expires mid-request',async t=>{
   assert.equal(process.env.GCLOUD_PROJECT,'demo-boustio-backend');
   assert.equal(process.env.FIRESTORE_EMULATOR_HOST,'127.0.0.1:8080');
