@@ -1659,6 +1659,49 @@ test('Combined settlement waits for both Shop and appointment statements and reo
   post('fixture.shop_statement','three','shop','sale',2499,60,500);
   expect(2,0,90,3409);
   assert.equal(app.report(owner,'connect').netBeforeFeesMinor,3499);
+
+  // Same operation name and amount on both sources. The appointment
+  // completes first even though the Shop requested its refund first.
+  const shopRequest=app.refund(owner,'sale','adjust',250);
+  const visitRequest=app.refund(owner,reference,'adjust',250);
+  assert.notEqual(shopRequest.idempotencyKey,visitRequest.idempotencyKey);
+  const refundEvent=(id,request)=>({id:'evt_'+id,type:'refund.updated',data:{object:{
+    id:'re_'+id,currency:'gbp',payment_intent:request.payment_intent,
+    metadata:request.metadata,amount:250,status:'succeeded'}}});
+  const visitRefund=refundEvent('visit_adjust',visitRequest);
+  const shopRefund=refundEvent('shop_adjust',shopRequest);
+  const restarted=open();
+  const awaiting=restarted.report(owner,'connect');
+  expect(2,2,null,null);
+  assert.equal(awaiting.pendingRefundMinor,500);
+  const mixed=structuredClone(visitRefund);
+  mixed.data.object.metadata=shopRequest.metadata;
+  assert.throws(()=>deliver(restarted,mixed),/Rejected simulation/);
+  assert.deepEqual(app.report(owner,'connect'),awaiting);
+  assert.equal(deliver(restarted,visitRefund),'partially_refunded');
+  assert.equal(deliver(app,visitRefund),'duplicate');
+  expect(2,2,null,null);
+  assert.equal(post('fixture.appointment_statement','four','visit',reference,1500,30,250),'matched');
+  expect(2,1,null,null);
+  const partial=app.report(owner,'connect');
+  assert.equal(partial.appointments.netSettlementMinor,1220);
+  assert.equal(partial.shop.netSettlementMinor,null);
+  assert.equal(partial.pendingRefundMinor,250);
+  assert.deepEqual(partial.exceptions,[{reference:'sale',kind:'shop',reason:'refund_pending'}]);
+  assert.equal(deliver(restarted,shopRefund),'partially_refunded');
+  assert.equal(post('fixture.shop_statement','three','shop','sale',2499,60,500),'duplicate');
+  expect(2,1,null,null);
+  assert.equal(post('fixture.shop_statement','five','shop','sale',2499,60,750),'matched');
+  expect(2,0,90,2909);
+  const settled=open().report(owner,'connect');
+  assert.equal(settled.refundedMinor,1000);
+  assert.equal(settled.pendingRefundMinor,0);
+  assert.equal(settled.shop.netSettlementMinor,1689);
+  assert.equal(settled.appointments.netSettlementMinor,1220);
+  assert.deepEqual(settled.exceptions,[]);
+  assert.equal(deliver(app,shopRefund),'duplicate');
+  assert.deepEqual(restarted.report(owner,'connect'),settled);
+  assert.equal(app.report(owner,'billing').paidMinor,0);
 });
 
 test('A paid legacy appointment without a visit cannot silently disappear from settlement',()=>{
