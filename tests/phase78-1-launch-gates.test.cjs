@@ -37,3 +37,46 @@ test('review dates must identify a real calendar day before timezone conversion'
   assert.equal(status(value),'awaiting-independent-verification',value);
  }
 });
+
+const {reviewRollback}=require('../security/phase78-evidence.cjs');
+const rehearsal={
+ environment:'staging',projectId:'boustio-staging',syntheticOnly:true,
+ reviewer:'independent reviewer',reference:'synthetic-report',
+ targetWebsite:'web-1',targetBackend:'api-1',previousWebsite:'web-2',previousBackend:'api-2',
+ observedWebsite:'web-1',observedBackend:'api-1',schemaCompatible:true,
+ websiteHealthy:true,backendHealthy:true,completedAt:'2026-12-18T10:00:00Z',
+ observedAt:'2026-12-18T11:01:00+01:00'
+};
+test('a matching rollback record permits only independent review',()=>{
+ for(const record of [rehearsal,{...rehearsal,previousBackend:'api-1'}]){
+  assert.deepEqual(reviewRollback(record),{
+   status:'awaiting-independent-verification',failures:[],deploymentAuthorized:false
+  });
+ }
+});
+test('rollback review rejects a partial return, unchanged release or stale health observation',()=>{
+ for(const [reason,patch] of [
+  ['scope',{projectId:'other'}],['scope',{syntheticOnly:false}],
+  ['release',{observedBackend:'api-2'}],['release',{observedWebsite:'web-2'}],
+  ['release',{previousWebsite:'web-1',previousBackend:'api-1'}],
+  ['release',{targetWebsite:' ',observedWebsite:' '}],
+  ['health',{websiteHealthy:false}],['health',{backendHealthy:false}],
+  ['health',{schemaCompatible:false}],['time',{completedAt:'2026-02-30T09:00Z'}],
+  ['time',{observedAt:'2026-12-18T10:59:00+01:00'}],['time',{completedAt:'2026-12-18'}]
+ ]){
+  const result=reviewRollback({...rehearsal,...patch});
+  assert.ok(result.failures.includes(reason),JSON.stringify(patch));
+  assert.equal(result.deploymentAuthorized,false);
+  assert.equal(result.status,'incomplete');
+ }
+});
+test('rollback review never infers missing observations from prototypes or getters',()=>{
+ for(const key of Object.keys(rehearsal)){
+  const record=Object.assign(Object.create(rehearsal),rehearsal);
+  delete record[key];
+  assert.equal(reviewRollback(record).status,'incomplete',key);
+  Object.defineProperty(record,key,{get(){throw Error('Unexpected getter')}});
+  assert.equal(reviewRollback(record).status,'incomplete',key);
+ }
+ for(const input of [null,undefined,true,[],{}])assert.equal(reviewRollback(input).status,'incomplete');
+});

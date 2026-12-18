@@ -31,4 +31,28 @@ function inventory(records={}){
  });
  return Object.freeze({gates:Object.freeze(gates),openGateCount:gates.length,productionAuthorized:false,paidStagingAuthorized:false});
 }
-module.exports={inventory};
+
+// Check a supplied rehearsal report only. No deployment or service probes.
+function reviewRollback(record){
+ const failures=[];
+ const read=key=>record&&typeof record==='object'&&!Array.isArray(record)?field(record,key):undefined;
+ if(!hasDocumentation(record))failures.push('documentation');
+ if(read('projectId')!=='boustio-staging'||read('environment')!=='staging'||read('syntheticOnly')!==true)
+  failures.push('scope');
+ const releases=['Website','Backend'].map(component=>({
+  target:read('target'+component),previous:read('previous'+component),observed:read('observed'+component)
+ }));
+ const identifier=value=>typeof value==='string'&&value.length>0&&value.trim()===value;
+ if(releases.some(({target,previous,observed})=>
+     !identifier(target)||!identifier(previous)||observed!==target)||
+    releases.every(({target,previous})=>target===previous))failures.push('release');
+ if(['websiteHealthy','backendHealthy','schemaCompatible'].some(key=>read(key)!==true))
+  failures.push('health');
+ const completed=read('completedAt'),observed=read('observedAt');
+ const instant=value=>validObservation(value)&&value.length>10;
+ if(!instant(completed)||!instant(observed)||Date.parse(observed)<Date.parse(completed))
+  failures.push('time');
+ return Object.freeze({status:failures.length?'incomplete':'awaiting-independent-verification',
+  failures:Object.freeze(failures),deploymentAuthorized:false});
+}
+module.exports={inventory,reviewRollback};
