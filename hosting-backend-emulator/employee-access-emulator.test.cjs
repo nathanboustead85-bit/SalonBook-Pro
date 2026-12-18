@@ -4513,9 +4513,9 @@ test('dispatch clock pairs overlapping requests and rejects missing or ambiguous
 
 test('Refund approval and queue must follow the original request even when both audit copies agree',async()=>{
   const {approvedAmount,ReturnEvidenceError}=require('./return-evidence.cjs');
-  const read=(requestedAt,reviewedAt,queuedAt)=>{
+  const read=(requestedAt,reviewedAt,queuedAt,timeline={})=>{
     const returnCase={kind:'return',status:'approved',requestedAt,reviewedAt,queuedAt};
-    const doc={data:()=>({customer:'buyer',lines:[{price:500,quantity:2}],total:1000,returnCase}),
+    const doc={data:()=>({...timeline,customer:'buyer',lines:[{price:500,quantity:2}],total:1000,returnCase}),
       ref:{collection:()=>({doc:id=>id})}};
     const audit={
       request:{actor:'buyer',at:requestedAt,kind:'return',status:'requested'},
@@ -4526,6 +4526,12 @@ test('Refund approval and queue must follow the original request even when both 
   };
   assert.equal(await read(1,2,3),1000);
   assert.equal(await read(2,2,2),1000);
+  assert.equal(await read(4,5,6,{createdAt:1,preparingAt:2,readyAt:3,resolvedAt:4}),1000);
+  for(const timeline of [{resolvedAt:5},{createdAt:5},{readyAt:5},{preparingAt:5},
+    {createdAt:2,resolvedAt:1},{preparingAt:3,readyAt:2},{readyAt:4,resolvedAt:3},
+    {createdAt:0},{resolvedAt:'3'}]){
+    await assert.rejects(read(4,5,6,timeline),ReturnEvidenceError);
+  }
   const invalid=8640000000000001;
   for(const times of [[3,2,4],[1,3,2],[1,2,invalid],[1,invalid,invalid],[invalid,invalid,invalid]]){
     await assert.rejects(read(...times),ReturnEvidenceError);

@@ -25,6 +25,15 @@ async function approvedAmount(tx,doc,owner,requireQueue=true){
   const requireMatch=ok=>{if(!ok)throw new ReturnEvidenceError('Return evidence incomplete');};
   // Equal milliseconds are possible when the emulator processes consecutive steps.
   requireMatch(timestamp(item.requestedAt)&&timestamp(item.reviewedAt)&&item.requestedAt<=item.reviewedAt);
+  // Older orders can omit fulfilment milestones. Every recorded milestone
+  // must precede the return, even if both return records agree with each other.
+  let last=0;
+  for(const field of ['createdAt','preparingAt','readyAt','resolvedAt']){
+    if(!Object.hasOwn(order,field))continue;
+    const at=order[field];
+    requireMatch(timestamp(at)&&at>=last&&at<=item.requestedAt);
+    last=at;
+  }
   requireMatch(request?.actor===customer&&customer&&request.status==='requested'&&
     request.at===item.requestedAt&&request.kind===item.kind&&['refund','return'].includes(item.kind)&&
     decision?.actor===owner&&decision.status==='approved'&&decision.kind===item.kind&&
