@@ -12,6 +12,8 @@ function connectRefundKey(businessId,id,operation){
 function check(ok){if(!ok)throw Error('Rejected simulation');}
 const valid=id=>typeof id==='string'&&/^[A-Za-z0-9_-]{1,128}$/.test(id);
 
+// Internal evidence from the verified header, never from a payload field.
+const signedAt=Symbol('signedAt');
 function verify(raw,header,secret,now){
   check(Buffer.isBuffer(raw)&&raw.length<=65536&&typeof header==='string'&&header.length<=2048);
   const parts=header.split(',');
@@ -33,7 +35,8 @@ function verify(raw,header,secret,now){
   }
   if(event.type==='invoice.paid'||event.type==='invoice.payment_failed'){
     // Without an event timestamp, transitions still cannot follow delivery.
-    const latest=event.created??Number(t);
+    Object.defineProperty(event,signedAt,{value:Number(t)});
+    const latest=event.created??event[signedAt];
     const times=object.status_transitions;
     for(const value of [times?.finalized_at,times?.marked_uncollectible_at,times?.paid_at]){
       if(value!=null)check(Number.isSafeInteger(value)&&value>0&&value<=latest);
@@ -140,7 +143,9 @@ function mergeInvoiceTimes(prior,event){
   // omitted the immutable dates. Earlier events can arrive on a later retry.
   let firstEvent=prior?.firstEvent;
   if(firstEvent!==undefined)check(Number.isSafeInteger(firstEvent)&&firstEvent>0);
-  if(event.created!==undefined)firstEvent=Math.min(firstEvent??event.created,event.created);
+  // Even an undated invoice event existed by its signed delivery time.
+  const bound=event.created??event[signedAt];
+  if(bound!==undefined)firstEvent=Math.min(firstEvent??bound,bound);
   const earliest=finalized??created;
   if(earliest!==undefined){
     if(firstEvent!==undefined)check(earliest<=firstEvent);

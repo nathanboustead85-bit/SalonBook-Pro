@@ -2389,3 +2389,26 @@ test('an earlier sparse failure bounds invoice dates across a restart',t=>{
   assert.equal(send(app,'recovery',first+120,true,corrected),'duplicate');
   assert.equal(open().report(owner,'billing').collections.recoveredMinor,2499);
 });
+
+test('a signed failure without event dates still bounds creation after restart',t=>{
+  const {config,open}=diskFixture(t);
+  const app=open(true);
+  app.billing(owner,'subscribe');
+  app.prepare(owner,{...snapshot,kind:'invoice'});
+  function deliver(ledger,paid,signedAt,created){
+    const object={id:snapshot.id,customer:config.customer,currency:'gbp',amount_due:2499,
+      amount_paid:paid?2499:0,paid,created};
+    const raw=Buffer.from(JSON.stringify({livemode:false,id:paid?'resolved':'failed',data:{object},
+      type:paid?'invoice.paid':'invoice.payment_failed'}));
+    const mac=createHmac('sha256',config.billingSecret).update(signedAt+'.').update(raw).digest('hex');
+    return ledger.receive('billing',raw,'t='+signedAt+',v1='+mac);
+  }
+  const failure=1799999900;
+  assert.equal(deliver(app,false,failure),'failed');
+  const retry=open(),before=retry.report(owner,'billing');
+  assert.throws(()=>deliver(retry,true,failure+100,failure+1),/Rejected simulation/);
+  assert.deepEqual(app.report(owner,'billing'),before);
+  assert.equal(deliver(retry,true,failure+100,failure),'paid');
+  assert.equal(deliver(app,true,failure+110,failure),'duplicate');
+  assert.equal(open().report(owner,'billing').collections.recoveredMinor,2499);
+});
