@@ -2415,12 +2415,37 @@ for(const delay of [0,30])test(`undated failure bounds invoice creation after re
   assert.equal(open().report(owner,'billing').collections.recoveredMinor,2499);
 });
 
-test('Premium recovery survives a writer exit on either side of COMMIT',t=>{
+function interruptReceipt({config,file,storage},lane,envelope,after){
   const {spawnSync}=require('node:child_process');
   const {serialize}=require('node:v8');
-  const {file,open,config,storage}=diskFixture(t);
   const {clock,...options}=config;
   const signed=clock()/1000;
+  // Interrupt only the child, leaving the parent connection available for replay.
+  const input=serialize({after,file,options,storage,signed,
+    modulePath:require.resolve('../commercial/stripe-simulation.cjs'),
+    lane,...envelope});
+  const result=spawnSync(process.execPath,['-e',`
+    const data=require('node:v8').deserialize(require('node:fs').readFileSync(0));
+    const {persistentSimulation}=require(data.modulePath);
+    const db=persistentSimulation({...data.options,clock:()=>data.signed*1000},data.file,data.storage);
+    const proto=require('node:sqlite').DatabaseSync.prototype;
+    const exec=proto.exec;
+    proto.exec=function(sql){
+      if(sql!=='COMMIT')return exec.call(this,sql);
+      if(!data.after)process.exit(81);
+      exec.call(this,sql);
+      process.exit(82);
+    };
+    db.receive(data.lane,data.raw,data.header);
+  `],{input,timeout:10000});
+  assert.ifError(result.error);
+  assert.equal(result.status,after?82:81,result.stderr.toString());
+}
+
+test('Premium recovery survives a writer exit on either side of COMMIT',t=>{
+  const fixture=diskFixture(t);
+  const {open,config}=fixture;
+  const signed=config.clock()/1000;
   const deliver=premiumWaveDelivery(config.billingSecret,signed);
   const app=open(true);
   app.billing(owner,'subscribe');
@@ -2430,31 +2455,10 @@ test('Premium recovery survives a writer exit on either side of COMMIT',t=>{
   assert.equal(failed.collections.pendingInvoices,1);
   assert.equal(failed.collections.failedInvoices,1);
 
-  // Interrupt only this child. Leave the production code and parent connection untouched.
-  function interrupt(after){
-    const input=serialize({after,file,options,storage,signed,
-      modulePath:require.resolve('../commercial/stripe-simulation.cjs'),
-      ...premiumEnvelope(config.billingSecret,signed,config.customer,true)});
-    const result=spawnSync(process.execPath,['-e',`
-      const data=require('node:v8').deserialize(require('node:fs').readFileSync(0));
-      const {persistentSimulation}=require(data.modulePath);
-      const db=persistentSimulation({...data.options,clock:()=>data.signed*1000},data.file,data.storage);
-      const proto=require('node:sqlite').DatabaseSync.prototype;
-      const exec=proto.exec;
-      proto.exec=function(sql){
-        if(sql!=='COMMIT')return exec.call(this,sql);
-        if(!data.after)process.exit(81);
-        exec.call(this,sql);
-        process.exit(82);
-      };
-      db.receive('billing',data.raw,data.header);
-    `],{input,timeout:10000});
-    assert.ifError(result.error);
-    assert.equal(result.status,after?82:81,result.stderr.toString());
-  }
-  interrupt(false);
+  const envelope=premiumEnvelope(config.billingSecret,signed,config.customer,true);
+  interruptReceipt(fixture,'billing',envelope,false);
   assert.deepEqual(open().report(owner,'billing'),failed);
-  interrupt(true);
+  interruptReceipt(fixture,'billing',envelope,true);
   const reader=open();
   const paid=reader.report(owner,'billing');
   assert.equal(paid.collections.pendingInvoices,1);
@@ -2467,4 +2471,34 @@ test('Premium recovery survives a writer exit on either side of COMMIT',t=>{
   assert.equal(deliver({app:reader},config.customer,false),'duplicate');
   assert.deepEqual(open().report(owner,'billing'),paid);
   assert.equal(reader.report(owner,'connect').paidMinor,0);
+});
+
+test('Interrupted partial refund settlement keeps the reservation or records one refund',t=>{
+  const fixture=diskFixture(t);
+  const {open,config,deliver}=fixture;
+  const app=open(true);
+  app.prepare(owner,snapshot);
+  app.bind(owner,'sale','pi_sale');
+  assert.equal(deliver(app,appointmentEvent('sale','sale',2499)),'paid');
+  const request=app.refund(owner,'sale','part',500);
+  const event={id:'evt_part',type:'refund.updated',data:{object:{id:'re_part',currency:'gbp',
+    payment_intent:'pi_sale',amount:500,status:'succeeded',metadata:request.metadata}}};
+  const raw=Buffer.from(JSON.stringify({livemode:false,account:config.account,...event}));
+  const signed=config.clock()/1000;
+  const mac=createHmac('sha256',config.connectSecret).update(signed+'.').update(raw).digest('hex');
+  const envelope={raw,header:'t='+signed+',v1='+mac};
+  const pending=app.report(owner,'connect');
+  assert.equal(pending.pendingRefundMinor,500);
+  interruptReceipt(fixture,'connect',envelope,false);
+  const retry=open();
+  assert.deepEqual(retry.report(owner,'connect'),pending);
+  assert.throws(()=>retry.refund(owner,'sale','other',500));
+  interruptReceipt(fixture,'connect',envelope,true);
+  const settled=open().report(owner,'connect');
+  assert.equal(settled.pendingRefundMinor,0);
+  assert.equal(settled.refundedMinor,500);
+  assert.equal(settled.netBeforeFeesMinor,1999);
+  assert.equal(deliver(app,event),'duplicate');
+  assert.deepEqual(retry.report(owner,'connect'),settled);
+  assert.equal(app.report(owner,'billing').paidMinor,0);
 });
