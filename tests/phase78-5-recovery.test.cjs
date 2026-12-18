@@ -165,3 +165,29 @@ test('backup parsing preserves the byte limit and omits malformed record content
  const broken='{"customers":[private-data]}';
  a.throws(()=>validateBackup(broken,hash(broken),businessId),{message:'Invalid backup JSON'});
 });
+
+test('recovery rejects numeric rounding even with independent valid digests',()=>{
+ const {compareRecoveredExport}=require('../sync/migration-recovery.cjs');
+ const businessId='demo-boustio',identity={uid:businessId,verified:true};
+ const base=JSON.stringify({schemaVersion:1,businessId,appointments:[],
+  customers:[{id:'9007199254740993',businessId,credit:'VALUE'}],notes:['1e999','-123']});
+ const snapshot=n=>base.replace('"VALUE"',n);
+ function compare(left,right){
+  const source=snapshot(left),target=snapshot(right),digest=hash(source);
+  const checkpoint={businessId,digest,sourceRevision:3,customerCount:1,appointmentCount:0};
+  return compareRecoveredExport(identity,businessId,source,checkpoint,{revision:3,digest},target,hash(target));
+ }
+ for(const [left,right] of [['24.9900','2499e-2'],['-0.000001','-1e-6'],['0e999','0'],
+     ['9007199254740991','9007199254740991.0'],['5e-324','50e-325']]){
+  a.equal(compare(left,right).writes,0);
+ }
+ for(const [rounded,original] of [['24.99','24.9900000000000001'],['0','1e-400'],
+     ['-2499','-2499.00000000000001'],['5e-324','4e-324']]){
+  a.equal(JSON.parse(rounded),JSON.parse(original));
+  a.throws(()=>compare(original,rounded),/Unsafe backup number/);
+  a.throws(()=>compare(rounded,original),/Recovery export mismatch/);
+ }
+ for(const invalid of ['9007199254740992','9007199254740993','-9007199254740993','1e999']){
+  a.throws(()=>compare(invalid,invalid),/Unsafe backup number/);
+ }
+});
