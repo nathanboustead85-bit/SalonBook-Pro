@@ -1799,6 +1799,7 @@ def employee_reconnect(browser, width, height):
     base = "http://127.0.0.1:5000"
     reads, held = [], []
     revision = 0
+    calendar_fault = directory_fault = None
     def fixture(route):
         url = route.request.url
         if url == base + "/business-calendar/":
@@ -1819,12 +1820,18 @@ def employee_reconnect(browser, width, height):
             day = query["date"][0]
             row = dict(id="synthetic-visit",revision=revision,date=day,start="09:00",end="09:30",
                        service="Cut",serviceId="cut",staff="Stylist",staffId="stylist",status="confirmed")
-            return route.fulfill(json=dict(**common,date=day,appointments=[] if revision is None else [row]))
+            visits = [] if revision is None else [row]
+            if calendar_fault is not None:
+                visits += [dict({**row,"id":"synthetic-other"},**calendar_fault)]
+            return route.fulfill(json=dict(**common,date=day,appointments=visits))
         if parsed.path == "/api/business-customers":
             if not held:
                 held.append(route)
                 return
-            return route.fulfill(json=dict(**common,customers=[dict(id="fresh",label="Current customer")]))
+            people = [dict(id="fresh",label="Current customer")]
+            if directory_fault is not None:
+                people.append(directory_fault)
+            return route.fulfill(json=dict(**common,customers=people))
         if parsed.path == "/api/catalogue":
             return route.fulfill(json=dict(business=common,services=[dict(id="cut",name="Cut")],
                                            staff=[dict(id="stylist",name="Stylist",serviceIds=["cut"])]))
@@ -1883,6 +1890,30 @@ def employee_reconnect(browser, width, height):
     expect(page.locator("#confirmation")).to_be_hidden()
     expect(page.locator("#start")).to_have_value("")
     expect(page.locator("#calendar")).to_be_empty()
+    revision = 2
+    for calendar_fault in [dict(date="1999-01-01"),dict(id="synthetic-visit"),dict(revision=True),
+                           dict(revision=-1),dict(serviceId=""),dict(staffId="bad/ref"),
+                           dict(start="09:30"),dict(end="25:00"),dict(status="pending"),
+                           dict(staff=" "),dict(notes="unexpected")]:
+        page.evaluate(await_refresh)
+        expect(page.locator("#calendar")).to_be_empty(timeout=1000)
+        expect(page.locator("#actions")).to_be_hidden()
+        expect(page.locator("#status")).to_contain_text("Calendar unavailable")
+    calendar_fault = None
+    page.evaluate(await_refresh)
+    expect(page.locator("#calendar article")).to_have_count(1)
+    expect(page.locator("#customer")).to_contain_text("Current customer")
+    for directory_fault in [dict(id="fresh",label="Duplicate"),dict(id="a/b",label="Invalid"),
+                            dict(id="new",label=" "),dict(id="new",label="Test",note="unexpected"),
+                            dict(id="new",label="Test\nName")]:
+        page.evaluate("() => loadSelectors(document.getElementById('slug').value)")
+        expect(page.locator("#customer option")).to_have_count(1,timeout=1000)
+        expect(page.locator("#actionStatus")).to_contain_text("list unavailable")
+    directory_fault = None
+    page.evaluate("() => loadSelectors(document.getElementById('slug').value)")
+    expect(page.locator("#customer")).to_contain_text("Current customer")
+    expect(page.locator("#actionStatus")).to_be_empty()
+    page.screenshot(path=out / f"employee-validated-{width}.png",full_page=True)
     page.click("#logout")
     page.close()
 
