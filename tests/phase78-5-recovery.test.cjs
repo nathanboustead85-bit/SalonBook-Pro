@@ -32,3 +32,40 @@ test('rehearsal reconciles customer links even when digest and counts match',()=
     }
   }
 });
+
+test('compare a synthetic recovery export by identity without depending on record order',()=>{
+ const {compareRecoveredExport}=require('../sync/migration-recovery.cjs');
+ const businessId='demo-boustio',identity={uid:businessId,verified:true};
+ const customers=['first','second'].map(id=>({businessId,id,profile:{label:id}}));
+ const appointments=customers.map(({id},i)=>({businessId,id:'visit-'+i,customerId:id,
+   status:'confirmed',date:'2027-01-08',staffId:'stylist',startMinute:540+30*i,endMinute:570+30*i}));
+ const original={schemaVersion:1,businessId,customers,appointments};
+ const source=JSON.stringify(original),digest=hash(source);
+ const checkpoint={businessId,digest,sourceRevision:4,appointmentCount:2,customerCount:2};
+ const current={revision:4,digest};
+ function compare(data,live=current,actor=identity){
+  const exported=JSON.stringify(data);
+  return compareRecoveredExport(actor,businessId,source,checkpoint,live,exported,hash(exported));
+ }
+ const reordered={...original,customers:[...customers].reverse(),appointments:[...appointments].reverse()};
+ a.deepEqual(compare(reordered),{state:'export-matched',migrationAllowed:false,restoreAllowed:false,writes:0});
+ a.throws(()=>compare(original,{...current,revision:5}),/Source changed/);
+ a.throws(()=>compare(original,current,{...identity,verified:false}),/Denied/);
+ a.throws(()=>compareRecoveredExport(identity,businessId,source,checkpoint,current,
+   JSON.stringify(reordered),digest),/integrity/);
+ for(const change of [
+  data=>{data.appointments[0].customerId='second';data.appointments[1].customerId='first'},
+  data=>{delete data.appointments[1].customerId},
+  data=>{data.appointments[0].status='cancelled'},
+  data=>{data.appointments[1].id='replacement'},
+  data=>{data.customers[0].profile.label='changed'},
+  data=>{data.customers[0].businessId='other'},
+  data=>{data.appointments.pop()},
+  data=>{data.customers[1]=data.customers[0]},
+  data=>{data.appointments[0].startMinute=539}
+ ]){
+  const copy=JSON.parse(source);
+  change(copy);
+  a.throws(()=>compare(copy),/Recovery export mismatch/);
+ }
+});
