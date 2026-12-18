@@ -1137,10 +1137,37 @@ class SharedBookingPreviewTest {
         repeat(5000) { assertEquals(it.toString().padStart(5,'0'),rows.getJSONObject(it).getString("id")) }
     }
 
+    @Test fun copiedDirectoryTextUsesWebsiteWhitespaceWithoutChangingIdentifiers() {
+        val http=SharedBookingHttp()
+        val slug="demo-boustio"
+        val blank=" \uFEFF "
+        var reads=0
+        assertThrows(IllegalArgumentException::class.java) {
+            http.lookupCustomer(slug,blank,{true}) { reads++; directoryPage(0,0,false) }
+        }
+        assertEquals(0,reads)
+        for (field in listOf("label","id")) {
+            val page=directoryPage(0,1,false)
+            page.getJSONArray("customers").getJSONObject(0).put(field,blank)
+            assertThrows(IllegalStateException::class.java) {
+                http.parseCustomers(page,page.getString("slug"),paged=true)
+            }
+        }
+        val id="\uFEFFdemo"
+        val page=directoryPage(0,1,false).put("slug",slug)
+        page.remove("nextCursor")
+        page.getJSONArray("customers").getJSONObject(0).put("id",id)
+        val result=http.lookupCustomer(slug,id,{true}) { path ->
+            assertTrue(path.endsWith("customerId=%EF%BB%BFdemo"))
+            page
+        }
+        assertEquals(id,result.getJSONArray("customers").getJSONObject(0).getString("id"))
+    }
+
     @Test fun searchLengthAppliesAfterUnicodeNormalization() {
         val http=SharedBookingHttp()
         var reads=0
-        for (term in listOf("e\u0301","\uFB03".repeat(27))) {
+        for (term in listOf("e\u0301","\uFB03".repeat(27),"\uFEFFA\uFEFF")) {
             assertThrows(IllegalArgumentException::class.java) {
                 http.customerPages("kody-blends",term,{true}) {
                     reads++
@@ -1149,7 +1176,7 @@ class SharedBookingPreviewTest {
             }
         }
         assertEquals(0,reads)
-        for (term in listOf("Él","E\u0301l")) {
+        for (term in listOf("Él","E\u0301l","\uFEFFÉl\uFEFF")) {
             val data=http.customerPages("kody-blends",term,{true}) {
                 directoryPage(0,1,false).also { page ->
                     page.getJSONArray("customers").getJSONObject(0).put("label","Élodie")

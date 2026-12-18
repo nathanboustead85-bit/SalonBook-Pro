@@ -256,13 +256,17 @@ internal class SharedBookingHttp {
     private fun directoryText(value: String) = value.none { it.isISOControl() } &&
         Charsets.UTF_8.newEncoder().canEncode(value)
 
+    // JavaScript trim includes U+FEFF, which can arrive with copied text.
+    // Trim IDs only to detect blank values. Requests keep the original ID.
+    private fun directoryTrim(value: String) = value.trim { it.isWhitespace() || it == '\uFEFF' }
+
     internal fun customerPages(slug: String, search: String?, active: () -> Boolean,
                                read: (String) -> JSONObject): JSONObject {
         require(slug in setOf("kody-blends","demo-boustio"))
         fun normalize(value: String) =
-            java.text.Normalizer.normalize(value,java.text.Normalizer.Form.NFKC).trim().lowercase()
+            directoryTrim(java.text.Normalizer.normalize(value,java.text.Normalizer.Form.NFKC)).lowercase()
         val term = search?.let {
-            require(it.trim().length>=2 && it.length<=80 && directoryText(it))
+            require(directoryTrim(it).length>=2 && it.length<=80 && directoryText(it))
             normalize(it).also { normalized -> require(normalized.length in 2..80) }
         }
         val filter = search?.let { "&search="+URLEncoder.encode(it,"UTF-8") }.orEmpty()
@@ -281,7 +285,7 @@ internal class SharedBookingHttp {
     internal fun lookupCustomer(slug: String, id: String, active: () -> Boolean,
                                 read: (String) -> JSONObject): JSONObject {
         require(slug in setOf("kody-blends","demo-boustio"))
-        require(id.isNotBlank() && id.length<=128 && '/' !in id && directoryText(id))
+        require(directoryTrim(id).isNotEmpty() && id.length<=128 && '/' !in id && directoryText(id))
         val path = "business-customers?slug=$slug&customerId="+URLEncoder.encode(id,"UTF-8")
         check(active())
         val data = parseCustomers(read(path),slug)
@@ -333,9 +337,9 @@ internal class SharedBookingHttp {
             check(row.length()==2)
             val id=row.get("id")
             val label=row.get("label")
-            check(id is String && id.isNotBlank() && id.length<=128 &&
+            check(id is String && directoryTrim(id).isNotEmpty() && id.length<=128 &&
                 '/' !in id && directoryText(id) && seen.add(id))
-            check(label is String && label.isNotBlank() && directoryText(label))
+            check(label is String && directoryTrim(label).isNotEmpty() && directoryText(label))
         }
         return data
     }
