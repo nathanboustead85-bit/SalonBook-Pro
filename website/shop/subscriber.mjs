@@ -415,13 +415,16 @@ function change(item,delta){
   result.textContent=''
   render()
 }
+function hasUnavailableItems(){
+  return Array.from(cart.values()).some(({item})=>!item.inStock)
+}
 function render(){
   updateDetail()
   const lines=byId('lines')
   lines.replaceChildren()
   let total=0,units=0
   for(const {item,quantity} of cart.values()){
-    total+=item.price*quantity
+    if(item.inStock)total+=item.price*quantity
     units+=quantity
     const line=element('div','')
     line.className='basketLine'
@@ -432,7 +435,7 @@ function render(){
       const button=element('button',text)
       button.type='button'
       button.setAttribute('aria-label',label+' '+item.name)
-      button.disabled=busy||checking||(delta>0&&atLimit(item))
+      button.disabled=busy||checking||(delta>0&&(!item.inStock||atLimit(item)))
       button.onclick=()=>{
         const position=Array.from(controls.children).indexOf(button)
         change(item,delta)
@@ -446,14 +449,15 @@ function render(){
     }
     controls.append(control('−','Remove one',-1),element('strong',String(quantity)),
       control('+','Add one',1),control('Remove','Remove all',-quantity))
-    line.append(element('p',item.name),element('small',pounds(item.price)+' each · '+pounds(item.price*quantity)+' subtotal'),controls)
+    line.append(element('p',item.name),element('small',item.inStock?pounds(item.price)+' each · '+pounds(item.price*quantity)+' subtotal':'Unavailable · Remove to continue'),controls)
     if(quantity===99)line.append(element('small','Limit of 99 per product reached'))
     lines.append(line)
   }
   byId('basketLink').hidden=!units
   byId('basketLink').textContent='Basket ('+units+')'
-  byId('total').textContent=cart.size?'Total '+pounds(total):'Your basket is empty.'
-  byId('reviewBasket').textContent=units?units+(units===1?' item':' items')+' · '+methodLabel(method.value)+' · '+pounds(total):''
+  const unavailable=hasUnavailableItems()
+  byId('total').textContent=unavailable?'Available items '+pounds(total):cart.size?'Total '+pounds(total):'Your basket is empty.'
+  byId('reviewBasket').textContent=unavailable?'Checkout paused · Stock changed':units?units+(units===1?' item':' items')+' · '+methodLabel(method.value)+' · '+pounds(total):''
   form.hidden=!cart.size
   for(const [item,button] of addButtons){
     button.disabled=busy||checking||!item.inStock||atLimit(item)
@@ -461,7 +465,7 @@ function render(){
   method.disabled=busy||checking
   byId('email').readOnly=busy||checking
   form.querySelector('button').textContent=checking?'Check order status':'Place practice order'
-  form.querySelector('button').disabled=busy
+  form.querySelector('button').disabled=busy||(!checking&&unavailable)
 }
 function validCredential(value){
   return typeof value==='string'&&value.length>0&&!/\s/.test(value)
@@ -487,7 +491,7 @@ async function receiptId(uid,orderKey){
 let pendingReceipt=null
 form.onsubmit=async event=>{
   event.preventDefault()
-  if(busy||!cart.size||location.origin!=='http://127.0.0.1:5000')return
+  if(busy||!cart.size||(!checking&&hasUnavailableItems())||location.origin!=='http://127.0.0.1:5000')return
   const attempt=++checkoutGeneration
   const lookupOnly=checking
   busy=true
@@ -542,6 +546,7 @@ form.onsubmit=async event=>{
         for(const [id,line] of cart){
           const current=linkedShop.products.find(product=>product.id===id)
           if(!current?.inStock||!Number.isSafeInteger(current.price)||current.price<=0){
+            line.item={...line.item,inStock:false}
             unavailable=true
             continue
           }

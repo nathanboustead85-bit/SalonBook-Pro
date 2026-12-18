@@ -19,6 +19,7 @@ async function check(){
     const cursors=[]
     const calls=[]
     let reply,account,failCatalogue=false,expireOrder=false
+    let revisedProducts=null
     let clockTime=Date.UTC(2026,11,17,12)
     await page.route('**/*',async route=>{
       const url=new URL(route.request().url())
@@ -60,8 +61,9 @@ async function check(){
         calls.push(request)
         if(expireOrder)await page.clock.setFixedTime(clockTime+=1000)
         const id=require('node:crypto').createHash('sha256').update(JSON.stringify(['practice-user',request.key])).digest('hex')
-        if(reply==='absent'||reply==='unverified')return route.fulfill({json:{slug,synthetic:true,acceptingOrders:false,found:false,
-          ...(reply==='absent'?{lookupId:id}:{})}})
+        if(reply==='conflict'&&request.action==='checkout')return route.fulfill({status:409,json:{}})
+        if(reply==='absent'||reply==='unverified'||reply==='conflict')return route.fulfill({json:{slug,synthetic:true,acceptingOrders:false,found:false,
+          ...(reply!=='unverified'?{lookupId:id}:{})}})
         return reply===null?route.abort():route.fulfill({json:{slug,synthetic:true,acceptingOrders:false,
           id,status:'pending',method:'collection',total:1250,...reply}})
       }
@@ -71,7 +73,7 @@ async function check(){
       }
       if(url.pathname==='/api/shop-preview'&&url.searchParams.get('slug')===slug)
         return route.fulfill({json:{synthetic:true,slug,acceptingOrders:false,name:'Willow Studio',
-          welcome:'Explore our hair care collection',headerStyle:'lagoon',products}})
+          welcome:'Explore our hair care collection',headerStyle:'lagoon',products:revisedProducts??products}})
       const file=url.pathname==='/shop/'+slug?'subscriber.html':url.pathname.slice(6)
       if(!['subscriber.html','shop.css','subscriber.mjs','thumbnail.mjs'].includes(file))return route.abort()
       return route.fulfill({path:path.join(__dirname,'../website/shop',file)})
@@ -254,6 +256,36 @@ async function check(){
       const recovered=calls.slice(beforeExpiry)
       assert.deepEqual(recovered.map(r=>r.action),['checkout','checkOrder','checkOrder','checkOrder'])
       for(const check of recovered.slice(1))assert.deepEqual(check,{...recovered[0],action:'checkOrder'})
+      // A price change and an unavailable item arrive in the same catalogue refresh.
+      await cards.nth(0).getByText('Add to basket').click()
+      await cards.nth(1).getByText('Add to basket').click()
+      await page.fill('#email','shopper@example.test')
+      revisedProducts=[{...products[0],price:1400},{...products[1],inStock:false},products[2]]
+      if(width===820)revisedProducts.splice(1,1)
+      const beforeConflict=calls.length
+      reply='conflict'
+      await page.fill('#password','practice-only')
+      await page.click('#checkout button')
+      await page.getByText(/Remove unavailable products/).waitFor()
+      const unavailable=page.locator('.basketLine').filter({hasText:'Silk conditioner'})
+      assert.ok(await page.locator('#checkout button').isDisabled())
+      assert.ok(await unavailable.getByRole('button',{name:'Add one Silk conditioner'}).isDisabled())
+      assert.match(await unavailable.textContent(),/Unavailable/)
+      assert.equal(await page.textContent('#total'),'Available items £14.00')
+      assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
+      await page.fill('#password','practice-only')
+      await page.locator('#checkout').evaluate(form=>form.requestSubmit())
+      assert.equal(await page.inputValue('#password'),'practice-only')
+      await page.fill('#password','')
+      assert.equal(calls.length,beforeConflict+2)
+      assert.equal(calls.at(-2).action,'checkout')
+      assert.deepEqual(calls.at(-1),{...calls.at(-2),action:'checkOrder'})
+      if(process.env.SHOP_SCREENSHOTS)await page.locator('#basket').screenshot({path:'screenshots/stock-review-'+width+'.png'})
+      await unavailable.getByRole('button',{name:'Remove all Silk conditioner'}).click()
+      assert.equal(await page.textContent('#total'),'Total £14.00')
+      assert.ok(await page.locator('#checkout button').isEnabled())
+      assert.equal(calls.length,beforeConflict+2)
+      revisedProducts=null
       await page.reload()
       await budget.waitFor()
       assert.equal(await page.locator('#savedCount').textContent(),'Saved only (0)')
