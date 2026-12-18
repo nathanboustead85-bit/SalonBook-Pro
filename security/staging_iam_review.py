@@ -89,8 +89,12 @@ def inspect_scope(post, scope, number):
     if scope == ROOT:
         result["writerRoleIdentity"] = "UNVERIFIED"
     if dc == 200 and isinstance(deny, dict) and "error" not in deny and isinstance(deny.get("policies", []), list):
-        result["denyReview"] = "REVIEW_REQUIRED" if deny.get("policies") or deny.get("nextPageToken") else "NONE_LISTED"
-    if code != 200 or not isinstance(policy, dict) or "error" in policy or not policy.get("etag"):
+        token = deny.get("nextPageToken", "")
+        if isinstance(token, str):
+            result["denyReview"] = "REVIEW_REQUIRED" if deny.get("policies") or token else "NONE_LISTED"
+    # getIamPolicy returns a single policy. Never treat a fragment as complete.
+    if (code != 200 or not isinstance(policy, dict) or "error" in policy or "nextPageToken" in policy
+            or not isinstance(policy.get("etag"), str) or not policy["etag"].strip()):
         return result
     bindings = policy.get("bindings", [])
     if not isinstance(bindings, list):
@@ -161,11 +165,14 @@ def static_review(post):
     if (not isinstance(visible, list) or any(p not in PRIVATE for p in visible)
             or len(set(visible)) != len(visible)):
         visible = []
-    ancestry_complete = (bool(ancestors) and len(ancestors) == len(scopes)
+    # getAncestry lists the project first, then folders and at most one
+    # organization at the root. Keep partial scope observations for review.
+    project = field(ancestors[0], "resourceId") if ancestors else None
+    ancestry_complete = (field(project, "type") == "project"
+                         and field(project, "id") in (PROJECT, "1035453677284")
+                         and len(ancestors) == len(scopes)
                          and len({s["scope"] for s in scopes}) == len(scopes)
-                         and any(field(field(a, "resourceId"), "type") == "project" and
-                                 field(field(a, "resourceId"), "id") in (PROJECT, "1035453677284")
-                                 for a in ancestors))
+                         and all(s["scope"].startswith("folders/") for s in scopes[1:-1]))
     # A service-level grant alone cannot rule out exemptions at another scope.
     reads = [log for scope in scopes if isinstance(scope["auditConfigs"], dict)
              for service in ("iam.googleapis.com", "allServices")

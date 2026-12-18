@@ -620,3 +620,46 @@ class Review(unittest.TestCase):
                     b'{"entries":', exact + b' ', b'[' * 2000 + b']' * 2000):
             with self.subTest(size=len(raw)):
                 self.assertEqual(decode(raw), ("REQUEST_FAILED", {}))
+
+    def test_policy_pages_and_hierarchy_require_consistent_evidence(self):
+        project = {"resourceId": {"type": "project", "id": review.PROJECT}}
+        folder = {"resourceId": {"type": "folder", "id": "123"}}
+        org = {"resourceId": {"type": "organization", "id": "456"}}
+        ancestry = {"ancestor": [project, folder, org]}
+        deny = {}
+        parent = {"etag": "parent"}
+        service = {"service": "iam.googleapis.com", "auditLogConfigs": [{"logType": "DATA_READ"}]}
+
+        def fixture(url, body):
+            if url == review.ANCESTRY:
+                return 200, ancestry
+            if url == review.LOG_ACCESS:
+                return 200, {}
+            if url.endswith("denypolicies"):
+                return 200, deny
+            self.assertTrue(url.endswith("getIamPolicy"))
+            return 200, {"etag": "project", "auditConfigs": [service]} if review.ROOT in url else parent
+
+        self.assertTrue(review.static_review(fixture)["unexemptedDataReadObserved"])
+        for token, expected in (("", "NONE_LISTED"), ("private-token", "REVIEW_REQUIRED"),
+                                (False, "UNVERIFIED"), (None, "UNVERIFIED"), ([], "UNVERIFIED")):
+            deny["nextPageToken"] = token
+            result = review.static_review(fixture)
+            self.assertNotIn("private-token", json.dumps(result))
+            with self.subTest(token=type(token).__name__):
+                self.assertTrue(all(scope["denyReview"] == expected for scope in result["scopes"]))
+        deny.clear()
+        for patch in ({"etag": "  "}, {"etag": True}, {"nextPageToken": "private-token"}):
+            parent = {"etag": "parent", **patch}
+            with self.subTest(fields=list(patch)):
+                result = review.static_review(fixture)
+                self.assertFalse(result["unexemptedDataReadObserved"])
+                self.assertEqual(result["scopes"][1]["writerBinding"], "UNVERIFIED")
+        parent = {"etag": "parent"}
+        for chain in ([folder, project], [project, org, folder],
+                      [project, org, {"resourceId": {"type": "organization", "id": "789"}}]):
+            ancestry["ancestor"] = chain
+            with self.subTest(length=len(chain)):
+                result = review.static_review(fixture)
+                self.assertFalse(result["hierarchyReturned"])
+                self.assertFalse(result["unexemptedDataReadObserved"])
