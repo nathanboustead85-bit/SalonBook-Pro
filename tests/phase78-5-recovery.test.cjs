@@ -54,6 +54,7 @@ test('compare a synthetic recovery export by identity without depending on recor
  a.throws(()=>compareRecoveredExport(identity,businessId,source,checkpoint,current,
    JSON.stringify(reordered),digest),/integrity/);
  for(const change of [
+  data=>{data.services=[{id:'unexpected'}]},
   data=>{data.appointments[0].customerId='second';data.appointments[1].customerId='first'},
   data=>{delete data.appointments[1].customerId},
   data=>{data.appointments[0].status='cancelled'},
@@ -113,4 +114,20 @@ test('historical appointments need valid dates and durations without reserving s
    a.throws(()=>review({...past,...change}),/Invalid historical appointment/);
   }
  }
+});
+
+test('recovery cannot silently omit or change additional exported collections',()=>{
+ const {compareRecoveredExport}=require('../sync/migration-recovery.cjs');
+ const businessId='demo-boustio',identity={uid:businessId,verified:true};
+ const base={schemaVersion:1,businessId,customers:[],appointments:[]};
+ const services=[{id:'synthetic-cut',businessId,duration:30}];
+ const source=JSON.stringify({...base,services}),digest=hash(source);
+ const checkpoint={businessId,digest,sourceRevision:1,appointmentCount:0,customerCount:0};
+ function compare(value){
+  const target=JSON.stringify(value);
+  return compareRecoveredExport(identity,businessId,source,checkpoint,{revision:1,digest},target,hash(target));
+ }
+ a.deepEqual(compare({services,...base}),{state:'export-matched',migrationAllowed:false,restoreAllowed:false,writes:0});
+ for(const changed of [base,{...base,services:[]},{...base,services:[{...services[0],duration:60}]}])
+  a.throws(()=>compare(changed),/Recovery export mismatch/);
 });

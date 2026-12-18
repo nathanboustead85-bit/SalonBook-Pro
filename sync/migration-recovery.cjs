@@ -28,6 +28,10 @@ function compareRecoveredExport(identity,businessId,backup,checkpoint,currentSou
   throw Error("Recovery export mismatch");
  }
  const source=JSON.parse(backup),target=JSON.parse(exported);
+ // Only these two collections have an identity-based ordering contract.
+ // Preserve all other exported fields exactly, including any additional arrays.
+ const remainder=({customers,appointments,...other})=>other;
+ if(!isDeepStrictEqual(remainder(source),remainder(target)))throw Error("Recovery export mismatch");
  for(const kind of ["customers","appointments"]){
   const remaining=new Map(source[kind].map(row=>[row.id,row]));
   for(const row of target[kind]){
