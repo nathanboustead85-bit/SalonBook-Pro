@@ -47,17 +47,20 @@ function reconcileSelection(rows){
   if(current&&current.status==='confirmed'&&current.revision===selected.revision&&
     current.date===selected.date&&current.start===selected.start&&current.end===selected.end&&
     current.serviceId===selected.serviceId&&current.staffId===selected.staffId)return;
+  clearSelection();
+  if(!busy)$('actionStatus').textContent=changedAppointment;
+}
+function clearSelection(){
   dismissConfirmation();
   selected=null;
   slotSeq++;
   options('start',[]);
   for(const id of ['appointment','revision','newDate'])$(id).value='';
-  if(!busy)$('actionStatus').textContent=changedAppointment;
 }
 async function load(background=false){clearTimeout(poll);request?.abort();const g=++generation;request=new AbortController();const controller=request; if(!background){$('calendar').replaceChildren();$('actions').hidden=true;}if(!local||!token||Date.now()>=expiry){clear('Sign in required');return;}const slug=$('slug').value,date=$('date').value;if(!background)$('status').textContent='Loading calendar';
 if(!navigator.onLine){resetSelectors();$('actions').hidden=true;$('calendar').replaceChildren();$('status').textContent='Offline — waiting for connection';return;}
 const timeout=setTimeout(()=>controller.abort(),10000);
-try{const r=await fetch('/api/business-calendar?'+new URLSearchParams({slug,date}),{headers:{Authorization:'Bearer '+token,'X-Boustio-Synthetic':'emulator-test'},cache:'no-store',signal:controller.signal});if(g!==generation)return;if(r.status===401){clear('Sign in required');return;}if(!r.ok)throw Error();const data=await r.json();if(g!==generation)return;if(Date.now()>=expiry){clear('Sign in required');return;}if(!validCalendar(data,slug,date))throw Error();reconcileSelection(data.appointments);const fragment=document.createDocumentFragment();for(const a of data.appointments){const card=document.createElement('article');card.textContent=[a.start+'–'+a.end,a.service,a.staff,a.status].join(' · ');if(a.status==='confirmed'){const select=document.createElement('button');select.textContent='Select appointment';select.onclick=()=>{dismissConfirmation();if($('actionStatus').textContent===changedAppointment)$('actionStatus').textContent='';selected=a;$('appointment').value=a.id;$('revision').value=a.revision;$('newDate').value=a.date;$('service').value=a.serviceId;staffOptions();$('staff').value=a.staffId;available();};card.append(select);}fragment.append(card);}$('calendar').replaceChildren(fragment);failures=0;$('actions').hidden=false;loadSelectors(slug);$('status').textContent=data.appointments.length?'Calendar updated':'No appointments';}catch{if(g===generation){failures++;resetSelectors();actionSession++;$('actions').hidden=true;$('calendar').replaceChildren();$('status').textContent='Calendar unavailable — retrying automatically';}}finally{clearTimeout(timeout);if(g===generation)schedule();}}
+try{const r=await fetch('/api/business-calendar?'+new URLSearchParams({slug,date}),{headers:{Authorization:'Bearer '+token,'X-Boustio-Synthetic':'emulator-test'},cache:'no-store',signal:controller.signal});if(g!==generation)return;if(r.status===401){clear('Sign in required');return;}if(!r.ok)throw Error();const data=await r.json();if(g!==generation)return;if(Date.now()>=expiry){clear('Sign in required');return;}if(!validCalendar(data,slug,date))throw Error();reconcileSelection(data.appointments);const fragment=document.createDocumentFragment();for(const a of data.appointments){const card=document.createElement('article');card.textContent=[a.start+'–'+a.end,a.service,a.staff,a.status].join(' · ');if(a.status==='confirmed'){const select=document.createElement('button');select.textContent='Select appointment';select.onclick=()=>{dismissConfirmation();if([changedAppointment,changedProvider].includes($('actionStatus').textContent))$('actionStatus').textContent='';selected=a;$('appointment').value=a.id;$('revision').value=a.revision;$('newDate').value=a.date;$('service').value=a.serviceId;staffOptions();$('staff').value=a.staffId;available();};card.append(select);}fragment.append(card);}$('calendar').replaceChildren(fragment);failures=0;$('actions').hidden=false;loadSelectors(slug);$('status').textContent=data.appointments.length?'Calendar updated':'No appointments';}catch{if(g===generation){failures++;resetSelectors();actionSession++;$('actions').hidden=true;$('calendar').replaceChildren();$('status').textContent='Calendar unavailable — retrying automatically';}}finally{clearTimeout(timeout);if(g===generation)schedule();}}
 $('login').onclick=async()=>{if(!local)return;const email=$('email').value.trim(),password=$('password').value;$('password').value='';clear('Signing in');const g=generation,started=Date.now();try{const r=await fetch('http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=demo-key',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email,password,returnSecureToken:true}),signal:AbortSignal.timeout(10000)});if(!r.ok)throw Error();const a=await r.json();if(g!==generation)return;
   // Include the time spent waiting for the sign-in response in the session lifetime.
   if(typeof a.idToken!=='string'||!/^[^\s]+$/.test(a.idToken)||
@@ -88,7 +91,8 @@ async function mutate(action){
  const slug=$('slug').value,session=actionSession;
  let body,route;
  if(action==='create'){if(!$('customer').value||!$('start').value)return;body={slug,customer:$('customer').value.trim(),service:$('service').value.trim(),staff:$('staff').value.trim(),date:$('date').value,start:$('start').value};const fingerprint=JSON.stringify(body);if(!attempt||attempt.fingerprint!==fingerprint)attempt={fingerprint,key:crypto.randomUUID()};body.key=attempt.key;route='business-booking';}
- else{if(!selected||selected.id!==$('appointment').value||selected.revision!==Number($('revision').value))return;if(!$('appointment').value||$('revision').value==='')return;body={slug,id:$('appointment').value,revision:Number($('revision').value),action,...(action==='reschedule'?{date:$('newDate').value,start:$('start').value}:{})};route='business-manage';}
+ else{if(action==='reschedule'&&(!selected||selected.staffId!==$('staff').value||selected.serviceId!==$('service').value||!$('start').value))return;
+ if(!selected||selected.id!==$('appointment').value||selected.revision!==Number($('revision').value))return;if(!$('appointment').value||$('revision').value==='')return;body={slug,id:$('appointment').value,revision:Number($('revision').value),action,...(action==='reschedule'?{date:$('newDate').value,start:$('start').value}:{})};route='business-manage';}
  busy=true;for(const id of ['create','move','cancel'])$(id).disabled=true;$('actionStatus').textContent='Checking appointment';
  try{const r=await fetch('/api/'+route,{method:'POST',headers:{'Content-Type':'application/json','X-Boustio-Synthetic':'emulator-test',Authorization:'Bearer '+token},body:JSON.stringify(body),signal:AbortSignal.timeout(10000)});if(session!==actionSession)return;if(r.status===401){clear('Sign in required');return;}if(r.status===403){resetSelectors();$('actions').hidden=true;$('calendar').replaceChildren();await load();return;}
  if(r.status===409){
@@ -109,8 +113,41 @@ function resetSelectors(){lookup++;slotSeq++;loadedScope='';customers=[];catalog
 function filterCustomers(){const q=$('search').value.toLowerCase();options('customer',customers.filter(c=>c.label.toLowerCase().includes(q)));}
 function staffOptions(){options('staff',(catalogue?.staff||[]).filter(s=>s.serviceIds.includes($('service').value)).map(s=>({id:s.id,label:s.name})));options('start',[]);}
 async function loadSelectors(slug){const seq=++lookup;try{const headers={Authorization:'Bearer '+token,'X-Boustio-Synthetic':'emulator-test'};const [a,b]=await Promise.all([fetch('/api/business-customers?slug='+encodeURIComponent(slug),{headers,cache:'no-store',signal:AbortSignal.timeout(10000)}),fetch('/api/catalogue?slug='+encodeURIComponent(slug),{cache:'no-store',signal:AbortSignal.timeout(10000)})]);if(a.status===401&&seq===lookup){clear('Sign in required');return;}if(!a.ok||!b.ok)throw Error();const [c,d]=await Promise.all([a.json(),b.json()]);if(seq!==lookup||!token||slug!==$('slug').value)return;if(Date.now()>=expiry){clear('Sign in required');return;}if(!validDirectory(c,slug)||d.business.slug!==slug||d.business.acceptingBookings!==false)throw Error();if($('actionStatus').textContent===directoryUnavailable)$('actionStatus').textContent='';const first=loadedScope!==slug;customers=c.customers;catalogue=d;loadedScope=slug;filterCustomers();if(first){options('service',d.services.map(s=>({id:s.id,label:s.name})));staffOptions();}}catch{if(seq===lookup){customers=[];options('customer',[]);$('search').value='';loadedScope='';$('actionStatus').textContent=directoryUnavailable;}}}
-async function available(){if(pending==='reschedule')dismissConfirmation();const seq=++slotSeq;options('start',[]);const slug=$('slug').value,service=$('service').value,staff=$('staff').value,date=selected?$('newDate').value:$('date').value;if(!token||!service||!staff||!date)return;try{const r=await fetch('/api/availability?'+new URLSearchParams({slug,service,staff,date}),{cache:'no-store',signal:AbortSignal.timeout(10000)});if(!r.ok)throw Error();const d=await r.json();if(seq!==slotSeq||!token||d.slug!==slug||d.previewOnly!==true||d.acceptingBookings!==false)return;options('start',d.slots.map(t=>({id:t,label:t})));}catch{if(seq===slotSeq)$('actionStatus').textContent='Available times unavailable';}}
-$('search').oninput=filterCustomers;$('service').onchange=()=>{dismissConfirmation();selected=null;staffOptions();};$('staff').onchange=available;$('newDate').onchange=available;$('slots').onclick=available;
+const unavailableTimes='Available times unavailable';
+const changedProvider='Service or professional changed. Select the original appointment again to reschedule it.';
+function changeProvider(){
+  const wasSelected=!!selected;
+  clearSelection();
+  if(wasSelected){
+    $('actionStatus').textContent=changedProvider;
+  }
+}
+async function available(){
+  if(pending==='reschedule')dismissConfirmation();
+  const seq=++slotSeq;
+  options('start',[]);
+  const slug=$('slug').value,service=$('service').value,staff=$('staff').value;
+  const date=selected?$('newDate').value:$('date').value;
+  if(!token||!service||!staff||!date)return;
+  if(Date.now()>=expiry){clear('Sign in required');return;}
+  try{
+    const r=await fetch('/api/availability?'+new URLSearchParams({slug,service,staff,date}),
+      {cache:'no-store',redirect:'error',credentials:'omit',signal:AbortSignal.timeout(10000)});
+    if(!r.ok)throw Error();
+    const d=await r.json();
+    if(seq!==slotSeq||!token)return;
+    if(Date.now()>=expiry){clear('Sign in required');return;}
+    if(d.slug!==slug||d.previewOnly!==true||d.acceptingBookings!==false||
+       !Array.isArray(d.slots)||new Set(d.slots).size!==d.slots.length||
+       !d.slots.every(t=>typeof t==='string'&&/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(t)))throw Error();
+    options('start',d.slots.map(t=>({id:t,label:t})));
+    if($('actionStatus').textContent===unavailableTimes)$('actionStatus').textContent='';
+  }catch{if(seq===slotSeq)$('actionStatus').textContent=unavailableTimes;}
+}
+$('search').oninput=filterCustomers;
+$('service').onchange=()=>{changeProvider();staffOptions();};
+$('staff').onchange=()=>{changeProvider();available();};
+$('newDate').onchange=available;$('slots').onclick=available;
 $('create').onclick=()=>{if(!selected)mutate('create');};function confirmChange(action){if(!selected||busy||$('actions').hidden)return;pending=action;$('confirmText').textContent=action==='cancel'?'Cancel this test appointment?':'Reschedule this test appointment to '+$('newDate').value+' '+$('start').value+'?';$('confirmation').hidden=false;}
 $('move').onclick=()=>{if($('start').value)confirmChange('reschedule');};$('cancel').onclick=()=>confirmChange('cancel');$('backAction').onclick=dismissConfirmation;
 $('start').onchange=()=>{if(pending==='reschedule')dismissConfirmation();};$('confirmAction').onclick=()=>{const action=pending;pending=null;$('confirmation').hidden=true;if(action)mutate(action);};

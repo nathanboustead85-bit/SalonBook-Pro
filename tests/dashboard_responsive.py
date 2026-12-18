@@ -1918,6 +1918,7 @@ def employee_reconnect(browser, width, height):
     reads, held = [], []
     login = dict(idToken="practice",expiresIn="3600")
     changes, replies = [], []
+    slots = ["11:00","11:30"]
     revision = 0
     calendar_fault = directory_fault = None
     def fixture(route):
@@ -1964,9 +1965,10 @@ def employee_reconnect(browser, width, height):
             return route.fulfill(json=dict(**common,customers=people))
         if parsed.path == "/api/catalogue":
             return route.fulfill(json=dict(business=common,services=[dict(id="cut",name="Cut")],
-                                           staff=[dict(id="stylist",name="Stylist",serviceIds=["cut"])]))
+                                           staff=[dict(id="stylist",name="Stylist",serviceIds=["cut"]),
+                                                  dict(id="second",name="Second stylist",serviceIds=["cut"])]))
         if parsed.path == "/api/availability":
-            return route.fulfill(json=dict(**common,slots=["11:00","11:30"]))
+            return route.fulfill(json=dict(**common,slots=slots))
         errors.append(url)
         return route.abort()
 
@@ -2056,6 +2058,55 @@ def employee_reconnect(browser, width, height):
     expect(page.locator("#customer")).to_contain_text("Current customer")
     expect(page.locator("#actionStatus")).to_be_empty()
     page.screenshot(path=out / f"employee-validated-{width}.png",full_page=True)
+    # A reschedule keeps the original professional in the shared backend.
+    page.locator("#calendar button").click()
+    page.select_option("#start","11:00")
+    page.click("#move")
+    expect(page.locator("#confirmation")).to_be_visible()
+    page.select_option("#staff","second")
+    expect(page.locator("#appointment")).to_have_value("",timeout=1200)
+    expect(page.locator("#revision")).to_have_value("")
+    expect(page.locator("#newDate")).to_have_value("")
+    expect(page.locator("#confirmation")).to_be_hidden()
+    page.select_option("#start","11:30")
+    page.click("#move")
+    expect(page.locator("#confirmation")).to_be_hidden()
+    assert not changes
+    page.locator("#actions").screenshot(path=out / f"changed-professional-{width}.png")
+
+    # A delayed response for the previous service must not repopulate slots.
+    page.evaluate("""() => {
+        const send=window.fetch
+        window.fetch=async(url,options)=>{
+            const response=await send(url,options)
+            if(String(url).startsWith('/api/availability?')){
+                window.fetch=send
+                await new Promise(resolve=>window.releaseSlots=resolve)
+            }
+            return response
+        }
+        window.oldSlots=available()
+    }""")
+    page.wait_for_function("typeof window.releaseSlots==='function'")
+    page.select_option("#service","")
+    page.evaluate("async()=>{window.releaseSlots();await window.oldSlots}")
+    expect(page.locator("#start option")).to_have_count(1,timeout=1200)
+    page.locator("#calendar button").click()
+    page.select_option("#start","11:00")
+    page.click("#move")
+    slots=["11:30"]
+    page.click("#slots")
+    expect(page.locator("#start option")).to_have_count(2)
+    expect(page.locator("#start")).to_have_value("")
+    expect(page.locator("#confirmation")).to_be_hidden()
+    for slots in [["11:30","11:30"],["09:00","25:00"],[1100]]:
+        page.evaluate("() => available()")
+        expect(page.locator("#start option")).to_have_count(1)
+    slots=["11:00","11:30"]
+    page.evaluate("() => available()")
+    expect(page.locator("#start option")).to_have_count(3)
+    expect(page.locator("#actionStatus")).to_be_empty()
+    assert not changes
     # Android changed revision 2 before the website cancellation arrived.
     page.locator("#calendar button").click()
     page.click("#cancel")
