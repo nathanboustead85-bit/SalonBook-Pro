@@ -99,6 +99,17 @@ const {getAuth}=require('firebase-admin/auth');
  assert.equal(reusedAfterCancel[0].data().revision,0);
  assert.equal(atTime(onDay,'10:00').length,0);
  console.log('Website cancellation during Android response loss and single replacement verified');
+ const reconnectDay=new Date(monday);
+ reconnectDay.setUTCDate(reconnectDay.getUTCDate()+21);
+ const reconnectRows=await nativeVisits.where('date','==',reconnectDay.toISOString().slice(0,10)).get();
+ const recoveredSlots=reconnectRows.docs.filter(doc=>doc.data().owner===c.localId)
+   .map(doc=>[doc.id,doc.data().start,doc.data().status,doc.data().revision])
+   .sort(([a],[b])=>a.localeCompare(b));
+ assert.deepEqual(recoveredSlots,[
+  ['synthetic-offline-create','11:00','confirmed',1],
+  ['synthetic-offline-reuse','09:00','confirmed',0]
+ ]);
+ console.log('Lost Android create receipt reconciled after website move and slot reuse');
  // Separate synthetic employee and date; retain every existing native test.
  const employee=await auth.createUser({email:'native-employee@example.test',password});
  await auth.setCustomUserClaims(employee.uid,{previewBusiness:'kody-blends'});

@@ -386,5 +386,47 @@ class SharedBookingRuntimeTest {
                 assertEquals(revision,row.getInt("revision"))
             }
         }
+
+        // Android loses the create receipt. While offline, the website moves
+        // the visit and reuses the original slot before the phone reconnects.
+        val reconnectDay=java.time.LocalDate.parse(date).plusWeeks(3).toString()
+        val unsighted=payload("09:00","offline-create").put("customer",uid).put("date",reconnectDay)
+        val createdId="synthetic-offline-create"
+        var sends=0
+        val phone=SharedBookingPreview({slug to business},{online}) { route,token,body ->
+            sends++
+            val reply=http.submit(route,token,body)
+            if(sends==1){
+                assertEquals(201,reply.first)
+                online=false
+                throw java.io.EOFException("Synthetic lost create receipt")
+            }
+            assertEquals(409,reply.first)
+            reply
+        }
+        assertThrows(IllegalStateException::class.java){ phone.submit("business-booking",unsighted) }
+        val websiteMove=JSONObject().put("slug",slug).put("id",createdId).put("action","reschedule")
+            .put("revision",0).put("date",reconnectDay).put("start","11:00")
+        assertEquals(200,web("synthetic-manage",websiteMove).first)
+        val reuse=web("synthetic-booking",payload("09:00","offline-reuse").put("date",reconnectDay))
+        assertEquals(201,reuse.first)
+        assertThrows(IllegalStateException::class.java){ phone.submit("business-booking",unsighted) }
+        assertEquals(1,sends)
+        online=true
+        // Explicitly replay the stale payload once. It cannot confirm the old slot.
+        assertThrows(IllegalStateException::class.java){ phone.submit("business-booking",unsighted) }
+        assertEquals(2,sends)
+        val currentHistory=history()
+        for ((key,time,revision) in listOf(Triple(createdId,"11:00",1),
+                Triple(reuse.second.getString("id"),"09:00",0))) {
+            val customerVisit=(0 until currentHistory.length()).map { currentHistory.getJSONObject(it) }
+                .single { it.getString("id")==key }
+            for(row in listOf(appointmentsOn(reconnectDay,key).single(),customerVisit)){
+                assertEquals(reconnectDay,row.getString("date"))
+                assertEquals(time,row.getString("start"))
+                assertEquals("confirmed",row.getString("status"))
+                assertEquals(revision,row.getInt("revision"))
+            }
+        }
     }
 }
