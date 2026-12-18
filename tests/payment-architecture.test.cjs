@@ -791,6 +791,25 @@ test('Reconciliation reads committed state while a separate payment writer is in
   assert.equal(open().reconcileShop(owner,order).review,'refund_pending');
 });
 
+test('Premium checkout waits for the recorded trial start after a clock rollback and restart',t=>{
+  const {config,open}=diskFixture(t);
+  const start=1800000000789;
+  let now=start;
+  config.clock=()=>now;
+  const app=open(true);
+  const checkout=app.billing(owner,'subscribe');
+  const before=app.report(owner,'billing');
+  now=start-1;
+  for(const reader of [app,open()]){
+    assert.throws(()=>reader.billing(owner,'subscribe'),/Rejected simulation/);
+    assert.deepEqual(reader.report(owner,'billing'),before);
+  }
+  now=start;
+  const recovered=open();
+  assert.deepEqual(recovered.billing(owner,'subscribe'),checkout);
+  assert.deepEqual(recovered.report(owner,'billing'),before);
+});
+
 test('Premium checkout cannot replay an expired trial or falsely confirm cancellation',()=>{
   let now=1800000000789;
   const app=simulation({businessId:'A',owner:'owner',account:'acct_A',customer:'cus_A',

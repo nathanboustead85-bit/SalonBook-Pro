@@ -2,7 +2,7 @@
 // Local contract fixtures only. No transport, credentials, entitlement writes or real funds.
 const {createHash,createHmac,timingSafeEqual}=require('node:crypto');
 const {sandboxCheckout}=require('./payment-foundation.cjs');
-const {startTrial,cancel}=require('./subscription-lifecycle.cjs');
+const {startTrial,cancel,statusAt}=require('./subscription-lifecycle.cjs');
 const hash=value=>createHash('sha256').update(value).digest('hex');
 const paymentKey=(businessId,lane,id)=>hash(JSON.stringify([businessId,lane,id]));
 const operationKey=(key,operation)=>hash(JSON.stringify(['refund',key,operation]));
@@ -175,7 +175,8 @@ function engine({businessId,owner,account,customer,billingSecret,connectSecret,c
         record('billing',customer,'trial',actor.uid);
       }
       // Checkout uses whole seconds. Never reissue a trial that has already ended there.
-      check(!trial.cancelAtEnd&&Math.floor(trial.endsAt/1000)*1000>clock());
+      const now=clock();
+      check(!trial.cancelAtEnd&&statusAt(trial,now)==='trial'&&Math.floor(trial.endsAt/1000)*1000>now);
       return {simulation:true,endpoint:'/v1/checkout/sessions',mode:'subscription',customer,
         idempotencyKey:hash('billing:'+businessId+':'+customer),
         price_data:{currency:'gbp',unit_amount:plan.amountMinor,recurring:{interval:plan.interval}},
