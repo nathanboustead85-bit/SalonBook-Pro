@@ -29,6 +29,7 @@ function validateLoadPlan(p){
 }
 function stopReason(m,p){
  for(const k of ['estimatedCostGBP','p95Ms','errorRate','elapsedSeconds','concurrentUsers','duplicateBookings','isolationFailures','quotaPressure'])if(!explicit(m,k)||!Number.isFinite(m[k])||m[k]<0)return 'missing or invalid telemetry';
+ if(!Number.isSafeInteger(m.concurrentUsers))return 'missing or invalid telemetry';
  if(m.duplicateBookings||m.isolationFailures)return 'data integrity';
  if(m.quotaPressure>=0.8)return 'quota pressure';
  try{validateLimits(p);}catch{return 'invalid load limits';}

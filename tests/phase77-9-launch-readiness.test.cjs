@@ -82,3 +82,15 @@ test('the 1000-user dataset requires explicit loopback settings for readiness',(
  a.ok(rows.every(x=>x.synthetic===true&&x.email===x.id+'@example.test'));
  a.throws(()=>dataset(1001));
 });
+
+test('fractional user counts cannot pass a rehearsal stop check',()=>{
+ const {stopReason}=require('../security/load-readiness.cjs');
+ const sample={estimatedCostGBP:0.01,p95Ms:750.5,errorRate:0,elapsedSeconds:10.25,
+  concurrentUsers:500,duplicateBookings:0,isolationFailures:0,quotaPressure:0.2};
+ for(const concurrentUsers of [0,1,99,500,999,1000]){
+  a.equal(stopReason({...sample,concurrentUsers},plan),null);
+ }
+ for(const concurrentUsers of [0.5,99.5,500.25,999.99]){
+  a.equal(stopReason({...sample,concurrentUsers},plan),'missing or invalid telemetry');
+ }
+});
