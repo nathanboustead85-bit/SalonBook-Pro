@@ -199,12 +199,36 @@ function shopAnalytics(orders,now){
   return {count,sales,timed,minutes:timed?Math.round(elapsed/timed/60000):null,rows};
 }
 
+// Older stock snapshots omit review dates or prices. Check the evidence
+// they carry without treating a refund as a physical stock movement.
+function recoveredStock(order,now){
+  const c=order.returnCase;
+  if(c?.status!=='approved'||c.kind!=='return')return false;
+  const {timestamp}=require('./return-evidence.cjs');
+  if(order.total!==undefined&&(!timestamp(c.requestedAt)||!Number.isSafeInteger(order.total)))return false;
+  let last=order.resolvedAt;
+  for(const field of ['requestedAt','reviewedAt','restockedAt']){
+    if(field!=='restockedAt'&&!Object.hasOwn(c,field))continue;
+    const at=c[field];
+    if(!timestamp(at)||at<last||at>now)return false;
+    last=at;
+  }
+  const quantities=c.quantities??order.lines.map(line=>line.quantity);
+  if(!Array.isArray(quantities)||quantities.length!==order.lines.length||
+     !quantities.every((q,i)=>Number.isSafeInteger(q)&&q>=0&&q<=order.lines[i].quantity))return false;
+  if(order.total!==undefined||c.amount!==undefined){
+    const amount=order.lines.reduce((sum,line,i)=>sum+line.price*quantities[i],0);
+    if(!Number.isSafeInteger(amount)||amount<=0||amount>order.total||amount!==(c.amount??order.total))return false;
+  }
+  return true;
+}
+
 function stockPerformance(state,fulfilled,reserved,now){
   const sales=new Map();
   for(const order of fulfilled){
     if(!Number.isSafeInteger(order.resolvedAt)||order.resolvedAt<=now-30*86400000||order.resolvedAt>now)continue;
     const c=order.returnCase;
-    const restored=c?.status==='approved'&&c.kind==='return'&&c.restockedAt>0&&c.restockedAt<=now;
+    const restored=recoveredStock(order,now);
     order.lines.forEach((l,i)=>{
       const returned=restored?(c.quantities?.[i]??l.quantity):0;
       sales.set(l.id,(sales.get(l.id)||0)+l.quantity-returned);

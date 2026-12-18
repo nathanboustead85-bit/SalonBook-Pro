@@ -3837,6 +3837,31 @@ test('Deposit overrides prioritise services, cap fixed amounts and preserve zero
   assert.equal(amount(6501,'cut',true),3251);
 });
 
+test('Shop stock and financial reports agree on partial returns and inconsistent evidence',()=>{
+  const {stockPerformance}=require('./subscriber-shop.cjs');
+  const {settlements}=require('./financial-report.cjs');
+  const start=1800000000000,now=start+10;
+  const state={products:[{id:'care',name:'Care',visible:true,stock:2}]};
+  const order={status:'fulfilled',resolvedAt:start,source:'one',total:1500,
+    lines:[{id:'care',name:'Care',quantity:3,price:500}]};
+  function compare(patch,expected){
+    const returnCase={kind:'return',status:'approved',requestedAt:start+1,reviewedAt:start+2,
+      restockedAt:start+3,quantities:[1],amount:500,...patch};
+    const sales=[{...order,returnCase}];
+    const row=stockPerformance(state,sales,new Map(),now)[0];
+    assert.equal(row.sold,3-expected);
+    assert.equal(row.available,2);
+    assert.equal(settlements(sales,new Map(),'','',now).returns.restocked,expected);
+  }
+  compare({},1);
+  compare({restockedAt:now},1);
+  compare({requestedAt:start,reviewedAt:start,restockedAt:start},1);
+  compare({queuedAt:start+4,refundAt:start+3,refundStatus:'failed'},1);
+  for(const patch of [{requestedAt:undefined},{requestedAt:start-1},{reviewedAt:start},{restockedAt:start+1},
+    {restockedAt:now+1},{restockedAt:String(start+3)},{amount:200},{quantities:[4]},
+    {quantities:[-1]},{quantities:['1']},{quantities:[]},{quantities:[1,0]}])compare(patch,0);
+});
+
 test('Shop performance ranks net sales and respects reservations, thresholds and the rolling window',()=>{
   const {stockPerformance}=require('./subscriber-shop.cjs');
   const now=1800000000000;
