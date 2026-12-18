@@ -4347,7 +4347,7 @@ test('subscriber first page validates the full practice receipt during a 1000-se
 });
 
 test('history tail measures the same slow requests across phases without leaking samples',async()=>{
-  const {historyRamp}=require('./shop-history-capacity.cjs');
+  const {historyRamp,sustainedHistory}=require('./shop-history-capacity.cjs');
   const sessions=Array.from({length:1000},(_,i)=>({uid:'user-'+i,idToken:'private-'+i,
     id:'row-'+i,slug:'tenant-'+i%20,total:2000+i}));
   const read=async(token,slug,status,capture)=>{
@@ -4366,10 +4366,13 @@ test('history tail measures the same slow requests across phases without leaking
     assert.equal(step.timing.handler.p95Ms,80);
   }
   assert.ok(!JSON.stringify(ramp).includes('private-'));
+  const paced=await sustainedHistory(sessions,read,true);
+  assert.deepEqual(paced.slowestFivePercent,ramp.steps.at(-1).timing.slowestFivePercent);
+  assert.ok(!JSON.stringify(paced).includes('private-'));
   // Two samples for one shopper must not compensate for a missing neighbour.
-  for(const broken of ['duplicate','invalid']){
+  for(const [measure,firstSize] of [[historyRamp,200],[sustainedHistory,100]])for(const broken of ['duplicate','invalid']){
     let calls=0;
-    await assert.rejects(historyRamp(sessions,async(token,slug,status,capture)=>{
+    await assert.rejects(measure(sessions,async(token,slug,status,capture)=>{
       calls++;
       return read(token,slug,status,sample=>{
         if(broken==='duplicate'){
@@ -4383,7 +4386,7 @@ test('history tail measures the same slow requests across phases without leaking
       assert.ok(!error.code.includes('private-'));
       return true;
     });
-    assert.equal(calls,200);
+    assert.equal(calls,firstSize);
   }
 });
 

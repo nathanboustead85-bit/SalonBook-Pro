@@ -185,18 +185,33 @@ function latencySummary(times){
   const at=q=>Number(times[Math.ceil(times.length*q)-1].toFixed(2));
   return {p50Ms:at(.5),p95Ms:at(.95),p99Ms:at(.99),maxMs:at(1)};
 }
-async function sustainedHistory(sessions,history){
+function timedHistory(history,samples){
+  return async(token,slug,status)=>{
+    // Validate each response before combining measurements across shoppers.
+    let count=0,sample;
+    const body=await history(token,slug,status,value=>{count++;sample=value;});
+    requireTiming(count===1,'COUNT');
+    requireTiming(sample&&timingFields.every(key=>Object.hasOwn(sample,key)&&
+      Number.isFinite(sample[key])&&sample[key]>=0),'SAMPLE');
+    samples.push(sample);
+    return body;
+  };
+}
+async function sustainedHistory(sessions,history,measureTiming=false){
+  const phases=[];
+  const read=measureTiming?timedHistory(history,phases):history;
   assert.equal(sessions.length,users);
   for(const key of ['uid','idToken','id'])assert.equal(new Set(sessions.map(s=>s[key])).size,users);
   assert.equal(new Set(sessions.map(s=>s.slug)).size,stores);
   const waves=[],samples=[],start=performance.now();
   for(let i=0;i<users;i+=100){
-    waves.push(await historySurge(sessions.slice(i,i+100),history,samples));
+    waves.push(await historySurge(sessions.slice(i,i+100),read,samples));
   }
   const elapsedMs=Math.round(performance.now()-start);
   assert.equal(samples.length,users);
   // Compute percentiles over all individual requests, never over wave percentiles.
   return {sessions:users,clientPeak:Math.max(...waves.map(w=>w.clientPeak)),elapsedMs,waves,
+    ...(measureTiming?{slowestFivePercent:slowestFivePercent(phases)}:{}),
     ...latencySummary(samples.sort((a,b)=>a-b))};
 }
 function historyTiming(header,elapsed){
@@ -278,16 +293,7 @@ async function historyRamp(sessions,history,measureTiming=false,repeat=false){
   // Only issue the next group once every response passed ownership and amount checks.
   for(const size of repeat?[users]:[200,500,users]){
     const samples=[];
-    const read=measureTiming?async(token,slug,status)=>{
-      // Validate each response before combining measurements across shoppers.
-      let count=0,sample;
-      const body=await history(token,slug,status,value=>{count++;sample=value;});
-      requireTiming(count===1,'COUNT');
-      requireTiming(sample&&timingFields.every(key=>Object.hasOwn(sample,key)&&
-        Number.isFinite(sample[key])&&sample[key]>=0),'SAMPLE');
-      samples.push(sample);
-      return body;
-    }:history;
+    const read=measureTiming?timedHistory(history,samples):history;
     const step=await historySurge(sessions.slice(0,size),read);
     if(measureTiming){
       assert.equal(samples.length,size);
@@ -511,17 +517,14 @@ async function measureRoutes(auth,shoppers,pagedReader){
   // client concurrency and measure the time to finish all ten waves.
   async function pacedPages(){
     const beforePaced=requests;
-    const samplesPaced=[];
     const paced=await withDispatchClock(clock=>{
-      const read=firstPageRead((token,slug,status,body)=>
-        shopRequest(token,slug,status,body,sample=>samplesPaced.push(sample),clock));
-      return sustainedHistory(all,read);
+      const read=firstPageRead((token,slug,status,body,capture)=>
+        shopRequest(token,slug,status,body,capture,clock));
+      return sustainedHistory(all,read,true);
     });
-    assert.equal(samplesPaced.length,users);
     const {waves,...pagedPaced}=paced;
     pagedPaced.requests=requests-beforePaced;
     pagedPaced.waveCount=waves.length;
-    pagedPaced.slowestFivePercent=slowestFivePercent(samplesPaced);
     return pagedPaced;
   }
   const pagedPaced=await pacedPages();
