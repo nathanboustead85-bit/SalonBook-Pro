@@ -112,3 +112,38 @@ test('a formatting-only difference cannot establish a rollback',()=>{
   }
  }
 });
+
+test('emergency stop needs every worker exit and a subsequent idle observation',()=>{
+ const {reviewStop}=require('../security/phase78-evidence.cjs');
+ const runId='synthetic-run';
+ const exit=workerId=>({workerId,runId,state:'stopped',stoppedAt:'2026-12-18T11:00:01+01:00'});
+ const record={environment:'staging',projectId:'boustio-staging',syntheticOnly:true,
+  reviewer:'test-reviewer',reference:'fixture',runId,stopRequestedAt:'2026-12-18T10:00:00.000001Z',
+  observedAt:'2026-12-18T10:00:02.000001Z',activeWorkers:0,inFlightRequests:0,
+  workersAtStop:['one','two'],exits:[exit('two'),exit('one')]};
+ const review=patch=>reviewStop({...record,...patch});
+ assert.deepEqual(review({}),{status:'awaiting-independent-verification',failures:[],cloudAuthorized:false});
+ const invalid=patch=>{
+  const result=review(patch);
+  assert.equal(result.status,'incomplete');
+  assert.equal(result.cloudAuthorized,false);
+ };
+ for(const key of Object.keys(record))invalid({[key]:undefined});
+ for(const patch of [{environment:'production'},{projectId:'other'},{syntheticOnly:false},
+  {activeWorkers:1},{inFlightRequests:1},{activeWorkers:'0'},{workersAtStop:[],exits:[]},
+  {workersAtStop:['one','one']},{exits:[exit('one')]},{exits:[exit('one'),exit('one')]},
+  {exits:[exit('one'),exit('three')]},{observedAt:'2026-12-18T09:59:59Z'}])invalid(patch);
+ for(const patch of [{state:'requested'},{state:'running'},{runId:'previous'},
+  {stoppedAt:'2026-12-18T10:00:00Z'},{stoppedAt:'2026-12-18T10:00:02.000002Z'}]){
+  invalid({exits:[exit('one'),{...exit('two'),...patch}]});
+ }
+ const getter={get(){throw Error('Computed evidence must not run')}};
+ invalid({exits:[exit('one'),Object.defineProperty(exit('two'),'state',getter)]});
+ invalid({exits:Object.defineProperty([...record.exits],0,getter)});
+ invalid({workersAtStop:['one',,'two']});
+ const sample={...record,exits:Array.from({length:1000},(_,i)=>exit('worker-'+i))};
+ sample.workersAtStop=sample.exits.map(x=>x.workerId).reverse();
+ assert.equal(reviewStop(sample).status,'awaiting-independent-verification');
+ sample.exits[999]=sample.exits[0];
+ invalid(sample);
+});

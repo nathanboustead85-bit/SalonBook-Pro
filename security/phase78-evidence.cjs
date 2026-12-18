@@ -68,4 +68,41 @@ function reviewRollback(record){
  return Object.freeze({status:failures.length?'incomplete':'awaiting-independent-verification',
   failures:Object.freeze(failures),deploymentAuthorized:false});
 }
-module.exports={inventory,reviewRollback};
+// Read-only reconciliation of a recorded emergency stop. A stop request or
+// cancellation acknowledgement alone cannot show that every worker exited.
+function reviewStop(record){
+ const failures=[];
+ const read=key=>record&&typeof record==='object'&&!Array.isArray(record)?field(record,key):undefined;
+ const instant=value=>validObservation(value)&&value.length>10;
+ const identifier=value=>typeof value==='string'&&value.length>0&&!/[\s\p{Cc}\p{Cf}]/u.test(value);
+ if(!hasDocumentation(record))failures.push('documentation');
+ if(read('environment')!=='staging'||read('projectId')!=='boustio-staging'||read('syntheticOnly')!==true)
+  failures.push('scope');
+ const run=read('runId'),requested=read('stopRequestedAt'),observed=read('observedAt');
+ const ordered=instant(requested)&&instant(observed)&&!earlier(observed,requested);
+ if(!ordered)failures.push('time');
+ if(read('activeWorkers')!==0||read('inFlightRequests')!==0)failures.push('telemetry');
+ const active=read('workersAtStop'),exits=read('exits');
+ function reconciled(){
+  if(!identifier(run)||!Array.isArray(active)||!active.length||
+     !Array.isArray(exits)||exits.length!==active.length)return false;
+  const pending=new Set();
+  for(let i=0;i<active.length;i++){
+   const id=field(active,i);
+   if(!identifier(id)||pending.has(id))return false;
+   pending.add(id);
+  }
+  for(let i=0;i<exits.length;i++){
+   const exit=field(exits,i);
+   if(!exit||typeof exit!=='object'||Array.isArray(exit)||field(exit,'runId')!==run||
+      !pending.delete(field(exit,'workerId'))||field(exit,'state')!=='stopped')return false;
+   const at=field(exit,'stoppedAt');
+   if(!ordered||!instant(at)||earlier(at,requested)||earlier(observed,at))return false;
+  }
+  return pending.size===0;
+ }
+ if(!reconciled())failures.push('workers');
+ return Object.freeze({status:failures.length?'incomplete':'awaiting-independent-verification',
+  failures:Object.freeze(failures),cloudAuthorized:false});
+}
+module.exports={inventory,reviewRollback,reviewStop};
