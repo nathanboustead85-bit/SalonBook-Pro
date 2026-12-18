@@ -3013,7 +3013,7 @@ def management_recovery(browser,width,height):
                     row.update(status="cancelled",start="10:00")
             return route.fulfill(json=dict(previewOnly=True,acceptingBookings=False,appointments=[row]))
         if path=="/api/availability":
-            return route.fulfill(json=dict(previewOnly=True,acceptingBookings=False,slots=["11:00"]))
+            return route.fulfill(json=dict(previewOnly=True,acceptingBookings=False,**availability))
         if path=="/api/synthetic-manage":
             assert not submitted
             submitted.append(route.request.post_data_json)
@@ -3022,13 +3022,35 @@ def management_recovery(browser,width,height):
     page.route("**/*",fixture)
     for scenario in ("offline","wrong time","other","stale","move","cancel"):
         submitted=[]
+        availability=dict(slug="kody-blends",slots=["11:00"])
+        if scenario=="move":
+            availability["slug"]="demo-boustio"
         page.goto(base+"/manage/?slug=kody-blends")
         page.fill("#email","buyer@example.test")
         page.fill("#password","practice")
         page.click("#login")
         action="Cancel" if scenario=="cancel" else "Reschedule"
         page.get_by_text(action+" preview",exact=True).click()
-        page.get_by_text("Confirm "+action.lower()+" test appointment",exact=True).click()
+        confirm=page.get_by_text("Confirm "+action.lower()+" test appointment",exact=True)
+        if scenario=="move":
+            proposed=page.get_by_label("Proposed date")
+            times=page.get_by_label("Proposed time").locator("option")
+            def check_rejected():
+                expect(page.locator("#preview")).to_contain_text("Could not load times",timeout=1500)
+                expect(confirm).to_be_disabled()
+                expect(times).to_have_count(0)
+                assert not submitted
+            check_rejected()
+            layout(page,width)
+            page.screenshot(path=out/f"customer-availability-{width}.png",full_page=True)
+            for invalid in [["11:00","11:00"],["11:00","24:00"],[["11:00"]]]:
+                availability=dict(slug="kody-blends",slots=invalid)
+                proposed.dispatch_event("change")
+                check_rejected()
+            availability=dict(slug="kody-blends",slots=["11:00"])
+            proposed.dispatch_event("change")
+            expect(times).to_have_count(1)
+        confirm.click()
         if scenario=="stale":
             expect(page.locator("#preview")).to_contain_text("Change not confirmed")
         else:

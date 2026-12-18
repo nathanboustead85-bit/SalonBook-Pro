@@ -188,7 +188,11 @@ function openManagement(a,action,g){
  date=document.createElement('input');date.type='date';date.value=a.date;date.setAttribute('aria-label','Proposed date');
  time=document.createElement('select');time.setAttribute('aria-label','Proposed time');confirm.disabled=true;
  const availability=async()=>{const seq=++sequence;time.replaceChildren();confirm.disabled=true;msg.textContent='Loading available times';
- try{const q=new URLSearchParams({slug,service:a.serviceId,staff:a.staffId,date:date.value});const r=await fetch('/api/availability?'+q,{cache:'no-store',signal:AbortSignal.timeout(10000)});if(!r.ok)throw Error();const data=await r.json();if(!current()||seq!==sequence)return;if(data.previewOnly!==true||data.acceptingBookings!==false||!Array.isArray(data.slots))throw Error();for(const slot of data.slots){if(!/^([01][0-9]|2[0-3]):[0-5][0-9]$/.test(slot))continue;const o=document.createElement('option');o.value=slot;o.textContent=slot;time.append(o);}confirm.disabled=!time.options.length;msg.textContent=time.options.length?'Choose a new available time':'No available times';}catch{if(current()&&seq===sequence)msg.textContent='Availability unavailable — choose another date';}};
+ try{const q=new URLSearchParams({slug,service:a.serviceId,staff:a.staffId,date:date.value});const r=await fetch('/api/availability?'+q,{redirect:'error',credentials:'omit',cache:'no-store',signal:AbortSignal.timeout(10000)});if(!r.ok)throw Error();const data=await r.json();if(!current()||seq!==sequence)return;
+ if(data.slug!==slug||data.previewOnly!==true||data.acceptingBookings!==false||
+    !Array.isArray(data.slots)||new Set(data.slots).size!==data.slots.length||
+    !data.slots.every(slot=>typeof slot==='string'&&/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(slot)))throw Error();
+ for(const slot of data.slots){const o=document.createElement('option');o.value=slot;o.textContent=slot;time.append(o);}confirm.disabled=!time.options.length;msg.textContent=time.options.length?'Choose a new available time':'No available times';}catch{if(current()&&seq===sequence)msg.textContent='Could not load times — choose another date';}};
  date.onchange=availability;panel.append(date,time);queueMicrotask(availability);
  }
  confirm.onclick=async()=>{if(!current()||busy||confirm.disabled)return;busy=true;confirm.disabled=true;back.disabled=true;if(date){date.disabled=true;time.disabled=true;}
