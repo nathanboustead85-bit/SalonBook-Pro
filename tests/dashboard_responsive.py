@@ -1775,6 +1775,7 @@ def payment_preference(browser, width, height):
     observe_private_fetches(page)
     base = "http://127.0.0.1:5000"
     saved = []
+    faults, held = [], []
 
     def fixture(route):
         url = route.request.url
@@ -1786,6 +1787,14 @@ def payment_preference(browser, width, height):
                 json={"idToken": "practice", "expiresIn": "3600"})
         if url == base + "/api/business-setup":
             assert route.request.headers["authorization"] == "Bearer practice"
+            if faults:
+                fault = faults.pop()
+                if fault == "hold":
+                    held.append(route)
+                    return
+                if isinstance(fault, int):
+                    return route.fulfill(status=fault,json={})
+                return route.fulfill(json=dict(synthetic=True,acceptingBookings=False,setup=fault))
             if route.request.method == "POST":
                 saved.append(route.request.post_data_json)
                 assert saved == [{"name": "Sample Cuts", "paymentPreference": "sumup"}]
@@ -1806,6 +1815,10 @@ def payment_preference(browser, width, height):
     assert choice.locator("option").evaluate_all("options => options.map(o => o.value)") == ["later","existing","stripe","square","sumup","paypal","worldpay","other","cash","bank"]
     page.fill("#name", "Sample Cuts")
     choice.select_option("sumup")
+    page.click("#resume")
+    expect(choice).to_be_enabled()
+    expect(choice).to_have_value("sumup")
+    expect(page.locator("#name")).to_have_value("Sample Cuts")
     expect(page.locator("#availability")).to_contain_text("No provider is connected")
     layout(page, width)
     page.screenshot(path=out / f"payments-{width}.png", full_page=True)
@@ -1836,6 +1849,35 @@ def payment_preference(browser, width, height):
     page.click("#resume")
     expect(choice).to_have_value("later")
     expect(page.locator("#status")).to_have_text("Test setup saved")
+    incomplete = dict(name="Sample Cuts",slug="test-"+"a"*32)
+    short_day = dict(incomplete,details=dict(service="Cut",duration=30,hours=["09:00","09:15"]))
+    for fault in [None, 403, 409, incomplete, short_day]:
+        faults.append(fault)
+        page.click("#resume")
+        expect(page.locator("#name")).to_have_value("")
+        expect(page.locator("#login")).to_be_enabled()
+        expect(page.locator("#details")).to_be_hidden()
+        expect(page.locator("#dashboard")).to_be_hidden()
+        assert page.locator("#bookingLink").get_attribute("href") is None
+        if fault is None:
+            layout(page,width)
+            page.screenshot(path=out / f"setup-missing-{width}.png",full_page=True)
+        page.click("#login")
+        expect(page.locator("#name")).to_have_value("Sample Cuts")
+    # A delayed old response must not replace the next business.
+    faults.append("hold")
+    with page.expect_request(base+"/api/business-setup"):
+        page.click("#resume")
+    page.click("#logout")
+    saved[0]=dict(name="Second Studio",paymentPreference="cash")
+    page.click("#login")
+    expect(choice).to_have_value("cash")
+    with page.expect_response(base+"/api/business-setup"):
+        held.pop().fulfill(json=dict(synthetic=True,acceptingBookings=False,
+            setup=dict(name="Sample Cuts",paymentPreference="sumup")))
+    page.evaluate("() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))")
+    expect(page.locator("#name")).to_have_value("Second Studio")
+    expect(choice).to_have_value("cash")
     assert len(saved)==1
     check_private_fetches(page)
     page.close()
