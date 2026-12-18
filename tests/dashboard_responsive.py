@@ -318,6 +318,7 @@ def premium_controls(browser, width, height):
     templates = []
     batches = []
     calendar_reads = []
+    calendar_reply = dict(slug=slug, appointments=[], synthetic=True, acceptingBookings=False)
     delayed_undos = []
     history_faults, pending_history, undo_attempts = [], [], []
 
@@ -336,7 +337,7 @@ def premium_controls(browser, width, height):
                 setup=dict(name="Sample Cuts", slug=slug, details=dict(service="Cut", duration=30, hours=["09:00", "17:00"]))))
         if url.endswith("/api/business-setup?calendar=1"):
             calendar_reads.append(url)
-            return route.fulfill(json=dict(appointments=[], synthetic=True, acceptingBookings=False))
+            return route.fulfill(json=calendar_reply)
         if url == base + "/shop/thumbnail.mjs":
             return route.fulfill(path=root / "shop" / "thumbnail.mjs")
         if url in (base+"/api/business-shop",base+"/api/business-shop?slug="+slug):
@@ -665,6 +666,29 @@ def premium_controls(browser, width, height):
     page.route("**/*", fixture)
     page.goto(base + "/business-setup/")
     page.click("#login")
+    status = page.locator("#calendarStatus")
+    entries = page.locator("#calendar li")
+    expect(status).to_have_text("0 test appointments")
+    visit = dict(id="synthetic-visit",date="2030-02-28",start="09:00",end="09:30",
+                 revision=0,staff="Test professional",service="Cut",status="confirmed")
+    def refresh_visits(scope, rows, expected):
+        calendar_reply.update(slug=scope,appointments=rows)
+        page.click("#refreshCalendar")
+        expect(status).to_have_text(expected)
+        expect(entries).to_have_count(len(rows) if expected[0].isdigit() else 0)
+    unavailable = "Appointments unavailable — refresh when connected"
+    second = dict(visit,id="synthetic-second",start="10:00",end="10:30")
+    refresh_visits(slug,[visit,second],"2 test appointments")
+    refresh_visits("test-"+"a"*32,[visit],unavailable)
+    refresh_visits(slug,[dict(visit,id=f"synthetic-{i}") for i in range(501)],unavailable)
+    for extra in [dict(date="2030-02-29"),dict(status="other"),dict(revision=True),
+                  dict(end="08:30"),dict(notes="unexpected"),dict(id=visit["id"])]:
+        refresh_visits(slug,[visit,dict(second,**extra)],unavailable)
+    refresh_visits(slug,[dict(visit,status="cancelled",revision=1),second],"2 test appointments")
+    expect(entries.first).to_contain_text("cancelled")
+    layout(page,width)
+    page.locator("#calendar").screenshot(path=out / f"calendar-recovered-{width}.png")
+    refresh_visits(slug,[],"0 test appointments")
     import io
     import zipfile
     values = [["Email", "Customer", "Date", "Time", "Treatment", "Staff"],
