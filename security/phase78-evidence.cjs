@@ -52,7 +52,10 @@ function reviewRollback(record){
  const releases=['Website','Backend'].map(component=>({
   target:read('target'+component),previous:read('previous'+component),observed:read('observed'+component)
  }));
- const identifier=value=>typeof value==='string'&&value.length>0&&value.trim()===value;
+ // Compare individual release IDs. Reject invisible differences instead of
+ // stripping them and inferring a match with an observed deployment.
+ const identifier=value=>typeof value==='string'&&value.length>0&&
+  !/[\s\p{Cc}\p{Cf}]/u.test(value);
  if(releases.some(({target,previous,observed})=>
      !identifier(target)||!identifier(previous)||observed!==target)||
     releases.every(({target,previous})=>target===previous))failures.push('release');

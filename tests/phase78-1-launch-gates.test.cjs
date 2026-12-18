@@ -95,3 +95,20 @@ test('rollback health must follow completion even within one millisecond',()=>{
   assert.equal(result.deploymentAuthorized,false);
  }
 });
+
+test('a formatting-only difference cannot establish a rollback',()=>{
+ for(const hidden of ['\n','\t','\u0000','\u200b','\u202e','\ufeff']){
+  const changed='web'+hidden+'-1';
+  for(const patch of [
+   {previousWebsite:changed,previousBackend:'api-1'},
+   {targetWebsite:changed,observedWebsite:changed},
+   {previousBackend:'api'+hidden+'-2'},
+   {targetBackend:'api'+hidden+'-1',observedBackend:'api'+hidden+'-1'}
+  ]){
+   const result=reviewRollback({...rehearsal,...patch});
+   assert.ok(result.failures.includes('release'));
+   assert.equal(result.status,'incomplete');
+   assert.equal(result.deploymentAuthorized,false);
+  }
+ }
+});

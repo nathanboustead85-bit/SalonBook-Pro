@@ -2519,3 +2519,7 @@ Added a [Samsung owner review](phase78-8-review-handover.md#samsung-owner-review
 ### Compare additional backup fields during isolated recovery
 
 Two failing checks showed a missing, extra or changed collection could pass reconciliation. Compare all remaining fields while retaining order-independent appointment and customer checks. All 16 migration and recovery tests passed locally. This read-only rehearsal grants no write authority. Next check CI and examine rollback evidence. A real isolated restore remains outstanding. Previous [commit](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/7d173eda4f995d8ef21e7f8368719d1910c11fcb) updated documentation only and had no push workflow. All seven launch gates OPEN.
+
+### Reject invisible differences in rollback release identifiers
+
+A synthetic rollback with a formatting-only change reached review. Reject whitespace, control and format characters in both components instead of accepting ambiguous identifiers. All 31 local evidence and pilot tests passed. No deployment or independent approval. Next review the outstanding monitoring and emergency stop evidence. Previous [commit](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/c352db74c09800c85784c960b53c087ea4ef13ff) passed [Boustio integration readiness 50309059767 success](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/50309059767), [Disabled staging backend package 50309059794 success](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/50309059794). All seven launch gates OPEN.
