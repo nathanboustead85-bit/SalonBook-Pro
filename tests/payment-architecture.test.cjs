@@ -2390,26 +2390,28 @@ test('an earlier sparse failure bounds invoice dates across a restart',t=>{
   assert.equal(open().report(owner,'billing').collections.recoveredMinor,2499);
 });
 
-test('a signed failure without event dates still bounds creation after restart',t=>{
+for(const delay of [0,30])test(`undated failure bounds invoice creation after restart (retry delay ${delay}s)`,t=>{
   const {config,open}=diskFixture(t);
   const app=open(true);
   app.billing(owner,'subscribe');
   app.prepare(owner,{...snapshot,kind:'invoice'});
-  function deliver(ledger,paid,signedAt,created){
+  function deliver(ledger,paid,signedAt,created,next_payment_attempt){
     const object={id:snapshot.id,customer:config.customer,currency:'gbp',amount_due:2499,
-      amount_paid:paid?2499:0,paid,created};
+      amount_paid:paid?2499:0,paid,created,next_payment_attempt};
     const raw=Buffer.from(JSON.stringify({livemode:false,id:paid?'resolved':'failed',data:{object},
       type:paid?'invoice.paid':'invoice.payment_failed'}));
     const mac=createHmac('sha256',config.billingSecret).update(signedAt+'.').update(raw).digest('hex');
     return ledger.receive('billing',raw,'t='+signedAt+',v1='+mac);
   }
   const failure=1799999900;
-  assert.equal(deliver(app,false,failure),'failed');
+  // Delivery was delayed beyond the scheduled retry.
+  const scheduled=failure-delay;
+  assert.equal(deliver(app,false,failure,undefined,delay?scheduled:undefined),'failed');
   const retry=open(),before=retry.report(owner,'billing');
-  assert.throws(()=>deliver(retry,true,failure+100,failure+1),/Rejected simulation/);
+  assert.throws(()=>deliver(retry,true,failure+100,scheduled+1),/Rejected simulation/);
   assert.deepEqual(app.report(owner,'billing'),before);
-  assert.equal(deliver(retry,true,failure+100,failure),'paid');
-  assert.equal(deliver(app,true,failure+110,failure),'duplicate');
+  assert.equal(deliver(retry,true,failure+100,scheduled),'paid');
+  assert.equal(deliver(app,true,failure+110,scheduled),'duplicate');
   assert.equal(open().report(owner,'billing').collections.recoveredMinor,2499);
 });
 

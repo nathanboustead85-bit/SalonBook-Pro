@@ -146,14 +146,20 @@ function mergeInvoiceTimes(prior,event){
   // Even an undated invoice event existed by its signed delivery time.
   const bound=event.created??event[signedAt];
   if(bound!==undefined)firstEvent=Math.min(firstEvent??bound,bound);
+  // A late delivery can arrive after a scheduled retry. Retain the earliest
+  // schedule as a chronology bound, independently of the current retry plan.
+  let firstRetry=prior?.firstRetry;
+  if(firstRetry!==undefined)check(Number.isSafeInteger(firstRetry)&&firstRetry>0);
+  const next=obj.next_payment_attempt;
+  if(next!=null)firstRetry=Math.min(firstRetry??next,next);
   const earliest=finalized??created;
   if(earliest!==undefined){
     if(firstEvent!==undefined)check(earliest<=firstEvent);
-    if(obj.next_payment_attempt!=null)check(earliest<=obj.next_payment_attempt);
+    if(firstRetry!==undefined)check(earliest<=firstRetry);
   }
-  if(earliest===undefined&&firstEvent===undefined)return null;
+  if(earliest===undefined&&firstEvent===undefined&&firstRetry===undefined)return null;
   return {...(created!==undefined?{created}:{}),...(finalized!==undefined?{finalized}:{}),
-    ...(firstEvent!==undefined?{firstEvent}:{})};
+    ...(firstEvent!==undefined?{firstEvent}:{}),...(firstRetry!==undefined?{firstRetry}:{})};
 }
 
 // The fixture is server-owned. Never construct it from a client request.
