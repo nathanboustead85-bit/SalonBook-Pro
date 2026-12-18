@@ -71,8 +71,8 @@ internal class SharedBookingPreview(
         } catch (failure: Exception) {
             // A malformed length or broken stream can follow a successful server commit.
             if (failure is InterruptedException) worker.interrupt()
-            else if (failure !is java.io.IOException && failure !is IllegalStateException &&
-                failure !is IllegalArgumentException) throw failure
+            // No transport exception proves the server did not commit. Keep
+            // response and connection details out of the caller's recovery message.
             error("Change unconfirmed. Refresh the calendar before retrying.")
         }
         check(!worker.isInterrupted) { "Change unconfirmed. Refresh the calendar before retrying." }

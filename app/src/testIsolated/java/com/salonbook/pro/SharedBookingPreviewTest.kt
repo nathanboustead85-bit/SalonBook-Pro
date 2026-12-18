@@ -132,6 +132,27 @@ class SharedBookingPreviewTest {
         assertEquals(1,sends)
     }
 
+    @Test fun transportFailuresAfterSendStayPrivateAndRequireCalendarReconciliation() {
+        for (action in listOf("book","cancel","reschedule")) {
+            val route=if (action=="book") "business-booking" else "business-manage"
+            val request=if (action=="book") bookingBody().put("key","test")
+                else body().put("id","synthetic-test").put("action",action).put("revision",0)
+                    .put("date","2027-01-12").put("start","15:00")
+            for (failure in listOf(SecurityException("private detail"),
+                org.json.JSONException("private detail"),java.net.SocketTimeoutException("private detail"))) {
+                var sends=0
+                val client=SharedBookingPreview({"kody-blends" to "test"},{true}) { _,_,_ ->
+                    sends++
+                    throw failure
+                }
+                val error=assertThrows(IllegalStateException::class.java) { client.submit(route,request) }
+                assertEquals("Change unconfirmed. Refresh the calendar before retrying.",error.message)
+                assertNull(error.cause)
+                assertEquals(1,sends)
+            }
+        }
+    }
+
     @Test fun nonJsonReceiptsNeverConfirmOrReplayASubmission() {
         for (route in listOf("business-booking","business-manage")) {
             val booking=route=="business-booking"
