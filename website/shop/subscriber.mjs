@@ -263,8 +263,8 @@ async function load(retrying=false){
     book.href='/book/'+slug
     book.hidden=false
     status.textContent='Isolated catalogue preview · Live orders and payments disabled'
-    method.replaceChildren(new Option('Collection','collection'))
-    if(data.delivery===true)method.add(new Option('Simulated delivery','delivery'))
+    // A status check must keep the fulfilment method sent at checkout.
+    if(!checking)updateMethods(data)
     basket.hidden=false
     render()
     browse(data.products,cards,data.collectionTitle,item=>showProduct(data,item))
@@ -286,6 +286,13 @@ const byId=id=>document.getElementById(id)
 const basket=byId('basket'),form=byId('checkout'),result=byId('result')
 const method=byId('orderMethod')
 const methodLabel=value=>value==='delivery'?'Simulated delivery':'Collection'
+function updateMethods(shop,selected='collection'){
+  method.replaceChildren(new Option('Collection','collection'))
+  if(shop.delivery===true){
+    method.add(new Option('Simulated delivery','delivery'))
+    method.value=selected
+  }
+}
 const cart=new Map(),addButtons=new Map()
 function atLimit(item){
   return (cart.get(item.id)?.quantity||0)>=99||(!cart.has(item.id)&&cart.size>=20)
@@ -511,9 +518,9 @@ form.onsubmit=async event=>{
     if(!validCredential(idToken)||!validCredential(localId))throw Error()
     const expected=await receiptId(localId,key)
     if(attempt!==checkoutGeneration)return
-    if(Date.now()>=deadline||(lookupOnly&&pendingReceipt!==expected))throw Error()
+    if(Date.now()>=deadline||(lookupOnly&&pendingReceipt?.id!==expected))throw Error()
     const items=Array.from(cart.values(),({item,quantity})=>({id:item.id,price:item.price,quantity}))
-    pendingReceipt=expected
+    if(!lookupOnly)pendingReceipt={id:expected,refresh:false}
     checking=true
     const send=action=>post('/api/business-shop',{action,slug,key,items,method:method.value},
       {Authorization:'Bearer '+idToken,'X-Boustio-Synthetic':'emulator-test'})
@@ -521,6 +528,7 @@ form.onsubmit=async event=>{
     if(attempt!==checkoutGeneration)return
     const conflict=!lookupOnly&&response.status===409
     if(conflict){
+      pendingReceipt.refresh=true
       // A conflict may be an existing receipt. Never replay checkout to find out.
       if(Date.now()>=deadline)throw Error()
       response=await send('checkOrder')
@@ -536,12 +544,13 @@ form.onsubmit=async event=>{
     if(Date.now()>=deadline)throw Error()
     if((lookupOnly||conflict)&&data.found===false){
       if(data.lookupId!==expected||['id','method','total','status'].some(field=>Object.hasOwn(data,field)))throw Error()
-      if(conflict){
+      if(pendingReceipt.refresh){
         const previousMethod=method.value
         await load()
         if(attempt!==checkoutGeneration)return
         if(!linkedShop||Date.now()>=deadline)throw Error()
-        if(previousMethod==='delivery'&&linkedShop.delivery===true)method.value=previousMethod
+        updateMethods(linkedShop,previousMethod)
+        const deliveryRemoved=previousMethod==='delivery'&&method.value==='collection'
         let changed=false,unavailable=false
         for(const [id,line] of cart){
           const current=linkedShop.products.find(product=>product.id===id)
@@ -555,6 +564,7 @@ form.onsubmit=async event=>{
         }
         checking=false
         result.textContent=(changed?'Prices changed. ':'Order details changed. ')+
+          (deliveryRemoved?'Delivery is no longer available. Collection is selected. ':'')+
           (unavailable?'Remove unavailable products. ':'')+'Review the total, quantities and fulfilment before placing your order again.'
         return
       }

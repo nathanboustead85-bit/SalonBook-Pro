@@ -19,7 +19,7 @@ async function check(){
     const cursors=[]
     const calls=[]
     let reply,account,failCatalogue=false,expireOrder=false
-    let revisedProducts=null
+    let revisedProducts=null,expireCatalogue=false,delivery=true
     let clockTime=Date.UTC(2026,11,17,12)
     await page.route('**/*',async route=>{
       const url=new URL(route.request().url())
@@ -27,7 +27,7 @@ async function check(){
         signIns++
         const alternate=route.request().postDataJSON().email==='second@example.test'
         return route.fulfill({json:{idToken:alternate?'synthetic-second':'synthetic',
-          localId:alternate?'second-user':account,expiresIn:expireOrder?'1':'3600'}})
+          localId:alternate?'second-user':account,expiresIn:expireOrder||expireCatalogue?'1':'3600'}})
       }
       if(url.origin!==origin)return route.abort()
       if(url.pathname==='/api/business-shop'){
@@ -67,13 +67,14 @@ async function check(){
         return reply===null?route.abort():route.fulfill({json:{slug,synthetic:true,acceptingOrders:false,
           id,status:'pending',method:'collection',total:1250,...reply}})
       }
+      if(url.pathname==='/api/shop-preview'&&expireCatalogue)await page.clock.setFixedTime(clockTime+=1000)
       if(url.pathname==='/api/shop-preview'&&failCatalogue){
         failCatalogue=false
         return route.fulfill({status:503,json:{}})
       }
       if(url.pathname==='/api/shop-preview'&&url.searchParams.get('slug')===slug)
         return route.fulfill({json:{synthetic:true,slug,acceptingOrders:false,name:'Willow Studio',
-          welcome:'Explore our hair care collection',headerStyle:'lagoon',products:revisedProducts??products}})
+          welcome:'Explore our hair care collection',headerStyle:'lagoon',delivery,products:revisedProducts??products}})
       const file=url.pathname==='/shop/'+slug?'subscriber.html':url.pathname.slice(6)
       if(!['subscriber.html','shop.css','subscriber.mjs','thumbnail.mjs'].includes(file))return route.abort()
       return route.fulfill({path:path.join(__dirname,'../website/shop',file)})
@@ -285,7 +286,31 @@ async function check(){
       assert.equal(await page.textContent('#total'),'Total £14.00')
       assert.ok(await page.locator('#checkout button').isEnabled())
       assert.equal(calls.length,beforeConflict+2)
+      // A catalogue response can arrive after the checkout session expires.
+      // Keep the submitted method until the original receipt has been checked.
+      await page.selectOption('#orderMethod','delivery')
+      const beforeDelivery=calls.length
+      delivery=width!==820
+      revisedProducts=[{...products[0],price:1450}]
+      expireCatalogue=true
+      await submit('conflict')
+      assert.match(await page.textContent('#result'),/Order unconfirmed/)
+      assert.equal(await page.inputValue('#orderMethod'),'delivery')
+      assert.ok(await page.locator('#orderMethod').isDisabled())
+      assert.equal(await page.textContent('#total'),'Total £14.00')
+      expireCatalogue=false
+      await submit('absent')
+      const attempts=calls.slice(beforeDelivery)
+      assert.deepEqual(attempts.map(r=>r.action),['checkout','checkOrder','checkOrder'])
+      assert.equal(attempts[0].method,'delivery')
+      for(const check of attempts.slice(1))assert.deepEqual(check,{...attempts[0],action:'checkOrder'})
+      assert.equal(await page.textContent('#total'),'Total £14.50')
+      assert.equal(await page.inputValue('#orderMethod'),delivery?'delivery':'collection')
+      if(!delivery)assert.match(await page.textContent('#result'),/Delivery is no longer available/)
+      assert.equal(await page.textContent('#checkout button'),'Place practice order')
+      if(process.env.SHOP_SCREENSHOTS)await page.locator('#basket').screenshot({path:'screenshots/delivery-review-'+width+'.png'})
       revisedProducts=null
+      delivery=true
       await page.reload()
       await budget.waitFor()
       assert.equal(await page.locator('#savedCount').textContent(),'Saved only (0)')
