@@ -100,9 +100,24 @@ Configured identities in staging-backend/index.cjs are boustio-staging-calendar,
 4. Require explicit owner approval before retiring the exact broad binding. Use etag-protected edits, preserve unrelated grants, allow propagation, repeat signed URL, custom authentication, revoked-token, delegated token, booking and calendar regressions and all database checks. Monitor denied signing, auth and Storage failures over a representative workload cycle. Stop on any uncertainty.
 5. On unexpected access, auth failures, signing errors or loss of service, halt rollout and notify the owner through the approved incident process. Only with explicit rollback authority, read fresh policies, compare etags and restore the exact prior binding and condition if removed. Reconcile concurrent changes before retrying. Never overwrite an entire older policy. Remove only newly introduced bindings under approved rollback scope. Reverify baseline, denial matrix and dependencies, retain before/after evidence, keep activation disabled.
 
-## Owner monitoring update · 15 December 2026 · case 10480510
+## Owner monitoring window closed · 17 December 2026 · case 10480510
 
-Firebase Support confirmed that IAM Credentials inherits IAM DATA_READ logging. The owner authorised temporary staging logging only, with private backup and rollback. Owner screenshots show a start bound of 07:40:33 UTC and the setting present at 07:47:18 UTC. Zero visible events at that check leave delivery and dependencies unverified. Check ingestion costs and workflow coverage. Aim to restore 17 December at 07:40 UTC and verify removal before 18 December 07:40:33 UTC. No automatic expiry. Never overwrite unrelated policy changes.
+Firebase Support confirmed that IAM Credentials inherits IAM DATA_READ logging. The owner authorised temporary staging logging only. The owner’s Cloud Shell screenshots record the following UTC times.
+
+| Check | Evidence |
+| --- | --- |
+| 15 December 07:40:33 | Start bound after private backup. The setting was present at 07:47:18. |
+| 17 December 09:28:42 | The last query showed zero SignBlob events, failures, pairs and incomplete entries. |
+| 17 December 09:30:20 | Restore reported preservation of other current settings. The follow-up status showed `CLOSED IAM_DATA_READ ABSENT`. |
+
+Restoration occurred 49 hours 49 minutes 47 seconds after the start bound, after the 48-hour target and within the 72-hour limit. The query ended 98 seconds before restoration. The screenshots do not establish delivery, full workflow coverage, ingestion cost or absence of signing dependencies. Leave logging closed and Token Creator permissions unchanged.
+
+### Owner review using existing records
+
+1. Compare the timestamps above with the saved report and restoration screenshots. Retain the private backup outside the repository.
+2. For each authentication, booking, calendar and scheduled signing workflow, record whether existing test results show it ran during the window. Mark missing evidence unknown.
+3. Record any existing ingestion or billing evidence separately. Zero matching events cannot establish zero cost.
+4. Keep signing attribution and runtime database isolation open for review. These checks require no new cloud operations and do not replace independent sign-off.
 
 The protected collector now requires a successful Admin SDK caller or delegate event within the requested window. Failed calls remain visible for investigation. A successful observation cannot demonstrate complete coverage or authorise permission changes. The 90-day query does not imply 90 days of retention. The owner window and protected reviewer are separate evidence sources. No cloud probes, permission migration or activation authorised by these results.
 
