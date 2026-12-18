@@ -2469,6 +2469,13 @@ function clearMatches(){
   $('matchFields').replaceChildren();
   $('getMatches').disabled=false;
 }
+// Changing a file invalidates its preview, but a 401 applies to the whole login.
+async function importRequest(options){
+  const login=generation;
+  const response=await fetch('/api/smart-import',options);
+  if(response.status===401&&login===generation)clear();
+  return response;
+}
 function currentImport(seq){
   // Ignore an older file or session before inspecting the current owner's deadline.
   if(seq!==importGeneration||!token||!completed)return false;
@@ -2482,11 +2489,11 @@ $('getMatches').onclick=async()=>{
   const seq=importGeneration,slug=billingSlug;
   $('getMatches').disabled=true;
   try{
-    const response=await fetch('/api/smart-import',{method:'POST',cache:'no-store',redirect:'error',
+    const response=await importRequest({method:'POST',cache:'no-store',redirect:'error',
       headers:{Authorization:'Bearer '+token,'X-Boustio-Synthetic':'emulator-test','Content-Type':'application/json'},
       body:JSON.stringify({slug,action:'appointmentChoices'}),signal:AbortSignal.timeout(15000)});
     if(!currentImport(seq))return;
-    if(response.status===401){clear();return;}
+
     if(!response.ok)throw Error();
     const data=await response.json();
     if(!currentImport(seq))return;
@@ -2548,11 +2555,11 @@ async function templateAction(action){
       return {kind,source:Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,'0')).join(''),target};
     }));
     if(!currentImport(seq))return;
-    const response=await fetch('/api/smart-import',{method:'POST',cache:'no-store',redirect:'error',
+    const response=await importRequest({method:'POST',cache:'no-store',redirect:'error',
       headers:{Authorization:'Bearer '+token,'X-Boustio-Synthetic':'emulator-test','Content-Type':'application/json'},
       body:JSON.stringify({slug,action,...(save?{name,entries}:{id})}),signal:AbortSignal.timeout(15000)});
     if(!currentImport(seq))return;
-    if(response.status===401){clear();return;}
+
     if(!response.ok)throw Error();
     const data=await response.json();
     if(!currentImport(seq))return;
@@ -2670,11 +2677,11 @@ async function resumeBatches(rows,stagedExact,seq,slug){
     if(!navigator.onLine)throw Error('Offline');
     const part=rows.slice(index*size,(index+1)*size);
     migrationStep('Checking batch '+(index+1)+' of '+select.length+'…');
-    const response=await fetch('/api/smart-import',{method:'POST',cache:'no-store',redirect:'error',
+    const response=await importRequest({method:'POST',cache:'no-store',redirect:'error',
       headers:{Authorization:'Bearer '+token,'X-Boustio-Synthetic':'emulator-test','Content-Type':'application/json'},
       body:JSON.stringify({slug,action:'recover',...mappedBatch(part,index,stagedExact)}),signal:AbortSignal.timeout(15000)});
     if(!currentImport(seq))return;
-    if(response.status===401){clear();return;}
+
     if(response.status===409)continue;
     if(!response.ok)throw Error();
     const data=await response.json();
@@ -2741,11 +2748,11 @@ async function sendImport(approve,recover=false,all=false){
       }
       if(appointmentMode()){
         if(!recover){
-          const durations=await fetch('/api/smart-import',{method:'POST',cache:'no-store',redirect:'error',
+          const durations=await importRequest({method:'POST',cache:'no-store',redirect:'error',
             headers:{Authorization:'Bearer '+token,'X-Boustio-Synthetic':'emulator-test','Content-Type':'application/json'},
             body:JSON.stringify({slug,action:'appointmentDurations'}),signal:AbortSignal.timeout(15000)});
           if(!currentImport(seq))return;
-          if(durations.status===401){clear();return;}
+
           if(!durations.ok)throw Error();
           const catalog=await durations.json();
           if(!currentImport(seq))return;
@@ -2756,12 +2763,12 @@ async function sendImport(approve,recover=false,all=false){
           for(let batch=Number($('stageNumber').value)+1;batch*150<rows.length;batch++){
             if(confirmedBatches.has(batch))continue;
             const offset=batch*150,part=rows.slice(offset,offset+150);
-            const response=await fetch('/api/smart-import',{method:'POST',cache:'no-store',redirect:'error',
+            const response=await importRequest({method:'POST',cache:'no-store',redirect:'error',
               headers:{Authorization:'Bearer '+token,'X-Boustio-Synthetic':'emulator-test','Content-Type':'application/json'},
               body:JSON.stringify({slug,action:'checkAvailability',version:2,appointmentBatch:batch,rows:part}),
               signal:AbortSignal.timeout(15000)});
             if(!currentImport(seq))return;
-            if(response.status===401){clear();return;}
+
             if(!response.ok)throw Error();
             const check=await response.json();
             if(!currentImport(seq))return;
@@ -2787,11 +2794,11 @@ async function sendImport(approve,recover=false,all=false){
     if(approve&&!$('stageBox').hidden)uncertainBatches.add($('stageNumber').selectedIndex);
     $('smartStatus').textContent=approve?'Saving practice records…':'Checking records…';
     if(!currentImport(seq))return;
-    const response=await fetch('/api/smart-import',{method:'POST',cache:'no-store',redirect:'error',
+    const response=await importRequest({method:'POST',cache:'no-store',redirect:'error',
       headers:{Authorization:'Bearer '+token,'X-Boustio-Synthetic':'emulator-test','Content-Type':'application/json'},
       body:JSON.stringify({slug,action:recover?(catalogMode()?'catalogRecover':'recover'):catalogMode()?(approve?'catalogApprove':'catalogPreview'):(approve?'approve':'preview'),...previewBatch}),signal:AbortSignal.timeout(15000)});
     if(!currentImport(seq))return;
-    if(response.status===401){clear();return;}
+
     if(response.status===409){invalidateImport();migrationStep('Check history and refresh the preview before trying again.');$('smartStatus').textContent=recover?'No matching active preview or completed import. Check history before starting again.':'Preview expired, limit reached or records changed. Review and preview again.';return;}
     if(!response.ok)throw Error();
     const data=await response.json();
@@ -2882,11 +2889,11 @@ $('smartContacts').ontoggle=async()=>{
   if(!$('smartContacts').open||!local||!token||!completed||!slug)return;
   if(Date.now()>=expiry){clear();return;}
   try{
-    const r=await fetch('/api/smart-import',{method:'POST',cache:'no-store',redirect:'error',
+    const r=await importRequest({method:'POST',cache:'no-store',redirect:'error',
       headers:{Authorization:'Bearer '+token,'X-Boustio-Synthetic':'emulator-test','Content-Type':'application/json'},
       body:JSON.stringify({slug,action:'contacts'}),signal:AbortSignal.timeout(10000)});
     if(seq!==contactGeneration)return;
-    if(r.status===401){clear();return;}
+
     if(!r.ok)throw Error();
     const d=await r.json();
     if(seq!==contactGeneration||!$('smartContacts').open)return;
@@ -2971,12 +2978,12 @@ async function loadHistory(batch,notice='',pages=[]){
   try{
     const payload=batch?{slug,action:'undo',token:batch}:{slug,action:'history',paged:true};
     if(!batch&&pages.length)payload.cursor=pages.at(-1);
-    const r=await fetch('/api/smart-import',{method:'POST',cache:'no-store',redirect:'error',
+    const r=await importRequest({method:'POST',cache:'no-store',redirect:'error',
       headers:{Authorization:'Bearer '+token,'X-Boustio-Synthetic':'emulator-test','Content-Type':'application/json'},
       body:JSON.stringify(payload),signal:AbortSignal.timeout(15000)});
     if(r.status>=400&&r.status<500&&r.status!==408)reconcileUndo=false;
     if(!current())return;
-    if(r.status===401){clear();return;}
+
     if(r.status===409)return recoverHistory(batch?
       'Undo blocked. A record changed or has linked bookings or payments. No records removed.':
       'History changed. Start again from the latest batches.',!batch);

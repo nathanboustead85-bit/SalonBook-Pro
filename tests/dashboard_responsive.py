@@ -1838,6 +1838,44 @@ def premium_controls(browser, width, height):
         expected=["stage-recover"] if delay=="body" else ["stage-recover","no-approval"]
         assert imports[before:]==expected+["preview"]
     page.locator("#smart").screenshot(path=out / f"replacement-file-{width}.png")
+    # Replacing a file does not replace the login that sent the approval.
+    for new_login in (True,False):
+        page.reload()
+        page.click("#login")
+        expect(upload).to_be_visible()
+        source=b"Email,Customer,Date,Time,Treatment,Staff\nclient@example.test,Test Client,2030-01-15,10:00,Cut,Test professional"
+        upload_file("original.csv",source)
+        page.click("#smartPreview")
+        expect(page.locator("#smartApprove")).to_be_visible()
+        before=len(imports)
+        page.evaluate("""() => {
+            const send=window.fetch
+            window.fetch=async(url,options)=>{
+                if(url!=='/api/smart-import')return send(url,options)
+                window.fetch=send
+                await send(url,options)
+                return new Promise(resolve=>window.rejectApproval=()=>resolve(new Response(null,{status:401})))
+            }
+            window.approval=sendImport(true)
+        }""")
+        page.wait_for_function("typeof window.rejectApproval==='function'",timeout=5000)
+        if new_login:
+            page.click("#logout")
+            page.click("#login")
+            expect(upload).to_be_visible()
+        upload_file("replacement.csv",source)
+        page.click("#smartPreview")
+        expect(page.locator("#smartApprove")).to_be_visible()
+        page.evaluate("async()=>{window.rejectApproval();await window.approval}")
+        assert imports[before:]==["approve","preview"]
+        if new_login:
+            expect(page.locator("#smartRows")).to_contain_text("Test Client")
+            expect(page.locator("#smartApprove")).to_be_visible()
+        else:
+            expect(page.locator("#dashboard")).to_be_hidden(timeout=1800)
+            expect(page.locator("#smartRows")).to_be_empty()
+            assert upload.evaluate("input=>input.files.length")==0
+    page.screenshot(path=out/f"import-rejection-{width}.png",full_page=True)
     # Expire the session while decoding an otherwise valid import response.
     for action in ("preview","approve"):
         page.reload()
