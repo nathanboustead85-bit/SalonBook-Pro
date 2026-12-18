@@ -70,14 +70,39 @@ $('login').onclick=async()=>{if(!local)return;const email=$('email').value.trim(
   expiry=deadline;
   timer=setTimeout(()=>clear('Sign in required'),remaining);
   $('refresh').disabled=false;$('logout').disabled=false;await load();}catch{if(g===generation)clear('Sign in unavailable');}};
-$('logout').onclick=()=>clear('Signed out');$('refresh').onclick=()=>load();for(const id of ['slug','date'])$(id).onchange=()=>{resetSelectors();if(token)load();};window.addEventListener('pagehide',()=>clear('Signed out'));window.addEventListener('offline',()=>{generation++;request?.abort();clearTimeout(poll);resetSelectors();actionSession++;$('actions').hidden=true;$('calendar').replaceChildren();if(token)$('status').textContent='Offline — waiting for connection';});window.addEventListener('online',()=>{if(token)load();});document.addEventListener('visibilitychange',()=>{if(document.hidden){generation++;request?.abort();clearTimeout(poll);resetSelectors();actionSession++;$('actions').hidden=true;$('calendar').replaceChildren();}else if(token)load();});async function mutate(action){
+$('logout').onclick=()=>clear('Signed out');$('refresh').onclick=()=>load();for(const id of ['slug','date'])$(id).onchange=()=>{actionSession++;$('actionStatus').textContent='';resetSelectors();if(token)load();};window.addEventListener('pagehide',()=>clear('Signed out'));window.addEventListener('offline',()=>{generation++;request?.abort();clearTimeout(poll);resetSelectors();actionSession++;$('actions').hidden=true;$('calendar').replaceChildren();if(token)$('status').textContent='Offline — waiting for connection';});window.addEventListener('online',()=>{if(token)load();});document.addEventListener('visibilitychange',()=>{if(document.hidden){generation++;request?.abort();clearTimeout(poll);resetSelectors();actionSession++;$('actions').hidden=true;$('calendar').replaceChildren();}else if(token)load();});// Match the isolated Android booking receipt contract before confirming a change.
+function matchesReceipt(status,body,receipt){
+  if(receipt?.synthetic!==true||receipt.acceptingBookings!==false)return false;
+  const count=Object.keys(receipt).length;
+  if(!body.action)return (status===200||status===201)&&count===3&&receipt.id==='synthetic-'+body.key;
+  const revision=receipt.revision;
+  if(status!==200||!Number.isInteger(revision)||revision<0||revision>2147483647)return false;
+  // Revision zero is reserved for an explicitly identified legacy cancellation.
+  if(revision===0)return count===6&&body.action==='cancel'&&body.revision===0&&
+    receipt.alreadyCancelled===true&&receipt.slug===body.slug&&receipt.id===body.id;
+  return count===3&&(body.action==='reschedule'?revision===body.revision+1:
+    body.action==='cancel'&&revision>=body.revision);
+}
+async function mutate(action){
  if(!local||!token||Date.now()>=expiry||busy||$('actions').hidden||!navigator.onLine||document.hidden)return;
  const slug=$('slug').value,session=actionSession;
  let body,route;
  if(action==='create'){if(!$('customer').value||!$('start').value)return;body={slug,customer:$('customer').value.trim(),service:$('service').value.trim(),staff:$('staff').value.trim(),date:$('date').value,start:$('start').value};const fingerprint=JSON.stringify(body);if(!attempt||attempt.fingerprint!==fingerprint)attempt={fingerprint,key:crypto.randomUUID()};body.key=attempt.key;route='business-booking';}
  else{if(!selected||selected.id!==$('appointment').value||selected.revision!==Number($('revision').value))return;if(!$('appointment').value||$('revision').value==='')return;body={slug,id:$('appointment').value,revision:Number($('revision').value),action,...(action==='reschedule'?{date:$('newDate').value,start:$('start').value}:{})};route='business-manage';}
  busy=true;for(const id of ['create','move','cancel'])$(id).disabled=true;$('actionStatus').textContent='Checking appointment';
- try{const r=await fetch('/api/'+route,{method:'POST',headers:{'Content-Type':'application/json','X-Boustio-Synthetic':'emulator-test',Authorization:'Bearer '+token},body:JSON.stringify(body),signal:AbortSignal.timeout(10000)});if(session!==actionSession)return;if(r.status===401){clear('Sign in required');return;}if(r.status===403){resetSelectors();$('actions').hidden=true;$('calendar').replaceChildren();await load();return;}if(!r.ok)throw Error();const a=await r.json();if(session!==actionSession)return;if(a.synthetic!==true||a.acceptingBookings!==false)throw Error();attempt=null;$('actionStatus').textContent='Test appointment saved';await load();}catch{if(session===actionSession)$('actionStatus').textContent='Change not confirmed — check calendar before retrying';}finally{busy=false;for(const id of ['create','move','cancel'])$(id).disabled=false;}
+ try{const r=await fetch('/api/'+route,{method:'POST',headers:{'Content-Type':'application/json','X-Boustio-Synthetic':'emulator-test',Authorization:'Bearer '+token},body:JSON.stringify(body),signal:AbortSignal.timeout(10000)});if(session!==actionSession)return;if(r.status===401){clear('Sign in required');return;}if(r.status===403){resetSelectors();$('actions').hidden=true;$('calendar').replaceChildren();await load();return;}
+ if(r.status===409){
+   resetSelectors();
+   $('actionStatus').textContent='Calendar conflict. Review the latest appointments before trying again.';
+   await load();
+   return;
+ }
+ if(!r.ok)throw Error();
+ const a=await r.json();
+ if(session!==actionSession)return;
+ if(Date.now()>=expiry){clear('Sign in required');return;}
+ if(!matchesReceipt(r.status,body,a))throw Error();
+ attempt=null;$('actionStatus').textContent='Test appointment saved';await load();}catch{if(session===actionSession)$('actionStatus').textContent='Change not confirmed — check calendar before retrying';}finally{busy=false;for(const id of ['create','move','cancel'])$(id).disabled=false;}
 }
 function options(id,rows){const el=$(id),old=el.value;el.replaceChildren(new Option('Choose…',''));for(const row of rows)el.add(new Option(row.label,row.id));if(rows.some(x=>x.id===old))el.value=old;}
 function resetSelectors(){lookup++;slotSeq++;loadedScope='';customers=[];catalogue=null;selected=null;pending=null;$('confirmation').hidden=true;for(const id of ['customer','service','staff','start'])options(id,[]);for(const id of ['search','appointment','revision','newDate'])$(id).value='';}

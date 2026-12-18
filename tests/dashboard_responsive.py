@@ -1917,6 +1917,7 @@ def employee_reconnect(browser, width, height):
     base = "http://127.0.0.1:5000"
     reads, held = [], []
     login = dict(idToken="practice",expiresIn="3600")
+    changes, replies = [], []
     revision = 0
     calendar_fault = directory_fault = None
     def fixture(route):
@@ -1927,6 +1928,16 @@ def employee_reconnect(browser, width, height):
             return route.fulfill(headers={"Access-Control-Allow-Origin": base,
                 "Access-Control-Allow-Methods": "POST", "Access-Control-Allow-Headers": "content-type"},
                 json=login)
+        if url in (base+"/api/business-manage",base+"/api/business-booking") and route.request.method=="POST":
+            body = route.request.post_data_json
+            changes.append(body)
+            code, fields = replies.pop(0)
+            if fields == "delayed":
+                held.append(route)
+                return
+            if fields == "created":
+                fields = dict(id="synthetic-"+body["key"])
+            return route.fulfill(status=code,json=dict(synthetic=True,acceptingBookings=False,**fields))
         parsed = urlparse(url)
         if not url.startswith(base+"/api/") or route.request.method != "GET":
             errors.append(url)
@@ -2045,6 +2056,66 @@ def employee_reconnect(browser, width, height):
     expect(page.locator("#customer")).to_contain_text("Current customer")
     expect(page.locator("#actionStatus")).to_be_empty()
     page.screenshot(path=out / f"employee-validated-{width}.png",full_page=True)
+    # Android changed revision 2 before the website cancellation arrived.
+    page.locator("#calendar button").click()
+    page.click("#cancel")
+    revision = 3
+    replies.append((409,{}))
+    page.click("#confirmAction")
+    expect(page.locator("#actionStatus")).to_contain_text("Calendar conflict",timeout=1800)
+    expect(page.locator("#appointment")).to_have_value("")
+    expect(page.locator("#confirmation")).to_be_hidden()
+    assert len(changes)==1 and changes[0]["revision"]==2 and changes[0]["action"]=="cancel"
+    page.locator("#calendar button").click()
+    expect(page.locator("#revision")).to_have_value("3")
+    page.screenshot(path=out / f"calendar-conflict-{width}.png",full_page=True)
+    for result in [3,5,True,4]:
+        page.locator("#calendar button").click()
+        expect(page.locator("#start option")).to_have_count(3)
+        page.select_option("#start","11:00")
+        page.click("#move")
+        replies.append((200,dict(revision=result)))
+        page.click("#confirmAction")
+        expect(page.locator("#move")).to_be_enabled()
+        expect(page.locator("#actionStatus")).to_contain_text(
+            "Test appointment saved" if result==4 else "Change not confirmed")
+    assert len(changes)==5 and all(c["revision"]==3 for c in changes[1:])
+    revision = 0
+    page.evaluate(await_refresh)
+    for target in ["synthetic-other","synthetic-visit"]:
+        page.locator("#calendar button").click()
+        page.click("#cancel")
+        replies.append((200,dict(revision=0,alreadyCancelled=True,slug="kody-blends",id=target)))
+        page.click("#confirmAction")
+        expect(page.locator("#cancel")).to_be_enabled()
+        expect(page.locator("#actionStatus")).to_contain_text(
+            "Test appointment saved" if target=="synthetic-visit" else "Change not confirmed")
+    assert len(changes)==7
+    page.select_option("#customer","fresh")
+    page.select_option("#service","cut")
+    page.select_option("#staff","stylist")
+    page.select_option("#start","11:30")
+    for fields in [dict(id="synthetic-other"),"created"]:
+        replies.append((201,fields))
+        page.click("#create")
+        expect(page.locator("#create")).to_be_enabled()
+        expect(page.locator("#actionStatus")).to_contain_text(
+            "Test appointment saved" if fields=="created" else "Change not confirmed")
+    assert len(changes)==9 and changes[-1]==changes[-2] and not replies
+    # An old conflict must not clear a selection in the next business.
+    page.locator("#calendar button").click()
+    page.click("#cancel")
+    replies.append((409,"delayed"))
+    with page.expect_request("**/api/business-manage"):
+        page.click("#confirmAction")
+    page.select_option("#slug","demo-boustio")
+    page.locator("#calendar button").click()
+    expect(page.locator("#appointment")).to_have_value("synthetic-visit")
+    held.pop().fulfill(status=409,json={})
+    expect(page.locator("#cancel")).to_be_enabled()
+    expect(page.locator("#appointment")).to_have_value("synthetic-visit")
+    expect(page.locator("#actionStatus")).to_be_empty()
+    assert len(changes)==10 and changes[-1]["slug"]=="kody-blends"
     page.click("#logout")
     page.close()
 
