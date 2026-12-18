@@ -93,3 +93,24 @@ test('recovery requires recorded checkpoint and current source values',()=>{
   a.throws(()=>review(Object.assign([],record)),/invalid checkpoint/);
  }
 });
+
+test('historical appointments need valid dates and durations without reserving slots',()=>{
+ const {rehearseRecovery}=require('../sync/migration-recovery.cjs');
+ const businessId='demo-boustio',identity={verified:true,uid:businessId};
+ const visit={businessId,id:'current',staffId:'staff',status:'confirmed',
+  date:'2028-02-29',startMinute:540,endMinute:570};
+ function review(history){
+  const raw=JSON.stringify({schemaVersion:1,businessId,customers:[],appointments:[visit,history]});
+  const digest=hash(raw);
+  return rehearseRecovery(identity,businessId,raw,
+   {businessId,sourceRevision:1,digest,appointmentCount:2,customerCount:0},{revision:1,digest});
+ }
+ for(const status of ['completed','cancelled']){
+  const past={...visit,status,id:'past',startMinute:545};
+  a.equal(review(past).writes,0);
+  for(const change of [{date:'2027-02-29'},{date:'2028-04-31'},{date:null},
+    {endMinute:545},{endMinute:540},{startMinute:-1},{endMinute:1441},{startMinute:'545'}]){
+   a.throws(()=>review({...past,...change}),/Invalid historical appointment/);
+  }
+ }
+});
