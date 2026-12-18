@@ -210,7 +210,11 @@ async function sustainedHistory(sessions,history,measureTiming=false){
   // reads, which their individual request latencies deliberately exclude.
   const batch={start,times:[]};
   for(let i=0;i<users;i+=100){
-    waves.push(await historySurge(sessions.slice(i,i+100),read,samples,batch));
+    const wave=await historySurge(sessions.slice(i,i+100),read,samples,batch);
+    // Groups finish before the next one starts. A group breakdown must not
+    // include timing samples from other groups, even when responses reorder.
+    if(measureTiming)wave.slowestFivePercent=slowestFivePercent(phases.slice(i,i+100));
+    waves.push(wave);
   }
   const elapsedMs=Math.round(performance.now()-start);
   assert.equal(samples.length,users);
@@ -485,7 +489,8 @@ async function measureRoutes(auth,shoppers,pagedReader){
   const authenticated={sessions:all.length,requests:requests-initial,batchSize:limit,setupMs,byShop:shopTimings(groups),
     elapsedMs:Math.round(duration),p50Ms:at(.5),p95Ms:at(.95),p99Ms:at(.99)};
   const beforeSurge=requests;
-  const sustained=await sustainedHistory(all,history);
+  const sustained=await withDispatchClock(clock=>sustainedHistory(all,
+    (token,slug,status,capture)=>shopRequest(token,slug,status,{action:'history'},capture,clock),true));
   sustained.requests=requests-beforeSurge;
   const surge=sustained.waves[0];
   // Validate the direct Functions path before including it in timed comparisons.

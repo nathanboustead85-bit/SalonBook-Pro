@@ -4028,6 +4028,7 @@ test('isolated history reads for 1000 synthetic shoppers across 20 businesses',a
   assert.equal(sustained.clientPeak,100);
   assert.ok(sustained.elapsedMs>0&&sustained.p50Ms<=sustained.p95Ms&&sustained.p95Ms<=sustained.p99Ms);
   for(const wave of sustained.waves){
+    assert.equal(wave.slowestFivePercent.count,5);
     assert.equal(wave.sessions,100);
     assert.equal(wave.businesses,20);
     assert.equal(wave.clientPeak,100);
@@ -4464,6 +4465,18 @@ test('history tail measures the same slow requests across phases without leaking
   const paced=await sustainedHistory(sessions,read,true);
   assert.deepEqual(paced.slowestFivePercent,ramp.steps.at(-1).timing.slowestFivePercent);
   assert.ok(!JSON.stringify(paced).includes('private-'));
+  // Keep the same five slow requests for each group's phase breakdown.
+  const separated=await sustainedHistory(sessions,async(token,slug,status,capture)=>
+    read(token,slug,status,sample=>{
+      const extra=Math.floor(Number(token.slice(8))/100)*10;
+      capture({...sample,outside:sample.outside+extra,beforeHandler:sample.beforeHandler+extra,
+        dispatchToHandler:sample.dispatchToHandler+extra});
+    }),true);
+  for(const [i,wave] of separated.waves.entries()){
+    assert.deepEqual(wave.slowestFivePercent,{count:5,meanMs:100+i*10,
+      clientDispatch:2,dispatchToHandler:85+i*10,handler:10,afterHandlerToHeaders:2,body:1});
+  }
+  assert.ok(!JSON.stringify(separated).includes('private-'));
   // Two samples for one shopper must not compensate for a missing neighbour.
   for(const [measure,firstSize] of [[historyRamp,200],[sustainedHistory,100]])for(const broken of ['duplicate','invalid']){
     let calls=0;
