@@ -2,7 +2,10 @@
 // Evidence evaluation only; never dispatches load or authorizes spending.
 function evaluate(e){
  const failures=[];
- if(!e||typeof e!=='object')return {passed:false,failures:['missing evidence'],cloudAuthorized:false};
+ const required=['environment','projectId','syntheticOnly','independentApproval','billingApproved',
+  'stopVerified','p95Ms','maxP95Ms','errorRate','maxErrorRate','duplicateBookings','isolationFailures','concurrentUsers','recoveryVerified'];
+ if(!e||typeof e!=='object'||Array.isArray(e)||
+    !required.every(key=>Object.hasOwn(Object.getOwnPropertyDescriptor(e,key)??{},'value')))return {passed:false,failures:['missing evidence'],cloudAuthorized:false};
  if(e.environment!=='isolated-staging'||e.projectId!=='boustio-staging'||e.syntheticOnly!==true)failures.push('scope');
  if(e.independentApproval!==true||e.billingApproved!==true||e.stopVerified!==true)failures.push('approval');
  for(const k of ['p95Ms','maxP95Ms','errorRate','maxErrorRate','duplicateBookings','isolationFailures'])if(!Number.isFinite(e[k])||e[k]<0)failures.push(k);
