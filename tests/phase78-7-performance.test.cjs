@@ -149,3 +149,40 @@ test('a ramp cannot drop or raise reported limits to mask a stop',()=>{
   a.deepEqual(evaluateRamp(rows),{passed:false,verifiedUsers:[100],failures:[reason],cloudAuthorized:false});
  }
 });
+
+test('concurrent user evidence requires an observed peak within the plan cap',()=>{
+ const measured=()=>ramp().map(row=>({...row,maxConcurrentUsers:1000,
+  concurrencySamples:[0,row.concurrentUsers/2,row.concurrentUsers,0]}));
+ a.deepEqual(evaluateRamp(measured()),{passed:true,verifiedUsers:[100,500,1000],failures:[],cloudAuthorized:false});
+ const reject=patch=>{
+  const rows=measured();
+  Object.assign(rows[2],patch);
+  a.deepEqual(evaluateRamp(rows),{passed:false,verifiedUsers:[100,500],failures:['coverage'],cloudAuthorized:false});
+ };
+ // Ten waves of 100 are not a peak of 1,000.
+ for(const samples of [Array(10).fill(100),[999],[1000,1001],[1000,-1],[1000,0.5],
+     [1000,'1000'],[1000,NaN],[],null,undefined,[1000,,0]])reject({concurrencySamples:samples});
+ for(const value of [500,1100,'1000',null,undefined])reject({maxConcurrentUsers:value});
+ const computed=[1000,0];
+ Object.defineProperty(computed,1,{get(){throw Error('Computed sample')}});
+ reject({concurrencySamples:computed});
+ for(const key of ['maxConcurrentUsers','concurrencySamples']){
+  const rows=measured();
+  const inherited=Object.assign(Object.create(rows[2]),rows[2]);
+  delete inherited[key];
+  a.equal(evaluate(inherited).passed,false);
+  a.equal(evaluate(Object.defineProperty(rows[2],key,{get(){throw Error('Computed field')}})).passed,false);
+ }
+});
+
+test('measured ramps keep the same cap and sample coverage through every stage',()=>{
+ const rows=ramp().map(row=>({...row,maxConcurrentUsers:1000,concurrencySamples:[row.concurrentUsers]}));
+ for(const key of ['maxConcurrentUsers','concurrencySamples']){
+  const second={...rows[1]};
+  delete second[key];
+  a.deepEqual(evaluateRamp([rows[0],second,rows[2]]),
+    {passed:false,verifiedUsers:[100],failures:['limits'],cloudAuthorized:false});
+ }
+ a.deepEqual(evaluateRamp([{...rows[0],maxConcurrentUsers:500},rows[1],rows[2]]),
+   {passed:false,verifiedUsers:[100],failures:['limits'],cloudAuthorized:false});
+});

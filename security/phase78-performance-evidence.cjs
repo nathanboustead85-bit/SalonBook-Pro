@@ -5,6 +5,25 @@ const stopLimits=[
  ['estimatedCostGBP','budgetGBP','budget'],
  ['elapsedSeconds','maxDurationSeconds','duration']
 ];
+// Optional samples are simultaneous user counts at individual observations.
+// Never add separate waves together or substitute total requests for users.
+function validConcurrency(e){
+ if(!stages.includes(e.concurrentUsers))return false;
+ if('maxConcurrentUsers' in e){
+  const cap=Object.getOwnPropertyDescriptor(e,'maxConcurrentUsers')?.value;
+  if(!stages.includes(cap)||e.concurrentUsers>cap)return false;
+ }
+ if(!('concurrencySamples' in e))return true;
+ const samples=Object.getOwnPropertyDescriptor(e,'concurrencySamples')?.value;
+ if(!Array.isArray(samples))return false;
+ let peak=0;
+ for(let i=0;i<samples.length;i++){
+  const users=Object.getOwnPropertyDescriptor(samples,i)?.value;
+  if(!Number.isSafeInteger(users)||users<0||users>e.concurrentUsers)return false;
+  peak=Math.max(peak,users);
+ }
+ return peak===e.concurrentUsers;
+}
 function evaluate(e){
  const failures=[];
  const required=['environment','projectId','syntheticOnly','independentApproval','billingApproved',
@@ -44,7 +63,7 @@ function evaluate(e){
  if(!Number.isFinite(e.p95Ms)||!Number.isFinite(e.maxP95Ms)||!(e.maxP95Ms>0)||!(e.p95Ms<=e.maxP95Ms))failures.push('latency');
  if(!Number.isFinite(e.errorRate)||!Number.isFinite(e.maxErrorRate)||!(e.maxErrorRate>0&&e.maxErrorRate<=1)||!(e.errorRate<=e.maxErrorRate))failures.push('errors');
  if(e.duplicateBookings!==0||e.isolationFailures!==0)failures.push('integrity');
- if(!stages.includes(e.concurrentUsers)||e.recoveryVerified!==true)failures.push('coverage');
+ if(!validConcurrency(e)||e.recoveryVerified!==true)failures.push('coverage');
  return {passed:failures.length===0,failures,cloudAuthorized:false};
 }
 
@@ -59,7 +78,8 @@ function evaluateRamp(rows){
   const stage=evaluate(row);
   if(!stage.passed)return result(stage.failures);
   if(row.concurrentUsers!==users)return result(['coverage']);
-  const current=[row.maxP95Ms,row.maxErrorRate,...stopLimits.map(([,limit])=>row[limit])];
+  const current=[row.maxP95Ms,row.maxErrorRate,row.maxConcurrentUsers,
+   'concurrencySamples' in row,...stopLimits.map(([,limit])=>row[limit])];
   if(!limits)limits=current;
   if(current.some((value,i)=>value!==limits[i]))return result(['limits']);
   verifiedUsers.push(users);
