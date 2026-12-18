@@ -15,12 +15,15 @@ function approvedProject(ids,projectId){
  }
  return false;
 }
-function validateLoadPlan(p){
+function validateScope(p){
  for(const k of ['environment','syntheticOnly','liveFeaturesEnabled','approved','projectId','approvedProjectIds']){
   if(!explicit(p,k))throw Error('Missing explicit load plan field '+k);
  }
  if(!p||p.environment!=='isolated-staging'||p.syntheticOnly!==true||p.liveFeaturesEnabled!==false||p.approved!==true)throw Error('Unapproved environment');
  if(typeof p.projectId!=='string'||!/^boustio-staging-[a-z0-9-]+$/.test(p.projectId)||!approvedProject(p.approvedProjectIds,p.projectId))throw Error('Project not allowlisted');
+}
+function validateLoadPlan(p){
+ validateScope(p);
  validateLimits(p);
  return Object.freeze(stages.filter(n=>n<=p.maxConcurrentUsers));
 }
@@ -29,6 +32,7 @@ function stopReason(m,p){
  if(m.duplicateBookings||m.isolationFailures)return 'data integrity';
  if(m.quotaPressure>=0.8)return 'quota pressure';
  try{validateLimits(p);}catch{return 'invalid load limits';}
+ try{validateScope(p);}catch{return 'invalid load plan';}
  if(m.estimatedCostGBP>=p.budgetGBP)return 'budget';
  if(m.p95Ms>p.maxP95Ms||m.errorRate>p.maxErrorRate)return 'performance';
  if(m.elapsedSeconds>=p.maxDurationSeconds||m.concurrentUsers>Math.min(p.maxConcurrentUsers,1000))return 'load limit';

@@ -31,6 +31,18 @@ test('load rehearsals require explicit approval, limits and telemetry',()=>{
   concurrentUsers:1000,duplicateBookings:0,isolationFailures:0,quotaPressure:0};
  a.deepEqual(validateLoadPlan(plan),[100,500,1000]);
  a.equal(stopReason(sample,plan),null);
+ // A rehearsal cannot continue on a stale approval, even with healthy metrics.
+ for(const change of [{approved:false},{syntheticOnly:false},{liveFeaturesEnabled:true},
+   {environment:'production'},{projectId:'other'},{approvedProjectIds:[]}]){
+  const current={...plan};
+  validateLoadPlan(current);
+  Object.assign(current,change);
+  a.equal(stopReason(sample,current),'invalid load plan');
+ }
+ const withdrawn={...plan,approvedProjectIds:[plan.projectId]};
+ validateLoadPlan(withdrawn);
+ withdrawn.approvedProjectIds.pop();
+ a.equal(stopReason(sample,withdrawn),'invalid load plan');
  const ids=Array(1);
  Object.setPrototypeOf(ids,[plan.projectId]);
  a.throws(()=>validateLoadPlan({...plan,approvedProjectIds:ids}),/allowlisted/);
