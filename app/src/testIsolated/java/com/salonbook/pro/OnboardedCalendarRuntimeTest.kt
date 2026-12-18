@@ -8,6 +8,36 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 class OnboardedCalendarRuntimeTest {
+    // Deliver the pre-undo page last, after an offline refresh and reconnect.
+    // Exercise the stale-cursor fallback without depending on thread scheduling.
+    private fun checkHistoryReconnect(slug:String, before:JSONObject, after:JSONObject) {
+        val stale="ffffffff-ffff-4fff-8fff-ffffffffffff"
+        var connected=true
+        val reads=mutableListOf<String?>()
+        val rendered=mutableListOf<ImportHistoryPage>()
+        var visible:ImportHistoryPage?=null
+        lateinit var reader:ImportHistoryReader
+        fun refresh(cursor:String?)=reader.refresh(cursor,{visible=null},{visible=it;rendered.add(it)})
+        reader=ImportHistoryReader({slug to "fixture"},{connected}) { _,_,cursor ->
+            reads.add(cursor)
+            if(cursor==stale)throw HistoryCursorConflict()
+            if(reads.size==2){
+                connected=false
+                refresh(null)
+                assertNull(visible)
+                assertEquals(2,reads.size)
+                connected=true
+                refresh(null)
+                before
+            }else after
+        }
+        refresh(stale)
+        assertEquals(listOf(stale,null,null),reads)
+        assertEquals(1,rendered.size)
+        assertSame(after,requireNotNull(visible).data)
+        assertFalse(rendered.single().restarted)
+    }
+
     @Test fun websiteAppointmentLifecycle() {
         val owner = System.getenv("BOUSTIO_ONBOARD_OWNER")
         assumeTrue(owner != null)
@@ -333,7 +363,9 @@ class OnboardedCalendarRuntimeTest {
             fun reconciledUndo(): Long {
                 reload()
                 assertEquals(0,requireNotNull(snapshot).getJSONArray("appointments").length())
-                val history=SharedBookingHttp().importHistoryPage(separate,alternate).getJSONArray("history")
+                val refreshed=SharedBookingHttp().importHistoryPage(separate,alternate)
+                checkHistoryReconnect(separate,page,refreshed)
+                val history=refreshed.getJSONArray("history")
                 assertEquals(3,history.length())
                 val records=(0 until history.length()).map { history.getJSONObject(it) }.associateBy { it.getString("token") }
                 assertEquals(byToken.keys,records.keys)
