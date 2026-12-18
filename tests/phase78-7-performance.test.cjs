@@ -55,3 +55,17 @@ test('each stage needs a direct recorded value',()=>{
  Object.defineProperty(rows,1,{get(){throw Error('Computed stage')}});
  a.equal(evaluateRamp(rows).passed,false);
 });
+
+test('malformed measurements stop the ramp without coercion or loss of earlier results',()=>{
+ for(const field of ['p95Ms','maxP95Ms','errorRate','maxErrorRate']){
+  for(const value of [{toString:null},'0',null,[],{valueOf(){throw Error('Computed measurement')}}]){
+   const rows=ramp();
+   rows[1][field]=value;
+   const report=evaluateRamp(rows);
+   a.equal(report.passed,false);
+   a.equal(report.cloudAuthorized,false);
+   a.ok(report.failures.includes(field));
+   a.deepEqual(report.verifiedUsers,[100]);
+  }
+ }
+});
