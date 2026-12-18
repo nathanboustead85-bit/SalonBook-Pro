@@ -194,7 +194,7 @@ async function reconcileOrder(tx,business,order,actor,simulation,slug,saveSnapsh
 // Test terms are provisioned separately by the server fixture. Never use a manual receipt as a price.
 async function reviewAppointment(db,auth,simulation,token,slug,id,inspectOnly=false){
   if(typeof id!=='string'||!/^synthetic-[a-zA-Z0-9-]{1,80}$/.test(id))throw Error('Forbidden');
-  return withOwner(db,auth,token,slug,'appointments',id,async(tx,business,doc,actor)=>{
+  return withOwner(db,auth,token,slug,'appointments',id,async(tx,business,doc,actor,requireAccess)=>{
     const booking=doc.data();
     const agreed=Object.hasOwn(booking,'checkout');
     if(agreed&&!consistentCheckout(booking.checkout))throw Error('Current test terms required');
@@ -219,7 +219,11 @@ async function reviewAppointment(db,auth,simulation,token,slug,id,inspectOnly=fa
     // Keep the original check time only for a valid, unchanged review.
     const {checkedAt,version,...saved}=previous??{};
     const {checkedAt:now,version:current,...expected}=snapshot;
-    if(!Number.isSafeInteger(checkedAt)||checkedAt<=0||checkedAt>now||
+    // Preserve a later review across clock rollback. Out-of-range timestamps
+    // are damaged evidence and still need repair on a valid retry.
+    requireAccess(now);
+    if(timestamp(checkedAt)&&checkedAt>now)throw Error('Appointment review time inconsistent');
+    if(!timestamp(checkedAt)||
        !current.isEqual(version)||!require('node:util').isDeepStrictEqual(saved,expected))
       tx.set(ref,snapshot);
     return result;
@@ -324,7 +328,11 @@ module.exports.customerSummary=async function customerSummary(db,actor,body){
       [{...a,source,version:doc.updateTime}],new Map([[source,r]]),'','').matched)return unavailable;
     const {register,past}=require('./manual-payments.cjs').visitRegister(business,{docs:[doc]});
     const attended=past.length&&await require('./manual-payments.cjs').verifiedAttendance(tx,register.doc(past[0].key));
-    if(!historyMatches(r))return unavailable;
+    // Attendance may have needed two more reads. Use one decision time
+    // for disclosure, replay and any new synthetic tip selection.
+    const decidedAt=Date.now();
+    if(!entitlement(plan.data(),slug,decidedAt).commercialAccess)return {status:403};
+    if(r.checkedAt>decidedAt||!historyMatches(r,decidedAt))return unavailable;
     // A refunded tip can net to zero. Never reopen tipping on a contradictory
     // status flag or while a refund attempt needs review.
     const eligible=!!attended&&r.review===false&&r.tipStatus==='absent'&&!r.outstanding&&!r.refunds&&!r.tips&&
@@ -334,11 +342,11 @@ module.exports.customerSummary=async function customerSummary(db,actor,body){
     const old=choice.data();
     if(old&&(old.uid!==actor.uid||!doc.createTime.isEqual(old.created)||
        !validTip(old.tipMinor)||!validVersion(old.version)||
-       !Number.isSafeInteger(old.at)||old.at<=0||old.at>Date.now()))return unavailable;
+       !Number.isSafeInteger(old.at)||old.at<=0||old.at>decidedAt))return unavailable;
     if(save){
       // A previous selection is historical after a new review, never a fresh confirmation.
       if(!eligible||version!==stamp||old&&(old.version!==version||old.tipMinor!==tipMinor))return unavailable;
-      if(!old)tx.create(preference,{uid:actor.uid,created:doc.createTime,tipMinor,version,at:Date.now()});
+      if(!old)tx.create(preference,{uid:actor.uid,created:doc.createTime,tipMinor,version,at:decidedAt});
     }
     return {status:200,body:{synthetic:true,slug,id,version:stamp,eligible:eligible&&!old&&!save,
       transactions,receipt:source.slice(0,16),business:p.business.name,date:a.date,start:a.start,

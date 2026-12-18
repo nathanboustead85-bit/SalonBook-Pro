@@ -5261,7 +5261,53 @@ test('Appointment reconciliation validates saved checkout before using fallback 
   assert.equal(calls,3);
 });
 
-test('Appointment review retries repair damaged evidence and preserve unchanged timestamps',async()=>{
+test('Customer receipt and tip selection recheck access after attendance audit reads',async t=>{
+  const {customerSummary}=require('./shop-reconciliation.cjs');
+  const {startTrial}=require('../commercial/subscription-lifecycle.cjs');
+  const hash=value=>require('node:crypto').createHash('sha256').update(value).digest('hex');
+  const uid='customer',owner='receipt-owner',id='synthetic-paid',slug='test-'+hash(owner).slice(0,32);
+  const source=hash(slug+':appointment:'+id);
+  const actor={uid,firebase:{sign_in_provider:'password'}};
+  const plan=startTrial(null,slug,Date.now()-1000);
+  const profile={syntheticOwner:owner,business:{slug,published:true,acceptingBookings:false}};
+  const visit={synthetic:true,owner:uid,date:'2025-01-02',start:'10:00',end:'10:30',status:'confirmed'};
+  const stamp={seconds:1,nanoseconds:0,isEqual:x=>x===stamp,toMillis:()=>1000};
+  const review={simulation:true,source,version:stamp,checkedAt:plan.startedAt+1,review:false,
+    total:1000,deposit:0,balance:1000,refunds:0,tips:0,outstanding:0,tipStatus:'absent'};
+  const mark={outcome:'attended',version:1,at:plan.startedAt,actor:owner};
+  const ref={id:slug,collection:()=>ref,doc:()=>ref,orderBy:()=>ref,limit:()=>1};
+  let now,afterAudit,choice;
+  t.mock.method(Date,'now',()=>now);
+  const db={collection:()=>ref,runTransaction:fn=>fn({
+    getAll:()=>[profile,plan,visit,review,choice].map(data=>({id,data:()=>data,updateTime:stamp,createTime:stamp})),
+    get:r=>{
+      if(r!==1)return {data:()=>mark};
+      now=afterAudit;
+      return {docs:[{id:'1',data:()=>mark}]};
+    },
+    create:(_,value)=>{assert.equal(choice,undefined);choice=value;}
+  })};
+  const run=(end,fields={})=>{
+    now=plan.endsAt-2;
+    afterAudit=end;
+    return customerSummary(db,actor,{slug,id,...fields});
+  };
+  const valid=plan.endsAt-1;
+  const initial=await run(valid);
+  assert.equal(initial.body.eligible,true);
+  const selection={version:initial.body.version,tipMinor:50};
+  for(const fields of [{},selection]){
+    assert.deepEqual(await run(plan.endsAt,fields),{status:403});
+    assert.deepEqual(await run(review.checkedAt-1,fields),{status:409});
+    assert.equal(choice,undefined);
+  }
+  assert.equal((await run(valid,selection)).body.selected,50);
+  assert.equal(choice.at,valid);
+  assert.deepEqual(await run(plan.endsAt,selection),{status:403});
+  assert.equal((await run(valid,selection)).body.selected,50);
+});
+
+test('Appointment review retries repair damaged evidence and preserve unchanged timestamps',async t=>{
   const {reviewAppointment}=require('./shop-reconciliation.cjs');
   const {startTrial}=require('../commercial/subscription-lifecycle.cjs');
   const uid='checkout-owner',id='synthetic-review';
@@ -5272,10 +5318,12 @@ test('Appointment review retries repair damaged evidence and preserve unchanged 
   const booking={synthetic:true,status:'confirmed'};
   const version={isEqual:value=>value===version};
   const ref={collection:()=>ref,doc:()=>ref};
-  let previous,writes=0;
+  let previous,writes=0,afterRead;
+  let now=plan.startedAt+10;
+  t.mock.method(Date,'now',()=>now);
   const tx={
     getAll:async()=>[profile,plan,booking].map(data=>({data:()=>data,exists:true,updateTime:version})),
-    get:async()=>({data:()=>previous}),
+    get:async()=>{if(afterRead!==undefined)now=afterRead;return {data:()=>previous};},
     set:(_,data)=>{previous=data;writes++;}
   };
   const db={collection:()=>ref,runTransaction:fn=>fn(tx)};
@@ -5290,6 +5338,26 @@ test('Appointment review retries repair damaged evidence and preserve unchanged 
   await review();
   assert.equal(writes,1);
   const original=previous;
+  // Simulate a clock correction or subscription expiry while the previous
+  // snapshot is being read. Neither may replace the check or acknowledge it.
+  for(const changed of [false,true]){
+    previous=changed?{...original,review:true}:original;
+    const saved=previous;
+    now=original.checkedAt;
+    afterRead=original.checkedAt-1;
+    await assert.rejects(review(),/Appointment review time/);
+    assert.equal(previous,saved);
+    now=original.checkedAt;
+    afterRead=plan.endsAt;
+    await assert.rejects(review(),/Unavailable/);
+    assert.equal(previous,saved);
+    assert.equal(writes,1);
+  }
+  afterRead=undefined;
+  now=original.checkedAt;
+  previous=original;
+  await review();
+  assert.equal(writes,1);
   previous={...original,checkedAt:1001,transactions:[{at:1000,amountMinor:1625,kind:'deposit'}]};
   await review();
   assert.equal(writes,1);
