@@ -2182,18 +2182,69 @@ test('Expanded charge adjustments cannot silently become a fully refundable Shop
   }
 });
 
+function premiumEnvelope(billingSecret,signed,customer,paid){
+  const created=signed-86400;
+  const object={id:'renewal',customer,created,amount_due:2499,amount_paid:paid?2499:0,
+    currency:'gbp',paid,attempt_count:paid?2:1,
+    status_transitions:{finalized_at:created+30,paid_at:paid?created+3600:null}};
+  const raw=Buffer.from(JSON.stringify({livemode:false,id:(paid?'paid_':'fail_')+customer,
+    created:created+(paid?3600:60),type:paid?'invoice.paid':'invoice.payment_failed',data:{object}}));
+  const mac=createHmac('sha256',billingSecret).update(signed+'.').update(raw).digest('hex');
+  return {raw,header:'t='+signed+',v1='+mac};
+}
+
 function premiumWaveDelivery(billingSecret,signed){
   return function deliver({app},customer,paid){
-    const created=signed-86400;
-    const object={id:'renewal',customer,created,amount_due:2499,amount_paid:paid?2499:0,
-      currency:'gbp',paid,attempt_count:paid?2:1,
-      status_transitions:{finalized_at:created+30,paid_at:paid?created+3600:null}};
-    const raw=Buffer.from(JSON.stringify({livemode:false,id:(paid?'paid_':'fail_')+customer,
-      created:created+(paid?3600:60),type:paid?'invoice.paid':'invoice.payment_failed',data:{object}}));
-    const mac=createHmac('sha256',billingSecret).update(signed+'.').update(raw).digest('hex');
-    return app.receive('billing',raw,'t='+signed+',v1='+mac);
+    const {raw,header}=premiumEnvelope(billingSecret,signed,customer,paid);
+    return app.receive('billing',raw,header);
   };
 }
+
+test('competing Premium workers recover one failed invoice exactly once',{timeout:30000},async t=>{
+  const {Worker}=require('node:worker_threads');
+  const {once}=require('node:events');
+  const {file,open,config,storage}=diskFixture(t);
+  const {clock,...options}=config;
+  const signed=clock()/1000;
+  const deliver=premiumWaveDelivery(config.billingSecret,signed);
+  const app=open(true);
+  app.billing(owner,'subscribe');
+  app.prepare(owner,{...snapshot,kind:'invoice',id:'renewal'});
+  assert.equal(deliver({app},config.customer,false),'failed');
+
+  // Each worker opens its own connection before any delivery starts.
+  const workers=[true,false,true,true].map(paid=>new Worker(`
+    const {workerData:data,parentPort}=require('node:worker_threads');
+    const {persistentSimulation}=require(data.module);
+    const config={...data.options,clock:()=>data.signed*1000};
+    for(const field of ['billingSecret','connectSecret'])config[field]=Buffer.from(config[field]);
+    const ledger=persistentSimulation(config,data.file,Buffer.from(data.storage));
+    parentPort.once('message',()=>{
+      try{
+        parentPort.postMessage(ledger.receive('billing',Buffer.from(data.raw),data.header));
+      }finally{ledger.close();}
+    });
+    parentPort.postMessage('ready');
+  `,{eval:true,workerData:{file,options,storage,signed,module:require.resolve('../commercial/stripe-simulation.cjs'),
+    ...premiumEnvelope(config.billingSecret,signed,config.customer,paid)}}));
+  try{
+    await Promise.all(workers.map(async worker=>assert.deepEqual(await once(worker,'message'),['ready'])));
+    const replies=workers.map(async worker=>{
+      const [[status],[code]]=await Promise.all([once(worker,'message'),once(worker,'exit')]);
+      assert.equal(code,0);
+      return status;
+    });
+    for(const worker of workers)worker.postMessage('start');
+    assert.deepEqual((await Promise.all(replies)).sort(),['duplicate','duplicate','duplicate','paid']);
+  }finally{await Promise.all(workers.map(worker=>worker.terminate()));}
+  const recovered=open();
+  const report=recovered.report(owner,'billing');
+  assert.equal(report.paidMinor,2499);
+  assert.equal(report.collections.recoveredInvoices,1);
+  assert.equal(report.collections.failedInvoices,0);
+  assert.equal(recovered.report(owner,'connect').paidMinor,0);
+  assert.equal(deliver({app:recovered},config.customer,true),'duplicate');
+});
 
 test('Delayed Premium deliveries recover once for each of 1000 isolated subscribers',()=>{
   // Separate in-memory tenants, common simulated platform signer. This tests
