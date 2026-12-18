@@ -299,9 +299,23 @@ async function check(){
       assert.ok(await page.locator('#orderMethod').isDisabled())
       assert.equal(await page.textContent('#total'),'Total £14.00')
       expireCatalogue=false
+      // A failed catalogue read after verified absence must not unlock a stale basket.
+      failCatalogue=true
+      await submit('absent')
+      await retry.waitFor()
+      assert.equal(await page.textContent('#checkout button'),'Check order status')
+      assert.equal(await page.inputValue('#orderMethod'),'delivery')
+      assert.equal(await page.textContent('#total'),'Total £14.00')
+      const beforeReload=calls.length
+      await retry.click()
+      await budget.waitFor()
+      assert.equal(calls.length,beforeReload)
+      assert.equal(await page.inputValue('#orderMethod'),'delivery')
+      assert.ok(await page.locator('#orderMethod').isDisabled())
+      assert.equal(await page.textContent('#checkout button'),'Check order status')
       await submit('absent')
       const attempts=calls.slice(beforeDelivery)
-      assert.deepEqual(attempts.map(r=>r.action),['checkout','checkOrder','checkOrder'])
+      assert.deepEqual(attempts.map(r=>r.action),['checkout','checkOrder','checkOrder','checkOrder'])
       assert.equal(attempts[0].method,'delivery')
       for(const check of attempts.slice(1))assert.deepEqual(check,{...attempts[0],action:'checkOrder'})
       assert.equal(await page.textContent('#total'),'Total £14.50')
