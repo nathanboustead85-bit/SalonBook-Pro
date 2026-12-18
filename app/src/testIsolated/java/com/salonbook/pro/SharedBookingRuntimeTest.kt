@@ -428,5 +428,37 @@ class SharedBookingRuntimeTest {
                 assertEquals(revision,row.getInt("revision"))
             }
         }
+        // A replacement for the same person and time must not be mistaken for
+        // confirmation of an earlier booking that the website has cancelled.
+        val unseen=payload("14:00","offline-cancel").put("customer",uid).put("date",reconnectDay)
+        val unseenId="synthetic-offline-cancel"
+        val priorSends=submissions
+        assertThrows(IllegalStateException::class.java){ interrupted.submit("business-booking",unseen) }
+        assertEquals(priorSends+1,submissions)
+        val withdraw=JSONObject().put("slug",slug).put("id",unseenId).put("action","cancel").put("revision",0)
+        assertEquals(200,web("synthetic-manage",withdraw).first)
+        val fresh=web("synthetic-booking",payload("14:00","offline-rebook").put("date",reconnectDay))
+        assertEquals(201,fresh.first)
+        val freshId=fresh.second.getString("id")
+        assertNotEquals(unseenId,freshId)
+        fun checkReplacement(){
+            val records=history()
+            val rows=(0 until records.length()).map { records.getJSONObject(it) }
+                .filter { it.getString("date")==reconnectDay && it.getString("start")=="14:00" }
+            assertEquals(2,rows.size)
+            for((key,state,version) in listOf(Triple(unseenId,"cancelled",1),Triple(freshId,"confirmed",0))){
+                val website=rows.single { it.getString("id")==key }
+                for(row in listOf(website,appointmentsOn(reconnectDay,key).single())){
+                    assertEquals("14:00",row.getString("start"))
+                    assertEquals(state,row.getString("status"))
+                    assertEquals(version,row.getInt("revision"))
+                }
+            }
+        }
+        checkReplacement()
+        assertEquals(priorSends+1,submissions)
+        assertEquals(410,http.submit("business-booking",business,unseen.toString()).first)
+        checkReplacement()
+        println("Lost Android create followed by website cancellation and same-slot rebooking verified")
     }
 }

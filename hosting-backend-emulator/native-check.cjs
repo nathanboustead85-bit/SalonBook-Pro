@@ -106,7 +106,9 @@ const {getAuth}=require('firebase-admin/auth');
    .map(doc=>[doc.id,doc.data().start,doc.data().status,doc.data().revision])
    .sort(([a],[b])=>a.localeCompare(b));
  assert.deepEqual(recoveredSlots,[
+  ['synthetic-offline-cancel','14:00','cancelled',1],
   ['synthetic-offline-create','11:00','confirmed',1],
+  ['synthetic-offline-rebook','14:00','confirmed',0],
   ['synthetic-offline-reuse','09:00','confirmed',0]
  ]);
  console.log('Lost Android create receipt reconciled after website move and slot reuse');
