@@ -4021,6 +4021,16 @@ test('isolated history reads for 1000 synthetic shoppers across 20 businesses',a
         step.p95Ms<=step.p99Ms&&step.p99Ms<=step.maxMs&&Number.isFinite(step.maxMs));
     }
   }
+  assert.equal(metrics.routes.earlyRoutes.length,2);
+  for(const wave of metrics.routes.earlyRoutes){
+    assert.equal(wave.clientPeak,100);
+    assert.equal(wave.requests,100);
+    for(const route of [wave.hosting,wave.functions]){
+      assert.equal(route.count,50);
+      assert.equal(route.tail.count,3);
+      assert.ok(route.p50Ms<=route.p95Ms&&route.p95Ms<=route.maxMs);
+    }
+  }
   const sustained=metrics.routes.sustained;
   assert.equal(sustained.sessions,1000);
   assert.equal(sustained.requests,1000);
@@ -4440,6 +4450,38 @@ test('subscriber first page validates the full practice receipt during a 1000-se
     p=>p.history[0].lines[0].cost=1,p=>p.history[0].lines[0].price++,p=>p.customer='private']){
     await assert.rejects(read('private-0','tenant-0',200));
   }
+});
+
+test('early routes switch each shopper once and stop after a mismatched reply',async()=>{
+  const {compareEarlyRoutes}=require('./shop-history-capacity.cjs');
+  const sessions=Array.from({length:100},(_,i)=>({uid:'buyer-'+i,idToken:'token-'+i,
+    slug:'shop-'+i%20,id:'order-'+i,total:500}));
+  const calls=new Map();
+  const request=async(token,slug,status,capture,direct)=>{
+    const prior=calls.get(token)??[];
+    calls.set(token,[...prior,direct]);
+    const wait=direct?5:95;
+    capture({clientDispatch:1,dispatchToHandler:wait,beforeHandler:1+wait,
+      handler:2,shop:1,afterHandlerToHeaders:1,body:1,outside:wait+3});
+    return {slug,history:[{id:'order-'+token.slice(6),total:500,status:'pending'}]};
+  };
+  const waves=await compareEarlyRoutes(sessions,request);
+  assert.equal(waves.length,2);
+  for(const wave of waves){
+    assert.equal(wave.hosting.p95Ms,100);
+    assert.equal(wave.functions.p95Ms,10);
+    assert.equal(wave.hosting.tail.dispatchToHandler,95);
+  }
+  for(const {idToken} of sessions)assert.deepEqual(calls.get(idToken).sort(),[false,true]);
+  assert.doesNotMatch(JSON.stringify(waves),/buyer-|order-|token-|shop-/);
+  let count=0;
+  await assert.rejects(compareEarlyRoutes(sessions,async(...args)=>{
+    count++;
+    const receipt=await request(...args);
+    if(args[0]==='token-2')receipt.history[0].id='wrong';
+    return receipt;
+  }),/History surge failures/);
+  assert.equal(count,100);
 });
 
 test('history tail measures the same slow requests across phases without leaking samples',async()=>{

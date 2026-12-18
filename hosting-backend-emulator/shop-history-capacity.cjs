@@ -199,6 +199,32 @@ function timedHistory(history,samples){
     return body;
   };
 }
+// Cross over the same 100 sessions between the two local emulator routes.
+// Alternate inside each shop and reverse the extra shopper for adjacent shops.
+async function compareEarlyRoutes(sessions,request){
+  assert.equal(sessions.length,100);
+  const shops=new Map(),assignment=new Map();
+  for(const {slug,idToken} of sessions){
+    if(!shops.has(slug))shops.set(slug,{index:shops.size,count:0});
+    const group=shops.get(slug);
+    assignment.set(idToken,(group.index+group.count++)%2);
+  }
+  const waves=[];
+  for(const flip of [0,1]){
+    const buckets=[[],[]];
+    const reads=buckets.map((samples,route)=>timedHistory(
+      (token,slug,status,capture)=>request(token,slug,status,capture,route===1),samples));
+    const wave=await historySurge(sessions,(token,...args)=>reads[assignment.get(token)^flip](token,...args));
+    function summarize(samples){
+      assert.equal(samples.length,50);
+      const elapsed=samples.map(s=>s.handler+s.outside).sort((a,b)=>a-b);
+      return {count:samples.length,...latencySummary(elapsed),tail:slowestFivePercent(samples)};
+    }
+    waves.push({clientPeak:wave.clientPeak,requests:wave.requests,
+      hosting:summarize(buckets[0]),functions:summarize(buckets[1])});
+  }
+  return waves;
+}
 async function sustainedHistory(sessions,history,measureTiming=false){
   const phases=[];
   const read=measureTiming?timedHistory(history,phases):history;
@@ -488,17 +514,19 @@ async function measureRoutes(auth,shoppers,pagedReader){
   const at=q=>Number(samples[Math.ceil(samples.length*q)-1].toFixed(2));
   const authenticated={sessions:all.length,requests:requests-initial,batchSize:limit,setupMs,byShop:shopTimings(groups),
     elapsedMs:Math.round(duration),p50Ms:at(.5),p95Ms:at(.95),p99Ms:at(.99)};
-  const beforeSurge=requests;
-  const sustained=await withDispatchClock(clock=>sustainedHistory(all,
-    (token,slug,status,capture)=>shopRequest(token,slug,status,{action:'history'},capture,clock),true));
-  sustained.requests=requests-beforeSurge;
-  const surge=sustained.waves[0];
   // Validate the direct Functions path before including it in timed comparisons.
   const direct=(token,slug,status)=>shopRequest(token,slug,status,{action:'history'},null,null,true);
   assert.deepEqual(await direct('invalid',sessions[0].slug,401),{error:'Unavailable'});
   const foreign=await direct(sessions[0].idToken,sessions[1].slug,200);
   assert.equal(foreign.slug,sessions[1].slug);
   assert.deepEqual(foreign.history,[]);
+  const earlyRoutes=await withDispatchClock(clock=>compareEarlyRoutes(all.slice(0,100),
+    (token,slug,status,capture,direct)=>shopRequest(token,slug,status,{action:'history'},capture,clock,direct)));
+  const beforeSurge=requests;
+  const sustained=await withDispatchClock(clock=>sustainedHistory(all,
+    (token,slug,status,capture)=>shopRequest(token,slug,status,{action:'history'},capture,clock),true));
+  sustained.requests=requests-beforeSurge;
+  const surge=sustained.waves[0];
   async function timedRoute(useFunctions,repeat=false,paged=false){
     const before=requests;
     try{
@@ -587,7 +615,7 @@ async function measureRoutes(auth,shoppers,pagedReader){
   const priorPages=requests;
   const resumedPages=await resumePages(shopRequest,reader,sessions[0],sessions[1].slug,pagedReader.ids);
   resumedPages.requests=requests-priorPages;
-  return {resumedPages,sessions:sessions.length,elapsedMs,crossShopChecks:sessions.length,mixed,recovery,authenticated,surge,sustained,ramp,functionsRamp,functionsRepeat,hostingRepeat,pagedHosting,pagedPaced,pacedRepeat,burstRepeat,pagedFunctions,pagedFunctionsRepeat,afterLoad,singleShop};
+  return {earlyRoutes,resumedPages,sessions:sessions.length,elapsedMs,crossShopChecks:sessions.length,mixed,recovery,authenticated,surge,sustained,ramp,functionsRamp,functionsRepeat,hostingRepeat,pagedHosting,pagedPaced,pacedRepeat,burstRepeat,pagedFunctions,pagedFunctionsRepeat,afterLoad,singleShop};
 }
 // Replay existing synthetic orders only. A retry must never reserve stock or write another order.
 async function recoveryTraffic(db,shoppers,shops){
@@ -820,7 +848,7 @@ async function measure(db,auth){
   const routes=auth?await measureRoutes(auth,shoppers,{uid:reader.uid,shop:shops[0],ids:[lateId,...ids.slice().reverse()]}):undefined;
   return {pagedOrders:seen.length,stableAfterInsert:true,recovery,burst,afterBurst,routes,stores,crossShopChecks:stores,...first,repeats};
 }
-module.exports={measure,firstPageRead,shopTimings,historySurge,sustainedHistory,historyRamp,historyTiming,historyPhases,dispatchPhases,withDispatchClock};
+module.exports={compareEarlyRoutes,measure,firstPageRead,shopTimings,historySurge,sustainedHistory,historyRamp,historyTiming,historyPhases,dispatchPhases,withDispatchClock};
 
 if(require.main===module){
   localOnly();
