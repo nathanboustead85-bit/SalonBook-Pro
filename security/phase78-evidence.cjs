@@ -4,6 +4,15 @@ const {required}=require('./phase77-final-audit.cjs');
 function field(record,key){
  return Object.getOwnPropertyDescriptor(record,key)?.value;
 }
+function validObservation(value){
+ if(typeof value!=='string')return false;
+ const match=/^(\d{4}-\d{2}-\d{2})(?:T(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2}))?$/i.exec(value);
+ if(!match||!Number.isFinite(Date.parse(value)))return false;
+ // Date.parse normalizes some impossible days into the next month.
+ // Check the recorded day separately so offsets may cross midnight.
+ const day=new Date(match[1]+'T00:00:00Z');
+ return Number.isFinite(day.getTime())&&day.toISOString().slice(0,10)===match[1];
+}
 function hasDocumentation(record){
  if(!record||typeof record!=='object'||Array.isArray(record))return false;
  const reference=field(record,'reference'),reviewer=field(record,'reviewer');
@@ -11,7 +20,7 @@ function hasDocumentation(record){
  return field(record,'environment')==='staging'&&
    typeof reference==='string'&&reference.trim().length>0&&
    typeof reviewer==='string'&&reviewer.trim().length>0&&
-   typeof observedAt==='string'&&Number.isFinite(Date.parse(observedAt));
+   validObservation(observedAt);
 }
 function inventory(records={}){
  if(!records||typeof records!=='object'||Array.isArray(records))throw Error('Invalid evidence inventory');
