@@ -23,12 +23,18 @@ async function check(){
       const url=new URL(route.request().url())
       if(url.origin==='http://127.0.0.1:9099'&&url.pathname.endsWith('accounts:signInWithPassword')){
         signIns++
-        return route.fulfill({json:{idToken:'synthetic',localId:account,expiresIn:'3600'}})
+        const alternate=route.request().postDataJSON().email==='second@example.test'
+        return route.fulfill({json:{idToken:alternate?'synthetic-second':'synthetic',
+          localId:alternate?'second-user':account,expiresIn:'3600'}})
       }
       if(url.origin!==origin)return route.abort()
       if(url.pathname==='/api/business-shop'){
         const request=route.request().postDataJSON()
         if(request.action==='history'){
+          if(route.request().headers().authorization==='Bearer synthetic-second'){
+            return route.fulfill({json:{slug,synthetic:true,name:'Willow Studio',acceptingOrders:false,
+              history:[],nextCursor:null}})
+          }
           if(interruptFirst){
             interruptFirst=false
             assert.equal(request.cursor,null)
@@ -302,6 +308,52 @@ async function check(){
       denyHistory=false
       console.log(width,'passed')
     }
+    // Hold an authenticated first-page retry past the session boundary.
+    // A delayed success must not render old orders, and an old denial must
+    // not clear the next shopper's session.
+    const signIn=async email=>{
+      await page.fill('#lookup input[type=email]',email)
+      await page.fill('#lookup input[type=password]','practice')
+      await page.click('#lookup button')
+    }
+    const retryFirst=page.getByRole('button',{name:'Retry order history'})
+    const start=Date.UTC(2026,11,18,12)
+    await page.clock.setFixedTime(start)
+    for(const scenario of ['expiry','switch','old-denial']){
+      interruptFirst=true
+      await signIn('shopper@example.test')
+      await retryFirst.waitFor()
+      if(scenario==='expiry')await page.clock.setFixedTime(start+119000)
+      let intercept
+      const held=new Promise((resolve,reject)=>{
+        const deadline=setTimeout(()=>reject(Error('First-page retry was not sent')),5000)
+        intercept=route=>{clearTimeout(deadline);resolve(route)}
+      })
+      await page.route(origin+'/api/business-shop',intercept,{times:1})
+      await retryFirst.click()
+      const route=await held
+      assert.equal(route.request().postDataJSON().action,'history')
+      assert.equal(route.request().headers().authorization,'Bearer synthetic')
+      if(scenario==='expiry'){
+        // Advance wall time without firing timers, as on a suspended tab.
+        await page.clock.setFixedTime(start+120000)
+      }else{
+        await signIn('second@example.test')
+        await page.getByText('No orders at this shop yet.',{exact:true}).waitFor()
+      }
+      const done=page.waitForResponse(r=>r.request()===route.request())
+      if(scenario==='old-denial')await route.fulfill({status:403,json:{}})
+      else await route.fallback()
+      const late=await done
+      await late.finished()
+      if(scenario!=='old-denial')assert.equal((await late.json()).history.length,25)
+      await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))))
+      assert.equal(await page.locator('#receipts > section').count(),0)
+      assert.equal(await retryFirst.count(),0)
+      if(scenario==='expiry')assert.equal(await page.textContent('#receipts'),'')
+      else assert.ok(await page.getByText('No orders at this shop yet.',{exact:true}).isVisible())
+    }
+    console.log('Shop history retry expiry and shopper changes passed')
     assert.deepEqual(errors,[])
   }finally{await browser.close()}
 }
