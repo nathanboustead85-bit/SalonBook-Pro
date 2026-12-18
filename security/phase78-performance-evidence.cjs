@@ -9,6 +9,16 @@ function evaluate(e){
     !required.every(key=>Object.hasOwn(Object.getOwnPropertyDescriptor(e,key)??{},'value')))return {passed:false,failures:['missing evidence'],cloudAuthorized:false};
  if(e.environment!=='isolated-staging'||e.projectId!=='boustio-staging'||e.syntheticOnly!==true)failures.push('scope');
  if(e.independentApproval!==true||e.billingApproved!==true||e.stopVerified!==true)failures.push('approval');
+ // Summary-only fixtures remain non-authorizing. If a stop report is
+ // supplied, it must describe this run and corroborate the summary flag.
+ if('stopEvidence' in e){
+  const report=Object.getOwnPropertyDescriptor(e,'stopEvidence')?.value;
+  const run=Object.getOwnPropertyDescriptor(e,'runId')?.value;
+  if(typeof run!=='string'||!report||typeof report!=='object'||
+     Object.getOwnPropertyDescriptor(report,'runId')?.value!==run||
+     require('./phase78-evidence.cjs').reviewStop(report).failures.length)
+   failures.push('stop evidence');
+ }
  for(const k of ['p95Ms','maxP95Ms','errorRate','maxErrorRate','duplicateBookings','isolationFailures'])if(!Number.isFinite(e[k])||e[k]<0)failures.push(k);
  if(!Number.isFinite(e.p95Ms)||!Number.isFinite(e.maxP95Ms)||!(e.maxP95Ms>0)||!(e.p95Ms<=e.maxP95Ms))failures.push('latency');
  if(!Number.isFinite(e.errorRate)||!Number.isFinite(e.maxErrorRate)||!(e.maxErrorRate>0&&e.maxErrorRate<=1)||!(e.errorRate<=e.maxErrorRate))failures.push('errors');

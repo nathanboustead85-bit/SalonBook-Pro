@@ -69,3 +69,29 @@ test('malformed measurements stop the ramp without coercion or loss of earlier r
   }
  }
 });
+
+test('a stop flag cannot override contradictory worker records in a performance ramp',()=>{
+ const runId='synthetic-500';
+ const stopEvidence={runId,environment:'staging',projectId:fixture.projectId,syntheticOnly:true,
+  reference:'test',reviewer:'fixture',stopRequestedAt:'2026-12-17T08:00Z',
+  observedAt:'2026-12-17T08:02Z',activeWorkers:0,inFlightRequests:0,workersAtStop:['a'],
+  exits:[{runId,workerId:'a',state:'stopped',stoppedAt:'2026-12-17T08:01Z'}]};
+ const rows=ramp();
+ rows[1]={...rows[1],runId,stopEvidence};
+ a.equal(evaluateRamp(rows).passed,true);
+ a.equal(evaluateRamp(rows).cloudAuthorized,false);
+ const invalid=record=>{
+  const result=evaluateRamp([rows[0],record,rows[2]]);
+  a.deepEqual(result,{passed:false,verifiedUsers:[100],failures:['stop evidence'],cloudAuthorized:false});
+ };
+ for(const patch of [{runId:'other'},{runId:undefined},{stopEvidence:null},{stopEvidence:undefined},
+  {stopEvidence:{...stopEvidence,inFlightRequests:1}},{stopEvidence:{...stopEvidence,exits:[]}}]){
+  invalid({...rows[1],...patch});
+ }
+ for(const key of ['runId','stopEvidence']){
+  invalid(Object.defineProperty({...rows[1]},key,{get(){throw Error('No computed fields')}}));
+  const inherited=Object.assign(Object.create(rows[1]),rows[1]);
+  delete inherited[key];
+  invalid(inherited);
+ }
+});
