@@ -1715,6 +1715,44 @@ def premium_controls(browser, width, height):
     expect(page.locator("#shopStatus")).to_contain_text("Shop unavailable",timeout=3000)
     expect(page.locator("#shopTools")).to_be_hidden()
     assert len(product_requests)==3
+    # Date changes discard report results, but a rejection applies to the login.
+    for action,new_login in (("report",True),("report",False),("attendance",True),("attendance",False)):
+        page.reload()
+        page.click("#login")
+        expect(page.locator("#shopTools")).to_be_visible()
+        if action=="attendance":
+            page.fill("#financialFrom","2026-12-01")
+            page.fill("#financialTo","2026-12-13")
+            page.select_option("#vatRate","20")
+            page.click("#financeForm button")
+            page.locator("summary").filter(has_text="Review attendance").click()
+            page.locator("#financeBody select").last.select_option("attended")
+        page.evaluate("""action => {
+            const send=window.fetch
+            window.fetch=(url,options)=>{
+                if(url!=='/api/manual-payments'||JSON.parse(options.body).action!==action)return send(url,options)
+                window.fetch=send
+                return new Promise(resolve=>window.rejectReport=()=>resolve(new Response(null,{status:401})))
+            }
+            window.pendingReport=action==='report'
+                ?document.querySelector('#financeForm').onsubmit(new Event('submit'))
+                :Array.from(document.querySelectorAll('#financeBody button')).find(b=>b.textContent==='Save attendance').onclick()
+        }""",action)
+        if new_login:
+            page.click("#logout")
+            page.click("#login")
+            expect(page.locator("#shopTools")).to_be_visible()
+        page.fill("#financialFrom","2026-12-02")
+        page.evaluate("async()=>{window.rejectReport();await window.pendingReport}")
+        if new_login:
+            expect(page.locator("#dashboard")).to_be_visible()
+            expect(page.locator("#financialFrom")).to_have_value("2026-12-02")
+        else:
+            expect(page.locator("#dashboard")).to_be_hidden(timeout=1500)
+            expect(page.locator("#financeStats")).to_be_empty()
+            expect(page.locator("#financialFrom")).to_have_value("")
+            expect(page.locator("#status")).to_have_text("Signed out")
+    page.screenshot(path=out/f"report-rejection-{width}.png",full_page=True)
     page.close()
     # A fresh browser context has no file, local counters or previous approval tokens.
     page=browser.new_page(viewport={"width":width,"height":height})
@@ -1799,6 +1837,37 @@ def premium_controls(browser, width, height):
     expect(page.locator("#status")).to_have_text("Signed out")
     expect(page.locator("#dashboard")).to_be_hidden()
     expect(upload).to_have_value("")
+    # Shop reads may overlap when the owner checks saved setup again.
+    for login_again in (True,False):
+        page.reload()
+        page.click("#login")
+        expect(page.locator("#shopTools")).to_be_visible()
+        page.evaluate("""() => {
+            const send=window.fetch
+            window.fetch=(url,options)=>{
+                if(!url.startsWith('/api/business-shop?'))return send(url,options)
+                window.fetch=send
+                return new Promise(resolve=>window.rejectShop=()=>resolve(new Response(null,{status:401})))
+            }
+            window.earlierShop=loadShop(billingSlug)
+        }""")
+        if login_again:
+            page.click("#logout")
+            page.click("#login")
+        else:
+            page.click("#resume")
+        expect(page.locator("#shopTools")).to_be_visible()
+        expect(page.locator("#pastOrders")).to_contain_text("Fulfilled")
+        page.evaluate("async()=>{window.rejectShop();await window.earlierShop}")
+        if login_again:
+            expect(page.locator("#shopTools")).to_be_visible()
+            expect(page.locator("#pastOrders")).to_contain_text("Fulfilled")
+        else:
+            expect(page.locator("#dashboard")).to_be_hidden(timeout=1500)
+            for field in ("orders","pastOrders","returnList","shopReport","shopProducts"):
+                expect(page.locator("#"+field)).to_be_empty()
+            expect(page.locator("#status")).to_have_text("Signed out")
+    page.screenshot(path=out/f"shop-rejection-{width}.png",full_page=True)
     # A file can be replaced with different contents under the same filename.
     # Hold a successful first receipt and then a conflicting second lookup.
     for delay in ("body","second"):
@@ -1906,6 +1975,38 @@ def premium_controls(browser, width, height):
         assert page.locator("#smartFile").evaluate("input => input.files.length")==0
         assert imports[before:]==[action]
     page.screenshot(path=out / f"import-expired-{width}.png",full_page=True)
+    entries=page.locator("#calendar li")
+    # A refresh supersedes the rows, not a session rejection.
+    for login_again in (True,False):
+        page.reload()
+        calendar_reply.update(slug=slug,appointments=[visit])
+        page.click("#login")
+        expect(entries).to_have_count(1)
+        page.evaluate("""() => {
+            clearInterval(calendarTimer)
+            const send=window.fetch
+            window.fetch=(url,options)=>{
+                if(url!=='/api/business-setup?calendar=1')return send(url,options)
+                window.fetch=send
+                return new Promise(resolve=>window.rejectCalendar=()=>resolve(new Response(null,{status:401})))
+            }
+            window.earlierCalendar=refreshCalendar()
+        }""")
+        if login_again:
+            page.click("#logout")
+            page.click("#login")
+        else:
+            page.click("#refreshCalendar")
+        expect(entries).to_have_count(1)
+        page.evaluate("async()=>{window.rejectCalendar();await window.earlierCalendar}")
+        if login_again:
+            expect(entries).to_have_count(1)
+            expect(page.locator("#dashboard")).to_be_visible()
+        else:
+            expect(page.locator("#dashboard")).to_be_hidden(timeout=1500)
+            expect(entries).to_have_count(0)
+            expect(page.locator("#status")).to_have_text("Signed out")
+    page.screenshot(path=out/f"owner-rejection-{width}.png",full_page=True)
     page.close()
 
 

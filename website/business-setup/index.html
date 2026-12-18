@@ -574,7 +574,12 @@ function validOwnerCalendar(data){
       ['confirmed','cancelled'].includes(row.status)&&label(row.service)&&label(row.staff);
   });
 }
-async function refreshCalendar(){if(!local||!token||!completed)return;if(Date.now()>=expiry){clear();return;}if(!navigator.onLine){calendarGeneration++;$('calendar').replaceChildren();$('calendarStatus').textContent='Connection lost';return;}const g=generation,cg=++calendarGeneration;$('calendar').replaceChildren();$('calendarStatus').textContent='Checking test appointments';try{const r=await fetch('/api/business-setup?calendar=1',{cache:'no-store',redirect:'error',credentials:'omit',headers:{Authorization:'Bearer '+token,'X-Boustio-Synthetic':'emulator-test'},signal:AbortSignal.timeout(10000)});if(g!==generation||cg!==calendarGeneration)return;if(r.status===401){clear();return;}if(!r.ok)throw Error();const d=await r.json();if(g!==generation||cg!==calendarGeneration)return;if(Date.now()>=expiry){clear();return;}if(!validOwnerCalendar(d))throw Error();for(const a of d.appointments){const li=document.createElement('li');li.textContent=[a.date,a.start+'–'+a.end,a.service,a.staff,a.status].join(' · ');$('calendar').append(li);}$('calendarStatus').textContent=d.appointments.length+' test appointments';}catch{if(g===generation&&cg===calendarGeneration){$('calendar').replaceChildren();$('calendarStatus').textContent='Appointments unavailable — refresh when connected';}}}
+async function refreshCalendar(){if(!local||!token||!completed)return;if(Date.now()>=expiry){clear();return;}if(!navigator.onLine){calendarGeneration++;$('calendar').replaceChildren();$('calendarStatus').textContent='Connection lost';return;}const g=generation,cg=++calendarGeneration;$('calendar').replaceChildren();$('calendarStatus').textContent='Checking test appointments';try{const r=await fetch('/api/business-setup?calendar=1',{cache:'no-store',redirect:'error',credentials:'omit',headers:{Authorization:'Bearer '+token,'X-Boustio-Synthetic':'emulator-test'},signal:AbortSignal.timeout(10000)});
+// A newer calendar read replaces the rows, but only a new login supersedes a 401.
+if(g!==generation)return;
+if(r.status===401){clear();return;}
+if(cg!==calendarGeneration)return;
+if(!r.ok)throw Error();const d=await r.json();if(g!==generation||cg!==calendarGeneration)return;if(Date.now()>=expiry){clear();return;}if(!validOwnerCalendar(d))throw Error();for(const a of d.appointments){const li=document.createElement('li');li.textContent=[a.date,a.start+'–'+a.end,a.service,a.staff,a.status].join(' · ');$('calendar').append(li);}$('calendarStatus').textContent=d.appointments.length+' test appointments';}catch{if(g===generation&&cg===calendarGeneration){$('calendar').replaceChildren();$('calendarStatus').textContent='Appointments unavailable — refresh when connected';}}}
 $('refreshCalendar').onclick=refreshCalendar;window.addEventListener('online',refreshCalendar);window.addEventListener('offline',()=>{calendarGeneration++;$('calendar').replaceChildren();$('calendarStatus').textContent='Connection lost';});
 $('save').onclick=()=>{if(!saved&&!unknown&&$('name').value.trim().length>=2)setup('POST');};$('complete').onclick=()=>{if(saved&&!completed&&!unknown)setup('POST',{action:'complete',service:$('service').value,duration:Number($('duration').value),hours:[$('open').value,$('close').value]});};$('resume').onclick=()=>setup('GET');$('logout').onclick=clear;window.addEventListener('pagehide',clear);controls();
 
@@ -768,15 +773,16 @@ function previewLinks(shop){
 }
 async function loadShop(slug,params={action:'read'}){
   if(!local||!token||!completed||Date.now()>=expiry)return;
-  const current=++shopGeneration;
+  const login=generation,current=++shopGeneration;
   $('shopTools').hidden=true;$('shopStatus').textContent='Checking shop…';
   try{
     const read=params.action==='read';
     const response=await fetch('/api/business-shop'+(read?'?slug='+encodeURIComponent(slug):''),{method:read?'GET':'POST',cache:'no-store',redirect:'error',
       headers:{Authorization:'Bearer '+token,'X-Boustio-Synthetic':'emulator-test','Content-Type':'application/json'},
       body:read?undefined:JSON.stringify({slug,...params}),signal:AbortSignal.timeout(10000)});
-    if(current!==shopGeneration)return;
+    if(login!==generation)return;
     if(response.status===401){clear();return;}
+    if(current!==shopGeneration)return;
     if(!response.ok)throw Error();
     const shop=await response.json();
     if(current!==shopGeneration||Date.now()>=expiry)return;
@@ -2097,7 +2103,7 @@ function renderReport(data){
       add(group,'p','Attended · '+r.attended+' · No-shows · '+r.missed+' ('+pct(r.noShowRate)+') · Unmarked · '+r.unknown);
       rows.push([r.name,r.total,r.cancelled,r.cancellationRate??'',r.attended,r.missed,r.unknown,r.noShowRate??'',r.booked??'',r.available??'',r.utilisation??'']);
     }
-    const seq=reportGeneration,slug=billingSlug;
+    const login=generation,seq=reportGeneration,slug=billingSlug;
     if(data.activity.register.length){
       const panel=add(box,'details','');
       add(panel,'summary','Review attendance · '+data.activity.register.length);
@@ -2117,8 +2123,9 @@ function renderReport(data){
             const response=await fetch('/api/manual-payments',{method:'POST',cache:'no-store',redirect:'error',
               headers:{Authorization:'Bearer '+token,'X-Boustio-Synthetic':'emulator-test','Content-Type':'application/json'},
               body:JSON.stringify({action:'attendance',slug,key:visit.key,version:visit.version,outcome:choice.value}),signal:AbortSignal.timeout(10000)});
-            if(seq!==reportGeneration)return;
+            if(login!==generation)return;
             if(response.status===401){clear();return;}
+            if(seq!==reportGeneration)return;
             if(!response.ok)throw Error();
             const result=await response.json();
             if(seq!==reportGeneration)return;
@@ -2190,15 +2197,16 @@ $('financeForm').onsubmit=async event=>{
   event.preventDefault();clearReport();
   if(!local||!completed||!token||!billingSlug)return;
   if(Date.now()>=expiry){clear();return;}
-  const from=$('financialFrom').value,to=$('financialTo').value,slug=billingSlug,seq=reportGeneration;
+  const from=$('financialFrom').value,to=$('financialTo').value,slug=billingSlug,login=generation,seq=reportGeneration;
   if(from&&to&&from>to){$('financeStatus').textContent='Choose an end date on or after the start date.';return;}
   $('financeStatus').textContent='Preparing report…';
   try{
     const r=await fetch('/api/manual-payments',{method:'POST',cache:'no-store',redirect:'error',
       headers:{Authorization:'Bearer '+token,'X-Boustio-Synthetic':'emulator-test','Content-Type':'application/json'},
       body:JSON.stringify({action:'report',slug,from,to,vat:$('vatRate').value}),signal:AbortSignal.timeout(10000)});
-    if(seq!==reportGeneration)return;
+    if(login!==generation)return;
     if(r.status===401){clear();return;}
+    if(seq!==reportGeneration)return;
     if(!r.ok)throw Error();
     const data=await r.json();
     if(seq!==reportGeneration)return;
