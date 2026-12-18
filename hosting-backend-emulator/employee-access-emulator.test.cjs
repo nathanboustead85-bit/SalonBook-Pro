@@ -5559,6 +5559,25 @@ test('Smart Import rechecks expiry after reads and preserves committed receipts'
     const preview=()=>run(catalogue?'catalogPreview':'preview');
     const recover=()=>run(catalogue?'catalogRecover':'recover');
     const approve=token=>run(catalogue?'catalogApprove':'approve',token);
+    if(!catalogue){
+      const send=(notes,action,token)=>processImport(db,uid,{slug,version:2,action,
+        rows:[{...rows[0],notes}],...(token?{token}:{})});
+      const note='Practice 🗓 reminder';
+      const pending=await send(note,'preview');
+      assert.equal(pending.status,200);
+      const id=pending.body.token;
+      assert.equal((await send(note,'recover')).body.token,id);
+      const baseline=writes;
+      for(const broken of ['Practice \ud800 reminder','Practice \udfff reminder']){
+        assert.notEqual(Buffer.from(broken).toString(),broken);
+        for(const action of ['preview','recover','approve']){
+          const result=await send(broken,action,action==='approve'?id:undefined);
+          assert.equal(result.status,400);
+          assert.equal(writes,baseline);
+        }
+      }
+      assert.equal((await send(note,'recover')).body.token,id);
+    }
     const initial=await preview();
     assert.equal(initial.status,200);
     const stale=initial.body.token;

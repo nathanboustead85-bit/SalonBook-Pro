@@ -16,6 +16,9 @@ function overlap(a,b){
   return !(start<end)||(minutes(a.start)<end&&start<minutes(a.end));
 }
 const denied={status:403},invalid={status:400},conflict={status:409};
+// Firestore strings must round-trip as UTF-8 or the saved contact can
+// disagree with the approved snapshot used for recovery and undo.
+const invalidText=value=>/[\x00-\x1f\uD800-\uDFFF]/u.test(value);
 function contactIssue(row){
   const {name,email}=row;
   if(!/^[\p{L}][\p{L}\p{M} .’'-]{0,79}$/u.test(name)||!/^\w[\w.+-]{0,62}@example\.test$/.test(email)){
@@ -33,7 +36,7 @@ function practiceContact(slug,id,row){
   if(row?.synthetic!==true)return false;
   const fields=['name','email',...extras.filter(k=>Object.hasOwn(row,k))];
   if(fields.some(k=>typeof row[k]!=='string'||row[k].trim()!==row[k]||
-      row[k].length>(k==='notes'?300:100)||/[\x00-\x1f]/.test(row[k])))return false;
+      row[k].length>(k==='notes'?300:100)||invalidText(row[k])))return false;
   return !contactIssue(row)&&id===hash(slug+':contact:'+row.email);
 }
 function inspect(slug,rows,catalog,existing,calendar,skipExact){
@@ -214,7 +217,7 @@ async function processImport(db,uid,body){
   const allowed=extended?[...fields,...extras]:fields;
   if(!rows.every(r=>r&&!Array.isArray(r)&&fields.every(k=>Object.hasOwn(r,k))&&
       Object.keys(r).every(k=>allowed.includes(k)&&typeof r[k]==='string'&&
-        r[k].length<=(k==='notes'?300:100)&&!/[\x00-\x1f]/.test(r[k]))))return invalid;
+        r[k].length<=(k==='notes'?300:100)&&!invalidText(r[k]))))return invalid;
   const normalized=rows.map(r=>{
     const row=Object.fromEntries(fields.map(k=>[k,k==='email'?r[k].trim().toLowerCase():r[k].trim()]));
     for(const key of extras)if(r[key]?.trim())row[key]=key==='phone'?cleanPhone(r[key]):r[key].trim();
