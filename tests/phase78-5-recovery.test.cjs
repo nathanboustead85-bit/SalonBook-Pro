@@ -131,3 +131,37 @@ test('recovery cannot silently omit or change additional exported collections',(
  for(const changed of [base,{...base,services:[]},{...base,services:[{...services[0],duration:60}]}])
   a.throws(()=>compare(changed),/Recovery export mismatch/);
 });
+
+test('duplicate JSON fields cannot hide records in either recovery snapshot',()=>{
+ const {compareRecoveredExport}=require('../sync/migration-recovery.cjs');
+ const businessId='demo-boustio',identity={uid:businessId,verified:true};
+ const contacts=['one','two'].map(id=>({id,businessId,note:'"id":{}\\',extra:{id}}));
+ const clean=JSON.stringify({schemaVersion:1,businessId,customers:contacts,appointments:[]});
+ function compare(source,target){
+  const digest=hash(source);
+  const checkpoint={businessId,digest,sourceRevision:3,customerCount:2,appointmentCount:0};
+  return compareRecoveredExport(identity,businessId,source,checkpoint,{revision:3,digest},target,hash(target));
+ }
+ a.equal(compare(clean,clean).writes,0);
+ for(const ambiguous of [
+  clean.replace('"customers":','"customers":[{"id":"lost"}],"customers":'),
+  clean.replace('"id":"one"','"id":"other","\\u0069d" : "one"'),
+  clean.replace('"extra":{"id":','"extra":{"id":"old","id":'),
+  clean.replace('"businessId":','"businessId":"different","businessId":')
+ ]){
+  a.deepEqual(JSON.parse(ambiguous),JSON.parse(clean));
+  a.throws(()=>compare(ambiguous,clean),/Ambiguous backup fields/);
+  a.throws(()=>compare(clean,ambiguous),/Recovery export mismatch/);
+ }
+});
+
+test('backup parsing preserves the byte limit and omits malformed record contents',()=>{
+ const {validateBackup}=require('../sync/migration-backup.cjs');
+ const businessId='demo-boustio';
+ const raw=JSON.stringify({schemaVersion:1,businessId,customers:[],appointments:[],memo:'🗓'});
+ const full=raw.padEnd(raw.length+5000000-Buffer.byteLength(raw));
+ a.equal(validateBackup(full,hash(full),businessId).appointmentCount,0);
+ a.throws(()=>validateBackup(full+' ',hash(full+' '),businessId),/Backup integrity failure/);
+ const broken='{"customers":[private-data]}';
+ a.throws(()=>validateBackup(broken,hash(broken),businessId),{message:'Invalid backup JSON'});
+});
