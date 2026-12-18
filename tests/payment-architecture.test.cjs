@@ -164,17 +164,21 @@ function diskFixture(t){
     handles.add(app);
     return app;
   }
-  function deliver(app,event){
+  function connectEnvelope(event){
     const raw=Buffer.from(JSON.stringify({livemode:false,account:'acct_A',...event}));
     const mac=createHmac('sha256',config.connectSecret).update('1800000000.').update(raw).digest('hex');
-    return app.receive('connect',raw,'t=1800000000,v1='+mac);
+    return {raw,header:'t=1800000000,v1='+mac};
+  }
+  function deliver(app,event){
+    const {raw,header}=connectEnvelope(event);
+    return app.receive('connect',raw,header);
   }
   function close(handle){
     assert.ok(handles.has(handle));
     handle.close();
     handles.delete(handle);
   }
-  return {file,storage,config,open,deliver,close};
+  return {file,storage,config,open,deliver,close,connectEnvelope};
 }
 
 test('Restart recovers signed events, a pending partial refund and separate Billing state',t=>{
@@ -2553,4 +2557,51 @@ test('Re-signed Premium retries after restart cannot settle another invoice or r
   assert.equal(report.paidMinor,4998);
   assert.deepEqual(report.retryEvidence,[]);
   assert.deepEqual(final.report(owner,'connect'),separate);
+});
+
+test('Shop settlement survives an interrupted statement after two partial refunds',t=>{
+  const fixture=diskFixture(t);
+  const {open,deliver,connectEnvelope}=fixture;
+  const app=open(true);
+  app.prepare(owner,snapshot);
+  app.bind(owner,'sale','pi_shop');
+  assert.equal(deliver(app,notification('sale_paid')),'paid');
+  const billing=app.report(owner,'billing');
+  const statement=(id,refunded)=>({id,type:'fixture.shop_statement',data:{object:{
+    id:'txn_'+id,currency:'gbp',payment_intent:'pi_shop',metadata:{reference:'sale'},
+    amount:2499,refunded,fee:57,net:2499-refunded-57}}});
+  const postRefund=(id,amount)=>{
+    const request=app.refund(owner,'sale',id,amount);
+    assert.equal(deliver(app,{id:'evt_'+id,type:'refund.updated',data:{object:{
+      id:'re_'+id,currency:'gbp',payment_intent:'pi_shop',amount,
+      metadata:request.metadata,status:'succeeded'}}}),'partially_refunded');
+  };
+  postRefund('one',500);
+  const earlier=statement('first',500);
+  assert.equal(deliver(app,earlier),'matched');
+  assert.equal(app.report(owner,'connect').shop.netSettlementMinor,1942);
+  postRefund('two',250);
+  const pending=app.report(owner,'connect');
+  assert.equal(pending.refundedMinor,750);
+  assert.equal(pending.shop.missingStatements,1);
+  assert.equal(pending.settlement.netSettlementMinor,null);
+  const current=statement('second',750);
+  const envelope=connectEnvelope(current);
+  interruptReceipt(fixture,'connect',envelope,false);
+  const reader=open();
+  assert.equal(deliver(reader,earlier),'duplicate');
+  // Reject stale totals without consuming the new event or statement ID.
+  assert.throws(()=>deliver(reader,statement('second',500)),/Rejected simulation/);
+  assert.deepEqual(reader.report(owner,'connect'),pending);
+  interruptReceipt(fixture,'connect',envelope,true);
+  const recovered=open();
+  const posted=recovered.report(owner,'connect');
+  assert.deepEqual(posted.shop,{paidOrders:1,missingStatements:0,feeMinor:57,netSettlementMinor:1692});
+  assert.equal(posted.settlement.netSettlementMinor,1692);
+  assert.equal(posted.refundedMinor,750);
+  assert.equal(deliver(app,current),'duplicate');
+  assert.equal(deliver(reader,earlier),'duplicate');
+  assert.throws(()=>deliver(recovered,statement('late',500)),/Rejected simulation/);
+  assert.deepEqual(app.report(owner,'connect'),posted);
+  assert.deepEqual(recovered.report(owner,'billing'),billing);
 });
