@@ -136,13 +136,19 @@ function mergeInvoiceTimes(prior,event){
   if(prior?.created!==undefined)check(created===prior.created);
   if(prior?.finalized!==undefined)check(finalized===prior.finalized);
   if(created!==undefined&&finalized!==undefined)check(created<=finalized);
+  // A failure already proves the invoice existed, even if that delivery
+  // omitted the immutable dates. Earlier events can arrive on a later retry.
+  let firstEvent=prior?.firstEvent;
+  if(firstEvent!==undefined)check(Number.isSafeInteger(firstEvent)&&firstEvent>0);
+  if(event.created!==undefined)firstEvent=Math.min(firstEvent??event.created,event.created);
   const earliest=finalized??created;
   if(earliest!==undefined){
-    if(event.created!==undefined)check(earliest<=event.created);
+    if(firstEvent!==undefined)check(earliest<=firstEvent);
     if(obj.next_payment_attempt!=null)check(earliest<=obj.next_payment_attempt);
-    return {...(created!==undefined?{created}:{}),...(finalized!==undefined?{finalized}:{})};
   }
-  return null;
+  if(earliest===undefined&&firstEvent===undefined)return null;
+  return {...(created!==undefined?{created}:{}),...(finalized!==undefined?{finalized}:{}),
+    ...(firstEvent!==undefined?{firstEvent}:{})};
 }
 
 // The fixture is server-owned. Never construct it from a client request.

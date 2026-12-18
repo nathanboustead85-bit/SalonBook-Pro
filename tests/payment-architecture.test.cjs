@@ -2361,3 +2361,31 @@ test('Premium retry retains invoice creation and finalisation across restart and
   assert.equal(report.collections.recoveredInvoices,1);
   assert.equal(worker.report(owner,'connect').history.length,0);
 });
+
+test('an earlier sparse failure bounds invoice dates across a restart',t=>{
+  const {config,open}=diskFixture(t);
+  const app=open(true);
+  app.billing(owner,'subscribe');
+  app.prepare(owner,{...snapshot,kind:'invoice'});
+  function send(ledger,id,created,paid,fields={}){
+    const object={id:snapshot.id,customer:config.customer,currency:'gbp',amount_due:2499,
+      amount_paid:paid?2499:0,paid,...fields};
+    const raw=Buffer.from(JSON.stringify({livemode:false,id,created,data:{object},
+      type:paid?'invoice.paid':'invoice.payment_failed'}));
+    const mac=createHmac('sha256',config.billingSecret).update('1800000000.').update(raw).digest('hex');
+    return ledger.receive('billing',raw,'t=1800000000,v1='+mac);
+  }
+  const first=1799999000;
+  assert.equal(send(app,'later',first+60,false),'failed');
+  assert.equal(send(app,'earlier',first,false),'failed');
+  const retry=open(),before=retry.report(owner,'billing');
+  for(const fields of [{created:first+1},
+      {created:first-60,status_transitions:{finalized_at:first+1,paid_at:first+90}}]){
+    assert.throws(()=>send(retry,'recovery',first+120,true,fields),/Rejected simulation/);
+    assert.deepEqual(app.report(owner,'billing'),before);
+  }
+  const corrected={created:first-60,status_transitions:{finalized_at:first,paid_at:first+90}};
+  assert.equal(send(retry,'recovery',first+120,true,corrected),'paid');
+  assert.equal(send(app,'recovery',first+120,true,corrected),'duplicate');
+  assert.equal(open().report(owner,'billing').collections.recoveredMinor,2499);
+});
