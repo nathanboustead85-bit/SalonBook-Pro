@@ -263,8 +263,9 @@ async function verifyInterruptedUndo(db,scenario){
  switchDay.setUTCDate(switchDay.getUTCDate()+28);
  const sameDay=await nativeVisits.where('date','==',switchDay.toISOString().slice(0,10)).get();
  const switched=sameDay.docs.filter(doc=>doc.data().owner===c.localId);
- assert.deepEqual(switched.map(doc=>[doc.id,doc.data().status,doc.data().revision,doc.data().start]),
-   [['synthetic-account-switch','cancelled',1,'10:00']]);
+ assert.deepEqual(switched.map(doc=>[doc.id,doc.data().status,doc.data().revision,doc.data().start]).sort(([a],[b])=>a.localeCompare(b)),
+   [['synthetic-account-switch','cancelled',1,'10:00'],['synthetic-signed-out-edit','confirmed',1,'15:00']]);
+ console.log('Verified website change during sign-out and only the latest Android calendar published');
  const otherSlug='test-'+require('node:crypto').createHash('sha256').update(setupOther.localId).digest('hex').slice(0,32);
  const otherStudio=db.collection('previewBusinesses').doc(otherSlug);
  assert.equal((await otherStudio.get()).data().syntheticOwner,setupOther.localId);

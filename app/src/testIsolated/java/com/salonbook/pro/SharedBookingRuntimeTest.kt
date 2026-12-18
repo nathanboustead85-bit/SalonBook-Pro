@@ -505,5 +505,46 @@ class SharedBookingRuntimeTest {
         selected=slug to business
         verifyOriginal("cancelled",1)
         assertEquals(2,sent)
+        // Hold a real calendar reply across sign-out. Returning with the same
+        // credentials must not revive the snapshot from before the web edit.
+        val webVisit=web("synthetic-booking",payload("14:00","signed-out-edit").put("date",switchDay))
+        assertEquals(201,webVisit.first)
+        val editedId=webVisit.second.getString("id")
+        val edit=JSONObject().put("slug",slug).put("id",editedId).put("action","reschedule")
+            .put("revision",0).put("date",switchDay).put("start","15:00")
+        fun editedRow(rows:org.json.JSONArray)=
+            (0 until rows.length()).map { rows.getJSONObject(it) }.single { it.getString("id")==editedId }
+        val responses=mutableListOf<JSONObject>()
+        val rendered=mutableListOf<JSONObject>()
+        var shown:JSONObject?=null
+        lateinit var reload:()->Unit
+        val calendar=EmployeeReadPreview({selected},{online}) { _,scope,token ->
+            val response=http.calendar(scope,switchDay,token)
+            responses.add(response)
+            if(responses.size==1){
+                val oldRow=editedRow(response.getJSONArray("appointments"))
+                assertEquals(0,oldRow.getInt("revision"))
+                assertEquals("14:00",oldRow.getString("start"))
+                selected=null
+                reload()
+                assertNull(shown)
+                assertEquals(1,responses.size)
+                assertEquals(200,web("synthetic-manage",edit).first)
+                selected=slug to business
+                reload()
+            }
+            response
+        }
+        reload={calendar.refresh("calendar",{shown=null},{shown=it;rendered.add(it)})}
+        reload()
+        assertEquals(2,responses.size)
+        assertSame(responses.last(),rendered.single())
+        assertSame(responses.last(),shown)
+        val updated=editedRow(requireNotNull(shown).getJSONArray("appointments"))
+        for(row in listOf(updated,editedRow(history()))){
+            assertEquals("confirmed",row.getString("status"))
+            assertEquals("15:00",row.getString("start"))
+            assertEquals(1,row.getInt("revision"))
+        }
     }
 }
