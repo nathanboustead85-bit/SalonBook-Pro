@@ -1,7 +1,7 @@
 const {test}=require('node:test'),a=require('node:assert/strict'),{createHash}=require('node:crypto');
 const {createSyntheticBooking}=require('./synthetic-booking.cjs');
 const uid='E5sYhpGqSbbUERwRm72GGP8LA0o2',slug='test-'+createHash('sha256').update(uid).digest('hex').slice(0,32);
-function fixture(verify){
+function fixture(verify,clock=()=>100){
  const data=new Map(),app={options:{projectId:'boustio-staging'}};
  const claims={uid,sub:uid,aud:'boustio-staging',iss:'https://securetoken.google.com/boustio-staging',exp:200,iat:50,email_verified:true,firebase:{sign_in_provider:'password'}};
  const ref=p=>({path:p,collection:n=>({doc:id=>ref(p+'/'+n+'/'+id)})});
@@ -9,7 +9,7 @@ function fixture(verify){
  data.set('previewBusinesses/'+slug,{syntheticOwner:uid,syntheticBookingTest:true,business:{slug,acceptingBookings:false},services:[{id:'haircut',durationMinutes:30}],staff:[{id:'staff'}],syntheticTestSlots:['10:00','10:15'].map(start=>({date:'2027-01-01',start,staffId:'staff',serviceId:'haircut'}))});
  const db={databaseId:'boustio-synthetic',projectId:'boustio-staging',collection:n=>({doc:id=>ref(n+'/'+id)}),runTransaction:async fn=>{const writes=new Map();const result=await fn({get:async r=>({exists:data.has(r.path),data:()=>data.get(r.path)}),create:(r,v)=>{a(!data.has(r.path));writes.set(r.path,v);}});for(const [k,v] of writes)data.set(k,v);return result;}};
  const auth={app,verifyIdToken:async(t,revoke)=>{a.equal(revoke,true);return claims;}};
- return {data,claims,db,auth,book:createSyntheticBooking({db,auth,verify,clock:()=>100,environment:{GCLOUD_PROJECT:'boustio-staging'}})};
+ return {data,claims,db,auth,book:createSyntheticBooking({db,auth,verify,clock,environment:{GCLOUD_PROJECT:'boustio-staging'}})};
 }
 const req={method:'POST',url:'/api/synthetic-booking',origin:'https://boustio-staging.web.app',authorization:'Bearer abc.def.ghi',body:{date:'2027-01-01',start:'10:00',serviceId:'haircut',staffId:'staff',requestId:'one'}};
 test('creates synthetic appointment and idempotent receipt',async()=>{const f=fixture(),r=await f.book(req);a.equal(r.status,200);const size=f.data.size;a.deepEqual(await f.book(req),r);a.equal(f.data.size,size);a.equal(f.data.get('previewBusinesses/'+slug+'/appointments/'+r.body.appointmentId).end,'10:30');});
@@ -284,4 +284,53 @@ test('recovery never confirms missing or inconsistent appointment and lock recor
   a.equal((await f.book(req)).status,damage==='foreign-receipt'?409:503,damage);
   a.equal(JSON.stringify([...f.data]),before);
  }
+});
+
+test('expiry during a new reservation or receipt read stops the transaction',async()=>{
+ for(const replay of [false,true]){
+  let now=199;
+  const f=fixture(undefined,()=>now);
+  const first=replay?await f.book(req):null;
+  const before=structuredClone(f.data),run=f.db.runTransaction;
+  f.db.runTransaction=fn=>run(tx=>fn({...tx,async get(ref){
+   const row=await tx.get(ref);
+   if(ref.path.includes(replay?'/bookingLocks/':'/appointments/'))now=200;
+   return row;
+  }}));
+  a.deepEqual(await f.book(req),{status:401});
+  a.deepEqual(f.data,before);
+  f.db.runTransaction=run;
+  f.claims.exp=300;
+  const confirmed=await f.book(req);
+  a.equal(confirmed.status,200);
+  if(replay)a.deepEqual(confirmed,first);
+  a.deepEqual(await f.book(req),confirmed);
+  a.equal([...f.data.keys()].filter(k=>k.includes('/appointments/')).length,1);
+ }
+});
+
+test('automatic retry after expiry cannot restage a discarded reservation',async()=>{
+ let now=199;
+ const f=fixture(undefined,()=>now),run=f.db.runTransaction;
+ const before=structuredClone(f.data);
+ f.db.runTransaction=async fn=>{
+  const first=await fn({get:async r=>({exists:f.data.has(r.path),data:()=>f.data.get(r.path)}),create:()=>{}});
+  a.equal(first.status,200);
+  now=200;
+  return run(fn);
+ };
+ a.deepEqual(await f.book(req),{status:401});
+ a.deepEqual(f.data,before);
+});
+
+test('expiry after commit withholds the receipt until a verified retry',async()=>{
+ let now=199;
+ const f=fixture(undefined,()=>now),run=f.db.runTransaction;
+ f.db.runTransaction=async fn=>{const result=await run(fn);now=200;return result;};
+ a.deepEqual(await f.book(req),{status:401});
+ const committed=structuredClone(f.data);
+ a.equal([...committed.keys()].filter(k=>k.includes('/appointments/')).length,1);
+ f.claims.exp=300;
+ a.equal((await f.book(req)).status,200);
+ a.deepEqual(f.data,committed);
 });
