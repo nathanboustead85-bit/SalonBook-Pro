@@ -2,6 +2,7 @@ name: Boustio Phase 60.1 isolated Samsung test APK
 on:
   push:
     paths:
+      - 'security/verify-isolated-apk.cjs'
       - 'app/build.gradle.kts'
       - 'app/src/isolated/**'
       - 'tests/phase60-1-isolated-apk.test.cjs'
@@ -38,11 +39,7 @@ jobs:
           APK="app/build/outputs/apk/isolated/debug/app-isolated-debug.apk"
           test -s "$APK"
           AAPT="$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort -V | tail -1)"
-          "$AAPT" dump badging "$APK" > /tmp/boustio-apk-badging.txt
-          cat /tmp/boustio-apk-badging.txt | grep '^package:'
-          grep -q "name='com.salonbook.pro.isolated'" /tmp/boustio-apk-badging.txt
-          ! grep -q "uses-permission: name='android.permission.INTERNET'" /tmp/boustio-apk-badging.txt
-          ! grep -q "uses-permission: name='android.permission.ACCESS_NETWORK_STATE'" /tmp/boustio-apk-badging.txt
+          node security/verify-isolated-apk.cjs "$AAPT" "$APK"
           sha256sum "$APK" > /tmp/boustio-apk-sha256.txt
           cat /tmp/boustio-apk-sha256.txt
       - name: Upload disposable Samsung test APK
