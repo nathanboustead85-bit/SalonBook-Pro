@@ -1794,6 +1794,99 @@ def delayed_login(page, button, message, expected):
     page.evaluate("Date.now=window.beforeLogin; delete window.beforeLogin")
 
 
+def employee_reconnect(browser, width, height):
+    page = browser.new_page(viewport={"width": width, "height": height})
+    base = "http://127.0.0.1:5000"
+    reads, held = [], []
+    revision = 0
+    def fixture(route):
+        url = route.request.url
+        if url == base + "/business-calendar/":
+            return route.fulfill(path=root / "business-calendar" / "index.html")
+        if url == "http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=demo-key":
+            return route.fulfill(headers={"Access-Control-Allow-Origin": base,
+                "Access-Control-Allow-Methods": "POST", "Access-Control-Allow-Headers": "content-type"},
+                json=dict(idToken="practice",expiresIn="3600"))
+        parsed = urlparse(url)
+        if not url.startswith(base+"/api/") or route.request.method != "GET":
+            errors.append(url)
+            return route.abort()
+        reads.append(parsed.path)
+        query = parse_qs(parsed.query)
+        slug = query["slug"][0]
+        common = dict(slug=slug,previewOnly=True,acceptingBookings=False)
+        if parsed.path == "/api/business-calendar":
+            day = query["date"][0]
+            row = dict(id="synthetic-visit",revision=revision,date=day,start="09:00",end="09:30",
+                       service="Cut",serviceId="cut",staff="Stylist",staffId="stylist",status="confirmed")
+            return route.fulfill(json=dict(**common,date=day,appointments=[] if revision is None else [row]))
+        if parsed.path == "/api/business-customers":
+            if not held:
+                held.append(route)
+                return
+            return route.fulfill(json=dict(**common,customers=[dict(id="fresh",label="Current customer")]))
+        if parsed.path == "/api/catalogue":
+            return route.fulfill(json=dict(business=common,services=[dict(id="cut",name="Cut")],
+                                           staff=[dict(id="stylist",name="Stylist",serviceIds=["cut"])]))
+        if parsed.path == "/api/availability":
+            return route.fulfill(json=dict(**common,slots=["11:00","11:30"]))
+        errors.append(url)
+        return route.abort()
+
+    page.route("**/*",fixture)
+    page.goto(base+"/business-calendar/")
+    with page.expect_request("**/api/business-customers?*"):
+        page.click("#login")
+    page.evaluate("Object.defineProperty(navigator,'onLine',{value:false,configurable:true}); dispatchEvent(new Event('offline'))")
+    expect(page.locator("#calendar")).to_be_empty()
+    before = reads.count("/api/business-calendar")
+    page.evaluate("() => load()")
+    expect(page.locator("#status")).to_contain_text("Offline",timeout=1500)
+    assert reads.count("/api/business-calendar") == before
+    page.evaluate("delete navigator.onLine; dispatchEvent(new Event('online'))")
+    expect(page.locator("#customer")).to_contain_text("Current customer")
+    with page.expect_response("**/api/business-customers?*") as delayed:
+        held[0].fulfill(json=dict(slug="kody-blends",previewOnly=True,acceptingBookings=False,
+                                  customers=[dict(id="old",label="Old customer")]))
+    assert delayed.value.json()["customers"][0]["id"] == "old"
+    page.locator("#calendar button").click()
+    page.click("#cancel")
+    expect(page.locator("#confirmation")).to_be_visible()
+    expect(page.locator("#customer")).not_to_contain_text("Old customer")
+    await_refresh = "async () => {await load(true); clearTimeout(poll)}"
+    page.evaluate(await_refresh)
+    expect(page.locator("#confirmation")).to_be_visible()
+    revision = 1
+    page.evaluate(await_refresh)
+    expect(page.locator("#confirmation")).to_be_hidden(timeout=1500)
+    expect(page.locator("#appointment")).to_have_value("")
+    expect(page.locator("#revision")).to_have_value("")
+    expect(page.locator("#customer")).to_contain_text("Current customer")
+    layout(page,width)
+    page.screenshot(path=out / f"employee-reconnect-{width}.png", full_page=True)
+    page.locator("#calendar button").click()
+    expect(page.locator("#revision")).to_have_value("1")
+    expect(page.locator("#actionStatus")).to_be_empty()
+    page.click("#cancel")
+    page.locator("#calendar button").click()
+    expect(page.locator("#confirmation")).to_be_hidden()
+    expect(page.locator("#start option")).to_have_count(3)
+    page.select_option("#start","11:00")
+    page.click("#move")
+    expect(page.locator("#confirmation")).to_be_visible()
+    page.select_option("#start","11:30")
+    expect(page.locator("#confirmation")).to_be_hidden()
+    page.click("#move")
+    expect(page.locator("#confirmText")).to_contain_text("11:30")
+    revision = None
+    page.evaluate(await_refresh)
+    expect(page.locator("#confirmation")).to_be_hidden()
+    expect(page.locator("#start")).to_have_value("")
+    expect(page.locator("#calendar")).to_be_empty()
+    page.click("#logout")
+    page.close()
+
+
 def payment_preference(browser, width, height):
     page = browser.new_page(viewport={"width": width, "height": height})
     observe_private_fetches(page)
@@ -3037,6 +3130,7 @@ with sync_playwright() as p:
         management_sessions(browser,*size)
         management_recovery(browser,*size)
         visit_summary(browser,*size)
+        employee_reconnect(browser, *size)
         payment_preference(browser, *size)
         premium_controls(browser, *size)
     assert not errors, errors
