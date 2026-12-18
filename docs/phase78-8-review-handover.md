@@ -1,5 +1,72 @@
 # Phase 78.8 — independent review handover
-NO-GO. This is a developer handover, not independent approval.
+
+## Seven launch gates
+
+**NO-GO · Target 24 January 2027.** The [Phase 51 register](../security/phase51-consolidated-gates.json) keeps G1–G7 OPEN. Use the [original criteria](security/phase-51-consolidated-verification.md) for decisions. The fourteen [audit checks](../security/phase77-final-audit.cjs) below provide supporting evidence across gates. They do not replace the seven decisions.
+
+### Evidence baseline
+
+Application revision [4d23fd6](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/4d23fd60b51db3242e8d3cb31d804f0aff26eab2) on `boustio-release-integration`. Reconfirm the exact proposed release revision and rerun affected checks before sign-off. All local checks used synthetic fixtures.
+
+- [Booking verification](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/50386787819/job/155453898266) covers expiry during reads, automatic transaction retry and recovery after commit. [Writer preparation](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/50386787822) checks the offline permission contract. The [SDK emulator job](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/50386787819/job/155453898762) passed. No deployed writer or live bookings were exercised.
+- Local scope included 50 booking and calendar tests, 101 [offline readiness checks](../.github/workflows/boustio-integration-readiness.yml) and 27 checks of authentication, owner scope, staging observations and messaging. See [reproduction steps](#offline-reproduction) below. Keep local test output separate from independently witnessed results.
+- Original DEV appointments and all customer records are outside test scope. Keep deployment, payments, messaging, live booking and App Check enforcement disabled. No spending, IAM edits, production access or external messages.
+
+### G1 · IAM and environment isolation · OPEN
+
+- [ ] Owner supplies dated, redacted project and identity inventory, inherited memberships, service accounts, key metadata and federation configuration. Retain the [closed monitoring record](firebase-case-10480510.md). Zero visible SignBlob events leave delivery and signing dependencies unverified.
+- [ ] Independent cloud reviewer verifies effective project and resource grants, service account policies, each federation restriction separately and production denial without customer data access. Reconcile the [scope gaps](phase78-2-security-review-findings.md) and document residual risk. Keep Token Creator unchanged.
+
+### G2 · Authentication and sessions · OPEN
+
+- [ ] Independent reviewer checks verified owner, unverified email rejection, account switching, sign-out, expiry, revocation and rate limits. Include the booking expiry cases above.
+- [ ] On separately approved isolated staging, demonstrate an expired unused recovery link leaves the synthetic account unchanged and a revoked session loses access and clears private history. Attach redacted expected and actual outcomes to the [account checks](customer-account-launch-gates.md).
+
+### G3 · Firestore isolation · OPEN
+
+- [ ] Owner records published rules revision, database identity and deployment date for each relevant database. Keep client rules evidence separate from server IAM.
+- [ ] Independent reviewer verifies own-record controls and cross-owner read and write denials using only approved staging fixtures. Compare before and after counts, privileged paths and tenant boundaries. The [single canary denial](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/46483917845) covers one read. Any additional cloud test requires separate authorisation. No default-database writes.
+
+### G4 · App Check · OPEN
+
+- [ ] Owner inventories web and Android registrations, providers and test-key restrictions without copying keys. Capture current enforcement state.
+- [ ] Independent reviewer checks test and release separation and documents production attestation, unsupported-device handling, failure monitoring and rollback. Record enforcement OFF in this review. Any activation requires a separate decision.
+
+### G5 · Booking consistency and recovery · OPEN
+
+- [ ] Review the three expiry results above and [Android recovery](#check-one-android-revision-on-samsung). Record a separate physical handset result on an approved disposable build. Preserve both DEV appointments and the original installation.
+- [ ] Independently witness isolated staging races for the same slot, overlapping times, duplicate IDs, changed payloads, lost replies, cancellation and retry. Require one winner per contested slot, consistent locks and receipts, no duplicate visits and agreement between website and Android after reconnect. Record all unexpected outcomes and repeat after fixes.
+
+### G6 · Payments and messaging · OPEN
+
+- [ ] Confirm disabled states, tenant boundaries, replay behaviour, quotas, attachment and voice limits, media validation, retention and abuse handling. [Static chat checks](../security/phase59-3-messaging-security.json) disclose missing smoke prerequisites. Obtain executable evidence or record the remaining gap.
+- [ ] Independent reviewer checks [payment policy](BOUSTIO-PAYMENT-ARCHITECTURE.md), provider choice, billing separation and disabled transaction routes. Before offering payments, separately authorise provider test-mode verification of signed deliveries, failure recovery, refunds and reconciliation. No live charges, subscriptions or sends.
+
+### G7 · Operations and release authority · OPEN
+
+- [ ] Independent reviewer verifies credential scan and remediation, key retirement, audit delivery, branch protections, release authority and disabled legacy deployment routes. Record restricted evidence references only.
+- [ ] Verify [budget configuration](launch-staging-budget-approval.md), delivered alerts, [telemetry and stop](phase78-4-cloud-stop-verification.md), worker exits and zero in-flight work. The recorded £10 planning ceiling gives no permission to spend. Stop controls and approval precede cloud testing.
+- [ ] Witness [restore](phase78-5-recovery.md), [runtime independence](phase78-6-runtime-independence.md) and rollback with matched revisions, integrity counts and health checks. Agree limits before [100, 500 and 1,000 concurrent users](phase78-7-performance.md). Retain p50/p95/p99, errors, cost, duration and recovery. Historical 500-user emulator p95 of 3,755 ms remains unresolved against the proposed 1,000 ms target.
+- [ ] Owner defines [pilot](phase78-9-pilot-readiness.md) scope, consenting participants, support, privacy, acceptance, fallback and stop criteria. Record separate pilot and release decisions after qualified review.
+
+### Private review record
+
+For each item keep the gate ID, candidate SHA, workflow URL or restricted evidence reference, environment and database, UTC time, expected and observed result, reviewer identity and independence, severity, corrective commit, retest, residual risk and signed decision. Record missing or expired evidence as unavailable. Keep owner observations, independent findings and explicit approvals separate. Record no secrets, personal data or appointment details. A passing check cannot change the register.
+
+The evidence baseline above predates the checklist coverage test. At the handover revision the readiness group contains 102 tests.
+
+### Offline reproduction
+
+From the repository root at the application revision, use Bash and Node 22 or later. No credentials or services are required.
+
+```sh
+node --test staging-backend/{synthetic-booking,staging-submission-recovery,calendar-entry,runtime-calendar,internal-calendar,staging-config-check}.test.cjs
+node --test tests/phase51_consolidated_security.test.cjs tests/phase77-9-launch-readiness.test.cjs tests/phase77-10-final-signoff.test.cjs tests/phase78*.test.cjs
+node --test hosting-backend-emulator/staging-{auth-adapter,firestore-adapter,calendar-service}.test.cjs tests/phase51_staging_observations.test.cjs tests/phase59-{3-messaging-security,6-message-backend}.test.cjs
+```
+
+### Fourteen supporting audit checks
+
 | Gate | Evidence / remaining action |
 |---|---|
 | independentSecurityReview | External reviewer must inspect exact release revision, findings and remediation. |
@@ -7,7 +74,7 @@ NO-GO. This is a developer handover, not independent approval.
 | negativeFederationTests | Run 46442199647 combined rejection; independently verify individual restrictions. |
 | documentLevelAccessDenial | Run 46483917845 existing synthetic canary denial; independently verify fixture and scope. |
 | productionAccessDenial | Sampled permission and metadata denial only; effective production policy review outstanding. |
-| billingBudgetApproval | Owner screenshot shows no billing account; approved budget and configuration outstanding. |
+| billingBudgetApproval | Planning ceiling recorded. Configuration, delivery and approval for any spend remain outstanding. |
 | budgetAlertDelivery | No actual delivery evidence. |
 | realMonitoringAndStop | Phase 78.4 plan; actual independent telemetry and stop proof outstanding. |
 | cloudWorkerCancellation | Local rehearsal only; platform cancellation proof outstanding. |
@@ -17,7 +84,7 @@ NO-GO. This is a developer handover, not independent approval.
 | realStagingLoadGate | Run 46503461309 evidence checks only; previous emulator p95 3755ms unresolved. |
 | pilotOwnerApproval | No release approval; pilot criteria and explicit consent outstanding. |
 
-Reviewer must verify evidence provenance, exact revisions, actual cloud policies and scope; record identity, date, findings, severity, remediation and residual risks. Do not grant production access or use real customer records for testing. No billing activation or deployment. All fourteen gates remain open. Node20 checkout warning requires workflow maintenance before release.
+Reviewer must verify evidence provenance, exact revisions, actual cloud policies and scope; record identity, date, findings, severity, remediation and residual risks. Do not grant production access or use real customer records for testing. No billing activation or deployment. All fourteen audit checks remain open. Node20 checkout warning requires workflow maintenance before release.
 
 ## Samsung owner review
 

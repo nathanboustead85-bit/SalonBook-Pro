@@ -2,6 +2,10 @@
 
 Owner target for total completion **24 January 2027**. This is a planning target. It grants no launch approval. Follow the [permanent commercial requirements](BOUSTIO-PAYMENT-ARCHITECTURE.md).
 
+## Launch decision · NO-GO
+
+Prioritise the [seven-gate evidence checklist](phase78-8-review-handover.md#seven-launch-gates) before the feature backlog. Record the candidate revision, qualified findings, fixes and independent retests. Keep pilot consent and launch approval separate. The target date grants no authority to spend or activate services.
+
 | Priority | Isolated work | Evidence still required |
 | --- | --- | --- |
 | 1. Stripe Billing | Reuse the commercial policy and lifecycle. Exercise hosted subscription requests, trial, invoice failure, recovery, renewal and cancellation locally. | Test-mode price and portal configuration, real test-mode subscription and invoice mapping, authentic signed deliveries, dunning and trial clock tests, payment method changes and entitlement reconciliation. |
@@ -2667,3 +2671,7 @@ The [first backend job](https://github.com/nathanboustead85-bit/SalonBook-Pro/ac
 ### Recheck synthetic booking session expiry during transaction retries and receipt recovery
 
 G2 and G5 remain OPEN. Three synthetic tests returned 200 after expiry before the fix. Recheck the verified session deadline on transaction entry, after reads, before staging writes and before returning. An expired reply after commit withholds the receipt. The same request ID recovers one booking under a renewed session. All 50 local booking, calendar and recovery checks passed. Independent staging expiry, revocation and concurrency evidence remain outstanding. Next verify the isolated workflows and prepare the seven-gate review pack. Previous [commit](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/6fd2245929d31ead70a89a685323b2a43544d2da) passed [Shared staging readiness verification 50381707905 success](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/50381707905), [Hosting backend emulator verification 50381707974 success](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/50381707974), [Shared booking Android verification 50381708112 success](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/50381708112). All seven launch gates OPEN.
+
+### Organise seven launch decisions and fourteen audit checks for qualified review
+
+Use the Phase 78.8 handover for the owner checklist and outstanding independent evidence. The application baseline passed 50 booking and calendar, 101 readiness and 27 additional isolated checks. The new checklist coverage test raises the readiness group to 102. The proposed next step is independent effective IAM and session review against an agreed revision. No paid reviewer, real staging test, deployment or gate approval is authorised. Previous [commit](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/4d23fd60b51db3242e8d3cb31d804f0aff26eab2) passed [Staging booking writer preparation 50386787822 success](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/50386787822), [Disabled staging backend package 50386787819 success](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/50386787819). All seven launch gates OPEN.
