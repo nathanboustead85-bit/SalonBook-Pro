@@ -1799,6 +1799,45 @@ def premium_controls(browser, width, height):
     expect(page.locator("#status")).to_have_text("Signed out")
     expect(page.locator("#dashboard")).to_be_hidden()
     expect(upload).to_have_value("")
+    # A file can be replaced with different contents under the same filename.
+    # Hold a successful first receipt and then a conflicting second lookup.
+    for delay in ("body","second"):
+        page.reload()
+        page.click("#login")
+        expect(upload).to_be_visible()
+        upload_file("stages.csv",staged)
+        expect(page.locator("#stageNumber option")).to_have_count(3)
+        before=len(imports)
+        page.evaluate("""delay=>{
+            const send=window.fetch
+            let count=0
+            const wait=()=>new Promise(resolve=>{window.releaseOldScan=resolve})
+            window.fetch=async (url,options)=>{
+                const reply=await send(url,options)
+                if(url==='/api/smart-import' && ++count===(delay==='body'?1:2)){
+                    window.fetch=send
+                    if(delay==='body'){
+                        const decode=reply.json.bind(reply)
+                        reply.json=async()=>{const data=await decode();await wait();return data}
+                    }else await wait()
+                }
+                return reply
+            }
+            window.oldScan=sendImport(false,true,true)
+        }""",delay)
+        page.wait_for_function("typeof window.releaseOldScan==='function'",timeout=5000)
+        upload_file("stages.csv",b"Email,Customer,Date,Time,Treatment,Staff\nclient@example.test,Test Client,2030-01-15,10:00,Cut,Test professional")
+        page.click("#smartPreview")
+        expect(page.locator("#smartApprove")).to_be_visible()
+        page.evaluate("async()=>{window.releaseOldScan();await window.oldScan}")
+        expect(page.locator("#smartApprove")).to_be_visible()
+        expect(page.locator("#smartRows")).to_contain_text("Test Client")
+        expect(page.locator("#smartRows")).not_to_contain_text("Stage Test")
+        expect(page.locator("#migrationCount")).to_have_text("0 of 1 source row confirmed")
+        expect(page.locator("#stageNumber option")).to_have_count(0)
+        expected=["stage-recover"] if delay=="body" else ["stage-recover","no-approval"]
+        assert imports[before:]==expected+["preview"]
+    page.locator("#smart").screenshot(path=out / f"replacement-file-{width}.png")
     # Expire the session while decoding an otherwise valid import response.
     for action in ("preview","approve"):
         page.reload()
