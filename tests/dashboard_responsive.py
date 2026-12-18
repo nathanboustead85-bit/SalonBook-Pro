@@ -3003,7 +3003,7 @@ def management_recovery(browser,width,height):
             if submitted and scenario=="offline":
                 return route.fulfill(status=503,json={})
             row=visit.copy()
-            if submitted:
+            if submitted and scenario not in ("refresh","new login"):
                 row.update(revision=3,start="11:00")
                 if scenario=="wrong time":
                     row.update(start="12:00")
@@ -3017,10 +3017,14 @@ def management_recovery(browser,width,height):
         if path=="/api/synthetic-manage":
             assert not submitted
             submitted.append(route.request.post_data_json)
+            if scenario in ("refresh","new login"):
+                held.append(route)
+                return
             return route.fulfill(json=dict(synthetic=True,acceptingBookings=False,revision=2 if scenario=="stale" else 3))
         return route.abort()
     page.route("**/*",fixture)
-    for scenario in ("offline","wrong time","other","stale","move","cancel"):
+    for scenario in ("offline","wrong time","other","stale","move","cancel","refresh","new login"):
+        held=[]
         submitted=[]
         availability=dict(slug="kody-blends",slots=["11:00"])
         if scenario=="move":
@@ -3050,6 +3054,43 @@ def management_recovery(browser,width,height):
             availability=dict(slug="kody-blends",slots=["11:00"])
             proposed.dispatch_event("change")
             expect(times).to_have_count(1)
+        if scenario in ("refresh","new login"):
+            page.evaluate("""() => {
+                const send=window.fetch
+                window.fetch=(url,options)=>{
+                    const response=send(url,options)
+                    if(String(url).startsWith('/api/synthetic-manage')){
+                        window.pendingChange=response
+                        window.fetch=send
+                    }
+                    return response
+                }
+            }""")
+            with page.expect_request("**/api/synthetic-manage"):
+                confirm.click()
+            if scenario=="refresh":
+                page.click("#refresh")
+            else:
+                page.click("#signout")
+                page.fill("#password","practice")
+                page.click("#login")
+            expect(page.locator("#history article")).to_have_count(1)
+            expect(page.locator("#preview")).to_be_hidden()
+            held.pop().fulfill(status=401,json={})
+            assert page.evaluate("async()=> (await window.pendingChange).status")==401
+            assert len(submitted)==1
+            if scenario=="refresh":
+                expect(page.locator("#status")).to_contain_text("Session expired",timeout=1800)
+                expect(page.locator("#history")).to_be_empty()
+                expect(page.locator("#preview")).to_be_empty()
+                expect(page.locator("#refresh")).to_be_disabled()
+                layout(page,width)
+                page.screenshot(path=out/f"session-rejected-{width}.png",full_page=True)
+            else:
+                expect(page.locator("#status")).to_contain_text("Appointment history loaded")
+                expect(page.locator("#history article")).to_have_count(1)
+                expect(page.locator("#refresh")).to_be_enabled()
+            continue
         confirm.click()
         if scenario=="stale":
             expect(page.locator("#preview")).to_contain_text("Change not confirmed")
