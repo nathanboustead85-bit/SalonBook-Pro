@@ -2666,6 +2666,8 @@ async function resumeBatches(rows,stagedExact,seq,slug){
   for(let index=0;index<select.length;index++){
     if(confirmedBatches.has(index))continue;
     if(!currentImport(seq))return;
+    // Keep confirmed batches and wait for an explicit recovery retry after reconnect.
+    if(!navigator.onLine)throw Error('Offline');
     const part=rows.slice(index*size,(index+1)*size);
     migrationStep('Checking batch '+(index+1)+' of '+select.length+'…');
     const response=await fetch('/api/smart-import',{method:'POST',cache:'no-store',redirect:'error',

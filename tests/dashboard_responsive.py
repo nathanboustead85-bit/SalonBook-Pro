@@ -1750,6 +1750,55 @@ def premium_controls(browser, width, height):
     layout(page,width)
     page.locator("#migration").screenshot(path=out / f"reopened-{width}.png")
     page.locator("#resumePanel").screenshot(path=out / f"resume-{width}.png")
+    # Lose connectivity immediately after the first batch is verified.
+    page.reload()
+    page.click("#login")
+    expect(upload).to_be_visible()
+    upload_file("stages.csv",staged)
+    expect(page.locator("#stageNumber option")).to_have_count(3)
+    before=len(imports)
+    page.evaluate("""async () => {
+        const decode=Response.prototype.json
+        Response.prototype.json=async function(){
+            const data=await decode.call(this)
+            if(this.url.endsWith('/api/smart-import')){
+                Response.prototype.json=decode
+                Object.defineProperty(navigator,'onLine',{configurable:true,value:false})
+                window.dispatchEvent(new Event('offline'))
+            }
+            return data
+        }
+        await sendImport(false,true,true)
+    }""")
+    assert imports[before:]==["stage-recover"]
+    expect(page.locator("#migrationCount")).to_have_text("250 of 501 source rows confirmed")
+    expect(page.locator("#smartStatus")).to_contain_text("Recovery interrupted")
+    expect(page.locator("#smartApprove")).to_be_hidden()
+    page.locator("#migration").screenshot(path=out / f"offline-batch-{width}.png")
+    await_scan="() => sendImport(false,true,true)"
+    page.evaluate(await_scan)
+    assert imports[before:]==["stage-recover"]
+    page.evaluate("delete navigator.onLine; window.dispatchEvent(new Event('online'))")
+    expect(page.locator("#calendarStatus")).to_have_text("0 test appointments")
+    assert imports[before:]==["stage-recover"]
+    # Expiry on the next batch's 409 must prevent the final lookup.
+    page.evaluate("""async () => {
+        const send=window.fetch
+        window.fetch=async (url,options)=>{
+            const response=await send(url,options)
+            if(url==='/api/smart-import'){
+                window.fetch=send
+                const deadline=expiry
+                Date.now=()=>deadline
+            }
+            return response
+        }
+        await sendImport(false,true,true)
+    }""")
+    assert imports[before:]==["stage-recover","no-approval"]
+    expect(page.locator("#status")).to_have_text("Signed out")
+    expect(page.locator("#dashboard")).to_be_hidden()
+    expect(upload).to_have_value("")
     # Expire the session while decoding an otherwise valid import response.
     for action in ("preview","approve"):
         page.reload()
