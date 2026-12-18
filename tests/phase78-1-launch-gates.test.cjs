@@ -80,3 +80,18 @@ test('rollback review never infers missing observations from prototypes or gette
  }
  for(const input of [null,undefined,true,[],{}])assert.equal(reviewRollback(input).status,'incomplete');
 });
+
+test('rollback health must follow completion even within one millisecond',()=>{
+ const completedAt='2026-12-18T10:00:00.123456Z';
+ for(const [observedAt,early] of [
+  ['2026-12-18T11:00:00.123455999+01:00',true],
+  ['2026-12-18T10:00:00.123Z',true],
+  ['2026-12-18T10:00:00.1234560Z',false],
+  ['2026-12-18T09:00:00.123457-01:00',false],
+  ['2026-12-18T10:00:01Z',false]
+ ]){
+  const result=reviewRollback({...rehearsal,completedAt,observedAt});
+  assert.equal(result.failures.includes('time'),early,observedAt);
+  assert.equal(result.deploymentAuthorized,false);
+ }
+});

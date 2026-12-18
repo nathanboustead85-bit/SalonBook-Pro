@@ -32,6 +32,16 @@ function inventory(records={}){
  return Object.freeze({gates:Object.freeze(gates),openGateCount:gates.length,productionAuthorized:false,paidStagingAuthorized:false});
 }
 
+// Date.parse truncates sub-millisecond precision. Compare the remaining
+// decimal digits only when both instants fall in the same UTC millisecond.
+function earlier(left,right){
+ const delta=Date.parse(left)-Date.parse(right);
+ if(delta!==0)return delta<0;
+ const remainder=value=>(/\.(\d+)/.exec(value)?.[1]??'').slice(3);
+ const a=remainder(left),b=remainder(right),width=Math.max(a.length,b.length);
+ return a.padEnd(width,'0')<b.padEnd(width,'0');
+}
+
 // Check a supplied rehearsal report only. No deployment or service probes.
 function reviewRollback(record){
  const failures=[];
@@ -50,7 +60,7 @@ function reviewRollback(record){
   failures.push('health');
  const completed=read('completedAt'),observed=read('observedAt');
  const instant=value=>validObservation(value)&&value.length>10;
- if(!instant(completed)||!instant(observed)||Date.parse(observed)<Date.parse(completed))
+ if(!instant(completed)||!instant(observed)||earlier(observed,completed))
   failures.push('time');
  return Object.freeze({status:failures.length?'incomplete':'awaiting-independent-verification',
   failures:Object.freeze(failures),deploymentAuthorized:false});
