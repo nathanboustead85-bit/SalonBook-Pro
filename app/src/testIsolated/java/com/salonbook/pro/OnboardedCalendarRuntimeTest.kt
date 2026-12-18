@@ -248,6 +248,34 @@ class OnboardedCalendarRuntimeTest {
         val approval = preview.getString("token")
         val commit = batch("approve").put("token",approval)
         loseReply(commit)
+        // Reopen Android history before issuing any further import write.
+        // An offline view clears the other business's page without a request.
+        var historyReads=0
+        val reopenedHistory=ImportHistoryReader({separate to alternate},{online}) { businessId,identity,after ->
+            historyReads++
+            historyClient.importHistoryPage(businessId,identity,after)
+        }
+        fun reloadApproval()=reopenedHistory.refresh(null,{recoveredPage=null},{recoveredPage=it})
+        assertNotNull(recoveredPage)
+        online=false
+        reloadApproval()
+        assertNull(recoveredPage)
+        assertEquals(0,historyReads)
+        online=true
+        reloadApproval()
+        assertEquals(1,historyReads)
+        val recoveredHistory=requireNotNull(recoveredPage)
+        assertFalse(recoveredHistory.restarted)
+        assertEquals(separate,recoveredHistory.data.getString("slug"))
+        val approvedRows=recoveredHistory.data.getJSONArray("history")
+        assertEquals(1,approvedRows.length())
+        val firstApproval=approvedRows.getJSONObject(0)
+        assertEquals(approval,firstApproval.getString("token"))
+        assertTrue(firstApproval.getBoolean("canUndo"))
+        assertFalse(firstApproval.getBoolean("undone"))
+        assertEquals(1,firstApproval.getInt("appointments"))
+        assertEquals(1,firstApproval.getInt("customers"))
+        val firstApprovedAt=firstApproval.getLong("approvedAt")
         val recovered = submitBatch(batch("recover"))
         assertTrue(recovered.getBoolean("recovered"))
         assertTrue(recovered.getBoolean("approved"))
@@ -287,11 +315,24 @@ class OnboardedCalendarRuntimeTest {
                 assertEquals(1,it.getInt("customers"))
             }
         }
-        assertTrue(importHistory().getBoolean("canUndo"))
+        val afterApprovalRetry=importHistory()
+        assertTrue(afterApprovalRetry.getBoolean("canUndo"))
+        assertEquals(firstApprovedAt,afterApprovalRetry.getLong("approvedAt"))
         post("smart-import",undo,403,requireNotNull(owner))
         assertEquals(1,importedRows().length())
         loseReply(undo)
+        reloadApproval()
+        assertEquals(2,historyReads)
+        val afterUndo=requireNotNull(recoveredPage).data.getJSONArray("history")
+        assertEquals(1,afterUndo.length())
+        val closed=afterUndo.getJSONObject(0)
+        assertEquals(approval,closed.getString("token"))
+        assertEquals(firstApprovedAt,closed.getLong("approvedAt"))
+        assertTrue(closed.getBoolean("undone"))
+        assertFalse(closed.getBoolean("canUndo"))
         val undone = importHistory()
+        assertEquals(closed.getLong("undoneAt"),undone.getLong("undoneAt"))
+        println("Android history recovered lost import approval and undo before replay")
         assertTrue(undone.getBoolean("undone"))
         assertFalse(undone.getBoolean("canUndo"))
         assertTrue(submitBatch(undo).getBoolean("undone"))
