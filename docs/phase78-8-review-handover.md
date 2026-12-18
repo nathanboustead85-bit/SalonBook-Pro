@@ -33,6 +33,15 @@ For each job, expand the test step and use **Find on page**. Record the commit, 
 6. **Returns.** Open [Stock reconciliation](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/50306339411/job/155172961514) at [e4bcc7d](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/e4bcc7da6a9c5263a47ce9e44e483a4c1ec9baf4). Find “Shop stock and financial reports agree”. Check the partial return and invalid dates. No real stock movements were made.
 7. **Capacity.** Read the scope and limits in the [Shop measurements](BOUSTIO-SHOP-CAPACITY-2026-12-15.md). Record the simultaneous request count separately from the number of users in a test. Production capacity for 1,000 concurrent users remains unverified.
 
+### Check one Android build on Samsung
+
+Use [052a90b](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/052a90bc1542a04448063f243f5a03c33cdf7ada) for all three checks below. Open the links in your phone browser. No APK download or installation is needed.
+
+1. Open the [booking test](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/50323268549/job/155231423405), expand the Firebase emulator step and find “Lost Android create receipt”. In the linked commit, check the two 14:00 rows in `native-check.cjs`. The first visit is cancelled at revision 1. The replacement has a different ID and remains confirmed at revision 0 after the old request is retried.
+2. Open the [Android emulator test](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/50323268549/job/155231424134), expand the Android emulator runner and find “Concurrent backend booking and Android read verification passed”. This checks the emulator reading bookings during concurrent activity.
+3. Open the [Samsung test build](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/50323268549/job/155238577360) and check the result of “Verify isolated package and signature”. A successful build alone gives no evidence of how the app behaves on a physical handset.
+4. Record each observation separately using the private note below. If the job or text is missing, record **unavailable**. Leave physical handset testing outstanding unless you have separate device evidence. This owner check cannot grant independent approval.
+
 ### What remains outside this review
 
 - **Security.** Independent review of the release, effective IAM, federation restrictions and database and production access denials still requires evidence. Keep owner observations separate.

@@ -102,6 +102,24 @@ const {getAuth}=require('firebase-admin/auth');
  const reconnectDay=new Date(monday);
  reconnectDay.setUTCDate(reconnectDay.getUTCDate()+21);
  const reconnectRows=await nativeVisits.where('date','==',reconnectDay.toISOString().slice(0,10)).get();
+ // Check the whole professional's diary before filtering by customer.
+ // Two different customers must not hold overlapping confirmed slots.
+ function checkDiary(rows){
+  const active=rows.filter(row=>row.staffId==='kb-staff-001'&&row.status!=='cancelled');
+  const time=/^(?:[01]\d|2[0-3]):[0-5]\d$/;
+  for(const row of active){
+   assert.ok(row.status==='confirmed'&&time.test(row.start)&&time.test(row.end)&&row.start<row.end);
+  }
+  active.sort((a,b)=>a.start.localeCompare(b.start));
+  for(let i=1;i<active.length;i++){
+   assert.ok(active[i-1].end<=active[i].start,'Overlapping recovered appointments');
+  }
+ }
+ const sample={staffId:'kb-staff-001',status:'confirmed',start:'14:00',end:'14:30',owner:'first'};
+ const second={...sample,owner:'second',start:'14:15',end:'14:45'};
+ assert.throws(()=>checkDiary([second,sample]),/Overlapping recovered appointments/);
+ checkDiary([sample,{...second,start:'14:30'},{...second,status:'cancelled'},{...second,staffId:'other'}]);
+ checkDiary(reconnectRows.docs.map(doc=>doc.data()));
  const recoveredSlots=reconnectRows.docs.filter(doc=>doc.data().owner===c.localId)
    .map(doc=>[doc.id,doc.data().start,doc.data().status,doc.data().revision])
    .sort(([a],[b])=>a.localeCompare(b));
@@ -111,6 +129,7 @@ const {getAuth}=require('firebase-admin/auth');
   ['synthetic-offline-rebook','14:00','confirmed',0],
   ['synthetic-offline-reuse','09:00','confirmed',0]
  ]);
+ console.log('Verified same-slot replacement and no overlapping visits across customers');
  console.log('Lost Android create receipt reconciled after website move and slot reuse');
  // Separate synthetic employee and date; retain every existing native test.
  const employee=await auth.createUser({email:'native-employee@example.test',password});
