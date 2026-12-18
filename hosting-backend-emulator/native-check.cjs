@@ -2,7 +2,7 @@ const assert=require('node:assert/strict');
 const {spawnSync}=require('node:child_process');
 const {initializeApp}=require('firebase-admin/app');
 const {getAuth}=require('firebase-admin/auth');
-async function verifyInterruptedUndo(db){
+async function verifyInterruptedUndo(db,moveBeforeRetry){
  assert.equal(process.env.GCLOUD_PROJECT,'demo-boustio-backend');
  assert.equal(process.env.FIRESTORE_EMULATOR_HOST,'127.0.0.1:8080');
  const previous=process.env.FUNCTIONS_EMULATOR;
@@ -43,6 +43,33 @@ async function verifyInterruptedUndo(db){
   })};
   await assert.rejects(undo(interrupted),/Synthetic undo interruption/);
   assert.deepEqual(await snapshot(),before);
+  if(moveBeforeRetry){
+   // An owner moves the second visit onto the first day while the caller
+   // is disconnected. Undo must re-read both days before deleting anything.
+   await business.collection('memberships').doc(uid).create({
+    uid,business:slug,synthetic:true,active:true,role:'OWNER'
+   });
+   const id=Object.keys(before.appointments).find(key=>before.appointments[key].date===rows[1].date);
+   assert.ok(id);
+   const move={slug,id,action:'reschedule',revision:0,date:rows[0].date,start:'11:00'};
+   const {manage}=require('./transactions.cjs');
+   assert.deepEqual(await manage(move,uid,{uid,business:slug}),{status:200,revision:1});
+   const edited=await snapshot();
+   assert.deepEqual(edited.appointments,{...before.appointments,
+    [id]:{...before.appointments[id],date:move.date,start:move.start,end:'11:30',revision:1}});
+   for(const [day,lock] of Object.entries(before.bookingLocks)){
+    assert.equal(edited.bookingLocks[day].revision,lock.revision+1);
+   }
+   for(const key of ['practiceImports','importContacts','importRecovery']){
+    assert.deepEqual(edited[key],before[key]);
+   }
+   for(let attempt=0;attempt<2;attempt++){
+    assert.equal((await undo(db)).status,409);
+    assert.deepEqual(await snapshot(),edited);
+   }
+   console.log('Smart Import rejected both undo retries after a cross-day edit and preserved the full batch');
+   return;
+  }
   assert.equal((await undo(db)).body.undone,true);
   const after=await snapshot();
   assert.deepEqual(after.appointments,{});
@@ -366,7 +393,8 @@ async function verifyInterruptedUndo(db){
  console.log('Verified isolated website import, Android calendar recovery and guarded undo');
  console.log('Verified lost replies and retained the replacement diary after stale approval and undo retries');
  console.log('Verified Android staged contact recovery, duplicate skip and undo');
- await verifyInterruptedUndo(db);
+ await verifyInterruptedUndo(db,false);
+ await verifyInterruptedUndo(db,true);
  const orders=await imported.collection('practiceOrders').get();
  assert.equal(orders.size,2);
  const cancelled=orders.docs.find(doc=>doc.data().status==='cancelled');
