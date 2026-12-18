@@ -1750,6 +1750,36 @@ def premium_controls(browser, width, height):
     layout(page,width)
     page.locator("#migration").screenshot(path=out / f"reopened-{width}.png")
     page.locator("#resumePanel").screenshot(path=out / f"resume-{width}.png")
+    # Expire the session while decoding an otherwise valid import response.
+    for action in ("preview","approve"):
+        page.reload()
+        page.click("#login")
+        expect(page.locator("#smartFile")).to_be_visible()
+        upload_file("session.csv", b"Email,Customer,Date,Time,Treatment,Staff\nclient@example.test,Test Client,2030-01-15,10:00,Cut,Test professional")
+        expect(page.locator("#smartPreview")).to_be_visible()
+        if action=="approve":
+            page.click("#smartPreview")
+            expect(page.locator("#smartApprove")).to_be_visible()
+        before = len(imports)
+        page.evaluate("""() => {
+            const original=Response.prototype.json
+            Response.prototype.json=async function(){
+                const data=await original.call(this)
+                if(this.url.endsWith('/api/smart-import')){
+                    Response.prototype.json=original
+                    Date.now=()=>expiry
+                }
+                return data
+            }
+        }""")
+        page.click("#smartApprove" if action=="approve" else "#smartPreview")
+        expect(page.locator("#status")).to_have_text("Signed out",timeout=2500)
+        expect(page.locator("#dashboard")).to_be_hidden()
+        expect(page.locator("#smartRows")).to_be_empty()
+        expect(page.locator("#smartApprove")).to_be_hidden()
+        assert page.locator("#smartFile").evaluate("input => input.files.length")==0
+        assert imports[before:]==[action]
+    page.screenshot(path=out / f"import-expired-{width}.png",full_page=True)
     page.close()
 
 

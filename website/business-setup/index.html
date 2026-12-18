@@ -2469,9 +2469,15 @@ function clearMatches(){
   $('matchFields').replaceChildren();
   $('getMatches').disabled=false;
 }
+function currentImport(seq){
+  // Ignore an older file or session before inspecting the current owner's deadline.
+  if(seq!==importGeneration||!token||!completed)return false;
+  if(Date.now()>=expiry){clear();return false;}
+  return true;
+}
 const nameKey=value=>value.trim().toLowerCase();
 $('getMatches').onclick=async()=>{
-  if(!table||!local||!token||!completed||!billingSlug||Date.now()>=expiry)return;
+  if(!table||!local||!token||!completed||!billingSlug||!currentImport(importGeneration))return;
   resetMappingProgress();
   const seq=importGeneration,slug=billingSlug;
   $('getMatches').disabled=true;
@@ -2479,12 +2485,12 @@ $('getMatches').onclick=async()=>{
     const response=await fetch('/api/smart-import',{method:'POST',cache:'no-store',redirect:'error',
       headers:{Authorization:'Bearer '+token,'X-Boustio-Synthetic':'emulator-test','Content-Type':'application/json'},
       body:JSON.stringify({slug,action:'appointmentChoices'}),signal:AbortSignal.timeout(15000)});
-    if(seq!==importGeneration)return;
+    if(!currentImport(seq))return;
     if(response.status===401){clear();return;}
     if(!response.ok)throw Error();
     const data=await response.json();
-    if(seq!==importGeneration)return;
-    if(data.slug!==slug||data.synthetic!==true||Date.now()>=expiry)throw Error();
+    if(!currentImport(seq))return;
+    if(data.slug!==slug||data.synthetic!==true)throw Error();
     const fragment=document.createDocumentFragment();
     for(const key of ['service','staff']){
       const index=Number($('mapFields').querySelector('[data-field="'+key+'"]').value);
@@ -2510,8 +2516,8 @@ $('getMatches').onclick=async()=>{
     $('matchTitle').value='';$('matchMessage').textContent='';
     listTemplates(data);
     $('smartStatus').textContent='Review matches before preview. Ambiguous or inactive names are excluded. Repeat the same choices for recovery.';
-  }catch{if(seq===importGeneration)$('smartStatus').textContent='Unable to load active names. Check your sign-in and retry.';}
-  finally{if(seq===importGeneration)$('getMatches').disabled=false;}
+  }catch{if(currentImport(seq))$('smartStatus').textContent='Unable to load active names. Check your sign-in and retry.';}
+  finally{if(currentImport(seq))$('getMatches').disabled=false;}
 };
 function listTemplates(data,id){
   const select=$('savedMatches');
@@ -2520,7 +2526,7 @@ function listTemplates(data,id){
   select.value=id||'';
 }
 async function templateAction(action){
-  if(!appointmentChoices||!table||!local||!token||!completed||Date.now()>=expiry)return;
+  if(!appointmentChoices||!table||!local||!token||!completed||!currentImport(importGeneration))return;
   const slug=billingSlug,id=$('savedMatches').value,name=$('matchTitle').value.trim();
   const message=$('matchMessage'),save=action==='saveMatches';
   if(!save&&!id){message.textContent='Choose a template first.';return;}
@@ -2541,15 +2547,15 @@ async function templateAction(action){
       const digest=await crypto.subtle.digest('SHA-256',bytes);
       return {kind,source:Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,'0')).join(''),target};
     }));
-    if(seq!==importGeneration)return;
+    if(!currentImport(seq))return;
     const response=await fetch('/api/smart-import',{method:'POST',cache:'no-store',redirect:'error',
       headers:{Authorization:'Bearer '+token,'X-Boustio-Synthetic':'emulator-test','Content-Type':'application/json'},
       body:JSON.stringify({slug,action,...(save?{name,entries}:{id})}),signal:AbortSignal.timeout(15000)});
-    if(seq!==importGeneration)return;
+    if(!currentImport(seq))return;
     if(response.status===401){clear();return;}
     if(!response.ok)throw Error();
     const data=await response.json();
-    if(seq!==importGeneration||Date.now()>=expiry)return;
+    if(!currentImport(seq))return;
     if(data.slug!==slug||data.synthetic!==true)throw Error();
     listTemplates(data,save?data.templates.find(t=>t.name===name)?.id:id);
     if(action==='loadMatches'){
@@ -2566,7 +2572,7 @@ async function templateAction(action){
       $('matchTitle').value='';
       message.textContent=save?'Template saved.':'Template deleted.';
     }
-  }catch{if(seq===importGeneration)message.textContent='Template unconfirmed. Reload matches and check the catalogue, template name and limits.';}
+  }catch{if(currentImport(seq))message.textContent='Template unconfirmed. Reload matches and check the catalogue, template name and limits.';}
   finally{buttons.forEach(b=>b.disabled=false);}
 }
 for(const action of ['saveMatches','loadMatches','deleteMatches'])$(action).onclick=()=>templateAction(action);
@@ -2614,8 +2620,9 @@ $('smartFile').onchange=async()=>{
   const seq=importGeneration;
   try{
     const parser=await import('/business-setup/import.mjs');
+    if(!currentImport(seq))return;
     const parsed=await parser.parse(file);
-    if(seq!==importGeneration)return;
+    if(!currentImport(seq))return;
     table=parsed;
     const appointments=appointmentMode();
     if(appointments&&(table.length<152||table.length>501)){
@@ -2645,7 +2652,7 @@ $('smartFile').onchange=async()=>{
     migrationStep('Review the mapping, then preview the records.');
     $('smartStatus').textContent=(table.length-1)+(catalogMode()?' rows. Map service, minutes, price and staff.':' records. Map email and either full name or first name with optional surname. Map all four appointment fields together.');
     $('smartRecover').hidden=false;$('smartClear').hidden=false;$('smartPreview').hidden=false;
-  }catch{if(seq===importGeneration)$('smartStatus').textContent='Unsupported file. Check format, size, headers and formulas.';}
+  }catch{if(currentImport(seq))$('smartStatus').textContent='Unsupported file. Check format, size, headers and formulas.';}
 };
 function mappedBatch(rows,index,stagedExact){
   if(appointmentMode())return {rows,version:2,appointmentBatch:index};
@@ -2658,17 +2665,18 @@ async function resumeBatches(rows,stagedExact,seq,slug){
   let recovered=0;
   for(let index=0;index<select.length;index++){
     if(confirmedBatches.has(index))continue;
+    if(!currentImport(seq))return;
     const part=rows.slice(index*size,(index+1)*size);
     migrationStep('Checking batch '+(index+1)+' of '+select.length+'…');
     const response=await fetch('/api/smart-import',{method:'POST',cache:'no-store',redirect:'error',
       headers:{Authorization:'Bearer '+token,'X-Boustio-Synthetic':'emulator-test','Content-Type':'application/json'},
       body:JSON.stringify({slug,action:'recover',...mappedBatch(part,index,stagedExact)}),signal:AbortSignal.timeout(15000)});
-    if(seq!==importGeneration)return;
+    if(!currentImport(seq))return;
     if(response.status===401){clear();return;}
     if(response.status===409)continue;
     if(!response.ok)throw Error();
     const data=await response.json();
-    if(seq!==importGeneration)return;
+    if(!currentImport(seq))return;
     if(data.synthetic!==true||data.slug!==slug)throw Error();
     if(data.approved!==true){
       // A recoverable preview is not a completed save. Reject incomplete responses.
@@ -2704,7 +2712,7 @@ async function sendImport(approve,recover=false,all=false){
       }
       const columns=Object.fromEntries(Array.from($('mapFields').querySelectorAll('select'),el=>[el.dataset.field,Number(el.value)]));
       const parser=await import('/business-setup/import.mjs');
-      if(seq!==importGeneration)return;
+      if(!currentImport(seq))return;
       if(!catalogMode()&&($('stageBox').hidden||appointmentMode())){
         const missing=['date','start','service','staff'].filter(key=>columns[key]<0);
         if(missing.length&&(appointmentMode()||missing.length<4)){
@@ -2734,11 +2742,11 @@ async function sendImport(approve,recover=false,all=false){
           const durations=await fetch('/api/smart-import',{method:'POST',cache:'no-store',redirect:'error',
             headers:{Authorization:'Bearer '+token,'X-Boustio-Synthetic':'emulator-test','Content-Type':'application/json'},
             body:JSON.stringify({slug,action:'appointmentDurations'}),signal:AbortSignal.timeout(15000)});
-          if(seq!==importGeneration)return;
+          if(!currentImport(seq))return;
           if(durations.status===401){clear();return;}
           if(!durations.ok)throw Error();
           const catalog=await durations.json();
-          if(seq!==importGeneration)return;
+          if(!currentImport(seq))return;
           if(catalog.slug!==slug||catalog.synthetic!==true)throw Error();
           const issues=parser.scheduleIssues(rows,catalog.services);
           if(issues.length){showCorrections(issues);return;}
@@ -2750,11 +2758,11 @@ async function sendImport(approve,recover=false,all=false){
               headers:{Authorization:'Bearer '+token,'X-Boustio-Synthetic':'emulator-test','Content-Type':'application/json'},
               body:JSON.stringify({slug,action:'checkAvailability',version:2,appointmentBatch:batch,rows:part}),
               signal:AbortSignal.timeout(15000)});
-            if(seq!==importGeneration)return;
+            if(!currentImport(seq))return;
             if(response.status===401){clear();return;}
             if(!response.ok)throw Error();
             const check=await response.json();
-            if(seq!==importGeneration)return;
+            if(!currentImport(seq))return;
             for(const issue of parser.availabilityIssues(check,slug,part.length)){
               issues.push(correction(issue,offset));
             }
@@ -2776,15 +2784,16 @@ async function sendImport(approve,recover=false,all=false){
     if(approve&&!previewBatch?.token)throw Error();
     if(approve&&!$('stageBox').hidden)uncertainBatches.add($('stageNumber').selectedIndex);
     $('smartStatus').textContent=approve?'Saving practice records…':'Checking records…';
+    if(!currentImport(seq))return;
     const response=await fetch('/api/smart-import',{method:'POST',cache:'no-store',redirect:'error',
       headers:{Authorization:'Bearer '+token,'X-Boustio-Synthetic':'emulator-test','Content-Type':'application/json'},
       body:JSON.stringify({slug,action:recover?(catalogMode()?'catalogRecover':'recover'):catalogMode()?(approve?'catalogApprove':'catalogPreview'):(approve?'approve':'preview'),...previewBatch}),signal:AbortSignal.timeout(15000)});
-    if(seq!==importGeneration)return;
+    if(!currentImport(seq))return;
     if(response.status===401){clear();return;}
     if(response.status===409){invalidateImport();migrationStep('Check history and refresh the preview before trying again.');$('smartStatus').textContent=recover?'No matching active preview or completed import. Check history before starting again.':'Preview expired, limit reached or records changed. Review and preview again.';return;}
     if(!response.ok)throw Error();
     const data=await response.json();
-    if(seq!==importGeneration)return;
+    if(!currentImport(seq))return;
     if(data.synthetic!==true||data.slug!==slug)throw Error();
     const batchIndex=$('stageBox').hidden?0:$('stageNumber').selectedIndex;
     if(!approve&&confirmedBatches.get(batchIndex)?.status==='Already matched')confirmedBatches.delete(batchIndex);
@@ -2846,7 +2855,7 @@ async function sendImport(approve,recover=false,all=false){
     $('smartApprove').hidden=false;
     $('smartStatus').textContent=recover?'Preview recovered · '+counts+'. Review before approving. Expires '+new Date(data.expiresAt).toLocaleTimeString('en-GB')+' local time.':counts+'. Review each record before approving. Preview expires in 10 minutes.';
   }catch(error){
-    if(seq!==importGeneration)return;
+    if(!currentImport(seq))return;
     migrationStep(approve?'Save unconfirmed. Check recovery with the same file and mapping before starting again.':recover?'Recovery unconfirmed. Check history before retrying.':'Check the file and mapping before previewing again.');
     if(!approve&&Number.isInteger(error?.record)&&['date format','date','start time'].includes(error.importField)){
       $('smartStatus').textContent=error.message+' '+(error.importField==='date format'?'Choose day first or month first before preview.':'Check the source file. Count from the first record after the header.');
@@ -2855,7 +2864,7 @@ async function sendImport(approve,recover=false,all=false){
     if(all){$('smartStatus').textContent='Recovery interrupted. Confirmed batches are retained. Check saved batches again or review history.';return;}
     $('smartStatus').textContent=approve?'Import unconfirmed. Retry the same approval.':'Check mappings, limits, test emails, fictional phone numbers and connection.';
     $('smartApprove').hidden=!approve||!previewBatch?.token;
-  }finally{if(seq===importGeneration)$('smartPreview').disabled=false;}
+  }finally{if(currentImport(seq))$('smartPreview').disabled=false;}
 }
 $('smartRecover').onclick=()=>sendImport(false,true);
 $('resumeBatches').onclick=()=>sendImport(false,true,true);
