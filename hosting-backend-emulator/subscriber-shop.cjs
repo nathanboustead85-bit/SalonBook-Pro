@@ -1,5 +1,5 @@
 'use strict';
-const {basketSignature,matchesBasket}=require('./return-evidence.cjs');
+const {basketSignature,matchesBasket,orderSource:sourceForOrder,matchesCheckoutSource}=require('./return-evidence.cjs');
 const {withLease}=require('./booking-lease.cjs');
 const {createHash}=require('node:crypto');
 const {startTrial}=require('../commercial/subscription-lifecycle.cjs');
@@ -289,9 +289,8 @@ async function access(db,body,actor){
     // The same buyer and basket can appear in multiple shops or checkouts.
     // Keep the original document identity through recovery, even after a move.
     // Older orders lack this field and retain their existing receipt checks.
-    const orderSource=id=>createHash('sha256').update(slug+':order:'+id).digest('hex');
-    const inScope=(order,id)=>order&&(!Object.hasOwn(order,'checkoutSource')||
-      order.checkoutSource===orderSource(id));
+    const orderSource=id=>sourceForOrder(slug,id);
+    const inScope=(order,id)=>matchesCheckoutSource(order,orderSource(id));
     const summary={synthetic:true,acceptingOrders:false,slug,name:profile.business.name};
     const logoRef=business.collection('privatePreview').doc('shopLogo');
     async function readLogo(){

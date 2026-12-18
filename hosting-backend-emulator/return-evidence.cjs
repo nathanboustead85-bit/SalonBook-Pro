@@ -1,4 +1,8 @@
 'use strict';
+const orderSource=(slug,id)=>require('node:crypto').createHash('sha256').update(slug+':order:'+id).digest('hex');
+// Legacy orders predate the checkout binding. Reject any conflicting evidence.
+const matchesCheckoutSource=(order,source)=>order&&(!Object.hasOwn(order,'checkoutSource')||
+  (typeof source==='string'&&order.checkoutSource===source));
 const timestamp=at=>Number.isSafeInteger(at)&&at>0&&at<=8640000000000000;
 class ReturnEvidenceError extends Error {}
 function basketSignature(lines,method){
@@ -67,4 +71,4 @@ async function approvedAmount(tx,doc,owner,requireQueue=true){
   return amount;
 }
 
-module.exports={basketSignature,matchesBasket,approvedAmount,ReturnEvidenceError,timestamp};
+module.exports={orderSource,matchesCheckoutSource,basketSignature,matchesBasket,approvedAmount,ReturnEvidenceError,timestamp};

@@ -18,6 +18,10 @@ async function withOwner(db,auth,token,slug,collection,id,callback){
     if(p?.syntheticOwner!==actor.uid||p.business?.slug!==slug||p.business.acceptingBookings!==false||
        plan?.businessId!==slug||!entitlement(plan,slug,Date.now()).commercialAccess||!order.exists)
       throw Error('Unavailable');
+    if(collection==='practiceOrders'){
+      const {matchesCheckoutSource,orderSource}=require('./return-evidence.cjs');
+      if(!matchesCheckoutSource(order.data(),orderSource(slug,id)))throw Error('Unavailable');
+    }
     return callback(tx,business,order,{uid:actor.uid,businessId:slug,active:true});
   });
 }

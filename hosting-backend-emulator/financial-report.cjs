@@ -430,6 +430,7 @@ function settlements(orders,snapshots,from,to,asOf=Date.now()){
     const item={day,ref:order.reference,status:'invalid'};
     result.details.push(item);
     inPeriod.push({order,item});
+    if(!require('./return-evidence.cjs').matchesCheckoutSource(order,order.source))continue;
     if(order.returnCase)cases.push({order,item,statement:s});
     if(!s){item.status='missing';continue;}
     if(s.simulation!==true||s.source!==order.source)continue;

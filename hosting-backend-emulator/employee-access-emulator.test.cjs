@@ -3087,7 +3087,7 @@ test('Financial reports and manual entries recheck subscription expiry after led
   const expense={key,day:range.from,amount:1200,input:200,category:'Rent'};
   const profile={syntheticOwner:owner.uid,business:{slug,acceptingBookings:false},staff:[],services:[]};
   const ref=id=>({id,doc:ref,collection:ref,limit:()=>id});
-  let writes,action;
+  let writes,action,checkoutSource=source;
   function step(name){if(name===expireAt)now=trial.endsAt;}
   const write=()=>{writes++;};
   const db={collection:ref,runTransaction:fn=>fn({
@@ -3104,7 +3104,7 @@ test('Financial reports and manual entries recheck subscription expiry after led
       if(r.id==='deposit')return {exists:false,data:()=>undefined};
       const docs=[];
       if(r==='practiceOrders')docs.push({id:'sale',createTime:{toMillis:()=>trial.startedAt},
-        data:()=>({status:'fulfilled',total:1200,resolvedAt:trial.startedAt+1,lines:[]})});
+        data:()=>({checkoutSource,status:'fulfilled',total:1200,resolvedAt:trial.startedAt+1,lines:[]})});
       if(r==='manualReceipts'&&action==='void')docs.push({id:source,data:()=>({
         source,version:1,active:true,method:'cash',kind:'shop',at:trial.startedAt,amount:1200})});
       return {docs,size:docs.length};
@@ -3138,7 +3138,43 @@ test('Financial reports and manual entries recheck subscription expiry after led
     writes=0;now=trial.endsAt-1;expireAt=null;
     assert.equal((await run()).status,200,action);
     assert.equal(writes,expectedWrites,action);
+    if(['record','report','reconciliationSummary'].includes(action)){
+      checkoutSource='0'.repeat(64);
+      writes=0;
+      assert.deepEqual(await run(),{status:action==='record'?409:503});
+      assert.equal(writes,0);
+      checkoutSource=source;
+    }
   }
+});
+
+test('Shop settlement checks the original checkout before consulting the simulator',async()=>{
+  const {reviewOrder}=require('./shop-reconciliation.cjs');
+  const {startTrial}=require('../commercial/subscription-lifecycle.cjs');
+  const hash=value=>require('node:crypto').createHash('sha256').update(value).digest('hex');
+  const uid='scope-owner',slug='test-'+hash(uid).slice(0,32),id='a'.repeat(64);
+  const source=hash(slug+':order:'+id);
+  const profile={syntheticOwner:uid,business:{slug,acceptingBookings:false}};
+  const trial=startTrial(null,slug,Date.now()-1000);
+  const order={status:'fulfilled',total:1200,lines:[],checkoutSource:hash(slug+':order:'+'b'.repeat(64))};
+  const auth={verifyIdToken:async()=>({uid,firebase:{sign_in_provider:'password'}})};
+  const ref=id=>({id,doc:ref,collection:ref});
+  let calls=0,writes=0;
+  const db={collection:ref,runTransaction:fn=>fn({
+    getAll:()=>[{data:()=>profile},{data:()=>trial},{id,exists:true,data:()=>order,createTime:{toMillis:()=>1}}],
+    get:()=>({data:()=>undefined}),set:()=>{writes++}
+  })};
+  const simulation={reconcileShop(){calls++;return {source}}};
+  const check=()=>reviewOrder(db,auth,simulation,'fixture',slug,id,{saveSnapshot:true});
+  await assert.rejects(check,/Unavailable/);
+  assert.equal(calls,0);
+  assert.equal(writes,0);
+  order.checkoutSource=source;
+  await check();
+  delete order.checkoutSource;
+  await check();
+  assert.equal(calls,2);
+  assert.equal(writes,2);
 });
 
 test('Expense reports and recovery agree on damaged records without losing unknown input VAT',async t=>{
@@ -3506,6 +3542,11 @@ test('Shop net sales exclude refunds and keep unmatched order values separate fr
   const snapshots=new Map([['a',statement(paid,'partially_refunded',500)],['b',statement(refunded,'refunded',1000)],
     ['c',statement(pending,'refund_pending',0)]]);
   const read=orders=>settlements(orders,snapshots,'2026-06-02','2026-06-02');
+  const copied=read([{...paid,checkoutSource:'another-order'}]);
+  assert.equal(copied.matched,0);
+  assert.equal(copied.details[0].status,'invalid');
+  assert.equal(copied.net,null);
+  assert.deepEqual(copied.outstanding,[{status:'invalid',count:1,orderValue:2000}]);
   const complete=read([paid,refunded]);
   assert.equal(complete.netSales,1500);
   assert.equal(complete.net,1400);

@@ -1,6 +1,7 @@
 'use strict';
 const {createHash}=require('node:crypto');
 const {entitlement}=require('../commercial/subscription-entitlements.cjs');
+const {matchesCheckoutSource}=require('./return-evidence.cjs');
 const ledgerReadLimit=500;
 const expenseCategories=['Rent','Utilities','Payroll','Marketing','Software','Fees','Other'];
 const methods=['existing','stripe','square','sumup','paypal','worldpay','other','cash','bank'];
@@ -218,6 +219,8 @@ async function manual(db,actor,body){
     if(action==='report'||compact){
       const finance=require('./financial-report.cjs');
       const sales=orders.docs.map(doc=>({...doc.data(),orderCreated:doc.createTime.toMillis(),reference:doc.id.slice(0,8),source:hash(slug+':order:'+doc.id)}));
+      // The order also feeds sales, costs and customer totals. Avoid partial reports.
+      if(sales.some(o=>!matchesCheckoutSource(o,o.source)))return {status:503};
       const fulfilled=sales.filter(o=>o.status==='fulfilled');
       const checks=fulfilled.length?await tx.getAll(...fulfilled.map(o=>business.collection('practiceSettlements').doc(o.source))):[];
       if(!hasAccess())return denied;
@@ -277,6 +280,7 @@ async function manual(db,actor,body){
       const o=doc.data();
       if(o.status!=='fulfilled'||!positive(o.total))continue;
       const id=hash(slug+':order:'+doc.id);
+      if(!matchesCheckoutSource(o,id))continue;
       available.set(id,{source:id,kind:'shop',label:'Order '+doc.id.slice(0,8),amount:o.total});
     }
     const rows=new Map(entries.docs.map(doc=>[doc.id,doc.data()]));
