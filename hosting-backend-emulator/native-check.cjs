@@ -259,6 +259,17 @@ async function verifyInterruptedUndo(db,scenario){
  ]);
  console.log('Verified same-slot replacement and no overlapping visits across customers');
  console.log('Lost Android create receipt reconciled after website move and slot reuse');
+ const switchDay=new Date(monday);
+ switchDay.setUTCDate(switchDay.getUTCDate()+28);
+ const sameDay=await nativeVisits.where('date','==',switchDay.toISOString().slice(0,10)).get();
+ const switched=sameDay.docs.filter(doc=>doc.data().owner===c.localId);
+ assert.deepEqual(switched.map(doc=>[doc.id,doc.data().status,doc.data().revision,doc.data().start]),
+   [['synthetic-account-switch','cancelled',1,'10:00']]);
+ const otherSlug='test-'+require('node:crypto').createHash('sha256').update(setupOther.localId).digest('hex').slice(0,32);
+ const otherStudio=db.collection('previewBusinesses').doc(otherSlug);
+ assert.equal((await otherStudio.get()).data().syntheticOwner,setupOther.localId);
+ assert.equal((await otherStudio.collection('appointments').limit(1).get()).empty,true);
+ console.log('Verified account switch and sign-out after Android booking changes with no cross-business writes');
  // Separate synthetic employee and date; retain every existing native test.
  const employee=await auth.createUser({email:'native-employee@example.test',password});
  await auth.setCustomUserClaims(employee.uid,{previewBusiness:'kody-blends'});

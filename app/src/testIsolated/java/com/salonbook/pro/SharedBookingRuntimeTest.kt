@@ -155,7 +155,14 @@ class SharedBookingRuntimeTest {
         assertNull(http.paymentPreference(other))
         assertTrue(runCatching { http.paymentPreference(business) }.isFailure)
         assertTrue(runCatching { http.paymentPreference(customer) }.isFailure)
-        assertEquals(201,web("business-setup",JSONObject().put("name","Other Studio"),other).first)
+        val otherSetup=web("business-setup",JSONObject().put("name","Other Studio"),other)
+        assertEquals(201,otherSetup.first)
+        val finish=JSONObject().put("action","complete").put("service","Practice cut")
+            .put("duration",30).put("hours",org.json.JSONArray().put("09:00").put("17:00"))
+        val otherCalendar=web("business-setup",finish,other)
+        assertEquals(200,otherCalendar.first)
+        val otherSlug=otherCalendar.second.getJSONObject("setup").getString("slug")
+        assertNotEquals(slug,otherSlug)
         assertEquals("later",http.paymentPreference(other))
         assertEquals("square",http.paymentPreference(salon))
         var ownerSession: Pair<String,String>? = "salon" to salon
@@ -460,5 +467,43 @@ class SharedBookingRuntimeTest {
         assertEquals(410,http.submit("business-booking",business,unseen.toString()).first)
         checkReplacement()
         println("Lost Android create followed by website cancellation and same-slot rebooking verified")
+        // Commit in the original business, then switch accounts before Android
+        // consumes the response. Reconcile by ID without submitting again.
+        val switchDay=java.time.LocalDate.parse(date).plusWeeks(4).toString()
+        val switchId="synthetic-account-switch"
+        val createVisit=payload("10:00","account-switch").put("customer",uid).put("date",switchDay)
+        val cancelVisit=JSONObject().put("slug",slug).put("id",switchId).put("revision",0).put("action","cancel")
+        var selected:Pair<String,String>?=slug to business
+        var sent=0
+        val switching=SharedBookingPreview({selected},{true}) { route,token,body ->
+            sent++
+            val reply=http.submit(route,token,body)
+            assertEquals(if(route=="business-booking") 201 else 200,reply.first)
+            selected=if(route=="business-booking") otherSlug to other else null
+            reply
+        }
+        fun verifyOriginal(state:String,revision:Int){
+            val rows=history()
+            val website=(0 until rows.length()).map { rows.getJSONObject(it) }.single { it.getString("id")==switchId }
+            for(row in listOf(website,appointmentsOn(switchDay,switchId).single())){
+                assertEquals(state,row.getString("status"))
+                assertEquals(revision,row.getInt("revision"))
+                assertEquals("10:00",row.getString("start"))
+            }
+            assertEquals(switchDay,website.getString("date"))
+        }
+        assertThrows(IllegalStateException::class.java){ switching.submit("business-booking",createVisit) }
+        assertEquals(otherSlug,selected?.first)
+        assertThrows(IllegalArgumentException::class.java){ switching.submit("business-booking",createVisit) }
+        assertThrows(IllegalArgumentException::class.java){ switching.submit("business-manage",cancelVisit) }
+        assertEquals(1,sent)
+        selected=slug to business
+        verifyOriginal("confirmed",0)
+        assertThrows(IllegalStateException::class.java){ switching.submit("business-manage",cancelVisit) }
+        assertNull(selected)
+        assertThrows(IllegalStateException::class.java){ switching.submit("business-manage",cancelVisit) }
+        selected=slug to business
+        verifyOriginal("cancelled",1)
+        assertEquals(2,sent)
     }
 }
