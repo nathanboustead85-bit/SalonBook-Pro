@@ -169,6 +169,11 @@ function updateSummary(){
    time.value+" · Preview only — not a confirmed or reserved appointment.":
    "Choose a service, professional, date and time to complete your preview.";
 }
+function validAvailability(a){
+ return a?.slug===slug&&a.previewOnly===true&&a.acceptingBookings===false&&
+   Array.isArray(a.slots)&&new Set(a.slots).size===a.slots.length&&
+   a.slots.every(t=>typeof t==="string"&&/^([01]\d|2[0-3]):[0-5]\d$/.test(t));
+}
 async function updateTimes(){
  clearTimes();status.textContent="";const [s,m]=selected();const day=date.value;
  if(!s||!m||!day||day<date.min)return;
@@ -178,7 +183,7 @@ async function updateTimes(){
  try{
  const a=await api("availability",{slug,service:s.id,staff:m.id,date:day},controller.signal);
  if(token!==generation)return;
- if(a.slug!==slug||a.previewOnly!==true||a.acceptingBookings!==false||!Array.isArray(a.slots)||!a.slots.every(t=>typeof t==="string"&&/^([01]\d|2[0-3]):[0-5]\d$/.test(t))||new Set(a.slots).size!==a.slots.length)throw Error("Invalid availability");
+ if(!validAvailability(a))throw Error("Invalid availability");
  reset(time,a.slots.length?"Select a time":"No preview times");
  for(const t of a.slots)time.add(new Option(t,t));
  $("slotLabel").hidden=!a.slots.length||a.slots.length>12;
@@ -314,7 +319,11 @@ confirm.onclick=async()=>{
  if(!testAttempt.sent){
  const a=await api("availability",{slug,service:s.id,staff:m.id,date:day},AbortSignal.timeout(10000));
  if(session!==testSession||g!==generation||time.value!==start)throw Error();
- if(a.previewOnly!==true||a.acceptingBookings!==false||a.slug!==slug||!Array.isArray(a.slots)||!a.slots.includes(start))throw Error();
+ if(!validAvailability(a)||!a.slots.includes(start)){
+   testAttempt=null;
+   result.textContent="Booking not submitted — check available times and try again.";
+   return;
+ }
  }
  if(session!==testSession||(!testAttempt.sent&&(g!==generation||time.value!==start))||!navigator.onLine)throw Error();
  // A session may expire while waiting for the final availability response.

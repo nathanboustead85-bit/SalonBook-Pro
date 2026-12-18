@@ -3141,6 +3141,7 @@ def visit_summary(browser,width,height):
 
 
 def booking_checkout(browser, width, height):
+    offered=["10:00","11:00"]
     page = browser.new_page(viewport={"width":width,"height":height})
     page.set_default_timeout(4000)
     observe_private_fetches(page)
@@ -3159,7 +3160,7 @@ def booking_checkout(browser, width, height):
                 services=[dict(id="cut",name="Cut and finish",durationMinutes=60,price=65)],
                 staff=[dict(id="alex",name="Alex",serviceIds=["cut"])]))
         if path == "/api/availability":
-            return route.fulfill(json=dict(slug=slug,previewOnly=True,acceptingBookings=False,slots=["10:00","11:00"]))
+            return route.fulfill(json=dict(slug=slug,previewOnly=True,acceptingBookings=False,slots=offered))
         if path.endswith("signInWithPassword"):
             return route.fulfill(headers={"Access-Control-Allow-Origin":base,"Access-Control-Allow-Headers":"content-type",
                 "Access-Control-Allow-Methods":"POST"},json=dict(localId=buyer,idToken="practice",expiresIn="invalid" if bad_session else "3600"))
@@ -3199,6 +3200,13 @@ def booking_checkout(browser, width, height):
     page.locator("#paymentReview").screenshot(path=out/f"checkout-{width}.png")
     page.select_option("#paymentChoice","full")
     expect(page.locator("#dueLater")).to_have_text("£0.00")
+    for offered in [["10:00","10:00"],["10:00","25:00"],["10:00",1100],["11:00"]]:
+        page.click("#testConfirm")
+        expect(page.locator("#testResult")).to_contain_text("Booking not submitted",timeout=1500)
+        expect(page.locator("#testConfirm")).to_be_enabled()
+        assert not attempts
+    page.locator("#testBooking").screenshot(path=out/f"final-availability-{width}.png")
+    offered=["10:00","11:00"]
     # Expire the session after final slot lookup but before submission.
     page.evaluate("""() => {
         const send=window.fetch, now=Date.now
