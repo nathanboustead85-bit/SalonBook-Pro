@@ -116,3 +116,36 @@ test('reported live features or quota pressure cannot be hidden by a successful 
   reject(Object.defineProperty({...rows[1]},key,{get(){throw Error('Computed telemetry')}}),reason);
  }
 });
+
+test('attached cost and duration must stay below the reported stop limits',()=>{
+ for(const [measurement,limit,reason] of [
+  ['estimatedCostGBP','budgetGBP','budget'],['elapsedSeconds','maxDurationSeconds','duration']
+ ]){
+  const record={...fixture,[measurement]:0,[limit]:10};
+  for(const value of [0,9.99])a.equal(evaluate({...record,[measurement]:value}).passed,true);
+  const reject=row=>a.deepEqual(evaluate(row),{passed:false,failures:[reason],cloudAuthorized:false});
+  for(const value of [10,11,-1,NaN,Infinity,'1',null,undefined])reject({...record,[measurement]:value});
+  for(const value of [0,-1,NaN,Infinity,'10',null,undefined])reject({...record,[limit]:value});
+  for(const key of [measurement,limit]){
+   const partial={...record};
+   delete partial[key];
+   reject(partial);
+   reject(Object.assign(Object.create(record),partial));
+   reject(Object.defineProperty({...record},key,{get(){throw Error('Computed reading')}}));
+  }
+ }
+});
+
+test('a ramp cannot drop or raise reported limits to mask a stop',()=>{
+ const stages=()=>ramp().map((stage,i)=>({...stage,estimatedCostGBP:i,budgetGBP:3,
+  elapsedSeconds:i*10,maxDurationSeconds:30}));
+ a.deepEqual(evaluateRamp(stages()),{passed:true,verifiedUsers:[100,500,1000],failures:[],cloudAuthorized:false});
+ for(const [patch,reason] of [[{estimatedCostGBP:3},'budget'],[{elapsedSeconds:30},'duration'],
+   [{budgetGBP:4},'limits'],[{maxDurationSeconds:31},'limits'],[null,'limits']]){
+  const rows=stages();
+  if(patch)Object.assign(rows[1],patch);
+  else rows[1]=ramp()[1];
+  Object.defineProperty(rows,2,{get(){throw Error('Read beyond stop')}});
+  a.deepEqual(evaluateRamp(rows),{passed:false,verifiedUsers:[100],failures:[reason],cloudAuthorized:false});
+ }
+});

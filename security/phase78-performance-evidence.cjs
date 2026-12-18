@@ -1,6 +1,10 @@
 'use strict';
 // Evidence evaluation only; never dispatches load or authorizes spending.
 const {stages,quotaStopThreshold}=require('./load-readiness.cjs');
+const stopLimits=[
+ ['estimatedCostGBP','budgetGBP','budget'],
+ ['elapsedSeconds','maxDurationSeconds','duration']
+];
 function evaluate(e){
  const failures=[];
  const required=['environment','projectId','syntheticOnly','independentApproval','billingApproved',
@@ -15,6 +19,15 @@ function evaluate(e){
  if('quotaPressure' in e){
   const pressure=Object.getOwnPropertyDescriptor(e,'quotaPressure')?.value;
   if(!Number.isFinite(pressure)||pressure<0||pressure>=quotaStopThreshold)failures.push('quota pressure');
+ }
+ // A reported reading needs its limit and vice versa. The monitor stops
+ // at equality for both cost and duration, unlike its latency threshold.
+ for(const [reading,limit,reason] of stopLimits){
+  if(!(reading in e)&&!(limit in e))continue;
+  const value=Object.getOwnPropertyDescriptor(e,reading)?.value;
+  const cap=Object.getOwnPropertyDescriptor(e,limit)?.value;
+  if(!Number.isFinite(value)||value<0||!Number.isFinite(cap)||cap<=0||value>=cap)
+   failures.push(reason);
  }
  if(e.independentApproval!==true||e.billingApproved!==true||e.stopVerified!==true)failures.push('approval');
  // Summary-only fixtures remain non-authorizing. If a stop report is
@@ -46,8 +59,9 @@ function evaluateRamp(rows){
   const stage=evaluate(row);
   if(!stage.passed)return result(stage.failures);
   if(row.concurrentUsers!==users)return result(['coverage']);
-  if(!limits)limits={p95:row.maxP95Ms,errors:row.maxErrorRate};
-  if(row.maxP95Ms!==limits.p95||row.maxErrorRate!==limits.errors)return result(['limits']);
+  const current=[row.maxP95Ms,row.maxErrorRate,...stopLimits.map(([,limit])=>row[limit])];
+  if(!limits)limits=current;
+  if(current.some((value,i)=>value!==limits[i]))return result(['limits']);
   verifiedUsers.push(users);
  }
  return result([]);
