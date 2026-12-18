@@ -4366,6 +4366,25 @@ test('history tail measures the same slow requests across phases without leaking
     assert.equal(step.timing.handler.p95Ms,80);
   }
   assert.ok(!JSON.stringify(ramp).includes('private-'));
+  // Two samples for one shopper must not compensate for a missing neighbour.
+  for(const broken of ['duplicate','invalid']){
+    let calls=0;
+    await assert.rejects(historyRamp(sessions,async(token,slug,status,capture)=>{
+      calls++;
+      return read(token,slug,status,sample=>{
+        if(broken==='duplicate'){
+          if(token==='private-1')return;
+          if(token==='private-0')capture(sample);
+        }else if(token==='private-1')sample.body=-1;
+        capture(sample);
+      });
+    },true),error=>{
+      assert.ok(error.code.includes(broken==='duplicate'?'TIMING_COUNT_2':'TIMING_SAMPLE_1'));
+      assert.ok(!error.code.includes('private-'));
+      return true;
+    });
+    assert.equal(calls,200);
+  }
 });
 
 test('authenticated history ramp stops at the first failed step and drains in-flight reads',async()=>{

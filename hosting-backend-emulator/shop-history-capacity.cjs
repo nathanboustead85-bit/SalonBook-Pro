@@ -271,19 +271,28 @@ function slowestFivePercent(samples){
   result.meanMs=Number(total.toFixed(2));
   return result;
 }
+const timingFields=['handler','shop','outside','beforeHandler','clientDispatch','dispatchToHandler','afterHandlerToHeaders','body'];
 async function historyRamp(sessions,history,measureTiming=false,repeat=false){
   assert.equal(sessions.length,users);
   const steps=[];
   // Only issue the next group once every response passed ownership and amount checks.
   for(const size of repeat?[users]:[200,500,users]){
     const samples=[];
-    const capture=sample=>samples.push(sample);
-    const read=measureTiming?(token,slug,status)=>history(token,slug,status,capture):history;
+    const read=measureTiming?async(token,slug,status)=>{
+      // Validate each response before combining measurements across shoppers.
+      let count=0,sample;
+      const body=await history(token,slug,status,value=>{count++;sample=value;});
+      requireTiming(count===1,'COUNT');
+      requireTiming(sample&&timingFields.every(key=>Object.hasOwn(sample,key)&&
+        Number.isFinite(sample[key])&&sample[key]>=0),'SAMPLE');
+      samples.push(sample);
+      return body;
+    }:history;
     const step=await historySurge(sessions.slice(0,size),read);
     if(measureTiming){
       assert.equal(samples.length,size);
       step.timing={count:size,slowestFivePercent:slowestFivePercent(samples)};
-      for(const field of ['handler','shop','outside','beforeHandler','clientDispatch','dispatchToHandler','afterHandlerToHeaders','body']){
+      for(const field of timingFields){
         step.timing[field]=latencySummary(samples.map(s=>s[field]).sort((a,b)=>a-b));
       }
     }
