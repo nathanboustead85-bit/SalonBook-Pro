@@ -297,7 +297,8 @@ class SharedBookingRuntimeTest {
         println("Lost booking and cancellation responses reconciled on both clients")
 
         // Use a separate appointment so earlier storage checks remain independent.
-        val moving=web("synthetic-booking",payload("14:00","lost-cross-day"))
+        val originalRequest=payload("14:00","lost-cross-day")
+        val moving=web("synthetic-booking",originalRequest)
         assertEquals(201,moving.first)
         val movingId=moving.second.getString("id")
         assertEquals(0,appointmentsOn(date,movingId).single().getInt("revision"))
@@ -325,9 +326,28 @@ class SharedBookingRuntimeTest {
         val stale=JSONObject().put("slug",slug).put("id",movingId).put("action","cancel").put("revision",0)
         assertEquals(409,web("synthetic-manage",stale).first)
         assertEquals(409,web("synthetic-booking",payload("15:00","occupied-after-move").put("date",target)).first)
-        val freed=web("synthetic-booking",payload("14:00","freed-after-move"))
+        // An old website request cannot undo the native move, even while the
+        // original time is free. A new booking must still be able to use it.
+        assertEquals(409,web("synthetic-booking",originalRequest).first)
+        val replacementRequest=payload("14:00","freed-after-move")
+        val freed=web("synthetic-booking",replacementRequest)
         assertEquals(201,freed.first)
-        assertEquals(0,appointmentsOn(date,freed.second.getString("id")).single().getInt("revision"))
+        val freedId=freed.second.getString("id")
+        assertNotEquals(movingId,freedId)
+        assertEquals(409,web("synthetic-booking",originalRequest).first)
+        val repeated=web("synthetic-booking",replacementRequest)
+        assertEquals(200,repeated.first)
+        assertEquals(freedId,repeated.second.getString("id"))
+        val replacementRow=appointmentsOn(date,freedId).single()
+        val afterRetry=history()
+        val websiteRow=(0 until afterRetry.length()).map { afterRetry.getJSONObject(it) }
+            .single { it.getString("id")==freedId }
+        for (field in listOf("date","start","end","staffId","serviceId","revision","status"))
+            assertEquals(replacementRow.get(field),websiteRow.get(field))
+        assertEquals(0,replacementRow.getInt("revision"))
+        assertEquals("14:00",replacementRow.getString("start"))
+        assertEquals("confirmed",replacementRow.getString("status"))
+        println("Delayed website retries preserved the Android move and replacement booking")
         verifyMove()
         assertEquals(3,submissions)
         println("Lost Android reschedule reconciled with website history and both calendar days")
