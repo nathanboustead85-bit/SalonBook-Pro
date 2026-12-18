@@ -40,6 +40,17 @@ internal class SharedBookingPreview(
                 (action == "cancel" || action == "reschedule")) {
                 "Invalid change request. Refresh the calendar before retrying."
             }
+            if (action == "reschedule") {
+                val date = body.opt("date")
+                val start = body.opt("start")
+                // The shared booking service accepts quarter-hour starts only.
+                check(date is String && date.matches(Regex("[0-9]{4}-[0-9]{2}-[0-9]{2}")) &&
+                    try { java.time.LocalDate.parse(date).year > 0 }
+                    catch (_: java.time.format.DateTimeParseException) { false } &&
+                    start is String && start.matches(Regex("(?:[01][0-9]|2[0-3]):(?:00|15|30|45)"))) {
+                    "Choose a valid date and start time before rescheduling."
+                }
+            }
         }
         check(connected()) { "Offline; no change submitted" }
         check(currentSession() == before && body.toString() == payload) {

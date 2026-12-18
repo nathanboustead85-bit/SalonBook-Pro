@@ -184,6 +184,7 @@ class SharedBookingPreviewTest {
             val route=if (booking) "business-booking" else "business-manage"
             val request=if (booking) body().put("key","first")
                 else body().put("id","synthetic-first").put("action",action).put("revision",0)
+            if (action=="reschedule") request.put("date","2027-01-12").put("start","15:00")
             val original=request.toString()
             var sends=0
             val client=SharedBookingPreview({"kody-blends" to "test"},{true}) { _,_,sent ->
@@ -263,6 +264,35 @@ class SharedBookingPreviewTest {
         val client=SharedBookingPreview({"kody-blends" to "test"},{true}) { _,_,_ -> 409 to "{}" }
         assertThrows(IllegalStateException::class.java){client.submit("business-manage",body())}
     }
+    @Test fun invalidMovesNeverReachTransportAndCanBeCorrected() {
+        var sends=0
+        val client=SharedBookingPreview({"kody-blends" to "test"},{true}) { _,_,_ ->
+            sends++
+            200 to """{"revision":3,"synthetic":true,"acceptingBookings":false}"""
+        }
+        val move=body().put("id","synthetic-test").put("revision",2).put("action","reschedule")
+        fun submit()=client.submit("business-manage",move)
+        fun reject() {
+            assertThrows(IllegalStateException::class.java) { submit() }
+            assertEquals(0,sends)
+        }
+        reject()
+        move.put("start","10:15")
+        for (day in listOf("2027-02-29","2028-04-31","2028-2-29",20280229,JSONObject.NULL)) {
+            move.put("date",day)
+            reject()
+        }
+        move.put("date","2028-02-29").remove("start")
+        reject()
+        for (time in listOf("9:00","24:00","12:60","11:05","11:00:00",1100,JSONObject.NULL)) {
+            move.put("start",time)
+            reject()
+        }
+        move.put("start","10:45")
+        assertEquals(3,submit().getInt("revision"))
+        assertEquals(1,sends)
+    }
+
     @Test fun invalidRevisionsNeverReachTheBookingService() {
         var sent=0
         val client=SharedBookingPreview({"kody-blends" to "test"},{true}) { _,_,_ ->
@@ -352,7 +382,7 @@ class SharedBookingPreviewTest {
         assertEquals(0,submit().getInt("revision"))
         request.put("revision",1)
         rejected()
-        request.put("revision",0).put("action","reschedule")
+        request.put("revision",0).put("action","reschedule").put("date","2027-01-12").put("start","15:00")
         rejected()
     }
 
