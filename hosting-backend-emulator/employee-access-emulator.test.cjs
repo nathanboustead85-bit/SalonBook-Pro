@@ -774,8 +774,8 @@ test('customer booking and employee calendar enforce independent identities and 
         await assert.rejects(bindFixture(db,second,ids));
         await assert.rejects(bindFixture(db,slug,{...ids,invoice:'in_other'}));
         const secret=randomBytes(32);
-        const sign=(id,paid,patch={},offset=0)=>{
-          const raw=Buffer.from(JSON.stringify({id,livemode:false,
+        const sign=(id,paid,patch={},offset=0,created)=>{
+          const raw=Buffer.from(JSON.stringify({id,livemode:false,created,
             type:paid?'invoice.paid':'invoice.payment_failed',
             data:{object:{object:'invoice',id:ids.invoice,customer:ids.customer,subscription:ids.subscription,
               currency:'gbp',amount_due:2499,paid,amount_paid:paid?2499:0,...patch}}}));
@@ -1026,12 +1026,18 @@ test('customer booking and employee calendar enforce independent identities and 
         const parentFor=subscription=>({type:'subscription_details',subscription_details:{subscription}});
         for(const paid of [false,true]){
           const post=patch=>receiveFixture(db,slug,...sign(paid?'evt_fifth_paid':'evt_fifth_failed',paid,
-            {id:fifth.invoice,created:180,subscription:undefined,...patch}));
+            {id:fifth.invoice,created:180,subscription:undefined,...patch},0,paid?270:190));
           const parent=parentFor(ids.subscription);
           await assert.rejects(post({parent:parentFor('sub_other')}));
           await assert.rejects(post({parent,subscription:'sub_other'}));
           await assert.rejects(post({parent:parentFor('sub_other'),subscription:ids.subscription}));
           await assert.rejects(post({}));
+          if(paid){
+            const before=(await ledger.get()).data();
+            assert.equal(before.invoiceTimes.firstEvent,190);
+            await assert.rejects(post({parent,status_transitions:{finalized_at:191,paid_at:240}}));
+            assert.deepEqual((await ledger.get()).data(),before);
+          }
           assert.equal((await post({parent})).status,paid?'paid':'failed');
           assert.equal((await post({parent})).duplicate,true);
         }

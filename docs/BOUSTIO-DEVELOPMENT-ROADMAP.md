@@ -2463,3 +2463,7 @@ Four workers submit three matching paid events and a replay of the failure for o
 ### Preserve the earliest Premium invoice event across sparse retries
 
 Reproduced acceptance of a recovery invoice supposedly created after an earlier failed collection. Preserve the earliest recorded event time across out-of-order deliveries. Reject creation or finalisation after that event without consuming the corrected retry. All 75 local payment tests passed, including reopening and competing workers. Next verify hosted checks and the isolated emulator ledger. No live billing or provider calls. Previous [commit](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/403e62b4d00fc6c8d5db1a71b58dce0266f78945) passed [Boustio payment contracts 50280250026 success](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/50280250026). All seven launch gates OPEN.
+
+### Verify Premium recovery chronology in the Firestore emulator
+
+Exercise an earlier failed collection without finalisation details. A later inconsistent paid delivery must leave the ledger unchanged before a corrected same-ID retry. Local syntax and in-memory ledger checks passed. Next confirm hosted emulator results. No provider contact or live billing. Previous [commit](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/4c3d850abbddb70df04bd07d6078df230a77e95f) passed [Boustio payment contracts 50280617170 success](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/50280617170). All seven launch gates OPEN.
