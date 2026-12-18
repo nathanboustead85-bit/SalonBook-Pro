@@ -4387,6 +4387,27 @@ test('sustained Shop traffic uses 1000 distinct sessions and stops after an inco
   assert.equal(calls.size,200);
 });
 
+test('paced Shop batches report completion from the common start separately from request duration',async t=>{
+  const {sustainedHistory}=require('./shop-history-capacity.cjs');
+  const {performance}=require('node:perf_hooks');
+  let clock=0;
+  t.mock.method(performance,'now',()=>clock);
+  const sessions=Array.from({length:1000},(_,i)=>({uid:'buyer-'+i,idToken:'token-'+i,
+    id:'order-'+i,slug:'shop-'+i%20,total:500}));
+  const report=await sustainedHistory(sessions,async(token,slug)=>{
+    const index=Number(token.slice(6));
+    await Promise.resolve();
+    // Each wave's first completion advances the synthetic clock by 20ms.
+    if(index%100===0)clock+=20;
+    return {slug,history:[{id:sessions[index].id,total:500,status:'pending'}]};
+  });
+  assert.equal(report.clientPeak,100);
+  assert.equal(report.p95Ms,20);
+  assert.deepEqual(report.batchCompletion,{p50Ms:100,p95Ms:200,p99Ms:200,maxMs:200});
+  assert.equal(report.elapsedMs,200);
+  assert.doesNotMatch(JSON.stringify(report),/buyer-|order-|token-|shop-/);
+});
+
 test('subscriber first page validates the full practice receipt during a 1000-session wave',async()=>{
   const {firstPageRead,historyRamp,sustainedHistory}=require('./shop-history-capacity.cjs');
   const sessions=Array.from({length:1000},(_,i)=>({uid:'user-'+i,idToken:'private-'+i,

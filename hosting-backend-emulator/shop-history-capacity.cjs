@@ -136,7 +136,7 @@ function readFailure(error){
   if(error?.code==='INVALID_TIMING')return 'TIMING';
   return 'OTHER';
 }
-async function historySurge(sessions,history,samples=[]){
+async function historySurge(sessions,history,samples=[],batch){
   assert.ok([100,200,500,users].includes(sessions.length));
   for(const field of ['uid','idToken','id']){
     assert.ok(sessions.every(s=>typeof s[field]==='string'&&s[field].length>0));
@@ -158,7 +158,9 @@ async function historySurge(sessions,history,samples=[]){
       assert.ok(body.slug===slug&&Array.isArray(body.history)&&body.history.length===1&&
         row?.id===id&&row.total===total&&row.status==='pending'&&
         !Object.hasOwn(row,'customer')&&!Object.hasOwn(row,'costs'));
-      return performance.now()-sent;
+      const completed=performance.now();
+      if(batch)batch.times.push(completed-batch.start);
+      return completed-sent;
     }finally{active--;}
   }));
   const elapsedMs=Math.round(performance.now()-start);
@@ -204,13 +206,18 @@ async function sustainedHistory(sessions,history,measureTiming=false){
   for(const key of ['uid','idToken','id'])assert.equal(new Set(sessions.map(s=>s[key])).size,users);
   assert.equal(new Set(sessions.map(s=>s.slug)).size,stores);
   const waves=[],samples=[],start=performance.now();
+  // All sessions are ready at the same origin. Later waves wait for earlier
+  // reads, which their individual request latencies deliberately exclude.
+  const batch={start,times:[]};
   for(let i=0;i<users;i+=100){
-    waves.push(await historySurge(sessions.slice(i,i+100),read,samples));
+    waves.push(await historySurge(sessions.slice(i,i+100),read,samples,batch));
   }
   const elapsedMs=Math.round(performance.now()-start);
   assert.equal(samples.length,users);
+  assert.equal(batch.times.length,users);
   // Compute percentiles over all individual requests, never over wave percentiles.
   return {sessions:users,clientPeak:Math.max(...waves.map(w=>w.clientPeak)),elapsedMs,waves,
+    batchCompletion:latencySummary(batch.times.sort((a,b)=>a-b)),
     ...(measureTiming?{slowestFivePercent:slowestFivePercent(phases)}:{}),
     ...latencySummary(samples.sort((a,b)=>a-b))};
 }
