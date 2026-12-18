@@ -2,7 +2,7 @@ const assert=require('node:assert/strict');
 const {spawnSync}=require('node:child_process');
 const {initializeApp}=require('firebase-admin/app');
 const {getAuth}=require('firebase-admin/auth');
-async function verifyInterruptedUndo(db,moveBeforeRetry){
+async function verifyInterruptedUndo(db,scenario){
  assert.equal(process.env.GCLOUD_PROJECT,'demo-boustio-backend');
  assert.equal(process.env.FIRESTORE_EMULATOR_HOST,'127.0.0.1:8080');
  const previous=process.env.FUNCTIONS_EMULATOR;
@@ -43,7 +43,49 @@ async function verifyInterruptedUndo(db,moveBeforeRetry){
   })};
   await assert.rejects(undo(interrupted),/Synthetic undo interruption/);
   assert.deepEqual(await snapshot(),before);
-  if(moveBeforeRetry){
+  if(scenario==='shared'){
+   // A separate file adds a visit for the same customer during disconnection.
+   const later=[{...rows[0],email:rows[0].email.toUpperCase(),start:'11:00'}];
+   const submit=(action,extra={})=>processImport(db,uid,{slug,rows:later,action,...extra});
+   const mismatch=await submit('preview',{rows:[{...later[0],name:'Different Person'}]});
+   assert.deepEqual(mismatch.body.issues,[{row:2,issue:'Email matches another name'}]);
+   assert.equal(Object.hasOwn(mismatch.body,'token'),false);
+   assert.deepEqual(await snapshot(),before);
+   const next=await submit('preview');
+   assert.equal(next.body.customers,0);
+   assert.equal(next.body.appointments,1);
+   const second=next.body.token;
+   assert.ok(second&&second!==token);
+   const result=await submit('approve',{token:second});
+   assert.equal(result.body.approved,true);
+   assert.equal(result.body.customers,0);
+   const linked=await snapshot();
+   assert.deepEqual(linked.importContacts,before.importContacts);
+   const firstVisit=Object.values(before.appointments).find(a=>a.date===later[0].date);
+   const added=Object.values(linked.appointments).filter(a=>a.batch===second);
+   assert.equal(added.length,1);
+   assert.equal(added[0].owner,firstVisit.owner);
+   assert.equal(added[0].start,'11:00');
+   assert.equal((await undo(db)).status,409);
+   assert.equal((await submit('recover')).body.approved,true);
+   assert.deepEqual(await snapshot(),linked);
+   const removeLater=()=>processImport(db,uid,{slug,action:'undo',token:second});
+   assert.equal((await removeLater()).body.undone,true);
+   const remaining=await snapshot();
+   assert.deepEqual(remaining.appointments,before.appointments);
+   assert.deepEqual(remaining.importContacts,before.importContacts);
+   assert.deepEqual(remaining.practiceImports[token],before.practiceImports[token]);
+   assert.equal((await removeLater()).body.undone,true);
+   assert.equal((await submit('recover')).status,409);
+   assert.deepEqual(await snapshot(),remaining);
+   assert.equal((await undo(db)).body.undone,true);
+   const cleared=await snapshot();
+   assert.deepEqual(cleared.appointments,{});
+   assert.deepEqual(cleared.importContacts,{});
+   console.log('Smart Import kept shared contacts until the dependent batch was undone');
+   return;
+  }
+  if(scenario==='move'){
    // An owner moves the second visit onto the first day while the caller
    // is disconnected. Undo must re-read both days before deleting anything.
    await business.collection('memberships').doc(uid).create({
@@ -393,8 +435,9 @@ async function verifyInterruptedUndo(db,moveBeforeRetry){
  console.log('Verified isolated website import, Android calendar recovery and guarded undo');
  console.log('Verified lost replies and retained the replacement diary after stale approval and undo retries');
  console.log('Verified Android staged contact recovery, duplicate skip and undo');
- await verifyInterruptedUndo(db,false);
- await verifyInterruptedUndo(db,true);
+ await verifyInterruptedUndo(db,'retry');
+ await verifyInterruptedUndo(db,'move');
+ await verifyInterruptedUndo(db,'shared');
  const orders=await imported.collection('practiceOrders').get();
  assert.equal(orders.size,2);
  const cancelled=orders.docs.find(doc=>doc.data().status==='cancelled');
