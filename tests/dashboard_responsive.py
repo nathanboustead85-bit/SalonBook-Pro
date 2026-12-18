@@ -2167,7 +2167,32 @@ def employee_reconnect(browser, width, height):
     expect(page.locator("#appointment")).to_have_value("synthetic-visit")
     expect(page.locator("#actionStatus")).to_be_empty()
     assert len(changes)==10 and changes[-1]["slug"]=="kody-blends"
-    page.click("#logout")
+    # A rejected session affects every view of that login, never its replacement.
+    for login_again in (True,False):
+        page.click("#cancel")
+        replies.append((401,"delayed"))
+        with page.expect_request("**/api/business-manage"):
+            page.click("#confirmAction")
+        if login_again:
+            page.click("#logout")
+            page.fill("#password","practice")
+            page.click("#login")
+        else:
+            page.select_option("#slug","kody-blends")
+        page.locator("#calendar button").click()
+        expect(page.locator("#appointment")).to_have_value("synthetic-visit")
+        held.pop().fulfill(status=401,json={})
+        expect(page.locator("#cancel")).to_be_enabled()
+        if login_again:
+            expect(page.locator("#appointment")).to_have_value("synthetic-visit")
+            expect(page.locator("#actions")).to_be_visible()
+    expect(page.locator("#status")).to_have_text("Sign in required",timeout=1800)
+    expect(page.locator("#calendar")).to_be_empty()
+    expect(page.locator("#actions")).to_be_hidden()
+    expect(page.locator("#appointment")).to_have_value("")
+    expect(page.locator("#customer option")).to_have_count(1)
+    assert len(changes)==12 and not replies
+    page.screenshot(path=out/f"employee-session-rejected-{width}.png",full_page=True)
     page.close()
 
 
