@@ -503,6 +503,13 @@ async function verifyInterruptedUndo(db,scenario){
    action:'restockReturn',amount:975});
  console.log('Verified one partial Shop return after lost replies with no refund queued');
  const saleKey=require('node:crypto').createHash('sha256').update(separate.setup.slug+':order:'+fulfilled.id).digest('hex');
+ const cancelledKey=require('node:crypto').createHash('sha256').update(separate.setup.slug+':order:'+cancelled.id).digest('hex');
+ assert.notEqual(cancelledKey,saleKey);
+ const cancelledReceipt=imported.collection('manualReceipts').doc(cancelledKey);
+ assert.equal((await cancelledReceipt.get()).exists,false);
+ assert.equal((await cancelledReceipt.collection('audit').limit(1).get()).empty,true);
+ assert.equal((await imported.collection('practiceSettlements').doc(cancelledKey).get()).exists,false);
+ console.log('Verified no receipt, audit entry or settlement for the cancelled Shop order');
  const shopLedger=await imported.collection('manualReceipts').get();
  assert.equal(shopLedger.size,1);
  const saleReceipt=shopLedger.docs[0];

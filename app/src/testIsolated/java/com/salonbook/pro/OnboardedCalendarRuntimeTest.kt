@@ -501,6 +501,27 @@ class OnboardedCalendarRuntimeTest {
             assertEquals(1950,late.getInt("total"))
         }
         verifyStock(4,4,0)
+        // A cancelled basket and a later sale have identical prices. Check
+        // both the payment source and the totals, including after a retry.
+        fun shopSource(id:String)=java.security.MessageDigest.getInstance("SHA-256")
+            .digest((separate+":order:"+id).toByteArray()).joinToString("") { "%02x".format(it) }
+        fun checkSales(count:Int){
+            val view=manage(action("read"))
+            val report=view.getJSONObject("report")
+            assertEquals(1,report.getInt("cancelled"))
+            assertEquals(0,report.getInt("pending"))
+            assertEquals(count,report.getInt("fulfilled"))
+            assertEquals(count*2,report.getInt("units"))
+            assertEquals(count*1950,report.getInt("sales"))
+            val current=view.getJSONObject("comparison").getJSONObject("current")
+            assertEquals(count,current.getInt("orders"))
+            assertEquals(count*1950,current.getInt("gross"))
+            assertEquals(count*1950,view.getJSONObject("analytics").getInt("sales"))
+        }
+        val cancelledCash=action("record").put("source",shopSource(order.getString("id")))
+            .put("version",0).put("method","cash").put("amount",1950)
+        post("manual-payments",cancelledCash,409,alternate)
+        checkSales(0)
         shopSession = separate to requireNotNull(owner)
         assertNull(inventory())
         shopSession = separate to buyer
@@ -708,6 +729,9 @@ class OnboardedCalendarRuntimeTest {
             val query=JSONObject().put("slug",separate).put("action","read")
             val sales=post("manual-payments",query,200,alternate).getJSONArray("choices")
             val choice=(0 until sales.length()).map { sales.getJSONObject(it) }.single { it.getString("kind")=="shop" }
+            assertEquals(shopSource(saleId),choice.getString("source"))
+            post("manual-payments",cancelledCash,409,alternate)
+            checkSales(1)
             val cash=JSONObject().put("slug",separate).put("action","record").put("version",0)
                 .put("source",choice.getString("source")).put("method","cash").put("amount",1950)
             post("manual-payments",JSONObject(cash.toString()).put("amount",1949),409,alternate)
