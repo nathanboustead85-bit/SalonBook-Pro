@@ -169,7 +169,12 @@ function diskFixture(t){
     const mac=createHmac('sha256',config.connectSecret).update('1800000000.').update(raw).digest('hex');
     return app.receive('connect',raw,'t=1800000000,v1='+mac);
   }
-  return {file,storage,config,open,deliver};
+  function close(handle){
+    assert.ok(handles.has(handle));
+    handle.close();
+    handles.delete(handle);
+  }
+  return {file,storage,config,open,deliver,close};
 }
 
 test('Restart recovers signed events, a pending partial refund and separate Billing state',t=>{
@@ -2501,4 +2506,51 @@ test('Interrupted partial refund settlement keeps the reservation or records one
   assert.equal(deliver(app,event),'duplicate');
   assert.deepEqual(retry.report(owner,'connect'),settled);
   assert.equal(app.report(owner,'billing').paidMinor,0);
+});
+
+test('Re-signed Premium retries after restart cannot settle another invoice or reopen a recovery',t=>{
+  const {config,open,close}=diskFixture(t);
+  const initial=config.clock()/1000;
+  let now=initial;
+  config.clock=()=>now*1000;
+  const first=open(true);
+  first.billing(owner,'subscribe');
+  for(const id of ['january','february']){
+    first.prepare(owner,{...snapshot,kind:'invoice',id,subscription:'sub_A'});
+  }
+  function deliver(app,id,eventId,paid,signed=now){
+    const object={id,subscription:'sub_A',customer:config.customer,currency:'gbp',
+      amount_due:2499,paid,amount_paid:paid?2499:0,attempt_count:paid?2:1};
+    const raw=Buffer.from(JSON.stringify({livemode:false,id:eventId,created:initial,
+      type:paid?'invoice.paid':'invoice.payment_failed',data:{object}}));
+    const mac=createHmac('sha256',config.billingSecret).update(signed+'.').update(raw).digest('hex');
+    return app.receive('billing',raw,'t='+signed+',v1='+mac);
+  }
+  assert.equal(deliver(first,'january','failed_one',false),'failed');
+  assert.equal(deliver(first,'january','paid_one',true),'paid');
+  assert.equal(deliver(first,'february','failed_two',false),'failed');
+  const before=first.report(owner,'billing');
+  const separate=first.report(owner,'connect');
+  close(first);
+  now+=86400;
+  const retry=open();
+  // The old envelope has expired. A fresh signature on identical bytes is
+  // valid, but the original delivery is already committed.
+  for(const [event,paid] of [['failed_one',false],['paid_one',true]]){
+    assert.throws(()=>deliver(retry,'january',event,paid,initial),/Rejected simulation/);
+    assert.equal(deliver(retry,'january',event,paid),'duplicate');
+    assert.throws(()=>deliver(retry,'february',event,paid),/Rejected simulation/);
+  }
+  assert.deepEqual(retry.report(owner,'billing'),before);
+  assert.deepEqual(retry.report(owner,'connect'),separate);
+  assert.equal(deliver(retry,'february','paid_two',true),'paid');
+  close(retry);
+  const final=open();
+  assert.equal(deliver(final,'february','paid_two',true),'duplicate');
+  const report=final.report(owner,'billing');
+  assert.deepEqual(report.collections,{pendingInvoices:0,failedInvoices:0,failedMinor:0,
+    recoveredInvoices:2,recoveredMinor:4998,paidInvoices:2});
+  assert.equal(report.paidMinor,4998);
+  assert.deepEqual(report.retryEvidence,[]);
+  assert.deepEqual(final.report(owner,'connect'),separate);
 });
