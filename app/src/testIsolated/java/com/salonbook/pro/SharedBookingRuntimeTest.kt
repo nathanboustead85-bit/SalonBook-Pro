@@ -9,6 +9,61 @@ import java.net.URL
 import java.util.concurrent.Executors
 
 class SharedBookingRuntimeTest {
+    // Delay delivery after a successful emulator read. Re-enter the same view
+    // offline, then reconnect before handing the original response to it.
+    private fun delayedEmployeeRead(route: String, employee: String,
+                                    read: (String,String,() -> Boolean) -> JSONObject) {
+        val home = "kody-blends"
+        for (next in listOf(home,"demo-boustio")) {
+            var business = home
+            var online = true
+            var visible: JSONObject? = JSONObject()
+            val replies = mutableListOf<JSONObject>()
+            val requests = mutableListOf<String>()
+            val published = mutableListOf<JSONObject>()
+            lateinit var view: EmployeeReadPreview
+            lateinit var refresh: () -> Unit
+            fun load(slug: String, token: String, active: () -> Boolean): JSONObject {
+                assertNull(visible)
+                requests.add(slug)
+                val response = read(slug,token,active)
+                replies.add(response)
+                if (requests.size == 1) {
+                    online = false
+                    refresh()
+                    assertNull(visible)
+                    assertEquals(listOf(home),requests)
+                    business = next
+                    online = true
+                    refresh()
+                    if (route == "customers") assertFalse(active())
+                }
+                return response
+            }
+            view = EmployeeReadPreview({business to employee},{online}) { name,slug,token ->
+                assertEquals("calendar",name)
+                load(slug,token) { true }
+            }
+            val clear = { visible = null }
+            val render: (JSONObject) -> Unit = { visible = it; published.add(it) }
+            refresh = {
+                if (route == "customers") view.refreshDirectory(clear,render,::load)
+                else view.refresh(route,clear,render)
+            }
+            refresh()
+            assertEquals(listOf(home,next),requests)
+            assertEquals(if (next == home) 1 else 0,published.size)
+            assertEquals(if (next == home) 2 else 1,replies.size)
+            if (next == home) assertSame(replies[1],visible) else assertNull(visible)
+            business = home
+            refresh()
+            assertEquals(listOf(home,next,home),requests)
+            assertEquals(if (next == home) 2 else 1,published.size)
+            assertSame(replies.last(),visible)
+            assertFalse(published.any { it === replies.first() })
+        }
+    }
+
     @Test fun employeeReadLifecycle() {
         assumeTrue(System.getenv("BOUSTIO_EMPLOYEE_RUNTIME") == "1")
         val employee = System.getenv("BOUSTIO_TEST_EMPLOYEE_TOKEN") ?: error("Missing employee")
@@ -28,6 +83,10 @@ class SharedBookingRuntimeTest {
                 else preview.refresh(route,{displayed=null},{displayed=it})
             }
             val allowed = mode=="both" || mode==route
+            if (allowed) delayedEmployeeRead(route,employee) { slug,token,active ->
+                if (route=="customers") http.customers(slug,token,active)
+                else http.calendar(slug,date,token)
+            }
             refresh()
             assertEquals(allowed,displayed!=null)
             if (route=="customers") {
