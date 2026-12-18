@@ -848,7 +848,36 @@ async function measure(db,auth){
   const routes=auth?await measureRoutes(auth,shoppers,{uid:reader.uid,shop:shops[0],ids:[lateId,...ids.slice().reverse()]}):undefined;
   return {pagedOrders:seen.length,stableAfterInsert:true,recovery,burst,afterBurst,routes,stores,crossShopChecks:stores,...first,repeats};
 }
-module.exports={compareEarlyRoutes,measure,firstPageRead,shopTimings,historySurge,sustainedHistory,historyRamp,historyTiming,historyPhases,dispatchPhases,withDispatchClock};
+// Keep the owner-facing Actions summary independent of verbose emulator logs.
+// Only fixed labels and checked, aggregate numbers may reach Markdown.
+function historySummary({earlyRoutes,sustained}){
+  assert.equal(earlyRoutes.length,2);
+  assert.equal(sustained.waves.length,10);
+  const lines=['### Shop history on local emulators','',
+    'The same 100 shoppers swapped routes between the first two waves. Then 1,000 synthetic shoppers read in ten groups of 100. This does not verify production capacity.','',
+    '| Route and wave | Reads | Request p95 (ms) | Slow reads | Mean dispatch to handler (ms) | Mean handler (ms) |',
+    '|---|---:|---:|---:|---:|---:|'];
+  function row(label,reads,p95,tail){
+    assert.equal(tail.count,Math.ceil(reads/20));
+    const values=[reads,p95,tail.count,tail.dispatchToHandler,tail.handler];
+    assert.ok(values.every(n=>Number.isFinite(n)&&n>=0));
+    lines.push('| '+label+' | '+values.join(' | ')+' |');
+  }
+  for(const [i,wave] of earlyRoutes.entries()){
+    for(const key of ['hosting','functions']){
+      const route=wave[key];
+      assert.equal(route.count,50);
+      row((key==='hosting'?'Hosting ':'Direct Functions ')+(i+1),route.count,route.p95Ms,route.tail);
+    }
+  }
+  for(const [i,wave] of sustained.waves.entries()){
+    assert.equal(wave.requests,100);
+    row('Sustained '+(i+1),wave.requests,wave.p95Ms,wave.slowestFivePercent);
+  }
+  lines.push('','Slow reads are the slowest 5% in each row, rounded up. Request times exclude waiting for earlier groups.','');
+  return lines.join('\n');
+}
+module.exports={historySummary,compareEarlyRoutes,measure,firstPageRead,shopTimings,historySurge,sustainedHistory,historyRamp,historyTiming,historyPhases,dispatchPhases,withDispatchClock};
 
 if(require.main===module){
   localOnly();

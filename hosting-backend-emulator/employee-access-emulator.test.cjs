@@ -3960,6 +3960,25 @@ test('shop timings retain a slow storefront and reject incomplete or invalid sam
   assert.throws(()=>shopTimings(groups));
 });
 
+test('shop timings retain only aggregate numbers in the Actions summary',()=>{
+  const {historySummary}=require('./shop-history-capacity.cjs');
+  const route={count:50,p95Ms:88,tail:{count:3,dispatchToHandler:72,handler:6},idToken:'private'};
+  const wave={requests:100,p95Ms:95,slowestFivePercent:{count:5,dispatchToHandler:81,handler:8}};
+  const routes={earlyRoutes:Array(2).fill({hosting:route,functions:{...route,p95Ms:17}}),
+    sustained:{waves:Array(10).fill(wave)}};
+  const report=historySummary(routes);
+  assert.ok(report.includes('| Direct Functions 2 | 50 | 17 | 3 | 72 | 6 |'));
+  assert.ok(report.includes('| Sustained 10 | 100 | 95 | 5 | 81 | 8 |'));
+  assert.doesNotMatch(report,/private|idToken/);
+  for(const invalid of ['7|private',NaN,-1,Infinity]){
+    wave.p95Ms=invalid;
+    assert.throws(()=>historySummary(routes));
+  }
+  wave.p95Ms=95;
+  routes.sustained.waves.pop();
+  assert.throws(()=>historySummary(routes));
+});
+
 test('isolated history reads for 1000 synthetic shoppers across 20 businesses',async()=>{
   // Separate process keeps the Functions emulator marker out of other suites.
   const {execFile}=require('node:child_process');
@@ -4081,6 +4100,10 @@ test('isolated history reads for 1000 synthetic shoppers across 20 businesses',a
     assert.ok(Number.isFinite(pass.initialWaveP95Ms)&&pass.initialWaveP95Ms>=0);
     assert.ok(pass.p50Ms>=0&&pass.p50Ms<=pass.p95Ms&&pass.p95Ms<=pass.p99Ms);
     assert.ok(pass.elapsedMs>0&&pass.readsPerSecond>0);
+  }
+  const summary=require('./shop-history-capacity.cjs').historySummary(metrics.routes);
+  if(process.env.GITHUB_ACTIONS==='true'&&process.env.GITHUB_STEP_SUMMARY){
+    require('node:fs').appendFileSync(process.env.GITHUB_STEP_SUMMARY,summary);
   }
   console.log(stdout.trim());
 });
