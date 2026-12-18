@@ -17,6 +17,10 @@ internal class SharedBookingPreview(
         false
     }
 
+    private fun validDay(date: String) = try {
+        java.time.LocalDate.parse(date).year > 0
+    } catch (_: java.time.format.DateTimeParseException) { false }
+
     fun submit(route: String, body: JSONObject): JSONObject {
         require(route in setOf("business-booking", "business-manage"))
         val worker = Thread.currentThread()
@@ -40,16 +44,21 @@ internal class SharedBookingPreview(
                 (action == "cancel" || action == "reschedule")) {
                 "Invalid change request. Refresh the calendar before retrying."
             }
-            if (action == "reschedule") {
-                val date = body.opt("date")
-                val start = body.opt("start")
-                // The shared booking service accepts quarter-hour starts only.
-                check(date is String && date.matches(Regex("[0-9]{4}-[0-9]{2}-[0-9]{2}")) &&
-                    try { java.time.LocalDate.parse(date).year > 0 }
-                    catch (_: java.time.format.DateTimeParseException) { false } &&
-                    start is String && start.matches(Regex("(?:[01][0-9]|2[0-3]):(?:00|15|30|45)"))) {
-                    "Choose a valid date and start time before rescheduling."
-                }
+        } else {
+            val identifier = Regex("[a-zA-Z0-9-]{1,80}")
+            check(listOf("service", "staff").all { field ->
+                val value = body.opt(field)
+                value is String && identifier.matches(value)
+            }) { "Select a service and professional before booking." }
+        }
+        if (route == "business-booking" || action == "reschedule") {
+            val date = body.opt("date")
+            val start = body.opt("start")
+            // Both operations use the shared service's quarter-hour schedule.
+            check(date is String && date.matches(Regex("[0-9]{4}-[0-9]{2}-[0-9]{2}")) &&
+                validDay(date) && start is String &&
+                start.matches(Regex("(?:[01][0-9]|2[0-3]):(?:00|15|30|45)"))) {
+                "Choose a valid date and start time."
             }
         }
         check(connected()) { "Offline; no change submitted" }

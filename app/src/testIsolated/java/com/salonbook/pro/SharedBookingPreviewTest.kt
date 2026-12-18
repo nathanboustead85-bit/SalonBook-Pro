@@ -101,10 +101,41 @@ class SharedBookingPreviewTest {
     }
 
     private fun body() = JSONObject().put("slug","kody-blends")
+    private fun bookingBody() = body().put("service","cut").put("staff","alex")
+        .put("date","2027-01-12").put("start","10:15")
+
+    @Test fun invalidBookingsDoNotConsumeTheRequestKey() {
+        var sends=0
+        val client=SharedBookingPreview({"kody-blends" to "test"},{true}) { _,_,payload ->
+            sends++
+            assertEquals("retry",JSONObject(payload).getString("key"))
+            201 to """{"synthetic":true,"acceptingBookings":false,"id":"synthetic-retry"}"""
+        }
+        val request=bookingBody().put("key","retry")
+        fun submit()=client.submit("business-booking",request)
+        for ((field,badValues) in mapOf(
+            "service" to listOf("", "cut/2", 7),
+            "staff" to listOf("a".repeat(81), "alex ", true),
+            "date" to listOf("2027-02-29", "2027-01-32", 20270112),
+            "start" to listOf("10:16", "24:00", 1015)
+        )) {
+            val original=request.remove(field)
+            assertThrows(IllegalStateException::class.java) { submit() }
+            for (value in badValues) {
+                request.put(field,value)
+                assertThrows(IllegalStateException::class.java) { submit() }
+            }
+            request.put(field,original)
+        }
+        assertEquals(0,sends)
+        assertEquals("synthetic-retry",submit().getString("id"))
+        assertEquals(1,sends)
+    }
+
     @Test fun nonJsonReceiptsNeverConfirmOrReplayASubmission() {
         for (route in listOf("business-booking","business-manage")) {
             val booking=route=="business-booking"
-            val request=if (booking) body().put("key","test")
+            val request=if (booking) bookingBody().put("key","test")
                 else body().put("id","synthetic-test").put("action","cancel").put("revision",0)
             val valid=if (booking) """{"synthetic":true,"acceptingBookings":false,"id":"synthetic-test"}"""
                 else """{"synthetic":true,"acceptingBookings":false,"revision":1}"""
@@ -132,11 +163,11 @@ class SharedBookingPreviewTest {
         }
         for (invalid in listOf(null,JSONObject.NULL,42,"","wrong/key",key+"a")) {
             assertThrows(IllegalArgumentException::class.java) {
-                client.submit("business-booking",body().put("key",invalid))
+                client.submit("business-booking",bookingBody().put("key",invalid))
             }
         }
         assertEquals(0,sent)
-        val receipt = client.submit("business-booking",body().put("key",key))
+        val receipt = client.submit("business-booking",bookingBody().put("key",key))
         assertEquals("synthetic-$key",receipt.getString("id"))
         assertEquals(1,sent)
     }
@@ -146,7 +177,7 @@ class SharedBookingPreviewTest {
             assertEquals("business-booking",route)
             201 to """{"synthetic":true,"acceptingBookings":false,"id":"synthetic-test"}"""
         }
-        assertEquals("synthetic-test",client.submit("business-booking",body().put("key","test")).getString("id"))
+        assertEquals("synthetic-test",client.submit("business-booking",bookingBody().put("key","test")).getString("id"))
     }
     @Test fun cancelledSubmissionNeverSendsOrConfirmsAfterInterruption() {
         val worker=Thread.currentThread()
@@ -166,7 +197,7 @@ class SharedBookingPreviewTest {
             }
             try {
                 if (phase=="before") worker.interrupt()
-                val failure=runCatching { client.submit("business-booking",body().put("key","test")) }.exceptionOrNull()
+                val failure=runCatching { client.submit("business-booking",bookingBody().put("key","test")) }.exceptionOrNull()
                 assertTrue(phase,failure is IllegalStateException)
                 assertTrue(phase,worker.isInterrupted)
                 val sent=phase=="transport" || phase=="reply"
@@ -182,7 +213,7 @@ class SharedBookingPreviewTest {
         for (action in listOf("book","cancel","reschedule")) {
             val booking=action=="book"
             val route=if (booking) "business-booking" else "business-manage"
-            val request=if (booking) body().put("key","first")
+            val request=if (booking) bookingBody().put("key","first")
                 else body().put("id","synthetic-first").put("action",action).put("revision",0)
             if (action=="reschedule") request.put("date","2027-01-12").put("start","15:00")
             val original=request.toString()
@@ -202,7 +233,7 @@ class SharedBookingPreviewTest {
 
     @Test fun offlineDoesNotSend() {
         val client=SharedBookingPreview({"kody-blends" to "test"},{false}) { _,_,_ -> fail("Offline transport invoked"); 500 to "" }
-        assertThrows(IllegalStateException::class.java){client.submit("business-booking",body().put("key","test"))}
+        assertThrows(IllegalStateException::class.java){client.submit("business-booking",bookingBody().put("key","test"))}
     }
     @Test fun submissionNeverConfirmsAnAccountChangeDuringConnectivityChecks() {
         for (route in listOf("business-booking","business-manage")) for (switchAt in listOf(1,2)) {
@@ -217,7 +248,7 @@ class SharedBookingPreviewTest {
                 if (route=="business-booking") 201 to """{"synthetic":true,"acceptingBookings":false,"id":"synthetic-test"}"""
                 else 200 to """{"synthetic":true,"acceptingBookings":false,"revision":1}"""
             }
-            val request=if (route=="business-booking") body().put("key","test")
+            val request=if (route=="business-booking") bookingBody().put("key","test")
                 else body().put("action","cancel").put("id","synthetic-test").put("revision",0)
             assertThrows(IllegalStateException::class.java) { client.submit(route,request) }
             assertEquals(switchAt-1,sends)
@@ -227,7 +258,7 @@ class SharedBookingPreviewTest {
     @Test fun changedSubmissionOrMissingSessionNeverReachesTransport() {
         var sends=0
         for (mode in listOf("changed","blank","offlineError","sessionError")) {
-            val request=body().put("key","test")
+            val request=bookingBody().put("key","test")
             val client=SharedBookingPreview({
                 if (mode=="sessionError") error("private detail")
                 "kody-blends" to if (mode=="blank") " " else "owner"
@@ -324,7 +355,7 @@ class SharedBookingPreviewTest {
     }
 
     @Test fun rejectsUnrelatedOrMissingBookingReceipts() {
-        val payload = body().put("key","fixture-1")
+        val payload = bookingBody().put("key","fixture-1")
         for (id in listOf(null, "synthetic-other", "invalid", 42)) {
             val client = SharedBookingPreview({"kody-blends" to "test"},{true}) { _,_,_ ->
                 200 to JSONObject().put("synthetic",true).put("acceptingBookings",false)
@@ -335,7 +366,7 @@ class SharedBookingPreviewTest {
     }
 
     @Test fun refusesCancelledReplayAndAcceptsOnlyMatchingRetry() {
-        val payload = body().put("key","fixture-1")
+        val payload = bookingBody().put("key","fixture-1")
         var status = 410
         val client = SharedBookingPreview({"kody-blends" to "test"},{true}) { _,_,_ ->
             status to """{"synthetic":true,"acceptingBookings":false,"id":"synthetic-fixture-1"}"""
@@ -769,7 +800,7 @@ class SharedBookingPreviewTest {
                 sent++
                 201 to http.readReceipt(bytes.inputStream(),length)
             }
-            val failure=assertThrows(IllegalStateException::class.java) { client.submit("business-booking",body().put("key","test")) }
+            val failure=assertThrows(IllegalStateException::class.java) { client.submit("business-booking",bookingBody().put("key","test")) }
             assertTrue(failure.message.orEmpty().contains("Refresh the calendar"))
             assertEquals(1,sent)
         }
@@ -784,14 +815,14 @@ class SharedBookingPreviewTest {
                 200 to reply
             }
             val error=assertThrows(IllegalStateException::class.java) {
-                client.submit("business-booking",body().put("key","test"))
+                client.submit("business-booking",bookingBody().put("key","test"))
             }
             assertEquals(1,sent)
             assertTrue(error.message.orEmpty().contains("Refresh the calendar"))
             assertFalse(error.message.orEmpty().contains("private"))
         }
         val client=SharedBookingPreview({"kody-blends" to "test"},{true}) { _,_,_ -> 201 to " \n"+valid+"\r\n" }
-        assertEquals("synthetic-test",client.submit("business-booking",body().put("key","test")).getString("id"))
+        assertEquals("synthetic-test",client.submit("business-booking",bookingBody().put("key","test")).getString("id"))
     }
 
     @Test fun invalidAppointmentReferencesNeverReachTransport() {
@@ -822,7 +853,7 @@ class SharedBookingPreviewTest {
                 sent++
                 throw java.net.SocketTimeoutException("private response")
             }
-            val request = if (route == "business-booking") body().put("key","request-1")
+            val request = if (route == "business-booking") bookingBody().put("key","request-1")
                 else body().put("id","synthetic-test").put("action","cancel").put("revision",0)
             val failure = assertThrows(IllegalStateException::class.java) { client.submit(route,request) }
             assertEquals(1,sent)
