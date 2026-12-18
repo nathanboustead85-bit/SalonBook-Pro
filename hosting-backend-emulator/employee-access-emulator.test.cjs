@@ -4810,6 +4810,31 @@ test('Shop retains checkout recovery at the final safe inventory revision',async
   const saved=await send({});
   assert.equal(saved.status,200);
   const original=rows.get(saved.body.id);
+  // A restored copy of an identical basket under another key must not
+  // confirm that second checkout or consume another unit of stock.
+  const secondKey=require('node:crypto').randomUUID();
+  const secondId=hash(JSON.stringify([buyer.uid,secondKey]));
+  const recorded=writes.slice();
+  rows.set(secondId,structuredClone(original));
+  for(const action of ['checkOrder','checkout']){
+    assert.equal((await send({key:secondKey,action})).status,409);
+  }
+  rows.delete(secondId);
+  assert.equal(original.checkoutSource,hash(slug+':order:'+saved.body.id));
+  assert.equal(Object.hasOwn(saved.body,'checkoutSource'),false);
+  const foreign={...original,checkoutSource:hash('another-shop:order:'+saved.body.id)};
+  rows.set(saved.body.id,foreign);
+  assert.equal((await send({action:'checkOrder'})).status,409);
+  assert.equal((await send({})).status,409);
+  const legacy={...original};
+  delete legacy.checkoutSource;
+  rows.set(saved.body.id,legacy);
+  assert.deepEqual(await send({action:'checkOrder'}),saved);
+  rows.set(saved.body.id,original);
+  assert.equal((await send({key:secondKey,action:'checkOrder'})).body.found,false);
+  assert.deepEqual(writes,recorded);
+  assert.equal(shop.products[0].stock,2);
+  assert.deepEqual(await send({action:'checkOrder'}),saved);
   for(const patch of [{createdAt:0},{readyAt:original.createdAt},{resolvedAt:original.createdAt},
     {returnCase:{status:'requested'}},{lines:[{...original.lines[0],name:''}]}]){
     rows.set(saved.body.id,{...original,...patch});
@@ -4845,6 +4870,7 @@ test('Shop retains checkout recovery at the final safe inventory revision',async
   assert.equal(shop.products[0].stock,2);
   assert.deepEqual(writes,[String(limit),saved.body.id,'shop']);
 });
+
 
 test('catalogue recovery and undo eligibility require the reviewed manifest when its fingerprint exists',async()=>{
   const {restore,replayApproval,historyEntry,snapshot}=require('./import-management.cjs');

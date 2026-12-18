@@ -286,6 +286,12 @@ async function access(db,body,actor){
     if(typeof photos!=='object'||Array.isArray(photos)||Object.keys(photos).length>8||
       Object.entries(photos).some(([key,value])=>!pixels(value)||!state.products.some(p=>'p_'+p.id===key)))return unavailable;
     const delivery=state.delivery===true;
+    // The same buyer and basket can appear in multiple shops or checkouts.
+    // Keep the original document identity through recovery, even after a move.
+    // Older orders lack this field and retain their existing receipt checks.
+    const orderSource=id=>createHash('sha256').update(slug+':order:'+id).digest('hex');
+    const inScope=(order,id)=>order&&(!Object.hasOwn(order,'checkoutSource')||
+      order.checkoutSource===orderSource(id));
     const summary={synthetic:true,acceptingOrders:false,slug,name:profile.business.name};
     const logoRef=business.collection('privatePreview').doc('shopLogo');
     async function readLogo(){
@@ -336,7 +342,7 @@ async function access(db,body,actor){
       if(actor.previewBusiness||actor.uid!==state.owner)return denied;
       const ref=orders.doc(body.id),doc=await tx.get(ref),order=doc.data(),item=order?.returnCase;
       if(!hasAccessAt(Date.now()))return unavailable;
-      if(order?.status!=='fulfilled'||item?.status!=='approved')return conflict;
+      if(!inScope(order,body.id)||order.status!=='fulfilled'||item?.status!=='approved')return conflict;
       const {approvedAmount,ReturnEvidenceError,timestamp}=require('./return-evidence.cjs');
       let amount;
       try{
@@ -392,7 +398,7 @@ async function access(db,body,actor){
       if(at<item.reviewedAt)return conflict;
       if(restock){
         const held=new Map(),available=new Map(state.products.map(p=>[p.id,p.stock]));
-        for(const doc of evidence.docs)if(!reservePending(doc.data(),available,held,at))return conflict;
+        for(const doc of evidence.docs)if(!inScope(doc.data(),doc.id)||!reservePending(doc.data(),available,held,at))return conflict;
         const lines=item.selected||order.lines;
         for(const line of lines){
           const product=state.products.find(p=>p.id===line.id);
@@ -423,7 +429,7 @@ async function access(db,body,actor){
       const ref=orders.doc(body.id),order=(await tx.get(ref)).data();
       if(!hasAccessAt(Date.now()))return unavailable;
       if(!order||(request&&order.customer!==actor.uid))return denied;
-      if(order.status!=='fulfilled'||!validReceipt(order))return conflict;
+      if(!inScope(order,body.id)||order.status!=='fulfilled'||!validReceipt(order))return conflict;
       const prior=order.returnCase;
       const respond=returnCase=>({status:200,body:{...summary,...(checkingReturn?{lookupId:body.id,found:true}:{}),returnCase:receiptReturn(returnCase)}});
       let detail={};
@@ -457,7 +463,7 @@ async function access(db,body,actor){
           if(typeof body.cursor!=='string'||!/^[a-f0-9]{64}$/.test(body.cursor))return invalid;
           const marker=await tx.get(orders.doc(body.cursor));
           if(!hasAccessAt(Date.now()))return unavailable;
-          if(!marker.exists||marker.data().customer!==actor.uid||
+          if(!marker.exists||!inScope(marker.data(),marker.id)||marker.data().customer!==actor.uid||
              !Number.isSafeInteger(marker.data().createdAt))return absent;
           query=query.startAfter(marker);
         }
@@ -466,8 +472,8 @@ async function access(db,body,actor){
       const rows=await tx.get(query);
       if(!hasAccessAt(Date.now()))return unavailable;
       const page=paged?rows.docs.slice(0,limit):rows.docs;
-      if(page.some(doc=>!validReceipt(doc.data())))return conflict;
-      const sourceFor=doc=>createHash('sha256').update(slug+':order:'+doc.id).digest('hex');
+      if(page.some(doc=>!inScope(doc.data(),doc.id)||!validReceipt(doc.data())))return conflict;
+      const sourceFor=doc=>orderSource(doc.id);
       const refs=page.filter(doc=>doc.data().status==='fulfilled')
         .map(doc=>business.collection('practiceSettlements').doc(sourceFor(doc)));
       const statements=new Map(refs.length?(await tx.getAll(...refs)).map(d=>[d.id,d.data()]):[]);
@@ -519,7 +525,7 @@ async function access(db,body,actor){
       const receipt=order=>({status:200,body:{...summary,id,...(order.method?{method:order.method}:{}),total:order.total,status:order.status}});
       if(prior){
         // Compare with the original basket, independent of later catalogue edits.
-        if(prior.customer!==actor.uid||prior.signature!==signature||prior.method!==method||
+        if(!inScope(prior,id)||prior.customer!==actor.uid||prior.signature!==signature||prior.method!==method||
            !validReceipt(prior)||prior.lines.length!==items.length||
            !items.every(({id,quantity,price},i)=>{
              const line=prior.lines[i];
@@ -540,7 +546,7 @@ async function access(db,body,actor){
       }
       // Private checkout snapshot. Receipt and catalogue projections exclude costs.
       const costs=Object.fromEntries(lines.map(line=>['p_'+line.id,state.costs?.['p_'+line.id]??null]));
-      const order={customer:actor.uid,...(selected?{method}:{}),signature,lines,costs,total,status:'pending',createdAt:checkedAt};
+      const order={checkoutSource:orderSource(id),customer:actor.uid,...(selected?{method}:{}),signature,lines,costs,total,status:'pending',createdAt:checkedAt};
       record('Reserved',id,lines,checkedAt);
       tx.create(ref,order);
       tx.update(shop,{revision:state.revision+1,products:state.products});
@@ -560,7 +566,7 @@ async function access(db,body,actor){
       const open=await tx.get(orders.where('status','==','pending'));
       const now=Date.now();
       if(!hasAccessAt(now))return unavailable;
-      for(const doc of open.docs)if(!reservePending(doc.data(),available,held,now))return conflict;
+      for(const doc of open.docs)if(!inScope(doc.data(),doc.id)||!reservePending(doc.data(),available,held,now))return conflict;
       return {status:200,body:{slug,owner,synthetic:true,acceptingOrders:false,listed:state.listed,
         revision:state.revision,products,reserved:Object.fromEntries(held)}};
     }
@@ -608,9 +614,10 @@ async function access(db,body,actor){
       if(!hasAccessAt(reservationTime))return unavailable;
       for(const doc of snapshot.docs){
         const order=doc.data();
+        if(!inScope(order,doc.id))return conflict;
         if(order.status==='pending'&&!reservePending(order,available,reserved,reservationTime))return conflict;
         if(owner&&order.status==='fulfilled'){
-          order.source=createHash('sha256').update(slug+':order:'+doc.id).digest('hex');
+          order.source=orderSource(doc.id);
           order.orderCreated=doc.createTime.toMillis();
         }
         count(order);
