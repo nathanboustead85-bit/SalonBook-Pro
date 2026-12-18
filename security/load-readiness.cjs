@@ -1,4 +1,5 @@
 'use strict';
+const quotaStopThreshold=0.8;
 const stages=Object.freeze([100,500,1000]);
 const limits=['budgetGBP','maxP95Ms','maxErrorRate','maxDurationSeconds','maxConcurrentUsers'];
 function explicit(obj,key){
@@ -31,7 +32,7 @@ function stopReason(m,p){
  for(const k of ['estimatedCostGBP','p95Ms','errorRate','elapsedSeconds','concurrentUsers','duplicateBookings','isolationFailures','quotaPressure'])if(!explicit(m,k)||!Number.isFinite(m[k])||m[k]<0)return 'missing or invalid telemetry';
  if(!Number.isSafeInteger(m.concurrentUsers))return 'missing or invalid telemetry';
  if(m.duplicateBookings||m.isolationFailures)return 'data integrity';
- if(m.quotaPressure>=0.8)return 'quota pressure';
+ if(m.quotaPressure>=quotaStopThreshold)return 'quota pressure';
  try{validateLimits(p);}catch{return 'invalid load limits';}
  try{validateScope(p);}catch{return 'invalid load plan';}
  if(m.estimatedCostGBP>=p.budgetGBP)return 'budget';
@@ -39,4 +40,4 @@ function stopReason(m,p){
  if(m.elapsedSeconds>=p.maxDurationSeconds||m.concurrentUsers>Math.min(p.maxConcurrentUsers,1000))return 'load limit';
  return null;
 }
-module.exports={stages,validateLoadPlan,stopReason};
+module.exports={stages,quotaStopThreshold,validateLoadPlan,stopReason};

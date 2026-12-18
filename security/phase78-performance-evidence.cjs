@@ -1,13 +1,21 @@
 'use strict';
 // Evidence evaluation only; never dispatches load or authorizes spending.
-const {stages}=require('./load-readiness.cjs');
+const {stages,quotaStopThreshold}=require('./load-readiness.cjs');
 function evaluate(e){
  const failures=[];
  const required=['environment','projectId','syntheticOnly','independentApproval','billingApproved',
   'stopVerified','p95Ms','maxP95Ms','errorRate','maxErrorRate','duplicateBookings','isolationFailures','concurrentUsers','recoveryVerified'];
  if(!e||typeof e!=='object'||Array.isArray(e)||
     !required.every(key=>Object.hasOwn(Object.getOwnPropertyDescriptor(e,key)??{},'value')))return {passed:false,failures:['missing evidence'],cloudAuthorized:false};
- if(e.environment!=='isolated-staging'||e.projectId!=='boustio-staging'||e.syntheticOnly!==true)failures.push('scope');
+ if(e.environment!=='isolated-staging'||e.projectId!=='boustio-staging'||e.syntheticOnly!==true||
+    ('liveFeaturesEnabled' in e&&Object.getOwnPropertyDescriptor(e,'liveFeaturesEnabled')?.value!==false))
+  failures.push('scope');
+ // Summary-only records remain non-authorizing. When quota telemetry is
+ // attached, apply the same stop threshold as the load monitor.
+ if('quotaPressure' in e){
+  const pressure=Object.getOwnPropertyDescriptor(e,'quotaPressure')?.value;
+  if(!Number.isFinite(pressure)||pressure<0||pressure>=quotaStopThreshold)failures.push('quota pressure');
+ }
  if(e.independentApproval!==true||e.billingApproved!==true||e.stopVerified!==true)failures.push('approval');
  // Summary-only fixtures remain non-authorizing. If a stop report is
  // supplied, it must describe this run and corroborate the summary flag.

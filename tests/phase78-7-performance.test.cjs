@@ -95,3 +95,24 @@ test('a stop flag cannot override contradictory worker records in a performance 
   invalid(inherited);
  }
 });
+
+test('reported live features or quota pressure cannot be hidden by a successful stage summary',()=>{
+ const rows=ramp();
+ rows[1]={...rows[1],liveFeaturesEnabled:false,quotaPressure:0.799};
+ a.equal(evaluateRamp(rows).passed,true);
+ const reject=(row,reason)=>{
+  const stages=[rows[0],row,rows[2]];
+  Object.defineProperty(stages,2,{get(){throw Error('Read beyond stop')}});
+  a.deepEqual(evaluateRamp(stages),{passed:false,verifiedUsers:[100],failures:[reason],cloudAuthorized:false});
+ };
+ for(const [key,reason,values] of [
+  ['liveFeaturesEnabled','scope',[true,null,'false',0,undefined]],
+  ['quotaPressure','quota pressure',[0.8,1,-1,NaN,Infinity,'0',null,undefined]]
+ ]){
+  for(const value of values)reject({...rows[1],[key]:value},reason);
+  const inherited=Object.assign(Object.create(rows[1]),rows[1]);
+  delete inherited[key];
+  reject(inherited,reason);
+  reject(Object.defineProperty({...rows[1]},key,{get(){throw Error('Computed telemetry')}}),reason);
+ }
+});
