@@ -10,6 +10,9 @@ on:
       - 'tests/phase51*'
       - 'tests/phase77*'
       - 'tests/phase78*'
+      - 'docs/BOUSTIO-OWNER-REVIEW.md'
+      - 'staging-backend/synthetic-booking*.cjs'
+      - 'website/book/staging-*.js'
       - 'app/build.gradle.kts'
 permissions:
   contents: read
@@ -47,6 +50,21 @@ jobs:
           NODE
       - name: Verify offline safeguards and independent evidence requirements
         run: |
-          node --test tests/phase51_consolidated_security.test.cjs \
+          set -euo pipefail
+          node --test --test-reporter=tap tests/phase51_consolidated_security.test.cjs \
             tests/phase77-9-launch-readiness.test.cjs tests/phase77-10-final-signoff.test.cjs \
-            tests/phase78*.test.cjs
+            tests/phase78*.test.cjs \
+            staging-backend/synthetic-booking.test.cjs \
+            staging-backend/staging-submission-recovery.test.cjs \
+            staging-backend/calendar-entry.test.cjs \
+            staging-backend/runtime-calendar.test.cjs \
+            staging-backend/internal-calendar.test.cjs \
+            staging-backend/staging-config-check.test.cjs \
+            tests/phase59-3-messaging-security.test.cjs \
+            tests/phase59-6-message-backend.test.cjs \
+            tests/phase51_staging_observations.test.cjs \
+            hosting-backend-emulator/staging-auth-adapter.test.cjs \
+            hosting-backend-emulator/staging-firestore-adapter.test.cjs \
+            hosting-backend-emulator/staging-calendar-service.test.cjs \
+            | tee "$RUNNER_TEMP/owner-review.tap"
+          node security/owner-review-summary.cjs "$RUNNER_TEMP/owner-review.tap"

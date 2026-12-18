@@ -7,5 +7,6 @@
 - Legacy deployment workflow disables: owner screenshots, targeted branch audit only. Verify workflow state independently and prevent reactivation in release configuration.
 ## Reviewer deliverables
 Identify exact proposed release commit and inspect its diff, effective IAM, inherited grants, branch/environment protections, application tenant isolation, dependency and secret handling. Record reproducible findings, severity, remediation and independent signoff. Do not use production customer data or grant production access. Review remaining gates against phase78-8-review-handover.md. No paid staging or production deployment authorized.
-## Next owner decision
-Select a proposed candidate SHA and arrange a qualified independent review within the no-spend instruction. Keep the [recorded budget ceiling](launch-staging-budget-approval.md) separate from actual spending approval. No paid testing is authorised.
+## Owner-led review
+
+Use the [Samsung owner checklist](BOUSTIO-OWNER-REVIEW.md) and record the exact revision. The owner has chosen self-review. Leave independent decisions pending under the existing requirements. No outside engagement, spending, service activation or deployment is authorised.

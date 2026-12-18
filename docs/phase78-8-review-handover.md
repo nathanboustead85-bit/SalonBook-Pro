@@ -9,7 +9,7 @@
 Application revision [4d23fd6](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/4d23fd60b51db3242e8d3cb31d804f0aff26eab2) on `boustio-release-integration`. Reconfirm the exact proposed release revision and rerun affected checks before sign-off. All local checks used synthetic fixtures.
 
 - [Booking verification](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/50386787819/job/155453898266) covers expiry during reads, automatic transaction retry and recovery after commit. [Writer preparation](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/50386787822) checks the offline permission contract. The [SDK emulator job](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/50386787819/job/155453898762) passed. No deployed writer or live bookings were exercised.
-- Local scope included 50 booking and calendar tests, 101 [offline readiness checks](../.github/workflows/boustio-integration-readiness.yml) and 27 checks of authentication, owner scope, staging observations and messaging. See [reproduction steps](#offline-reproduction) below. Keep local test output separate from independently witnessed results.
+- Initial local results covered 50 booking and calendar tests, 101 [offline readiness checks](../.github/workflows/boustio-integration-readiness.yml) and 27 checks of authentication, owner scope, staging observations and messaging. See [reproduction steps](#offline-reproduction) below. Keep local test output separate from independently witnessed results.
 - Original DEV appointments and all customer records are outside test scope. Keep deployment, payments, messaging, live booking and App Check enforcement disabled. No spending, IAM edits, production access or external messages.
 
 ### G1 · IAM and environment isolation · OPEN
@@ -53,11 +53,11 @@ Application revision [4d23fd6](https://github.com/nathanboustead85-bit/SalonBook
 
 For each item keep the gate ID, candidate SHA, workflow URL or restricted evidence reference, environment and database, UTC time, expected and observed result, reviewer identity and independence, severity, corrective commit, retest, residual risk and signed decision. Record missing or expired evidence as unavailable. Keep owner observations, independent findings and explicit approvals separate. Record no secrets, personal data or appointment details. A passing check cannot change the register.
 
-The evidence baseline above predates the checklist coverage test. At the handover revision the readiness group contains 102 tests.
+Correction for the original local baseline. Eight website form tests were missing from the 50-test count because a local dependency was absent. The hosted job ran all 58. The owner workflow adds one combined recovery case and validates named results before producing its summary. Its current groups contain 59 booking and calendar, 103 readiness and 27 additional tests.
 
 ### Offline reproduction
 
-From the repository root at the application revision, use Bash and Node 22 or later. No credentials or services are required.
+From the repository root at the owner checklist revision, use Bash and Node 22 or later. No credentials or services are required.
 
 ```sh
 node --test staging-backend/{synthetic-booking,staging-submission-recovery,calendar-entry,runtime-calendar,internal-calendar,staging-config-check}.test.cjs
@@ -87,6 +87,8 @@ node --test hosting-backend-emulator/staging-{auth-adapter,firestore-adapter,cal
 Reviewer must verify evidence provenance, exact revisions, actual cloud policies and scope; record identity, date, findings, severity, remediation and residual risks. Do not grant production access or use real customer records for testing. No billing activation or deployment. All fourteen audit checks remain open. Node20 checkout warning requires workflow maintenance before release.
 
 ## Samsung owner review
+
+Start with the [seven numbered owner checks](BOUSTIO-OWNER-REVIEW.md) for one revision. The historical links below are supplementary.
 
 Use your phone browser and existing GitHub access. These steps only read saved evidence. No installation, paid review, new cloud test or change to settings is needed. Leave the [seven launch gates](../security/phase51-consolidated-gates.json) OPEN. The [fourteen audit checks](../security/phase77-final-audit.cjs) above are tracked separately. The steps below are numbered for convenience and do not assign names to G1–G7.
 

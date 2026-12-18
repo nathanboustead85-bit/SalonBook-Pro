@@ -19,3 +19,13 @@ test('review handover tracks each consolidated gate once and keeps evidence sepa
  a.equal(required.length,14);
  for(const key of required)a.equal(doc.split('| '+key+' |').length,2,key);
 });
+
+test('owner summary rejects partial, skipped or contradictory offline results',()=>{
+ const {summarize}=require('../security/owner-review-summary.cjs');
+ const sha='a'.repeat(40);
+ const tap='ok 1 - unrelated\n# tests 1\n# pass 1\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0';
+ a.throws(()=>summarize(tap,sha),/G1 missing/);
+ for(const bad of [tap.replace('skipped 0','skipped 1'),tap.replace('pass 1','pass 2'),tap+'\nnot ok 2 - failure',tap+'\n# pass 1'])
+  a.throws(()=>summarize(bad,sha),/Incomplete/);
+ a.throws(()=>summarize(tap,'main'),/revision/);
+});

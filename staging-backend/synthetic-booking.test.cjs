@@ -334,3 +334,28 @@ test('expiry after commit withholds the receipt until a verified retry',async()=
  a.equal((await f.book(req)).status,200);
  a.deepEqual(f.data,committed);
 });
+
+test('reauthentication after committed response expiry retains one booking',async()=>{
+ const {createSubmission}=require('../website/book/staging-submission.js');
+ let now=199,keys=0;
+ const f=fixture(undefined,()=>now),run=f.db.runTransaction;
+ f.db.runTransaction=async fn=>{const result=await run(fn);now=200;return result;};
+ const seen=[],responses=[];
+ const submit=createSubmission({approved:true,origin:req.origin,makeId:()=> 'retry-'+(++keys),fetcher:async(url,options)=>{
+  const body=JSON.parse(options.body);
+  seen.push(body.requestId);
+  const res=await f.book({...req,url,body,authorization:options.headers.Authorization});
+  responses.push(res.status);
+  return {ok:res.status===200,json:async()=>res.body};
+ }});
+ await a.rejects(submit(req.body,'one.two.three'),/not confirmed/);
+ const saved=structuredClone(f.data);
+ await a.rejects(submit({...req.body,start:'10:15'},'new.two.three'),/Resolve pending/);
+ f.claims.exp=300;
+ const id=await submit(req.body,'new.two.three');
+ a.deepEqual(responses,[401,200]);
+ a.deepEqual(seen,['retry-1','retry-1']);
+ a.deepEqual(f.data,saved);
+ a.equal([...saved.keys()].filter(k=>k.includes('/appointments/')).length,1);
+ a.ok(saved.has('previewBusinesses/'+slug+'/appointments/'+id));
+});
