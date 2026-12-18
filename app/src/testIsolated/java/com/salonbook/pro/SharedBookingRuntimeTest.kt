@@ -351,5 +351,40 @@ class SharedBookingRuntimeTest {
         verifyMove()
         assertEquals(3,submissions)
         println("Lost Android reschedule reconciled with website history and both calendar days")
+
+        // The website cancels after the move commits, before Android receives a reply.
+        val beforeCancel=web("synthetic-booking",payload("10:00","cancel-during-move").put("date",target))
+        assertEquals(201,beforeCancel.first)
+        val visitId=beforeCancel.second.getString("id")
+        val change=JSONObject().put("slug",slug).put("id",visitId).put("action","reschedule")
+            .put("revision",0).put("date",target).put("start","11:00")
+        var attempts=0
+        val delayed=SharedBookingPreview({slug to business},{true}) { route,token,body ->
+            attempts++
+            assertEquals(200,http.submit(route,token,body).first)
+            val cancel=JSONObject().put("slug",slug).put("id",visitId).put("action","cancel").put("revision",1)
+            val result=web("synthetic-manage",cancel)
+            assertEquals(200,result.first)
+            assertEquals(2,result.second.getInt("revision"))
+            throw java.io.EOFException("Synthetic delayed move response lost")
+        }
+        assertThrows(IllegalStateException::class.java) { delayed.submit("business-manage",change) }
+        assertEquals(1,attempts)
+        assertEquals(409,http.submit("business-manage",business,change.toString()).first)
+        val released=web("synthetic-booking",payload("11:00","reuse-after-cancel").put("date",target))
+        assertEquals(201,released.first)
+        val refreshed=history()
+        for ((key,status,revision) in listOf(Triple(visitId,"cancelled",2),
+                Triple(released.second.getString("id"),"confirmed",0))) {
+            val employee=appointmentsOn(target,key).single()
+            val customerView=(0 until refreshed.length()).map { refreshed.getJSONObject(it) }
+                .single { it.getString("id")==key }
+            for (row in listOf(employee,customerView)) {
+                assertEquals(target,row.getString("date"))
+                assertEquals("11:00",row.getString("start"))
+                assertEquals(status,row.getString("status"))
+                assertEquals(revision,row.getInt("revision"))
+            }
+        }
     }
 }

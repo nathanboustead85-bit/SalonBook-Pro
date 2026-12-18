@@ -87,6 +87,18 @@ const {getAuth}=require('firebase-admin/auth');
  assert.equal(reusedRows[0].data().revision,0);
  assert.equal((await nativeVisits.doc('synthetic-occupied-after-move').get()).exists,false);
  console.log('Lost cross-day reschedule verified in storage with one destination and one reused source');
+ const cancelledMove=onDay.docs.filter(doc=>doc.id==='synthetic-cancel-during-move');
+ assert.equal(cancelledMove.length,1);
+ const last=cancelledMove[0].data();
+ assert.equal(last.owner,c.localId);
+ assert.equal(last.start,'11:00');
+ assert.equal(last.status,'cancelled');
+ assert.equal(last.revision,2);
+ const reusedAfterCancel=atTime(onDay,'11:00');
+ assert.deepEqual(reusedAfterCancel.map(doc=>doc.id),['synthetic-reuse-after-cancel']);
+ assert.equal(reusedAfterCancel[0].data().revision,0);
+ assert.equal(atTime(onDay,'10:00').length,0);
+ console.log('Website cancellation during Android response loss and single replacement verified');
  // Separate synthetic employee and date; retain every existing native test.
  const employee=await auth.createUser({email:'native-employee@example.test',password});
  await auth.setCustomUserClaims(employee.uid,{previewBusiness:'kody-blends'});
