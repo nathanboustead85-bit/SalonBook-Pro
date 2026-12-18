@@ -1816,6 +1816,27 @@ def payment_preference(browser, width, height):
     page.click("#login")
     expect(choice).to_have_value("sumup")
     expect(choice).to_be_disabled()
+    # A legacy setup may omit a choice. An explicit invalid value must not
+    # look like a saved provider, even after a previously valid read.
+    for invalid in [None, "", False, ["stripe"], "unrecognised"]:
+        saved[0]["paymentPreference"] = invalid
+        page.click("#resume")
+        expect(page.locator("#status")).to_contain_text("Payment preference unconfirmed")
+        expect(choice).to_be_disabled()
+        expect(choice).to_have_value("later")
+        expect(page.locator("#details")).to_be_hidden()
+        expect(page.locator("#dashboard")).to_be_hidden()
+        if invalid is None:
+            layout(page,width)
+            page.screenshot(path=out / f"preference-recovery-{width}.png",full_page=True)
+        saved[0]["paymentPreference"] = "sumup"
+        page.click("#login")
+        expect(choice).to_have_value("sumup")
+    del saved[0]["paymentPreference"]
+    page.click("#resume")
+    expect(choice).to_have_value("later")
+    expect(page.locator("#status")).to_have_text("Test setup saved")
+    assert len(saved)==1
     check_private_fetches(page)
     page.close()
 
