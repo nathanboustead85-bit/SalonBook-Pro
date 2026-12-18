@@ -598,3 +598,25 @@ class Review(unittest.TestCase):
                     self.assertFalse(review.signing_observed(report))
                     self.assertEqual(report["coverage"], "UNVERIFIED")
                     self.assertNotIn("PRIVATE", json.dumps(report))
+
+    def test_review_response_requires_one_complete_unambiguous_object(self):
+        # No network or reviewer identity is used. Exercise the HTTP decoding
+        # boundary before any evidence can be counted or exported.
+        def decode(raw):
+            with patch.object(review.urllib.request, "build_opener") as build:
+                response = io.BytesIO(raw)
+                response.status = 200
+                build.return_value.open.return_value = response
+                return review.client("synthetic")(review.LOGS, {})
+
+        valid = b'{"entries":[{"status":{"code":0}},{"status":{"code":7}}]}'
+        self.assertEqual(decode(valid), (200, json.loads(valid)))
+        limit = 8 * 1024 * 1024
+        exact = valid.ljust(limit)
+        self.assertEqual(decode(exact), (200, json.loads(valid)))
+        for raw in (b'{"entries":[],"entries":[]}',
+                    b'{"status":{"code":7,"code":0}}',
+                    b'{"entries":[],"score":NaN}', b'[]', b'null',
+                    b'{"entries":', exact + b' ', b'[' * 2000 + b']' * 2000):
+            with self.subTest(size=len(raw)):
+                self.assertEqual(decode(raw), ("REQUEST_FAILED", {}))

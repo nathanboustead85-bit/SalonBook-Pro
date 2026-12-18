@@ -179,6 +179,30 @@ def static_review(post):
             "indirectAccessAndBoundaries": "INDEPENDENT_REVIEW_REQUIRED", "databaseIsolation": "UNVERIFIED"}
 
 
+def review_response(response):
+    # A truncated page or conflicting fields cannot establish evidence.
+    limit = 8 * 1024 * 1024
+    raw = response.read(limit + 1)
+    if len(raw) > limit:
+        raise ValueError
+
+    def unique_object(pairs):
+        result = {}
+        for key, value in pairs:
+            if key in result:
+                raise ValueError
+            result[key] = value
+        return result
+
+    def invalid_constant(_):
+        raise ValueError
+
+    data = json.loads(raw, object_pairs_hook=unique_object, parse_constant=invalid_constant)
+    if not isinstance(data, dict):
+        raise ValueError
+    return data
+
+
 def client(token):
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
 
@@ -191,11 +215,10 @@ def client(token):
             "Authorization": "Bearer " + token, "Content-Type": "application/json"})
         try:
             with opener.open(request, timeout=15) as response:
-                data = json.loads(response.read(8 * 1024 * 1024))
-                return response.status, data if isinstance(data, dict) else {}
+                return response.status, review_response(response)
         except urllib.error.HTTPError as exc:
             return exc.code, {}
-        except (OSError, ValueError):
+        except (OSError, ValueError, RecursionError):
             return "REQUEST_FAILED", {}
     return post
 
