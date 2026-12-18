@@ -2,6 +2,65 @@ const assert=require('node:assert/strict');
 const {spawnSync}=require('node:child_process');
 const {initializeApp}=require('firebase-admin/app');
 const {getAuth}=require('firebase-admin/auth');
+async function verifyInterruptedUndo(db){
+ assert.equal(process.env.GCLOUD_PROJECT,'demo-boustio-backend');
+ assert.equal(process.env.FIRESTORE_EMULATOR_HOST,'127.0.0.1:8080');
+ const previous=process.env.FUNCTIONS_EMULATOR;
+ process.env.FUNCTIONS_EMULATOR='true';
+ try{
+  const {processImport}=require('./smart-import.cjs');
+  const {startTrial}=require('../commercial/subscription-lifecycle.cjs');
+  const uid='undo-boundary-'+require('node:crypto').randomUUID();
+  const slug='test-'+require('node:crypto').createHash('sha256').update(uid).digest('hex').slice(0,32);
+  const business=db.collection('previewBusinesses').doc(slug);
+  await business.create({syntheticOwner:uid,business:{slug,acceptingBookings:false,published:true},
+   workingHours:{monday:{open:'09:00',close:'18:00'}},
+   staff:[{id:'a',active:true,name:'May',serviceIds:['s']}],
+   services:[{id:'s',active:true,name:'Cut',durationMinutes:30}]});
+  await business.collection('privatePreview').doc('subscription').create(startTrial(null,slug,Date.now()));
+  const rows=['2030-04-08','2030-04-15'].map((date,i)=>({date,start:'10:00',staff:'May',service:'Cut',
+   name:i?'Sample Second':'Sample First',email:'sample'+i+'@example.test'}));
+  const preview=await processImport(db,uid,{slug,action:'preview',rows});
+  assert.equal(preview.status,200);
+  const token=preview.body.token;
+  const approval=await processImport(db,uid,{slug,action:'approve',rows,token});
+  assert.equal(approval.body.approved,true);
+  const snapshot=async()=>{
+   const state={};
+   for(const key of ['appointments','importContacts','bookingLocks','practiceImports','importRecovery']){
+    const docs=await business.collection(key).get();
+    state[key]=Object.fromEntries(docs.docs.map(doc=>[doc.id,doc.data()]));
+   }
+   return state;
+  };
+  const before=await snapshot();
+  for(const key of ['appointments','importContacts','bookingLocks'])assert.equal(Object.keys(before[key]).length,2);
+  const undo=store=>processImport(store,uid,{slug,action:'undo',token});
+  // Abort after all writes were staged, before Firestore can commit them.
+  const interrupted={collection:key=>db.collection(key),runTransaction:work=>db.runTransaction(async tx=>{
+   assert.equal((await work(tx)).body.undone,true);
+   throw new Error('Synthetic undo interruption');
+  })};
+  await assert.rejects(undo(interrupted),/Synthetic undo interruption/);
+  assert.deepEqual(await snapshot(),before);
+  assert.equal((await undo(db)).body.undone,true);
+  const after=await snapshot();
+  assert.deepEqual(after.appointments,{});
+  assert.deepEqual(after.importContacts,{});
+  assert.deepEqual(after.importRecovery,before.importRecovery);
+  for(const [day,lock] of Object.entries(before.bookingLocks)){
+   assert.equal(after.bookingLocks[day].revision,lock.revision+1);
+  }
+  assert.equal(after.practiceImports[token].undoneBy,uid);
+  assert.ok(Number.isSafeInteger(after.practiceImports[token].undoneAt));
+  assert.equal((await undo(db)).body.undone,true);
+  assert.deepEqual(await snapshot(),after);
+  console.log('Smart Import undo interruption preserved both days and retry advanced each day once');
+ }finally{
+  if(previous===undefined)delete process.env.FUNCTIONS_EMULATOR;
+  else process.env.FUNCTIONS_EMULATOR=previous;
+ }
+}
 (async()=>{
  assert.equal(process.env.FIREBASE_AUTH_EMULATOR_HOST,'127.0.0.1:9099');
  assert.equal(process.env.FIRESTORE_EMULATOR_HOST,'127.0.0.1:8080');
@@ -307,6 +366,7 @@ const {getAuth}=require('firebase-admin/auth');
  console.log('Verified isolated website import, Android calendar recovery and guarded undo');
  console.log('Verified lost replies and retained the replacement diary after stale approval and undo retries');
  console.log('Verified Android staged contact recovery, duplicate skip and undo');
+ await verifyInterruptedUndo(db);
  const orders=await imported.collection('practiceOrders').get();
  assert.equal(orders.size,2);
  const cancelled=orders.docs.find(doc=>doc.data().status==='cancelled');
