@@ -3156,7 +3156,8 @@ test('Shop settlement checks the original checkout before consulting the simulat
   const source=hash(slug+':order:'+id);
   const profile={syntheticOwner:uid,business:{slug,acceptingBookings:false}};
   const trial=startTrial(null,slug,Date.now()-1000);
-  const order={status:'fulfilled',total:1200,lines:[],checkoutSource:hash(slug+':order:'+'b'.repeat(64))};
+  const resolvedAt=trial.startedAt+500;
+  const order={resolvedAt,status:'fulfilled',total:1200,lines:[],checkoutSource:hash(slug+':order:'+'b'.repeat(64))};
   const auth={verifyIdToken:async()=>({uid,firebase:{sign_in_provider:'password'}})};
   const ref=id=>({id,doc:ref,collection:ref});
   let calls=0,writes=0;
@@ -3175,6 +3176,44 @@ test('Shop settlement checks the original checkout before consulting the simulat
   await check();
   assert.equal(calls,2);
   assert.equal(writes,2);
+});
+
+test('Shop settlement checks expiry and clock rollback after the final statement read',async t=>{
+  const {reviewOrder}=require('./shop-reconciliation.cjs');
+  const {startTrial}=require('../commercial/subscription-lifecycle.cjs');
+  const hash=value=>require('node:crypto').createHash('sha256').update(value).digest('hex');
+  const uid='time-owner',slug='test-'+hash(uid).slice(0,32),id='c'.repeat(64);
+  const source=hash(slug+':order:'+id);
+  const profile={syntheticOwner:uid,business:{slug,acceptingBookings:false}};
+  const trial=startTrial(null,slug,Date.now()-1000);
+  const resolvedAt=trial.startedAt+500;
+  const order={status:'fulfilled',resolvedAt,total:1200,lines:[],checkoutSource:source};
+  const auth={verifyIdToken:async()=>({uid,firebase:{sign_in_provider:'password'}})};
+  const ref=id=>({id,doc:ref,collection:ref});
+  let now,afterRead,statement,writes=0;
+  t.mock.method(Date,'now',()=>now);
+  const db={collection:ref,runTransaction:fn=>fn({
+    getAll:()=>[{data:()=>profile},{data:()=>trial},{id,exists:true,data:()=>order,createTime:{toMillis:()=>1}}],
+    get(){now=afterRead;return {data:()=>statement};},
+    set(ref,value){writes++;statement=value;}
+  })};
+  const simulation={reconcileShop:()=>({source,review:'paid'})};
+  const check=at=>{
+    now=trial.endsAt-1;
+    afterRead=at;
+    return reviewOrder(db,auth,simulation,'fixture',slug,id,{saveSnapshot:true});
+  };
+  await assert.rejects(check(trial.endsAt),/Unavailable/);
+  await assert.rejects(check(resolvedAt-1),/Settlement time/);
+  assert.equal(writes,0);
+  await check(resolvedAt);
+  assert.equal(statement.checkedAt,resolvedAt);
+  statement={...statement,checkedAt:resolvedAt+50};
+  await assert.rejects(check(resolvedAt+49),/Settlement time/);
+  assert.equal(statement.checkedAt,resolvedAt+50);
+  await assert.rejects(check(trial.endsAt),/Unavailable/);
+  await check(resolvedAt+50);
+  assert.equal(writes,1);
 });
 
 test('Expense reports and recovery agree on damaged records without losing unknown input VAT',async t=>{

@@ -22,7 +22,14 @@ async function withOwner(db,auth,token,slug,collection,id,callback){
       const {matchesCheckoutSource,orderSource}=require('./return-evidence.cjs');
       if(!matchesCheckoutSource(order.data(),orderSource(slug,id)))throw Error('Unavailable');
     }
-    return callback(tx,business,order,{uid:actor.uid,businessId:slug,active:true});
+    const requireAccess=at=>{
+      if(!timestamp(at)||at<plan.startedAt||!entitlement(plan,slug,at).commercialAccess)
+        throw Error('Unavailable');
+    };
+    const result=await callback(tx,business,order,{uid:actor.uid,businessId:slug,active:true},requireAccess);
+    // Throwing here aborts staged writes if other reads crossed the access boundary.
+    requireAccess(Date.now());
+    return result;
   });
 }
 // Called only by the isolated fixture runner. Never initiate a refund within a retryable Firestore transaction.
@@ -138,7 +145,7 @@ async function processQueuedRefund(db,auth,simulation,token,slug,id){
   }
   const request=simulation.refund(actor,source,refundOperation(attempt),amount);
   if(request.idempotencyKey!==attemptKey(actor,source,attempt)||request.amount!==amount)throw Error('Refund outcome inconsistent');
-  await withOwner(db,auth,token,slug,'practiceOrders',id,async(tx,business,doc,who)=>{
+  await withOwner(db,auth,token,slug,'practiceOrders',id,async(tx,business,doc,who,requireAccess)=>{
     // Commit the settlement, return outcome and audit together, including on recovery.
     const order=doc.data(),item=order.returnCase;
     if((item?.refundAttempt??1)!==attempt||item?.status!=='approved'||!item.queuedAt||(item.amount??order.total)!==amount)
@@ -146,7 +153,7 @@ async function processQueuedRefund(db,auth,simulation,token,slug,id){
     if(await approvedAmount(tx,doc,who.uid)!==amount)throw Error('Return changed');
     const earliest=await retryEvidence(tx,doc,who,simulation,source,attempt,amount);
     const event=await refundOutcome(tx,doc,who,simulation,source,attempt,amount,request.idempotencyKey,earliest);
-    const result=await reconcileOrder(tx,business,doc,who,simulation,slug,true);
+    const result=await reconcileOrder(tx,business,doc,who,simulation,slug,true,requireAccess);
     if(result.source!==source||result.review==='amount_mismatch')throw Error('Order changed');
     if(!event||item.refundStatus)return;
     const {refundStatus}=event;
@@ -157,11 +164,11 @@ async function processQueuedRefund(db,auth,simulation,token,slug,id){
 }
 async function reviewOrder(db,auth,simulation,token,slug,id,{saveSnapshot=false}={}){
   if(typeof id!=='string'||!/^[a-f0-9]{64}$/.test(id))throw Error('Forbidden');
-  return withOwner(db,auth,token,slug,'practiceOrders',id,(tx,business,order,actor)=>{
-    return reconcileOrder(tx,business,order,actor,simulation,slug,saveSnapshot);
+  return withOwner(db,auth,token,slug,'practiceOrders',id,(tx,business,order,actor,requireAccess)=>{
+    return reconcileOrder(tx,business,order,actor,simulation,slug,saveSnapshot,requireAccess);
   });
 }
-async function reconcileOrder(tx,business,order,actor,simulation,slug,saveSnapshot){
+async function reconcileOrder(tx,business,order,actor,simulation,slug,saveSnapshot,requireAccess){
   const {status,total,lines}=order.data();
   const result=simulation.reconcileShop(actor,
     {businessId:slug,id:order.id,status,total,lines});
@@ -172,7 +179,12 @@ async function reconcileOrder(tx,business,order,actor,simulation,slug,saveSnapsh
     const snapshot={...result,orderCreated:order.createTime.toMillis(),resolvedAt:order.data().resolvedAt};
     // Redelivery must not advance the evidence timestamp.
     const now=Date.now();
-    if(!Number.isSafeInteger(checkedAt)||checkedAt<=0||checkedAt<snapshot.resolvedAt||checkedAt>now||
+    requireAccess(now);
+    // A clock correction cannot move the check before fulfilment or erase
+    // newer evidence. Retry once the clock catches up.
+    if(!timestamp(snapshot.resolvedAt)||snapshot.resolvedAt>now||
+       (timestamp(checkedAt)&&checkedAt>now))throw Error('Settlement time inconsistent');
+    if(!timestamp(checkedAt)||checkedAt<snapshot.resolvedAt||
        !require('node:util').isDeepStrictEqual(previous,snapshot))
       tx.set(ref,{...snapshot,checkedAt:now});
   }
