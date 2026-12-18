@@ -318,6 +318,7 @@ def premium_controls(browser, width, height):
     templates = []
     batches = []
     calendar_reads = []
+    delayed_undos = []
     history_faults, pending_history, undo_attempts = [], [], []
 
     def fixture(route):
@@ -503,6 +504,9 @@ def premium_controls(browser, width, height):
                 return route.fulfill(json=dict(slug=slug, synthetic=True, history=rows, nextCursor=more))
             if body["action"] == "undo":
                 undo_attempts.append(body["token"])
+                if len(batches)==51 and body["token"] in (batches[1]["token"], batches[2]["token"]):
+                    delayed_undos.append(route)
+                    return
                 if len(batches)==51:
                     assert body["token"] == batches[-1]["token"]
                     batches[-1].update(canUndo=False,undone=True,undoneAt=1799003600000)
@@ -1330,6 +1334,32 @@ def premium_controls(browser, width, height):
             expect(page.locator("#historyExport")).to_be_hidden()
             page.click("#smartHistory summary")
             expect(page.locator("#historyRetry")).to_be_hidden()
+    # Closing the history panel cannot cancel a write already sent.
+    for index in (1,2):
+        page.click("#smartContacts summary")
+        expect(page.locator("#contactList")).to_contain_text("client@example.test")
+        page.click("#smartHistory summary")
+        row = page.locator("#historyList li").nth(index)
+        row.locator("input").check()
+        row.locator("button").click()
+        expect(page.locator("#historyStatus")).to_contain_text("Checking dependencies")
+        page.click("#smartHistory summary")
+        expect(page.locator("#historyStatus")).to_be_empty()
+        before_close_reply = len(calendar_reads)
+        batches[index].update(canUndo=False,undone=True,undoneAt=1799003600000)
+        with page.expect_request("**/api/business-setup?calendar=1",timeout=5000):
+            if index == 1:
+                delayed_undos.pop().fulfill(json=dict(slug=slug,synthetic=True,undone=True))
+            else:
+                delayed_undos.pop().abort()
+        expect(page.locator("#contactList")).to_be_empty()
+        expect(page.locator("#calendarStatus")).to_have_text("0 test appointments")
+        expect(page.locator("#historyList")).to_be_empty()
+        expect(page.locator("#historyRetry")).to_be_hidden()
+        assert len(calendar_reads) == before_close_reply + 1
+        assert len(undo_attempts) == 2 + index
+    layout(page,width)
+    page.locator("#smartHistory").screenshot(path=out / f"history-closed-{width}.png")
     del batches[1:]
     page.click("#billOpen")
     expect(page.locator("#billHistory")).to_contain_text("£24.99 · failed")

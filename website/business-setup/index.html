@@ -2890,7 +2890,8 @@ async function loadHistory(batch,notice='',pages=[]){
   clearHistoryAudit();
   if(!$('smartHistory').open||!slug||!completed||!local||!token)return;
   if(Date.now()>=expiry){clear();return;}
-  const session=token;
+  const session=token,ownerGeneration=generation;
+  let reconcileUndo=!!batch;
   const current=()=>seq===historyGeneration&&$('smartHistory').open&&slug===billingSlug&&token===session;
   function recoverHistory(message,latest=false){
     if(!current())return;
@@ -2911,6 +2912,7 @@ async function loadHistory(batch,notice='',pages=[]){
     const r=await fetch('/api/smart-import',{method:'POST',cache:'no-store',redirect:'error',
       headers:{Authorization:'Bearer '+token,'X-Boustio-Synthetic':'emulator-test','Content-Type':'application/json'},
       body:JSON.stringify(payload),signal:AbortSignal.timeout(15000)});
+    if(r.status>=400&&r.status<500&&r.status!==408)reconcileUndo=false;
     if(!current())return;
     if(r.status===401){clear();return;}
     if(r.status===409)return recoverHistory(batch?
@@ -2924,6 +2926,7 @@ async function loadHistory(batch,notice='',pages=[]){
     if(batch){
       if(data.undone!==true)throw Error();
       clearImport();hideContacts();resetManual();refreshCalendar();
+      reconcileUndo=false;
       return loadHistory(null,'Batch undone. History retained.',pages);
     }
     const next=data.nextCursor;
@@ -2992,13 +2995,14 @@ async function loadHistory(batch,notice='',pages=[]){
     }
     list.scrollTop=0;
   }catch{
-    // The server may have removed these records before the reply was lost.
-    // Keep unrelated form drafts intact and never repeat the undo.
-    if(batch&&current()&&Date.now()<expiry){
+    recoverHistory(batch?'Undo unconfirmed. Check the batch status before trying again.':'Could not load this page of import history.');
+  }finally{
+    // Closing history invalidates its controls, but an undo can still commit.
+    // Refresh only the originating session, without replaying the change.
+    if(reconcileUndo&&generation===ownerGeneration&&token===session&&slug===billingSlug&&Date.now()<expiry){
       hideContacts();
       refreshCalendar();
     }
-    recoverHistory(batch?'Undo unconfirmed. Check the batch status before trying again.':'Could not load this page of import history.');
   }
 }
 </script></html>
