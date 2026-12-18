@@ -2,6 +2,7 @@
 // Exercise the shop handler after authentication. No hosted endpoints or real identities.
 const assert=require('node:assert/strict');
 const {createHash,randomUUID}=require('node:crypto');
+const {hostMillis}=require('./history-clock.cjs');
 const {performance}=require('node:perf_hooks');
 const {access}=require('./subscriber-shop.cjs');
 const {startTrial}=require('../commercial/subscription-lifecycle.cjs');
@@ -283,7 +284,7 @@ async function withDispatchClock(run){
     if(times)pending.set(request,times);
   }
   function mark({request}){
-    pending.get(request)?.push(performance.timeOrigin+performance.now());
+    pending.get(request)?.push(hostMillis());
   }
   created.subscribe(associate);
   sending.subscribe(mark);
@@ -420,7 +421,7 @@ async function measureRoutes(auth,shoppers,pagedReader){
   async function shopRequest(token,slug,status,request,capture,clock,direct=false){
     const url=direct?'http://127.0.0.1:5001/demo-boustio-backend/us-central1/previewApi/api/business-shop':
       'http://127.0.0.1:5000/api/business-shop';
-    const sent=performance.now();
+    const sent=hostMillis();
     requests++;
     const send=()=>fetch(url,{
       method:'POST',redirect:'error',signal:AbortSignal.timeout(30000),
@@ -429,17 +430,15 @@ async function measureRoutes(auth,shoppers,pagedReader){
       body:JSON.stringify({...request,slug})
     });
     const {response,dispatch}=clock?await clock(send):{response:await send()};
-    const received=performance.now();
+    const received=hostMillis();
     assert.equal(response.status,status);
     assert.equal(response.headers.get('cache-control'),'no-store');
     const body=await response.json();
     if(capture){
       try{
-        const entered=response.headers.get('x-boustio-entered');
-        const start=performance.timeOrigin+sent;
-        const phases=historyPhases(response.headers.get('server-timing'),entered,start,
-          performance.timeOrigin+received,performance.timeOrigin+performance.now());
-        capture({...phases,...dispatchPhases(start,dispatch,Number(entered))});
+        const entered=response.headers.get('x-boustio-monotonic-ms');
+        const phases=historyPhases(response.headers.get('server-timing'),entered,sent,received,hostMillis());
+        capture({...phases,...dispatchPhases(sent,dispatch,Number(entered))});
       }catch(error){
         if(timingFailures.has(error))throw error;
         throw Object.assign(new Error('Invalid emulator timing'),{code:'INVALID_TIMING'});

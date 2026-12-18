@@ -4699,6 +4699,11 @@ test('same-host latency split rejects absent clocks and impossible phase orderin
     assert.throws(()=>split(stamp));
   }
   assert.throws(()=>split('1800000000012.000',33));
+  const {entryStamp}=require('./history-clock.cjs');
+  // A newly started host can have just a few milliseconds of uptime.
+  const phases=historyPhases('handler;dur=5, shop;dur=3',entryStamp(14.125),10,20,21);
+  assert.equal(phases.beforeHandler,4.125);
+  assert.equal(phases.afterHandlerToHeaders,0.875);
 });
 
 test('dispatch clock pairs overlapping requests and rejects missing or ambiguous sends',async()=>{
@@ -4707,6 +4712,9 @@ test('dispatch clock pairs overlapping requests and rejects missing or ambiguous
   const create=channel('undici:request:create'),send=channel('undici:client:sendHeaders');
   assert.deepEqual(dispatchPhases(10,14,25),{clientDispatch:4,dispatchToHandler:11});
   for(const stamp of [undefined,NaN,Infinity,9,26])assert.throws(()=>dispatchPhases(10,stamp,25));
+  // Emulator client and handler must use the same host monotonic clock.
+  // Different process epoch estimates can invert two adjacent phases.
+  const beforeDispatch=Number(process.hrtime.bigint())/1e6;
   const results=await withDispatchClock(async clock=>{
     const first={},second={};
     let finish;
@@ -4724,7 +4732,9 @@ test('dispatch clock pairs overlapping requests and rejects missing or ambiguous
     return [await slow,fast];
   });
   assert.deepEqual(results.map(r=>r.response),[1,2]);
+  const afterDispatch=Number(process.hrtime.bigint())/1e6;
   assert.ok(results[0].dispatch>=results[1].dispatch);
+  for(const {dispatch} of results)assert.ok(dispatch>=beforeDispatch&&dispatch<=afterDispatch);
   for(const count of [0,2]){
     await assert.rejects(withDispatchClock(clock=>clock(()=>{
       const request={};
