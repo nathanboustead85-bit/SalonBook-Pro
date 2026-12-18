@@ -1798,6 +1798,7 @@ def employee_reconnect(browser, width, height):
     page = browser.new_page(viewport={"width": width, "height": height})
     base = "http://127.0.0.1:5000"
     reads, held = [], []
+    login = dict(idToken="practice",expiresIn="3600")
     revision = 0
     calendar_fault = directory_fault = None
     def fixture(route):
@@ -1807,7 +1808,7 @@ def employee_reconnect(browser, width, height):
         if url == "http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=demo-key":
             return route.fulfill(headers={"Access-Control-Allow-Origin": base,
                 "Access-Control-Allow-Methods": "POST", "Access-Control-Allow-Headers": "content-type"},
-                json=dict(idToken="practice",expiresIn="3600"))
+                json=login)
         parsed = urlparse(url)
         if not url.startswith(base+"/api/") or route.request.method != "GET":
             errors.append(url)
@@ -1842,6 +1843,18 @@ def employee_reconnect(browser, width, height):
 
     page.route("**/*",fixture)
     page.goto(base+"/business-calendar/")
+    delayed_login(page,"#login","#status","Sign in unavailable")
+    for login in [dict(idToken="practice",expiresIn=value) for value in [0,3601,True,"3.5",None]] + [
+            dict(expiresIn="3600"),dict(idToken=" ",expiresIn=3600)]:
+        page.fill("#password","practice")
+        page.click("#login")
+        expect(page.locator("#status")).to_have_text("Sign in unavailable")
+        expect(page.locator("#password")).to_have_value("")
+        expect(page.locator("#refresh")).to_be_disabled()
+        expect(page.locator("#actions")).to_be_hidden()
+    assert not reads
+    page.screenshot(path=out / f"employee-expired-{width}.png",full_page=True)
+    login = dict(idToken="practice",expiresIn="3600")
     with page.expect_request("**/api/business-customers?*"):
         page.click("#login")
     page.evaluate("Object.defineProperty(navigator,'onLine',{value:false,configurable:true}); dispatchEvent(new Event('offline'))")
