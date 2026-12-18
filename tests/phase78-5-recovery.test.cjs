@@ -69,3 +69,27 @@ test('compare a synthetic recovery export by identity without depending on recor
   a.throws(()=>compare(copy),/Recovery export mismatch/);
  }
 });
+
+test('recovery requires recorded checkpoint and current source values',()=>{
+ const {rehearseRecovery}=require('../sync/migration-recovery.cjs');
+ const businessId='demo-boustio';
+ const source=JSON.stringify({schemaVersion:1,businessId,appointments:[],customers:[{id:'client',businessId}]});
+ const digest=hash(source);
+ const snapshot={businessId,sourceRevision:0,digest,appointmentCount:0,customerCount:1};
+ const current={revision:0,digest};
+ function check(checkpoint,now){
+  return rehearseRecovery({verified:true,uid:businessId},businessId,source,checkpoint,now);
+ }
+ a.equal(check(snapshot,current).writes,0);
+ for(const record of [snapshot,current]){
+  const review=value=>record===snapshot?check(value,current):check(snapshot,value);
+  for(const key of Object.keys(record)){
+   const inherited=Object.assign(Object.create(record),record);
+   delete inherited[key];
+   a.throws(()=>review(inherited),/invalid checkpoint/);
+   Object.defineProperty(inherited,key,{get(){throw Error('Computed field')}});
+   a.throws(()=>review(inherited),/invalid checkpoint/);
+  }
+  a.throws(()=>review(Object.assign([],record)),/invalid checkpoint/);
+ }
+});
