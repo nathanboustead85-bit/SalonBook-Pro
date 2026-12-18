@@ -1,5 +1,6 @@
 'use strict';
 // Evidence evaluation only; never dispatches load or authorizes spending.
+const {stages}=require('./load-readiness.cjs');
 function evaluate(e){
  const failures=[];
  const required=['environment','projectId','syntheticOnly','independentApproval','billingApproved',
@@ -12,7 +13,25 @@ function evaluate(e){
  if(!(e.maxP95Ms>0)||!(e.p95Ms<=e.maxP95Ms))failures.push('latency');
  if(!(e.maxErrorRate>0&&e.maxErrorRate<=1)||!(e.errorRate<=e.maxErrorRate))failures.push('errors');
  if(e.duplicateBookings!==0||e.isolationFailures!==0)failures.push('integrity');
- if(![100,500,1000].includes(e.concurrentUsers)||e.recoveryVerified!==true)failures.push('coverage');
+ if(!stages.includes(e.concurrentUsers)||e.recoveryVerified!==true)failures.push('coverage');
  return {passed:failures.length===0,failures,cloudAuthorized:false};
 }
-module.exports={evaluate};
+
+// Review a complete sequence without starting a load test or approving a gate.
+function evaluateRamp(rows){
+ const verifiedUsers=[];
+ const result=failures=>({passed:failures.length===0,verifiedUsers,failures,cloudAuthorized:false});
+ if(!Array.isArray(rows)||rows.length!==stages.length)return result(['coverage']);
+ let limits;
+ for(const [index,users] of stages.entries()){
+  const row=Object.getOwnPropertyDescriptor(rows,index)?.value;
+  const stage=evaluate(row);
+  if(!stage.passed)return result(stage.failures);
+  if(row.concurrentUsers!==users)return result(['coverage']);
+  if(!limits)limits={p95:row.maxP95Ms,errors:row.maxErrorRate};
+  if(row.maxP95Ms!==limits.p95||row.maxErrorRate!==limits.errors)return result(['limits']);
+  verifiedUsers.push(users);
+ }
+ return result([]);
+}
+module.exports={evaluate,evaluateRamp};
