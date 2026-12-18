@@ -3655,6 +3655,25 @@ test('Shop return history reconciles only matching confirmed refunds and separat
   const result=report();
   assert.equal(result.net,950);
   assert.equal(result.returns.reconciled,1000);
+  // A valid settlement is independent of a contradictory return timeline.
+  for(const patch of [{requestedAt:order.resolvedAt-1},{reviewedAt:stamp-4500},
+    {reviewedAt:stamp-3000,restockedAt:stamp-3001},{restockedAt:stamp-4001}]){
+    const bad=report(patch);
+    assert.equal(bad.net,950);
+    assert.equal(bad.returns.restocked,0);
+    assert.equal(bad.returns.reconciled,0);
+    assert.equal(bad.returns.unresolved,1);
+  }
+  for(const patch of [{queuedAt:stamp+1},{queuedAt:stamp-4001},{reviewedAt:stamp-1500}]){
+    const bad=report(patch);
+    assert.equal(bad.returns.restocked,1);
+    assert.equal(bad.returns.reconciled,0);
+    assert.equal(bad.returns.unresolved,1);
+  }
+  const bounded=restockedAt=>settlements([{...order,returnCase:{...item,restockedAt}}],
+    new Map([['a',s]]),'','',s.checkedAt).returns;
+  assert.equal(bounded(s.checkedAt).restocked,1);
+  assert.equal(bounded(s.checkedAt+1).restocked,0);
   // Older snapshots can lack an attempt trace, but supplied refunds cannot exceed the total.
   for(const refundHistory of [null,[null],[{at:stamp,amountMinor:'1000'}],
     [{at:0,amountMinor:1000}],[{at:stamp,amountMinor:1001}],

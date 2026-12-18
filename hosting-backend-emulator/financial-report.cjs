@@ -282,7 +282,8 @@ module.exports={validRange,report,date,customerInsights};
 
 // Return activity follows the same fulfilment period as the settlement report.
 // Never add these amounts to sales or subtract them from settlement net again.
-function returnActivity(cases,byOrder){
+function returnActivity(cases,byOrder,asOf){
+  const within=(at,earliest)=>timestamp(at)&&at>=earliest&&at<=asOf;
   const report={requested:0,reconciled:0,restocked:0,unresolved:0,details:[]};
   for(const {order,item,statement} of cases){
     const c=order.returnCase;
@@ -291,15 +292,19 @@ function returnActivity(cases,byOrder){
     byOrder.set(order,row);
     const quantities=c.quantities??order.lines.map(l=>l.quantity);
     if(!['return','refund'].includes(c.kind)||!['requested','approved','declined'].includes(c.status)||
-       !timestamp(c.requestedAt)||!Array.isArray(quantities)||quantities.length!==order.lines.length||
+       !within(c.requestedAt,order.resolvedAt)||!Array.isArray(quantities)||quantities.length!==order.lines.length||
        quantities.some((q,i)=>!Number.isSafeInteger(q)||q<0||q>order.lines[i].quantity))continue;
+    // Legacy summaries omit review time. A recorded review must follow the
+    // request, and neither stock nor cash may precede that review.
+    const reviewed=Object.hasOwn(c,'reviewedAt')?c.reviewedAt:c.requestedAt;
+    if(!within(reviewed,c.requestedAt))continue;
     const amount=order.lines.reduce((n,l,i)=>n+l.price*quantities[i],0);
     if(!Number.isSafeInteger(amount)||amount<=0||amount>order.total||amount!==(c.amount??order.total))continue;
     const lines=order.lines.map((l,i)=>({name:l.name,quantity:quantities[i]})).filter(l=>l.quantity);
     Object.assign(row,{kind:c.kind,requestedAt:c.requestedAt,amount,lines});
     report.requested+=amount;
     if(c.restockedAt!=null){
-      if(c.kind!=='return'||c.status!=='approved'||!timestamp(c.restockedAt))continue;
+      if(c.kind!=='return'||c.status!=='approved'||!within(c.restockedAt,reviewed))continue;
       row.restockedAt=c.restockedAt;
       report.restocked+=lines.reduce((n,l)=>n+l.quantity,0);
     }
@@ -308,16 +313,16 @@ function returnActivity(cases,byOrder){
       continue;
     }
     if(!c.queuedAt&&!c.refundStatus){row.status='approved';continue;}
-    if(!timestamp(c.queuedAt))continue;
+    if(!within(c.queuedAt,reviewed))continue;
     if(!c.refundStatus){row.status='queued';continue;}
     if(['failed','cancelled'].includes(c.refundStatus)){
-      if(!timestamp(c.refundAt)||!Number.isSafeInteger(c.refundAttempt??1)||(c.refundAttempt??1)<1)continue;
+      if(!within(c.refundAt,c.queuedAt)||!Number.isSafeInteger(c.refundAttempt??1)||(c.refundAttempt??1)<1)continue;
       row.status=c.refundStatus;
       row.refundAt=c.refundAt;
       row.refundAttempt=c.refundAttempt??1;
       continue;
     }
-    if(c.refundStatus!=='confirmed'||!timestamp(c.refundAt))continue;
+    if(c.refundStatus!=='confirmed'||!within(c.refundAt,c.queuedAt))continue;
     const events=statement?.refundHistory;
     if(!Number.isSafeInteger(item.net)||!Array.isArray(events)||
        !events.every(e=>e&&timestamp(e.at)&&Number.isSafeInteger(e.amountMinor)&&e.amountMinor>0)||
@@ -459,7 +464,7 @@ function settlements(orders,snapshots,from,to,asOf=Date.now()){
     outstanding.set(item.status,group);
   }
   result.outstanding=Array.from(outstanding.values()).sort((a,b)=>a.status.localeCompare(b.status));
-  result.returns=returnActivity(cases,byOrder);
+  result.returns=returnActivity(cases,byOrder,asOf);
   result.products=productMargins(inPeriod,byOrder);
   result.details.sort((a,b)=>Number('net' in a)-Number('net' in b)||b.day.localeCompare(a.day)||String(a.ref).localeCompare(String(b.ref)));
   if(!result.orders||result.matched!==result.orders){
