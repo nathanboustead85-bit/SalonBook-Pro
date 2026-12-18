@@ -2182,6 +2182,19 @@ test('Expanded charge adjustments cannot silently become a fully refundable Shop
   }
 });
 
+function premiumWaveDelivery(billingSecret,signed){
+  return function deliver({app},customer,paid){
+    const created=signed-86400;
+    const object={id:'renewal',customer,created,amount_due:2499,amount_paid:paid?2499:0,
+      currency:'gbp',paid,attempt_count:paid?2:1,
+      status_transitions:{finalized_at:created+30,paid_at:paid?created+3600:null}};
+    const raw=Buffer.from(JSON.stringify({livemode:false,id:(paid?'paid_':'fail_')+customer,
+      created:created+(paid?3600:60),type:paid?'invoice.paid':'invoice.payment_failed',data:{object}}));
+    const mac=createHmac('sha256',billingSecret).update(signed+'.').update(raw).digest('hex');
+    return app.receive('billing',raw,'t='+signed+',v1='+mac);
+  };
+}
+
 test('Delayed Premium deliveries recover once for each of 1000 isolated subscribers',()=>{
   // Separate in-memory tenants, common simulated platform signer. This tests
   // delivery correctness in waves, not network throughput or provider capacity.
@@ -2196,16 +2209,7 @@ test('Delayed Premium deliveries recover once for each of 1000 isolated subscrib
     app.prepare(actor,{...snapshot,businessId,kind:'invoice',id:'renewal'});
     return {app,actor,customer};
   });
-  function deliver({app},customer,paid){
-    const created=signed-86400;
-    const object={id:'renewal',customer,created,amount_due:2499,amount_paid:paid?2499:0,
-      currency:'gbp',paid,attempt_count:paid?2:1,
-      status_transitions:{finalized_at:created+30,paid_at:paid?created+3600:null}};
-    const raw=Buffer.from(JSON.stringify({livemode:false,id:(paid?'paid_':'fail_')+customer,
-      created:created+(paid?3600:60),type:paid?'invoice.paid':'invoice.payment_failed',data:{object}}));
-    const mac=createHmac('sha256',billingSecret).update(signed+'.').update(raw).digest('hex');
-    return app.receive('billing',raw,'t='+signed+',v1='+mac);
-  }
+  const deliver=premiumWaveDelivery(billingSecret,signed);
   for(const tenant of tenants)assert.equal(deliver(tenant,tenant.customer,false),'failed');
   for(const [i,tenant] of tenants.entries()){
     const other=tenants[(i+1)%tenants.length];
@@ -2219,6 +2223,54 @@ test('Delayed Premium deliveries recover once for each of 1000 isolated subscrib
     assert.equal(report.paidMinor,2499);
     assert.equal(report.collections.recoveredInvoices,1);
     assert.equal(tenant.app.report(tenant.actor,'connect').paidMinor,0);
+  }
+});
+
+test('1000 isolated Premium ledgers reconcile failed and replayed invoices after restart',t=>{
+  // Sequential, disk-backed correctness check only. Keep open handles bounded.
+  const dir=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'boustio-restart-'));
+  t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+  const billingSecret=randomBytes(32),connectSecret=randomBytes(32),signed=1800000000;
+  const deliver=premiumWaveDelivery(billingSecret,signed);
+  const tenants=Array.from({length:1000},(_,i)=>{
+    const businessId='practice_'+i,uid='owner_'+i,customer='cus_'+i;
+    const config={businessId,owner:uid,customer,account:'acct_'+i,
+      billingSecret,connectSecret,clock:()=>signed*1000};
+    const key=randomBytes(32),file=path.join(dir,businessId+'.db');
+    return {actor:{businessId,uid,active:true},customer,open:(create=false)=>
+      persistentSimulation(config,file,key,{create})};
+  });
+  for(const {open,actor,customer} of tenants){
+    const app=open(true);
+    try{
+      app.billing(actor,'subscribe');
+      app.prepare(actor,{...snapshot,businessId:actor.businessId,kind:'invoice',id:'renewal'});
+      assert.equal(deliver({app},customer,false),'failed');
+    }finally{app.close();}
+  }
+  for(const [i,{open,actor,customer}] of tenants.entries()){
+    const app=open();
+    try{
+      assert.equal(app.report(actor,'billing').collections.failedMinor,2499);
+      const peer=open();
+      try{
+        assert.throws(()=>deliver({app:peer},tenants[(i+1)%tenants.length].customer,true),/Rejected simulation/);
+        assert.equal(deliver({app},customer,true),'paid');
+        assert.equal(deliver({app:peer},customer,true),'duplicate');
+      }finally{peer.close();}
+    }finally{app.close();}
+  }
+  for(const {open,actor,customer} of tenants.reverse()){
+    const app=open();
+    try{
+      assert.equal(deliver({app},customer,false),'duplicate');
+      const report=app.report(actor,'billing');
+      assert.equal(report.paidMinor,2499);
+      assert.equal(report.collections.failedMinor,0);
+      assert.equal(report.collections.recoveredInvoices,1);
+      assert.equal(report.collections.recoveredMinor,2499);
+      assert.equal(app.report(actor,'connect').paidMinor,0);
+    }finally{app.close();}
   }
 });
 
