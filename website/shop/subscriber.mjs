@@ -522,18 +522,21 @@ form.onsubmit=async event=>{
       response=await send('checkOrder')
       if(attempt!==checkoutGeneration)return
     }
+    if(Date.now()>=deadline)throw Error()
     if(response.status===409){result.textContent='Order details changed. Check order history before trying again.';return}
     if(!response.ok)throw Error()
     const data=await response.json()
     if(data.slug!==slug||data.synthetic!==true||data.acceptingOrders!==false)throw Error()
     if(attempt!==checkoutGeneration)return
+    // A late receipt or absence must not clear the basket or unlock checkout.
+    if(Date.now()>=deadline)throw Error()
     if((lookupOnly||conflict)&&data.found===false){
       if(data.lookupId!==expected||['id','method','total','status'].some(field=>Object.hasOwn(data,field)))throw Error()
       if(conflict){
         const previousMethod=method.value
         await load()
         if(attempt!==checkoutGeneration)return
-        if(!linkedShop)throw Error()
+        if(!linkedShop||Date.now()>=deadline)throw Error()
         if(previousMethod==='delivery'&&linkedShop.delivery===true)method.value=previousMethod
         let changed=false,unavailable=false
         for(const [id,line] of cart){

@@ -18,14 +18,15 @@ async function check(){
     let holdPage,releasePage,interruptFirst=false,denyHistory=false,signIns=0
     const cursors=[]
     const calls=[]
-    let reply,account,failCatalogue=false
+    let reply,account,failCatalogue=false,expireOrder=false
+    let clockTime=Date.UTC(2026,11,17,12)
     await page.route('**/*',async route=>{
       const url=new URL(route.request().url())
       if(url.origin==='http://127.0.0.1:9099'&&url.pathname.endsWith('accounts:signInWithPassword')){
         signIns++
         const alternate=route.request().postDataJSON().email==='second@example.test'
         return route.fulfill({json:{idToken:alternate?'synthetic-second':'synthetic',
-          localId:alternate?'second-user':account,expiresIn:'3600'}})
+          localId:alternate?'second-user':account,expiresIn:expireOrder?'1':'3600'}})
       }
       if(url.origin!==origin)return route.abort()
       if(url.pathname==='/api/business-shop'){
@@ -57,6 +58,7 @@ async function check(){
             history,nextCursor:request.cursor?null:history.at(-1).id}})
         }
         calls.push(request)
+        if(expireOrder)await page.clock.setFixedTime(clockTime+=1000)
         const id=require('node:crypto').createHash('sha256').update(JSON.stringify(['practice-user',request.key])).digest('hex')
         if(reply==='absent'||reply==='unverified')return route.fulfill({json:{slug,synthetic:true,acceptingOrders:false,found:false,
           ...(reply==='absent'?{lookupId:id}:{})}})
@@ -234,6 +236,24 @@ async function check(){
       assert.equal(await page.textContent('#checkout button'),'Place practice order')
       assert.ok(await page.locator('.basketControls button').first().isEnabled())
       assert.equal(calls.at(-1).key,calls.at(-2).key)
+      // Expired replies cannot confirm an order or authorise another checkout.
+      await page.clock.setFixedTime(clockTime)
+      expireOrder=true
+      const beforeExpiry=calls.length
+      for(const late of [{},'absent',{}]){
+        await submit(late)
+        assert.match(await page.textContent('#result'),/Order unconfirmed/)
+        assert.equal(await page.textContent('#checkout button'),'Check order status')
+        assert.equal(await page.textContent('#total'),'Total £12.50')
+        assert.ok(await page.locator('.basketControls button').first().isDisabled())
+      }
+      if(process.env.SHOP_SCREENSHOTS)await page.locator('#basket').screenshot({path:'screenshots/expired-order-'+width+'.png'})
+      expireOrder=false
+      await submit({})
+      assert.match(await page.textContent('#result'),/Practice order .*pending/)
+      const recovered=calls.slice(beforeExpiry)
+      assert.deepEqual(recovered.map(r=>r.action),['checkout','checkOrder','checkOrder','checkOrder'])
+      for(const check of recovered.slice(1))assert.deepEqual(check,{...recovered[0],action:'checkOrder'})
       await page.reload()
       await budget.waitFor()
       assert.equal(await page.locator('#savedCount').textContent(),'Saved only (0)')
