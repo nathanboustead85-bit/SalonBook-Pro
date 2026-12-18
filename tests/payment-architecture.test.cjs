@@ -2412,3 +2412,57 @@ test('a signed failure without event dates still bounds creation after restart',
   assert.equal(deliver(app,true,failure+110,failure),'duplicate');
   assert.equal(open().report(owner,'billing').collections.recoveredMinor,2499);
 });
+
+test('Premium recovery survives a writer exit on either side of COMMIT',t=>{
+  const {spawnSync}=require('node:child_process');
+  const {serialize}=require('node:v8');
+  const {file,open,config,storage}=diskFixture(t);
+  const {clock,...options}=config;
+  const signed=clock()/1000;
+  const deliver=premiumWaveDelivery(config.billingSecret,signed);
+  const app=open(true);
+  app.billing(owner,'subscribe');
+  for(const id of ['renewal','following'])app.prepare(owner,{...snapshot,kind:'invoice',id});
+  assert.equal(deliver({app},config.customer,false),'failed');
+  const failed=app.report(owner,'billing');
+  assert.equal(failed.collections.pendingInvoices,1);
+  assert.equal(failed.collections.failedInvoices,1);
+
+  // Interrupt only this child. Leave the production code and parent connection untouched.
+  function interrupt(after){
+    const input=serialize({after,file,options,storage,signed,
+      modulePath:require.resolve('../commercial/stripe-simulation.cjs'),
+      ...premiumEnvelope(config.billingSecret,signed,config.customer,true)});
+    const result=spawnSync(process.execPath,['-e',`
+      const data=require('node:v8').deserialize(require('node:fs').readFileSync(0));
+      const {persistentSimulation}=require(data.modulePath);
+      const db=persistentSimulation({...data.options,clock:()=>data.signed*1000},data.file,data.storage);
+      const proto=require('node:sqlite').DatabaseSync.prototype;
+      const exec=proto.exec;
+      proto.exec=function(sql){
+        if(sql!=='COMMIT')return exec.call(this,sql);
+        if(!data.after)process.exit(81);
+        exec.call(this,sql);
+        process.exit(82);
+      };
+      db.receive('billing',data.raw,data.header);
+    `],{input,timeout:10000});
+    assert.ifError(result.error);
+    assert.equal(result.status,after?82:81,result.stderr.toString());
+  }
+  interrupt(false);
+  assert.deepEqual(open().report(owner,'billing'),failed);
+  interrupt(true);
+  const reader=open();
+  const paid=reader.report(owner,'billing');
+  assert.equal(paid.collections.pendingInvoices,1);
+  assert.equal(paid.collections.failedInvoices,0);
+  assert.equal(paid.collections.recoveredInvoices,1);
+  assert.equal(paid.collections.recoveredMinor,2499);
+  assert.equal(paid.paidMinor,2499);
+  assert.deepEqual(paid.retryEvidence,[]);
+  assert.equal(deliver({app},config.customer,true),'duplicate');
+  assert.equal(deliver({app:reader},config.customer,false),'duplicate');
+  assert.deepEqual(open().report(owner,'billing'),paid);
+  assert.equal(reader.report(owner,'connect').paidMinor,0);
+});

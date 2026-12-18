@@ -2475,3 +2475,7 @@ Reproduced a missing event date allowing invoice creation after the first signed
 ### Reconcile Firebase audit restoration with owner evidence
 
 Updated the [Firebase case record](firebase-case-10480510.md) with the closed monitoring window and a review using existing records only. Checked the 98-second gap and restoration within 72 hours. Signing attribution, costs and runtime isolation remain unverified. Next review interrupted renewal recovery in isolation. Previous [commit](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/8e926739a552d3d2face02efbfd6a393726cb5be) passed [Boustio payment contracts 50283435293 success](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/50283435293). All seven launch gates OPEN.
+
+### Verify interrupted Premium recovery across SQLite commit boundaries
+
+All 77 synthetic payment tests passed locally. Exiting the writer before commit preserves the previous failure. Exiting after commit before acknowledging delivery leaves exactly one £24.99 recovery, no duplicate revenue, no Connect revenue and the following invoice pending. Next verify CI and examine renewal ordering after a restart. Provider sandbox and physical device checks remain outstanding. Previous [commit](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/d017a6bd903519d3b3887ecaba4787589336f789) updated documentation only and had no push workflow. [Prior payment checks](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/50283435293) passed. All seven launch gates OPEN.
