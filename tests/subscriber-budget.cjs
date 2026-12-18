@@ -15,18 +15,26 @@ async function check(){
     const errors=[]
     page.on('pageerror',e=>errors.push(e.message))
     page.setDefaultTimeout(5000)
-    let holdPage,releasePage
+    let holdPage,releasePage,interruptFirst=false,denyHistory=false,signIns=0
     const cursors=[]
     const calls=[]
     let reply,account,failCatalogue=false
     await page.route('**/*',async route=>{
       const url=new URL(route.request().url())
-      if(url.origin==='http://127.0.0.1:9099'&&url.pathname.endsWith('accounts:signInWithPassword'))
+      if(url.origin==='http://127.0.0.1:9099'&&url.pathname.endsWith('accounts:signInWithPassword')){
+        signIns++
         return route.fulfill({json:{idToken:'synthetic',localId:account,expiresIn:'3600'}})
+      }
       if(url.origin!==origin)return route.abort()
       if(url.pathname==='/api/business-shop'){
         const request=route.request().postDataJSON()
         if(request.action==='history'){
+          if(interruptFirst){
+            interruptFirst=false
+            assert.equal(request.cursor,null)
+            return route.abort('timedout')
+          }
+          if(denyHistory)return route.fulfill({status:403,json:{}})
           cursors.push(request.cursor)
           if(holdPage&&request.cursor){
             const received=holdPage
@@ -224,11 +232,23 @@ async function check(){
       await budget.waitFor()
       assert.equal(await page.locator('#savedCount').textContent(),'Saved only (0)')
       cursors.length=0
+      interruptFirst=true
+      const beforeSignIn=signIns
       await page.locator('#tracking summary').click()
       await page.fill('#lookup input[type=email]','shopper@example.test')
       await page.fill('#lookup input[type=password]','practice')
       await page.click('#lookup button')
       const orders=page.locator('#receipts > section')
+      const retryHistory=page.getByRole('button',{name:'Retry order history'})
+      await retryHistory.waitFor()
+      assert.equal(await orders.count(),0)
+      assert.equal(await page.inputValue('#lookup input[type=password]'),'')
+      assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
+      if(process.env.SHOP_SCREENSHOTS)await page.locator('#tracking').screenshot({path:'screenshots/order-retry-'+width+'.png'})
+      await retryHistory.click()
+      await orders.first().waitFor()
+      assert.equal(signIns,beforeSignIn+1)
+      assert.equal(await retryHistory.count(),0)
       await page.getByText('Show outstanding orders (1)',{exact:true}).click()
       assert.equal(await orders.count(),25)
       assert.equal(await page.locator('#receipts > section:visible').count(),1)
@@ -269,6 +289,17 @@ async function check(){
       await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))))
       assert.equal(await page.textContent('#receipts'),'')
       assert.equal(await page.inputValue('#lookup input[type=email]'),'')
+      interruptFirst=true
+      await page.fill('#lookup input[type=email]','shopper@example.test')
+      await page.fill('#lookup input[type=password]','practice')
+      await page.click('#lookup button')
+      await retryHistory.waitFor()
+      denyHistory=true
+      await retryHistory.click()
+      await page.getByText('Order access ended.',{exact:false}).waitFor()
+      assert.equal(await retryHistory.count(),0)
+      assert.equal(await orders.count(),0)
+      denyHistory=false
       console.log(width,'passed')
     }
     assert.deepEqual(errors,[])

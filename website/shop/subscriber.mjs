@@ -876,10 +876,15 @@ lookup.onsubmit=async event=>{
       note.hidden=!note.textContent
     }
     toggle.onclick=()=>{if(!active())return;onlyOpen=!onlyOpen;filter()}
+    const unavailable=Symbol('history unavailable')
     async function page(){
       if(!active())return
-      const response=await post('/api/business-shop',{action:'history',slug,cursor},
-        {Authorization:'Bearer '+idToken,'X-Boustio-Synthetic':'emulator-test'})
+      let response
+      try{
+        response=await post('/api/business-shop',{action:'history',slug,cursor},
+          {Authorization:'Bearer '+idToken,'X-Boustio-Synthetic':'emulator-test'})
+      }catch{throw unavailable}
+      if(response.status===408||response.status>=500)throw unavailable
       if(!acceptHistoryResponse(current,response,true))return
       const data=await response.json()
       if(!active())return
@@ -931,9 +936,28 @@ lookup.onsubmit=async event=>{
         if(active())more.textContent='Retry older orders'
       }finally{if(active())more.disabled=false}
     }
-    await page()
-    if(!active())return
-    void showRewards(current,idToken)
+    async function firstPage(){
+      if(!active())return
+      receipts.textContent='Checking orders…'
+      try{
+        await page()
+        if(active())void showRewards(current,idToken)
+      }catch(error){
+        if(!active())return
+        if(error!==unavailable){
+          receipts.textContent='Unable to load orders. Check your test sign-in.'
+          return
+        }
+        const retry=element('button','Retry order history')
+        retry.type='button'
+        retry.onclick=()=>{
+          if(!active()||!retry.isConnected)return
+          void firstPage()
+        }
+        receipts.replaceChildren(element('p','Unable to load orders. You can retry without signing in again.'),retry)
+      }
+    }
+    await firstPage()
   }catch{if(current===generation)receipts.textContent='Unable to load orders. Check your test sign-in.'}
   finally{if(current===generation)lookup.querySelector('button').disabled=false}
 }
