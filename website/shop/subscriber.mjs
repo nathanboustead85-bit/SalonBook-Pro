@@ -904,8 +904,12 @@ lookup.onsubmit=async event=>{
       }catch{throw unavailable}
       if(response.status===408||response.status>=500)throw unavailable
       if(!acceptHistoryResponse(current,response,true))return
-      const data=await response.json()
+      // A transport failure can interrupt the body even after HTTP 200.
+      // Keep malformed JSON on the invalid receipt path.
+      let raw
+      try{raw=await response.text()}catch{throw unavailable}
       if(!active())return
+      const data=JSON.parse(raw)
       if(data.slug!==slug||data.synthetic!==true||data.acceptingOrders!==false||
         !Array.isArray(data.history)||data.history.length>25)throw Error()
       if(!data.history.every(validOrderReceipt))throw Error()

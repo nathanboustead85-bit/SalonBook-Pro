@@ -15,7 +15,7 @@ async function check(){
     const errors=[]
     page.on('pageerror',e=>errors.push(e.message))
     page.setDefaultTimeout(5000)
-    let holdPage,releasePage,interruptFirst=false,denyHistory=false,signIns=0
+    let holdPage,releasePage,malformedHistory=false,interruptFirst=false,denyHistory=false,signIns=0
     const cursors=[]
     const calls=[]
     let reply,account,failCatalogue=false,expireOrder=false
@@ -42,6 +42,7 @@ async function check(){
             assert.equal(request.cursor,null)
             return route.abort('timedout')
           }
+          if(malformedHistory)return route.fulfill({contentType:'application/json',body:'{"history":['})
           if(denyHistory)return route.fulfill({status:403,json:{}})
           cursors.push(request.cursor)
           if(holdPage&&request.cursor){
@@ -342,6 +343,26 @@ async function check(){
       assert.equal(await page.inputValue('#lookup input[type=password]'),'')
       assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
       if(process.env.SHOP_SCREENSHOTS)await page.locator('#tracking').screenshot({path:'screenshots/order-retry-'+width+'.png'})
+      // Headers may arrive before the body times out or the connection drops.
+      for(const reason of ['TimeoutError','TypeError']){
+        await page.evaluate(reason=>{
+          const original=window.fetch
+          window.fetch=(url,options)=>{
+            if(url!=='/api/business-shop'||JSON.parse(options.body).action!=='history')return original(url,options)
+            window.fetch=original
+            return Promise.resolve(new Response(new ReadableStream({
+              start(controller){
+                controller.error(reason==='TypeError'?new TypeError('Connection lost'):new DOMException('Timeout',reason))
+              }
+            })))
+          }
+        },reason)
+        await retryHistory.click()
+        await retryHistory.waitFor()
+        assert.equal(await orders.count(),0)
+        assert.equal(signIns,beforeSignIn+1)
+      }
+      if(process.env.SHOP_SCREENSHOTS)await page.locator('#tracking').screenshot({path:'screenshots/interrupted-body-'+width+'.png'})
       await retryHistory.click()
       await orders.first().waitFor()
       assert.equal(signIns,beforeSignIn+1)
@@ -397,6 +418,14 @@ async function check(){
       assert.equal(await retryHistory.count(),0)
       assert.equal(await orders.count(),0)
       denyHistory=false
+      malformedHistory=true
+      await page.fill('#lookup input[type=email]','shopper@example.test')
+      await page.fill('#lookup input[type=password]','practice')
+      await page.click('#lookup button')
+      await page.getByText('Unable to load orders. Check your test sign-in.',{exact:true}).waitFor()
+      assert.equal(await retryHistory.count(),0)
+      assert.equal(await orders.count(),0)
+      malformedHistory=false
       console.log(width,'passed')
     }
     // Hold an authenticated first-page retry past the session boundary.
