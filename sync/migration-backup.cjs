@@ -19,6 +19,11 @@ function checkNumber(token){
  if(!Number.isFinite(value)||(Number.isInteger(value)&&!Number.isSafeInteger(value))||
     decimalKey(token)!==decimalKey(String(value)))throw Error("Unsafe backup number");
 }
+// UTF-8 encoding replaces unpaired surrogates with U+FFFD. Check both
+// raw input and decoded escapes so distinct strings cannot silently merge.
+function checkUnicode(text){
+ if(/[\uD800-\uDFFF]/u.test(text))throw Error("Invalid backup Unicode");
+}
 // JSON.parse validates syntax but collapses duplicate names. Walk the valid
 // input iteratively so each object has its own set of decoded property names.
 function checkBackupTokens(raw){
@@ -33,13 +38,18 @@ function checkBackupTokens(raw){
   }
   else if(raw[i]==='"'){
    const start=i;
+   let escaped=false;
    while(raw[++i]!=='"'){
-    if(raw[i]==='\\')i++;
+    if(raw[i]==='\\'){escaped=true;i++;}
    }
    const end=i+1;
    while(i+1<raw.length&&/\s/.test(raw[i+1]))i++;
-   if(raw[i+1]!==':')continue;
-   const key=JSON.parse(raw.slice(start,end));
+   const isKey=raw[i+1]===':';
+   if(!isKey&&!escaped)continue;
+   const decoded=JSON.parse(raw.slice(start,end));
+   if(escaped)checkUnicode(decoded);
+   if(!isKey)continue;
+   const key=decoded;
    const names=objects[objects.length-1]??=new Set();
    if(names.has(key))throw Error("Ambiguous backup fields");
    names.add(key);
@@ -48,6 +58,7 @@ function checkBackupTokens(raw){
 }
 function validateBackup(raw,expectedDigest,businessId){
  if(typeof raw!=="string"||Buffer.byteLength(raw)>5000000||typeof expectedDigest!=="string"||digest(raw)!==expectedDigest)throw Error("Backup integrity failure");
+ checkUnicode(raw);
  let data;
  try{data=JSON.parse(raw);}catch{throw Error("Invalid backup JSON");}
  checkBackupTokens(raw);

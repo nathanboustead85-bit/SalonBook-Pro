@@ -191,3 +191,22 @@ test('recovery rejects numeric rounding even with independent valid digests',()=
   a.throws(()=>compare(invalid,invalid),/Unsafe backup number/);
  }
 });
+
+test('backup integrity rejects malformed Unicode before UTF-8 replacement loses evidence',()=>{
+ const {validateBackup}=require('../sync/migration-backup.cjs');
+ const id='demo-boustio';
+ const make=text=>'{"schemaVersion":1,"businessId":"demo-boustio","appointments":[],"customers":[{'+text+'}]}';
+ const valid=make('"name":"\ufffd"');
+ for(const unit of ['\ud800','\udfff']){
+  const damaged=make('"name":"'+unit+'"');
+  a.equal(hash(damaged),hash(valid));
+  a.throws(()=>validateBackup(damaged,hash(valid),id),/Invalid backup Unicode/);
+ }
+ for(const field of ['"name":"\\ud800"','"\\udfff":1','"notes":["\\ud800x\\udc00"]']){
+  const raw=make(field);
+  a.throws(()=>validateBackup(raw,hash(raw),id),/Invalid backup Unicode/);
+ }
+ for(const raw of [valid,make('"🗓":"\\ud83d\\uddd3"'),make('"text":"\\\\ud800"')]){
+  a.equal(validateBackup(raw,hash(raw),id).customerCount,1);
+ }
+});
