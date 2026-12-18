@@ -1200,6 +1200,30 @@ test('customer booking and employee calendar enforce independent identities and 
         assert.deepEqual(decisions.map(r=>r.status).sort(),[200,409]);
         const status=choices[decisions.findIndex(r=>r.ok)].status;
         const sold=status==='fulfilled'?quantity:0;
+        // The buyer has neither owner reply. Recover both orders by reading
+        // their original baskets and history before retrying any writes.
+        const shopDoc=storeRef.collection('privatePreview').doc('shop');
+        const versions=async()=>Promise.all([shopDoc,orders.doc(saved.id),orders.doc(accepted.id)]
+          .map(async ref=>(await ref.get()).updateTime));
+        const beforeLookup=await versions();
+        const [firstReceipt,lastReceipt,page]=await Promise.all([
+          offer(buyer,200,{...sale,action:'checkOrder'}),
+          offer(buyer,200,{...baskets[index],action:'checkOrder'}),
+          offer(buyer,200,{action:'history',cursor:null})
+        ]);
+        assert.deepEqual(firstReceipt,{...saved,status:'cancelled'});
+        assert.deepEqual(lastReceipt,{...accepted,status});
+        assert.equal(page.nextCursor,null);
+        assert.equal(page.history.length,2);
+        for(const receipt of [firstReceipt,lastReceipt]){
+          const row=page.history.find(item=>item.id===receipt.id);
+          assert.equal(row.status,receipt.status);
+          assert.equal(row.total,receipt.total);
+          assert.ok(row.resolvedAt>=row.createdAt);
+        }
+        await offer(buyer,409,{...baskets[1-index],action:'checkOrder'});
+        assert.deepEqual(await versions(),beforeLookup);
+        console.log('Buyer recovered competing Shop decisions without rewriting orders or stock');
         for(const choice of choices)await offer(seller,409,{...choice,revision:7});
         assert.deepEqual(await offer(buyer,200,baskets[index]),{...accepted,status});
         const finalStock=await offer(seller,200,{action:'inventory'});
