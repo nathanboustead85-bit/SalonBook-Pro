@@ -783,6 +783,43 @@ class OnboardedCalendarRuntimeTest {
             readerTotals.refresh({saleTotals=null},{saleTotals=it})
             assertEquals(OwnerManualTotals(separate,0,1950,mapOf("cash" to 1950L),1,0),saleTotals)
             assertEquals(unresolved,exceptions(null))
+            // The stock return did not issue a refund. A method correction must
+            // still use the original sale amount, even after both replies vanish.
+            val voidCash=action("void").put("version",1).put("source",shopSource(saleId))
+                .put("reason","wrong_method")
+            fun readSale():OwnerManualTotals? {
+                readerTotals.refresh({saleTotals=null},{saleTotals=it})
+                return saleTotals
+            }
+            post("manual-payments",voidCash,200,alternate,discard=true)
+            online=false
+            assertNull(readSale())
+            online=true
+            val emptySale=OwnerManualTotals(separate,0,0,emptyMap(),0,1)
+            assertEquals(emptySale,readSale())
+            val openSales=post("manual-payments",query,200,alternate).getJSONArray("choices")
+            val reopened=(0 until openSales.length()).map { openSales.getJSONObject(it) }
+                .single { it.getString("kind")=="shop" }
+            assertEquals(shopSource(saleId),reopened.getString("source"))
+            assertEquals(2,reopened.getInt("version"))
+            assertEquals(1950,reopened.getInt("amount"))
+            val bank=JSONObject(cash.toString()).put("method","bank").put("version",reopened.getInt("version"))
+            post("manual-payments",JSONObject(bank.toString()).put("amount",975),409,alternate)
+            assertEquals(emptySale,readSale())
+            post("manual-payments",bank,200,alternate,discard=true)
+            online=false
+            assertNull(readSale())
+            online=true
+            val paidByBank=OwnerManualTotals(separate,0,1950,mapOf("bank" to 1950L),1,0)
+            assertEquals(paidByBank,readSale())
+            for(stale in listOf(cash,voidCash,bank))post("manual-payments",stale,409,alternate)
+            assertEquals(paidByBank,readSale())
+            assertEquals(unresolved,exceptions(null))
+            verifyStock(9,3,0)
+            checkSales(1)
+            val stillReceived=returnStatus().getJSONObject("returnCase")
+            assertEquals(received.getLong("restockedAt"),stillReceived.getLong("restockedAt"))
+            assertFalse(stillReceived.has("queuedAt"))
             shopSession=null
             readerTotals.refresh({saleTotals=null},{saleTotals=it})
             assertNull(saleTotals)

@@ -515,13 +515,19 @@ async function verifyInterruptedUndo(db,scenario){
  const saleReceipt=shopLedger.docs[0];
  assert.equal(saleReceipt.id,saleKey);
  const saleAudit=await saleReceipt.ref.collection('audit').get();
- assert.equal(saleAudit.size,1);
+ assert.deepEqual(saleAudit.docs.map(doc=>doc.id).sort(),['1','2','3']);
  const saleRow=saleReceipt.data();
  assert.deepEqual([saleRow.source,saleRow.kind,saleRow.amount,saleRow.method,saleRow.active,saleRow.version],
-   [saleKey,'shop',1950,'cash',true,1]);
- assert.deepEqual(saleAudit.docs[0].data(),{...saleRow,actor:alternate.localId,action:'record'});
+   [saleKey,'shop',1950,'bank',true,3]);
+ assert.equal(Object.hasOwn(saleRow,'reason'),false);
+ const shopVersions=new Map(saleAudit.docs.map(doc=>[doc.id,doc.data()]));
+ const cashEntry=shopVersions.get('1'),voidEntry=shopVersions.get('2');
+ assert.deepEqual(cashEntry,{...saleRow,actor:alternate.localId,action:'record',method:'cash',version:1,at:cashEntry.at});
+ assert.deepEqual(voidEntry,{...cashEntry,action:'void',active:false,reason:'wrong_method',version:2,at:voidEntry.at});
+ assert.deepEqual(shopVersions.get('3'),{...saleRow,actor:alternate.localId,action:'record'});
+ assert.ok(cashEntry.at<=voidEntry.at&&voidEntry.at<=saleRow.at);
  assert.equal((await imported.collection('practiceSettlements').doc(saleKey).get()).exists,false);
- console.log('Verified Shop fulfilment recovery, one cash receipt and no provider settlement');
+ console.log('Verified Shop receipt correction after partial return with three audit entries and no provider settlement');
  const policyRef=imported.collection('practiceSettings').doc('deposit');
  const savedPolicy=(await policyRef.get()).data();
  assert.equal(savedPolicy.version,2);
