@@ -3137,3 +3137,11 @@ All 55 focused booking and calendar checks passed with a New York process time z
 The disposable SQLite reader previously parsed and serialized each row before comparison. A repeated customer link could disappear and a fractional start minute could round to the expected value. The new regression reproduced a false match. The reader now checks the storage key and passes the original JSON through to the existing export validator. Both damaged targets remain occupied. No runtime restore implementation changed.
 
 All 26 local recovery checks passed, including writer exit before and after commit. Next verify the [stored field checks](phase78-5-recovery.md#check-appointment-duration-and-storage-identity-on-samsung) in Actions. Actual isolated restore, timing and approval evidence remain outstanding. G1–G7 OPEN. NO-GO.
+
+### G7 · Keep unknown local counts out of a backup preview
+
+[c071391](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/c071391c635a8e40ee951a6ed2745b356e7d373c) passed [303 readiness checks](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/50505472033/job/155837920900), including comparison of the original stored SQLite fields.
+
+The offline reference policy reported zero bookings when the local bookings list was missing. A new test reproduced the false count. The preview now requires explicit arrays for local bookings, services and staff before returning any counts. Known empty arrays still show zero. This does not change the installed Android app or grant write access.
+
+All 27 local recovery checks passed. Next verify the [preview comparison](phase78-5-recovery.md#check-backup-preview-counts-on-samsung) in Actions. Device and separate restore evidence remain outstanding. G1–G7 OPEN. NO-GO.

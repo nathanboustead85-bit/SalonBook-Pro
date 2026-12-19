@@ -40,3 +40,9 @@ The [SQLite rehearsal](../tests/phase78-5-recovery-sqlite.test.cjs) creates a fr
 3. Find “reopening cannot hide an unexpected collection”. This disposable target expects only customers and appointments. An extra collection must stop comparison. Both damaged targets remain occupied and refuse a repeat restore.
 4. Find “reopened SQLite rows preserve conflicting fields and fractional minutes”. One stored visit has two different customer links. Another has a fractional start minute that rounds to the original time when parsed. Both comparisons must fail and neither target may be overwritten.
 5. Record all four results, revision and job link privately. These SQLite checks apply only to the local two-collection fixture. They do not establish database integrity for other storage systems or authorize any restore.
+
+## Check backup preview counts on Samsung
+
+1. Open the reviewed revision's **Boustio integration readiness** job. Find “backup preview distinguishes missing local data from a verified empty list”.
+2. In the synthetic example, two local bookings and zero cloud bookings must appear as separate counts. An explicit empty services list must show zero. A missing or malformed local collection must stop the entire preview.
+3. Record the job link and result privately. The reference policy is offline and preview-only. Leave the installed app, backups and appointments untouched.

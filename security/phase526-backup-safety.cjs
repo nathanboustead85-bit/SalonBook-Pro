@@ -16,7 +16,13 @@ function validateBackup({snapshot, requestedUid, currentUid, verified, local}) {
     try{proposed[key]=JSON.parse(payload)}catch{return {allowed:false,reason:'INVALID_'+key.toUpperCase()}}
     if(!Array.isArray(proposed[key]))return {allowed:false,reason:'INVALID_'+key.toUpperCase()};
   }
-  const counts=KEYS.map(key=>({key,local:Array.isArray(local[key])?local[key].length:0,cloud:proposed[key].length}));
+  // A missing collection has no reliable count. Only an explicit empty array means zero.
+  const counts=[];
+  for(const key of KEYS){
+    const rows=Object.getOwnPropertyDescriptor(local,key)?.value;
+    if(!Array.isArray(rows))return {allowed:false,reason:'LOCAL_DATA_UNAVAILABLE'};
+    counts.push({key,local:rows.length,cloud:proposed[key].length});
+  }
   return {allowed:true,mode:'PREVIEW_ONLY',counts};
 }
 function requireExplicitWriteAuthorization({requestedUid,currentUid,verified,confirmed,sourceVersion}) {

@@ -256,3 +256,20 @@ test('matched historical exports reject a contradictory booked duration without 
   }
  }
 });
+
+test('backup preview distinguishes missing local data from a verified empty list',()=>{
+ const {validateBackup}=require('../security/phase526-backup-safety.cjs');
+ const snapshot={schemaVersion:1,bookings:'[]',services:'[{}]',staff:'[]'};
+ const preview=local=>validateBackup({snapshot,requestedUid:'demo',currentUid:'demo',verified:true,local});
+ const lists={bookings:[{},{}],services:[],staff:[{}]};
+ a.deepEqual(preview(lists),{allowed:true,mode:'PREVIEW_ONLY',counts:[
+  {key:'bookings',local:2,cloud:0},{key:'services',local:0,cloud:1},{key:'staff',local:1,cloud:0}
+ ]});
+ for(const key of Object.keys(lists)){
+  const missing={...lists};
+  delete missing[key];
+  for(const local of [missing,{...lists,[key]:null},{...lists,[key]:'[]'},Object.create(lists)]){
+   a.deepEqual(preview(local),{allowed:false,reason:'LOCAL_DATA_UNAVAILABLE'});
+  }
+ }
+});
