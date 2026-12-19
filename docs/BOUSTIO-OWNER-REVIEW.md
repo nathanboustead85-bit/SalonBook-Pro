@@ -12,7 +12,7 @@
 ## Seven checks
 
 1. **G1 · Project isolation**  
-   Find “wrong project and scope rejected before reads”. Confirm the simulated store received no reads. Keep the [Firebase monitoring record](firebase-case-10480510.md) closed. Effective permissions and signing dependencies remain unverified.
+   Find “wrong project and scope rejected before reads”. Confirm the simulated store received no reads. Keep the [Firebase monitoring record](firebase-case-10480510.md) closed. Use the [G1 evidence steps](phase78-8-review-handover.md#g1-evidence-on-samsung) to separate monitoring closure from unresolved permissions and signing dependencies.
 2. **G2 · Session protection**  
    Find “revocation during read clears result” and “session loss during token refresh prevents booking submission”. Both must pass. Check all three booking expiry cases covering a read, an automatic retry and a committed booking awaiting a fresh sign-in. Review [automatic clearance after emulator revocation](customer-account-launch-gates.md#review-automatic-clearance-after-emulator-revocation-on-samsung) separately. Find “lost account action replies” and “customer preview retains valid edits”. Verify the page advises signing in after an uncertain change and clears private content on rejected access. Check [incomplete replies](customer-account-launch-gates.md#review-incomplete-account-replies-on-samsung) before recording account recovery. Actual staged revocation, recovery-link expiry and private history clearance still need evidence.
 3. **G3 · Customer separation**  

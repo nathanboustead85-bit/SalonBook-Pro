@@ -66,7 +66,7 @@ test('Samsung checklist links to the matching gate in the review handover',()=>{
    links.add(gate);
   }
  }
- a.deepEqual([...links],['G3','G4','G5','G6','G7']);
+ a.deepEqual([...links],['G1','G3','G4','G5','G6','G7']);
 });
 
 test('Samsung account and recovery links resolve to the correct evidence sections',()=>{
@@ -84,4 +84,33 @@ test('Samsung account and recovery links resolve to the correct evidence section
   a.ok(anchors.includes(required),gate);
   for(const anchor of anchors)a.equal(headings.filter(value=>value===anchor).length,1,anchor);
  }
+});
+
+test('the seven registered launch gates stay separate from fourteen supporting checks',()=>{
+ const register=JSON.parse(fs.readFileSync('security/phase51-consolidated-gates.json','utf8'));
+ const expected=Object.entries(register.gates).map(([id,gate])=>({id,status:gate.status}));
+ const complete=Object.fromEntries(required.map(k=>[k,{
+  environment:'staging',reviewer:'fixture',reference:'local',observedAt:'2026-12-19'
+ }]));
+ for(const supplied of [{},complete]){
+  const result=inventory(supplied);
+  a.deepEqual(result.launchGates,expected);
+  a.equal(result.openLaunchGateCount,7);
+  a.equal(result.supportingChecks.length,required.length);
+  a.equal(result.supportingChecks,result.gates);
+  a.equal(result.openGateCount,required.length);
+  a.ok(Object.isFrozen(result.launchGates)&&result.launchGates.every(Object.isFrozen));
+  a.equal(result.productionAuthorized,false);
+  a.equal(result.paidStagingAuthorized,false);
+ }
+});
+
+test('security review and owner handover identify the same launch decisions',()=>{
+ const findings=fs.readFileSync('docs/phase78-2-security-review-findings.md','utf8');
+ const handover=fs.readFileSync('docs/phase78-8-review-handover.md','utf8');
+ a.doesNotMatch(findings,/\b(?:14|fourteen) (?:launch )?gates\b/i);
+ a.match(findings,/seven launch gates/i);
+ a.ok(handover.includes('| Supporting audit check |'));
+ a.ok(handover.includes('#### G1 evidence on Samsung'));
+ a.ok(fs.readFileSync('docs/BOUSTIO-OWNER-REVIEW.md','utf8').includes('phase78-8-review-handover.md#g1-evidence-on-samsung'));
 });

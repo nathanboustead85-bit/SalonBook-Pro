@@ -3085,3 +3085,11 @@ Next verify [both preview results](customer-account-launch-gates.md#check-an-ope
 Two verified synthetic owners now read and list separate visits, conversations and messages using the same document IDs. Concurrent permitted edits changed only the intended profile notes and timestamps. The local comparison checks exact document paths and contents across thirteen fixtures. All nine root and four separate hosting emulator tests passed with no skips. Both rules checksums were unchanged.
 
 Next check the [two owner results and checksums](BOUSTIO-FIRESTORE-OWNER-CHECKS.md#check-on-samsung) in Actions. Deployed revisions, staging observations and server permissions remain outstanding. G1–G7 OPEN. NO-GO.
+
+### G1 · Separate launch decisions from supporting evidence
+
+[70d10e3](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/70d10e3be96411c61b0057f052bbb2d017a5932b) passed [the Firestore workflow](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/50500544089/job/155822699164). The log includes nine root and four hosting checks with no failures or skips. Both checksums matched the recorded rules. The two owners read distinct records and their concurrent changes affected only their own profile notes and timestamps.
+
+The Phase 78.2 findings mislabelled 14 supporting checks as launch gates. The offline inventory now reports the seven Phase 51 decisions separately and preserves the previous evidence fields for existing consumers. Two regressions failed before the correction and all 54 focused checks passed afterwards. The [G1 Samsung guide](phase78-8-review-handover.md#g1-evidence-on-samsung) separates confirmed monitoring closure from unverified signing dependencies and effective access.
+
+Next verify the inventory and handover results in Actions. No permission, registration, monitoring or approval changes. G1–G7 OPEN. NO-GO.

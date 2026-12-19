@@ -1,6 +1,6 @@
 # Phase 78.10 — launch handover
 
-**NO-GO for production. All seven launch gates remain OPEN.** The [Phase 51 register](../security/phase51-consolidated-gates.json) governs these decisions. The [14 supporting audit checks](phase78-8-review-handover.md) organise the evidence. The offline inventory's legacy `openGateCount` counts those checks.
+**NO-GO for production. All seven launch gates remain OPEN.** The [Phase 51 register](../security/phase51-consolidated-gates.json) governs these decisions. The [14 supporting audit checks](phase78-8-review-handover.md) organise the evidence. Use `launchGates` and `openLaunchGateCount` for the register status in the [offline inventory](../security/phase78-evidence.cjs). `supportingChecks` lists the evidence checks. Older consumers can still read `gates` and `openGateCount` for those checks. Supplying evidence cannot change a launch decision.
 
 ## What still needs evidence
 

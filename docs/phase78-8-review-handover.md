@@ -17,6 +17,12 @@ Application revision [4d23fd6](https://github.com/nathanboustead85-bit/SalonBook
 - [ ] Owner supplies dated, redacted project and identity inventory, inherited memberships, service accounts, key metadata and federation configuration. Retain the [closed monitoring record](firebase-case-10480510.md). Zero visible SignBlob events leave delivery and signing dependencies unverified.
 - [ ] Independent cloud reviewer verifies effective project and resource grants, service account policies, each federation restriction separately and production denial without customer data access. Reconcile the [scope gaps](phase78-2-security-review-findings.md) and document residual risk. Keep Token Creator unchanged.
 
+#### G1 evidence on Samsung
+
+1. Open the [closed monitoring record](firebase-case-10480510.md). The saved status showed `CLOSED IAM_DATA_READ ABSENT` after the 17 December 2026 restore. The final query found zero SignBlob events. Record the closure as observed and signing dependencies as unverified. Leave monitoring closed.
+2. Compare the [historical staging evidence](phase78-2-staging-runtime-evidence.md) with the [review findings](phase78-2-security-review-findings.md). The [combined identity check](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/46442199647) and [single fixture result](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/46483917845) have limited scope. A combined rejection cannot show which condition caused it. A single document result cannot establish production isolation.
+3. In a private note record the date, revision and source for each observation. Mark unavailable results separately. Leave effective inherited access, individual identity restrictions and production isolation outstanding until the required verification is documented. Do not upload identity lists, policy exports or key material. No changes or new cloud tests are needed for this review.
+
 ### G2 · Authentication and sessions · OPEN
 
 - [ ] Independent reviewer checks verified owner, unverified email rejection, account switching, sign-out, expiry, revocation and rate limits. Include the booking expiry cases above.
@@ -176,7 +182,7 @@ node --test hosting-backend-emulator/staging-{auth-adapter,firestore-adapter,cal
 
 ### Fourteen supporting audit checks
 
-| Gate | Evidence / remaining action |
+| Supporting audit check | Evidence / remaining action |
 |---|---|
 | independentSecurityReview | External reviewer must inspect exact release revision, findings and remediation. |
 | realStagingIAMReview | Owner IAM screenshots and policy analyzer; independently inspect effective and inherited grants. |

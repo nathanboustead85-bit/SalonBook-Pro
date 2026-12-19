@@ -1,5 +1,10 @@
 'use strict';
 const {required}=require('./phase77-final-audit.cjs');
+const register=require('./phase51-consolidated-gates.json');
+// Status comes only from the registered launch decisions, never from supplied observations.
+const launchGates=Object.freeze(Object.entries(register.gates).map(([id,{status}])=>
+ Object.freeze({id,status})));
+const openLaunchGateCount=launchGates.filter(gate=>gate.status==='OPEN').length;
 // Read only recorded values. Inherited or computed metadata is not evidence.
 function field(record,key){
  return Object.getOwnPropertyDescriptor(record,key)?.value;
@@ -26,11 +31,14 @@ function hasDocumentation(record){
 function inventory(records={}){
  if(!records||typeof records!=='object'||Array.isArray(records))throw Error('Invalid evidence inventory');
  for(const key of Object.keys(records))if(!required.includes(key))throw Error('Unknown gate');
- const gates=required.map(key=>{
+ const supportingChecks=Object.freeze(required.map(key=>{
  const documented=hasDocumentation(field(records,key));
  return Object.freeze({key,status:documented?'awaiting-independent-verification':'missing-evidence'});
- });
- return Object.freeze({gates:Object.freeze(gates),openGateCount:gates.length,productionAuthorized:false,paidStagingAuthorized:false});
+ }));
+ return Object.freeze({launchGates,openLaunchGateCount,supportingChecks,
+  // Legacy report readers use these names for the supporting checks.
+  gates:supportingChecks,openGateCount:supportingChecks.length,
+  productionAuthorized:false,paidStagingAuthorized:false});
 }
 
 // Date.parse truncates sub-millisecond precision. Compare the remaining
