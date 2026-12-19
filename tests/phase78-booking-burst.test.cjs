@@ -198,3 +198,19 @@ test('connection timings follow the slow receipts and exclude reused or earlier 
  assert.equal(measure('fresh',3.5).slowestConnections,null);
  assert.throws(()=>measure('fresh',7),/connection timing/);
 });
+
+test('paired dispatch preserves all 100 users and places both contenders for each slot together',()=>{
+ const {dispatchOrder100}=require('./booking-burst-metrics.cjs');
+ const original=Array.from({length:100},(_,i)=>i);
+ assert.deepEqual(dispatchOrder100('original'),original);
+ const paired=dispatchOrder100('paired');
+ assert.deepEqual([...paired].sort((a,b)=>a-b),original);
+ const slots=new Set();
+ const slot=i=>[i%10,Math.floor(i/10)%5].join('/');
+ for(let n=0;n<paired.length;n+=2){
+  assert.equal(slot(paired[n]),slot(paired[n+1]));
+  slots.add(slot(paired[n]));
+ }
+ assert.equal(slots.size,50);
+ assert.throws(()=>dispatchOrder100('unknown'),/Unknown booking dispatch order/);
+});

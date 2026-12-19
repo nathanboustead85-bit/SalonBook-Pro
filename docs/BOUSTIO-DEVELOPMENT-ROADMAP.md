@@ -3255,3 +3255,11 @@ All 27 local recovery objective, stop deadline, rollback inventory and handover 
 A synthetic 500-user report omitted one worker from both the reported roster and exits. The previous evaluator accepted it despite a separate two-worker inventory. Both ramp reviews now compare supplied inventories with the run, stop instant and reported workers. Missing or inconsistent coverage stops the review before the next stage. Historical reports without inventories cannot establish roster completeness.
 
 All 54 local evidence and handover tests passed. Next check the [worker omission regression](phase78-4-cloud-stop-verification.md#compare-the-worker-inventory-on-samsung) in Actions. No load was dispatched. Independent observations, alert delivery, approved limits and real stop confirmation remain outstanding. G1–G7 OPEN. NO-GO.
+
+### G7 · Exercise simultaneous competitors in the local booking benchmark
+
+[ec8f7b8](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/ec8f7b8ec48963e5b122d4db451e1ef79126aef5) passed [312 readiness checks](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/50511198880/job/155855682205) with zero skips, including the missing worker regression.
+
+The original 100-client order separated winners and conflicts by dispatch position. An optional [paired mode](phase78-7-performance.md#separate-dispatch-order-from-booking-outcome-at-100-clients) kept the same workload and exercised 50 queued identity rechecks in each paired run. Nine local timing tests passed. Fresh receipt p95 was 1414.96 ms in the original mode and 1487.10 ms paired. Both passed integrity and recovery but missed the proposed 1000 ms target.
+
+Verify the dispatch regression in Actions. Larger stages remain on hold. No booking implementation, policy, limit or cloud configuration changed. G1–G7 OPEN. NO-GO.

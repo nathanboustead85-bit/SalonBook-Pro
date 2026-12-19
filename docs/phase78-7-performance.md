@@ -321,3 +321,22 @@ In all six bursts, the server connection event followed the send event on 99 of 
 Each burst reached 100 client requests in flight, accepted 50 visits and returned 50 expected conflicts. No unexpected outcomes. Each reconciled 50 visits, 50 receipts and 100 locks, recovered the original receipt and created one further booking.
 
 The largest mean tail interval in all six bursts was between the send event and the server connection event. This includes socket queueing and shared runtime scheduling. It cannot isolate network latency or establish a production cause. Both A and B missed the proposed 1,000 ms p95 in each group. Both C runs were below it. Keep the original fixture and larger-stage hold. Revisit only with a specific change or a separately authorised representative environment. No load approval follows from these measurements.
+
+### Separate dispatch order from booking outcome at 100 clients
+
+The original [local fixture](../tests/phase76-12-load-100.test.cjs) dispatches one request for each of 50 slots before their competitors. Its default order stays unchanged. In a disposable loopback emulator run only, setting `BOUSTIO_BURST_ORDER=paired` dispatches indices 0, 50, 1, 51 and so on. Each pair shares one business, staff member and start time. The fixture still launches all 100 without waiting for any receipt. It preserves the user, request and receipt indices. `firstHalfAccepted` counts successes among the first 50 dispatches, irrespective of completion order.
+
+Two initial Node 22.24.0 CPU profiles sampled the shared client and server during the original burst. The nearest gRPC or Firestore SDK package in the stack accounted for 179 of 724 samples and 181 of 601 samples. No single booking function dominated. Profiled runs include observer overhead and are excluded below.
+
+A temporary harness used distinct synthetic identities in one process. After one original warm-up (receipt p95 1672.68 ms), it ran original, paired, paired, original. The last two rows are separate fresh emulator checks of the final fixture. All p95 values include receipt parsing and are in milliseconds.
+
+| Run | Successes in first 50 | Queued identity rechecks | Peak bridge requests | Accepted p95 | Conflict p95 | Overall p95 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Original 1 | 50 | 0 | 41 | 656.73 | 978.23 | 965.47 |
+| Paired 1 | 25 | 50 | 24 | 1023.10 | 1063.02 | 1056.77 |
+| Paired 2 | 25 | 50 | 29 | 916.04 | 953.24 | 936.18 |
+| Original 2 | 50 | 0 | 22 | 463.33 | 770.72 | 765.99 |
+| Original fresh | 50 | 0 | 50 | 922.83 | 1415.85 | 1414.96 |
+| Paired fresh | 25 | 50 | 45 | 1310.10 | 1489.79 | 1487.10 |
+
+Each row reached 100 client requests in flight, with 50 accepted bookings, 50 expected conflicts, zero unexpected responses and no transaction retries. All passed reconciliation, replay and fresh booking checks. Adjacent dispatch increased observed queue coverage here. Scheduling can vary. The timing gap between accepted and rejected requests in the original order cannot be attributed solely to conflict handling. Both fresh p95 results exceeded the proposed 1,000 ms target. Keep 500 and 1,000 on hold. No cloud load or release authorisation.

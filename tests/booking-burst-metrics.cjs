@@ -2,6 +2,13 @@
 const assert=require('node:assert/strict');
 const {performance}=require('node:perf_hooks');
 
+// The 100-client fixture has two requests per slot. Keep user indices
+// stable so verification, receipts and reconciliation share the same IDs.
+function dispatchOrder100(mode){
+ assert.ok(mode==='original'||mode==='paired','Unknown booking dispatch order');
+ return Array.from({length:100},(_,n)=>mode==='paired'?Math.floor(n/2)+50*(n%2):n);
+}
+
 function distribution(values){
  assert.ok(values.length && values.every(ms=>Number.isFinite(ms)&&ms>=0),'Missing or invalid timing');
  const sorted=[...values].sort((a,b)=>a-b);
@@ -165,4 +172,4 @@ function profileVerification(auth,uids){
  }
  return {profiled,finish};
 }
-module.exports={observeBurst,readReceipt,profileTransactions,profileVerification};
+module.exports={dispatchOrder100,observeBurst,readReceipt,profileTransactions,profileVerification};
