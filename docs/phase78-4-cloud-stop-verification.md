@@ -20,3 +20,11 @@ Use `reviewStopDeadline(record, maxConfirmationMs)` in [the offline evidence che
 2. Check that every worker at stop has exactly one stopped exit from this run and that the observer saw zero active workers and zero in-flight requests.
 3. Compare the request with the observation confirming zero activity. Equality with the maximum is allowed. A late observation leaves timely confirmation unproven even if all the exits were earlier. It cannot tell us exactly when the last request finished.
 4. Retain the original observations and plan for separate review. This check cannot establish telemetry freshness, later retries, alert delivery or cloud shutdown. No cloud action is authorized.
+
+## Compare the worker inventory on Samsung
+
+1. In **Boustio integration readiness**, select **offline** and find “a stop report cannot omit a worker”. Open the [synthetic example](../tests/phase78-7-performance.test.cjs) at the same revision.
+2. At the 500-user stage, the separate snapshot shows two workers. The stop report omits the second worker from both the active list and the exit list. Check that the evaluator retains only the 100-user result and never examines 1,000 users. These are simulated observations.
+3. Record the revision and job link privately. A report without a separate snapshot cannot establish that the worker list was complete.
+
+For an authorised review, pass the report and a separately retained snapshot to `reviewStopAgainstInventory(record, snapshot)`. Include a distinct `reference` and the same `environment`, `projectId`, `syntheticOnly`, `runId` and `stopRequestedAt` instant. Supply the worker IDs in `workersAtStop`. Order may differ. Each worker must appear exactly once. Matching records cannot establish independent origin, telemetry freshness or actual shutdown.

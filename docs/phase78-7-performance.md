@@ -16,6 +16,8 @@ Use `evaluateRampWithStopDeadline(records, maxConfirmationMs)` for a review agai
 2. Check the interval from the stop request to the observation of zero active workers and zero in-flight requests. Equality with the deadline is allowed. Earlier worker exits alone cannot establish when the last request finished.
 3. Read `verifiedUsers` as the consecutive stages that passed the supplied checks. For example, a late observation at 500 users leaves only 100 verified. The evaluator stops before examining 1,000 users. A missing report also stops the review.
 
+When comparing [separate worker inventories](phase78-4-cloud-stop-verification.md#compare-the-worker-inventory-on-samsung), supply `workerInventory` alongside `stopEvidence` at every stage. Either ramp review stops at a mismatched roster or a change in inventory coverage. Historical sequences without inventories can still be read but cannot establish roster completeness.
+
 The original `evaluateRamp` can read historical summaries without a deadline. Its result cannot establish timely shutdown. Neither review starts a load test, grants spending permission or authorizes a release.
 
 ## Check reported latency percentiles

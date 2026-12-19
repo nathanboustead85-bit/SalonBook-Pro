@@ -69,11 +69,15 @@ function evaluate(e){
  if('stopEvidence' in e){
   const report=Object.getOwnPropertyDescriptor(e,'stopEvidence')?.value;
   const run=Object.getOwnPropertyDescriptor(e,'runId')?.value;
+  const {reviewStop,reviewStopAgainstInventory}=require('./phase78-evidence.cjs');
+  const review='workerInventory' in e
+   ?reviewStopAgainstInventory(report,Object.getOwnPropertyDescriptor(e,'workerInventory')?.value)
+   :reviewStop(report);
   if(typeof run!=='string'||!report||typeof report!=='object'||
-     Object.getOwnPropertyDescriptor(report,'runId')?.value!==run||
-     require('./phase78-evidence.cjs').reviewStop(report).failures.length)
+     Object.getOwnPropertyDescriptor(report,'runId')?.value!==run)
    failures.push('stop evidence');
- }
+  else if(review.failures.length)failures.push(review.failures.includes('worker inventory')?'worker inventory':'stop evidence');
+ }else if('workerInventory' in e)failures.push('worker inventory');
  for(const k of ['p95Ms','maxP95Ms','errorRate','maxErrorRate','duplicateBookings','isolationFailures'])if(!Number.isFinite(e[k])||e[k]<0)failures.push(k);
  if(!validLatency(e))failures.push('latency');
  if(!Number.isFinite(e.errorRate)||!Number.isFinite(e.maxErrorRate)||!(e.maxErrorRate>0&&e.maxErrorRate<=1)||!(e.errorRate<=e.maxErrorRate))failures.push('errors');
@@ -99,12 +103,14 @@ function reviewRamp(rows,maxConfirmationMs){
  const stopRuns=new Set();
  const result=failures=>({passed:failures.length===0,verifiedUsers,failures,cloudAuthorized:false});
  if(!Array.isArray(rows)||rows.length!==stages.length)return result(['coverage']);
- let limits;
+ let limits,hasInventory;
  for(const [index,users] of stages.entries()){
   const row=Object.getOwnPropertyDescriptor(rows,index)?.value;
   const stage=evaluate(row);
   if(!stage.passed)return result(stage.failures);
   if(row.concurrentUsers!==users)return result(['coverage']);
+  if(index===0)hasInventory='workerInventory' in row;
+  else if(('workerInventory' in row)!==hasInventory)return result(['worker inventory']);
   const current=[row.maxP95Ms,row.maxErrorRate,row.maxConcurrentUsers,
    'concurrencySamples' in row,'p50Ms' in row,'p99Ms' in row,...stopLimits.map(([,limit])=>row[limit])];
   if(!limits)limits=current;

@@ -3247,3 +3247,11 @@ All 29 local Node 22 recovery checks passed without skips. Next verify the readi
 A synthetic plan and report containing the same zero-width run ID reached review. Recovery now uses the same identifier check as stop and rollback evidence. Matching identifiers containing whitespace, controls or formatting characters leave the scope incomplete. No release decision or authorisation changed.
 
 All 27 local recovery objective, stop deadline, rollback inventory and handover checks passed. Next verify readiness and the [owner check](phase78-5-recovery.md#compare-recovery-time-and-recovery-point-on-samsung) on this revision. Approved exercise limits and a witnessed service rehearsal remain outstanding. G1–G7 OPEN. NO-GO.
+
+### G7 · Reconcile stop reports against separate worker inventories
+
+[99b361b](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/99b361b8e1994a5ab3067bebaf45ab6ad5ef70ec) passed [311 readiness checks](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/50510907524/job/155854764583), including the recovery run ID check, with zero skips.
+
+A synthetic 500-user report omitted one worker from both the reported roster and exits. The previous evaluator accepted it despite a separate two-worker inventory. Both ramp reviews now compare supplied inventories with the run, stop instant and reported workers. Missing or inconsistent coverage stops the review before the next stage. Historical reports without inventories cannot establish roster completeness.
+
+All 54 local evidence and handover tests passed. Next check the [worker omission regression](phase78-4-cloud-stop-verification.md#compare-the-worker-inventory-on-samsung) in Actions. No load was dispatched. Independent observations, alert delivery, approved limits and real stop confirmation remain outstanding. G1–G7 OPEN. NO-GO.

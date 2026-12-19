@@ -260,3 +260,42 @@ test('timed ramp stops at the first late or missing confirmation without reading
    {passed:false,verifiedUsers:[],failures:['limit'],cloudAuthorized:false});
  }
 });
+
+test('a stop report cannot omit a worker from the separate inventory at the same instant',()=>{
+ const rows=timedRamp();
+ for(const row of rows){
+  const report=row.stopEvidence;
+  report.workersAtStop.push('second');
+  report.exits.push({...report.exits[0],workerId:'second'});
+  row.workerInventory={runId:row.runId,reference:'roster-'+row.runId,projectId:row.projectId,
+   environment:'staging',syntheticOnly:true,stopRequestedAt:'2026-12-17T09:00:00.1234560+01:00',
+   workersAtStop:['second','worker']};
+ }
+ for(const review of [evaluateRamp,records=>evaluateRampWithStopDeadline(records,1000)]){
+  a.equal(review(rows).passed,true);
+  const middle=rows[1],report=middle.stopEvidence,inventory=middle.workerInventory;
+  const reject=row=>{
+   const records=[rows[0],row,rows[2]];
+   Object.defineProperty(records,2,{get(){throw Error('Read past missing worker')}});
+   a.deepEqual(review(records),{passed:false,verifiedUsers:[100],failures:['worker inventory'],cloudAuthorized:false});
+  };
+  reject({...middle,stopEvidence:{...report,workersAtStop:['worker'],exits:[report.exits[0]]}});
+  reject({...middle,stopEvidence:{...report,workersAtStop:['worker','third'],
+   exits:[report.exits[0],{...report.exits[1],workerId:'third'}]}});
+  for(const patch of [{runId:rows[0].runId},{projectId:'other'},{syntheticOnly:false},
+    {environment:'other'},{reference:report.reference},{workersAtStop:['worker','worker']},
+    {workersAtStop:['worker',,'second']},{stopRequestedAt:'2026-12-17T08:00:00.123457Z'}]){
+   reject({...middle,workerInventory:{...inventory,...patch}});
+  }
+  const sparse=['second',,];
+  const computed=Object.defineProperty(['second','worker'],1,{get(){throw Error('Computed worker')}});
+  for(const workersAtStop of [sparse,computed]){
+   reject({...middle,workerInventory:{...inventory,workersAtStop}});
+  }
+  reject(Object.defineProperty({...middle},'workerInventory',{get(){throw Error('Computed inventory')}}));
+  const missing={...middle};
+  delete missing.workerInventory;
+  reject(missing);
+ }
+ a.equal(evaluate({...fixture,workerInventory:rows[1].workerInventory}).passed,false);
+});

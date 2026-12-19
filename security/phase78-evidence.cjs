@@ -114,6 +114,30 @@ function reviewStop(record){
  return Object.freeze({status:failures.length?'incomplete':'awaiting-independent-verification',
   failures:Object.freeze(failures),cloudAuthorized:false});
 }
+// A report can omit the same worker from both its roster and its exits.
+// Compare a separately retained snapshot of the workers at the stop request.
+function reviewStopAgainstInventory(record,snapshot){
+ const review=reviewStop(record);
+ if(review.failures.length)return review;
+ function matches(){
+  if(!snapshot||typeof snapshot!=='object'||Array.isArray(snapshot))return false;
+  for(const key of ['runId','environment','projectId','syntheticOnly']){
+   if(field(snapshot,key)!==field(record,key))return false;
+  }
+  const reference=field(snapshot,'reference');
+  if(typeof reference!=='string'||!reference.trim()||reference.trim()===field(record,'reference').trim())return false;
+  const at=field(snapshot,'stopRequestedAt'),requested=field(record,'stopRequestedAt');
+  if(!validObservation(at)||at.length<=10||earlier(at,requested)||earlier(requested,at))return false;
+  const workers=field(snapshot,'workersAtStop'),reported=field(record,'workersAtStop');
+  if(!Array.isArray(workers)||workers.length!==reported.length)return false;
+  const remaining=new Set();
+  for(let i=0;i<reported.length;i++)remaining.add(field(reported,i));
+  for(let i=0;i<workers.length;i++)if(!remaining.delete(field(workers,i)))return false;
+  return remaining.size===0;
+ }
+ return matches()?review:Object.freeze({status:'incomplete',
+  failures:Object.freeze(['worker inventory']),cloudAuthorized:false});
+}
 // Use an independently supplied limit. Worker exits alone cannot establish
 // when the independent observer confirmed zero requests in flight.
 function reviewStopDeadline(record,maxConfirmationMs){
@@ -186,4 +210,4 @@ function reviewRecoveryObjectives(report,plan){
  return Object.freeze({status:failures.length?'incomplete':'awaiting-independent-verification',
   failures:Object.freeze(failures),restoreAuthorized:false,deploymentAuthorized:false});
 }
-module.exports={reviewRecoveryObjectives,inventory,reviewRollback,reviewRollbackAgainstInventory,reviewStop,reviewStopDeadline};
+module.exports={reviewRecoveryObjectives,inventory,reviewRollback,reviewRollbackAgainstInventory,reviewStop,reviewStopDeadline,reviewStopAgainstInventory};
