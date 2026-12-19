@@ -51,8 +51,8 @@ test('burst metrics distinguish overlap and reject missing responses and unrelat
   for(const res of responses)res.emit('finish');
   return finish(rows,2);
  }
- const ok={i:0,start:0,end:5,status:200,receiptMs:1,totalMs:5};
- const conflict={i:1,start:1,end:11,status:400,receipt:{category:'slot-conflict'},receiptMs:2,totalMs:10};
+ const ok={i:0,start:0,end:5,status:200,ms:4,receiptMs:1,totalMs:5};
+ const conflict={i:1,start:1,end:11,status:400,ms:8,receipt:{category:'slot-conflict'},receiptMs:2,totalMs:10};
  const report=measure([ok,conflict]);
  assert.equal(report.peakBridgeRequests,2);
  assert.deepEqual(report.matched.slowestFivePercent,{count:1,meanDispatchToBridgeMs:1,
@@ -61,6 +61,10 @@ test('burst metrics distinguish overlap and reject missing responses and unrelat
  assert.throws(()=>measure([ok,conflict],[0,2]),/Unmatched burst/);
  assert.throws(()=>measure([ok,{...conflict,i:0}]),/Unmatched burst/);
  assert.throws(()=>measure([ok,{...conflict,start:3,end:13}]),/Inconsistent burst/);
+ assert.throws(()=>measure([ok,{...conflict,ms:9}]),/Inconsistent receipt timing/);
+ assert.throws(()=>measure([{...ok,receiptMs:6},conflict]),/Inconsistent receipt timing/);
+ assert.throws(()=>measure([ok,{...conflict,ms:undefined}]),/Inconsistent receipt timing/);
+ assert.throws(()=>measure([ok,{...conflict,ms:-1,receiptMs:11}]),/Inconsistent receipt timing/);
  assert.equal(report.fullReceipt.p50Ms,5);
  assert.equal(report.fullReceipt.p95Ms,10);
  assert.throws(()=>measure([ok]),/Incomplete bridge/);
@@ -115,7 +119,7 @@ test('slowest booking group uses matched stage averages for the same receipts',(
   clock+=i===1?80:2;
   res.emit('finish');
   clock+=i===1?10:1;
-  rows.push({i,start,end:clock,totalMs:clock-start,receiptMs:1,status:i?200:400,
+  rows.push({i,start,end:clock,ms:clock-start-1,totalMs:clock-start,receiptMs:1,status:i?200:400,
    receipt:i?{}:{category:'slot-conflict'}});
  }
  const report=finish(rows.reverse(),40);

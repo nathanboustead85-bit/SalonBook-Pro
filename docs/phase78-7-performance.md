@@ -191,3 +191,20 @@ The 100-client fixture uses one synthetic identity per request. An initial diagn
 | Final observer with unexpected identity check | 100 at 50.62 ms | None observed | 393.35 ms | 1020.58 ms |
 
 Both runs reconciled 50 visits, 50 receipts and 100 locks and passed recovery. Peak bridge concurrency varied from 81 to 39. When the second request arrives after the first leaves the queue there is no wait. A null recheck distribution means no sample. The first verification remains compulsory. The percentiles describe different observations and cannot be added. Neither run clears the proposed latency threshold. Keep larger loads on hold.
+
+### Compare test runner overhead at 100 clients
+
+On [5ad29ed](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/5ad29eda06600a3f960554be9a2fa593d8b3ea39), four fresh local Auth and Firestore emulator runs used Node 24.22.3 and the same synthetic scenario, in the order below. The direct control ran the fixture body as an async function with app cleanup in finally and a 180-second process timeout. It omitted the Node test wrapper only. Keep the standard suite for regression evidence.
+
+| Execution | Peak bridge requests | Dispatch to bridge p95 (ms) | Bridge p95 (ms) | Transaction p95 (ms) | Parsed receipt p95 (ms) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Direct | 98 | 423.77 | 707.67 | 610.08 | 958.48 |
+| Test runner | 92 | 526.50 | 888.35 | 757.18 | 1238.56 |
+| Test runner | 67 | 1207.57 | 720.85 | 602.39 | 1343.28 |
+| Direct | 100 | 386.77 | 721.15 | 625.56 | 1082.22 |
+
+Both direct samples were faster, but one still exceeded the proposed 1,000 ms limit. Four samples cannot establish causation. Each column has its own percentile ranking. Do not add the columns.
+
+The observer now checks that each request's header time plus its receipt parsing interval matches the total within one millionth of a millisecond. A contradictory breakdown previously passed. With this check enabled, the standard fixture recorded parsed receipt p50/p95/p99 of 850.23/1296.99/1331.05 ms. For the same five slowest requests, dispatch to bridge averaged 1259.59 ms and bridge handling averaged 51.16 ms. This includes scheduling on a shared event loop. Investigate scheduling before changing transaction semantics.
+
+All five runs produced 50 accepted bookings and 50 expected conflicts each, with zero unexpected outcomes. Each reconciled 50 visits, 50 receipts and 100 locks and passed replay and fresh booking recovery. Larger stages remain on hold. No cloud capacity or approval follows from these local results.

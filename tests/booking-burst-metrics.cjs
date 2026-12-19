@@ -21,7 +21,10 @@ async function readReceipt(i,response,start){
 function matchedTiming(rows,bridge){
  const remaining=new Map(bridge.map(r=>[r.index,r]));
  assert.equal(remaining.size,rows.length,'Duplicate bridge index');
- const samples=rows.map(({i,start,end,totalMs})=>{
+ const samples=rows.map(({i,start,end,ms,receiptMs,totalMs})=>{
+  // Match both latency measurements on each request before computing percentiles.
+  assert.ok(Number.isFinite(ms) && ms>=0 && Number.isFinite(receiptMs) && receiptMs>=0 &&
+    Math.abs(ms+receiptMs-totalMs)<1e-6,'Inconsistent receipt timing');
   const span=remaining.get(String(i));
   assert.ok(Number.isInteger(i)&&i>=0&&i<rows.length&&span,'Unmatched burst index');
   remaining.delete(String(i));
