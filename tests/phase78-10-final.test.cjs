@@ -143,7 +143,9 @@ test('owner topic links use the reviewed revision and unique result numbers from
  a.deepEqual(numbered,requiredResults.map((_,i)=>i+2));
  for(const [gate,start] of [['G5','a timed-out contender'],['G5','an earlier holder finishing'],
   ['G6','incomplete emoji'],['G7','recovery evidence requires'],['G7','SQLite WAL snapshot'],
-  ['G7','a stop report cannot omit'],['G7','paired dispatch preserves']]){
+  ['G7','a stop report cannot omit'],['G7','paired dispatch preserves'],
+  ['G5','incomplete lock snapshots'],['G5','an incomplete receipt, catalogue'],
+  ['G5','single reads distinguish'],['G7','a correct receipt with a missing']]){
   const name=names.find(value=>value.startsWith(start));
   a.ok(name,start);
   const group=report.split('**'+gate+'**')[1].split('\n- **')[0];

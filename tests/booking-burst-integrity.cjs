@@ -3,12 +3,24 @@
 const assert=require('node:assert/strict');
 const {requestKey}=require('../backend/booking-lock-contract.cjs');
 
+// A matching receipt alone cannot prove a retry will find the same command.
+function checkStoredRequest(stored,expected,date,minute){
+ assert.deepEqual(stored?.result,expected,'Unexpected stored receipt');
+ const {businessId,actorId,appointmentId,requestId}=expected;
+ const startTime=String(Math.floor(minute/60)).padStart(2,'0')+':'+String(minute%60).padStart(2,'0');
+ const command=require('../sync/customer-contract.cjs').prepareCustomerRequest(
+  {verified:true,uid:actorId},businessId,
+  {action:'create',appointmentId,expectedRevision:0,serviceId:'cut',staffId:'staff',date,startTime},requestId);
+ const digest=require('node:crypto').createHash('sha256').update(JSON.stringify(command)).digest('hex');
+ assert.ok(stored.fingerprint===digest,'Unexpected replay fingerprint');
+}
+
 function reconcileShop({businessId,date,width,shop,users,winners,appointments,requests,locks}){
  assert.equal(appointments.length,5);
  assert.equal(requests.length,5);
  assert.equal(locks.length,10);
  const slots=new Set();
- const pending=new Map(requests.map(doc=>[doc.id,doc.data().result]));
+ const pending=new Map(requests.map(doc=>[doc.id,doc.data()]));
  const occupied=new Map(locks.map(doc=>[doc.id,doc.data()]));
  for(const doc of appointments){
   const i=Number(doc.id.slice(5));
@@ -27,7 +39,7 @@ function reconcileShop({businessId,date,width,shop,users,winners,appointments,re
    businessId,actorId,requestId:id,revision:1};
   assert.deepEqual(winners.get(i),expected,'Unexpected client receipt');
   const key=requestKey(businessId,actorId,id);
-  assert.deepEqual(pending.get(key),expected,'Unexpected stored receipt');
+  checkStoredRequest(pending.get(key),expected,date,startMinute);
   pending.delete(key);
   for(const minute of [startMinute,startMinute+15]){
    const time=String(Math.floor(minute/60)).padStart(2,'0')+String(minute%60).padStart(2,'0');
@@ -85,7 +97,7 @@ function checkRecovery(before,after,receipt,businessId,actorId,date){
   endMinute:930,staffId:'staff',serviceId:'cut',durationMinutes:30,price:20,status:'confirmed',revision:1})){
   assert.equal(visit[field],value,'Unexpected recovery visit '+field);
  }
- assert.deepEqual(after.bookingRequests.get(key).result,receipt);
+ checkStoredRequest(after.bookingRequests.get(key),receipt,date,900);
  for(const slot of slots){
   const lock=after.bookingLocks.get(slot);
   assert.equal(lock.businessId,businessId);

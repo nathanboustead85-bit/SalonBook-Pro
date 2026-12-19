@@ -5,6 +5,14 @@ const {reconcileShop,checkRecovery}=require('./booking-burst-integrity.cjs');
 const {requestKey,locks}=require('../backend/booking-lock-contract.cjs');
 const doc=(id,value)=>({id,data:()=>value});
 
+function fingerprint(receipt,date,startMinute){
+ const {businessId,actorId,requestId,appointmentId}=receipt;
+ const startTime=new Date(startMinute*60000).toISOString().slice(11,16);
+ const request={businessId,actorId,requestId,appointmentId,action:'create',expectedRevision:0,
+  serviceId:'cut',staffId:'staff',date,startTime};
+ return require('node:crypto').createHash('sha256').update(JSON.stringify(request)).digest('hex');
+}
+
 function fixture(width=10){
  const shop=width-1,businessId='synthetic-shop',date='2027-01-07';
  const users=Array.from({length:width*10},(_,i)=>({uid:'customer-'+i}));
@@ -16,7 +24,7 @@ function fixture(width=10){
    status:'confirmed',revision:1,staffId:'staff',serviceId:'cut',durationMinutes:30,price:20}));
   const receipt={receiptVersion:1,appointmentId:id,accepted:true,status:'accepted',businessId,actorId,requestId:id,revision:1};
   rows.winners.set(i,receipt);
-  rows.requests.push(doc(requestKey(businessId,actorId,id),{result:{...receipt}}));
+  rows.requests.push(doc(requestKey(businessId,actorId,id),{result:{...receipt},fingerprint:fingerprint(receipt,date,startMinute)}));
   for(const key of locks('staff',date,startMinute,endMinute))rows.locks.push(doc(key,{businessId,appointmentId:id}));
  }
  return rows;
@@ -57,7 +65,7 @@ function recovery(){
  const receipt={receiptVersion:1,appointmentId:id,accepted:true,status:'accepted',businessId,actorId,requestId:id,revision:1};
  after.appointments.set(id,{...rows.appointments[0].data(),id,startMinute:900,endMinute:930});
  const key=requestKey(businessId,actorId,id);
- after.bookingRequests.set(key,{result:{...receipt}});
+ after.bookingRequests.set(key,{result:{...receipt},fingerprint:fingerprint(receipt,date,900)});
  for(const lock of locks('staff',date,900,930))after.bookingLocks.set(lock,{appointmentId:id,businessId});
  return {after,key,check:()=>checkRecovery(before,after,receipt,businessId,actorId,date)};
 }
@@ -74,4 +82,14 @@ test('post-burst booking adds exactly one complete visit without disturbing earl
   const r=recovery();change(r);
   assert.throws(r.check,assert.AssertionError);
  }
+});
+
+test('a correct receipt with a missing or swapped replay fingerprint fails reconciliation',()=>{
+ const rows=fixture();
+ const first=rows.requests[0].data(),second=rows.requests[1].data();
+ first.fingerprint=second.fingerprint;
+ assert.throws(()=>reconcileShop(rows),/replay fingerprint/);
+ const r=recovery();
+ delete r.after.bookingRequests.get(r.key).fingerprint;
+ assert.throws(r.check,/replay fingerprint/);
 });

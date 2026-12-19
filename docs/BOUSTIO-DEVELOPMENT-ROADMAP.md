@@ -3343,3 +3343,11 @@ Next review hosted transaction checks. Physical reconnect, production separation
 Six synthetic fault cases exposed unsafe recovery assumptions involving unfinished uploads, timestamps, unrelated objects, sweep options and generation numbers. [The disabled emulator module](../security/phase59-14-crash-recovery.md) now defers the whole conversation when an upload is pending. Dry-run verification preserved both the linked and unlinked fixtures in an idle thread. All 11 local checks passed, including six with in-memory dependencies. Only test doubles exercised non-dry-run options. No deletion enabled.
 
 Next check the hosted Firestore and Storage suite. Cross-process coordination, media validation, retention and live delivery remain outside these results. G1–G7 OPEN. NO-GO.
+
+### G7 · Reconcile every synthetic booking replay fingerprint
+
+[8e6aa05](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/8e6aa051a0394e8ac996d56f7560135c9329126e) passed [Boustio Phase 59.14 crash recovery emulator 50551193623](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/50551193623) and [Boustio integration readiness 50551193552](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/50551193552).
+
+A stored acknowledgement could pass reconciliation even with the wrong replay fingerprint. The [updated integrity comparison](phase78-7-performance.md#verify-recovery-for-every-accepted-booking) now checks each accepted request and the separate recovery booking. The readiness summary requires this check and all three incomplete booking snapshot cases. Local results were 14 burst and integrity checks plus 40 handover and performance checks, all passing.
+
+One paired demo reached 100 client requests in flight. It reconciled 50 visits, 50 matching receipts and 100 locks with 50 expected conflicts, no unexpected results and successful replay and recovery. Full receipt p95 was 1,262.70 ms. This misses the proposed 1,000 ms. No larger test, cloud load or performance approval. Next inspect the hosted readiness summary and keep 500 and 1,000 on hold. G1–G7 OPEN. NO-GO.
