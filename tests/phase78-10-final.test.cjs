@@ -41,3 +41,13 @@ test('owner review refuses duplicate numbers, missing results and contradictory 
   a.throws(()=>check(bad),/numbering/);
  }
 });
+
+test('final assessment distinguishes launch decisions from supporting audit checks',()=>{
+ const register=JSON.parse(fs.readFileSync('security/phase51-consolidated-gates.json','utf8'));
+ const assessment=fs.readFileSync('docs/phase78-10-final-assessment.md','utf8');
+ a.deepEqual(assessment.split('\n').filter(line=>/^\| G\d+ \|/.test(line))
+  .map(line=>line.split('|').slice(1,3).map(cell=>cell.trim())),
+  Object.entries(register.gates).map(([id,gate])=>[id,gate.status]));
+ a.ok(assessment.includes(required.length+' supporting audit checks'));
+ a.doesNotMatch(assessment,/\b(?:14|fourteen) (?:launch )?gates\b/i);
+});
