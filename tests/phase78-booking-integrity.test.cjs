@@ -1,7 +1,7 @@
 'use strict';
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
-const {reconcileShop}=require('./booking-burst-integrity.cjs');
+const {reconcileShop,checkRecovery}=require('./booking-burst-integrity.cjs');
 const {requestKey,locks}=require('../backend/booking-lock-contract.cjs');
 const doc=(id,value)=>({id,data:()=>value});
 
@@ -42,5 +42,36 @@ test('equal lock counts cannot hide wrong slot owners, foreign locks or missing 
   r=>r.locks[0].data().appointmentId=r.appointments[1].id,r=>r.appointments[0].data().endMinute++]){
   const rows=fixture();change(rows);
   assert.throws(()=>reconcileShop(rows),assert.AssertionError);
+ }
+});
+
+function recovery(){
+ const rows=fixture(),{businessId,date}=rows;
+ const before={appointments:new Map(),bookingRequests:new Map(),bookingLocks:new Map()};
+ for(const [collection,docs] of [[before.appointments,rows.appointments],
+  [before.bookingRequests,rows.requests],[before.bookingLocks,rows.locks]]){
+  for(const item of docs)collection.set(item.id,item.data());
+ }
+ const after=structuredClone(before);
+ const id='post-burst-recovery',actorId='customer-9';
+ const receipt={receiptVersion:1,appointmentId:id,accepted:true,status:'accepted',businessId,actorId,requestId:id,revision:1};
+ after.appointments.set(id,{...rows.appointments[0].data(),id,startMinute:900,endMinute:930});
+ const key=requestKey(businessId,actorId,id);
+ after.bookingRequests.set(key,{result:{...receipt}});
+ for(const lock of locks('staff',date,900,930))after.bookingLocks.set(lock,{appointmentId:id,businessId});
+ return {after,key,check:()=>checkRecovery(before,after,receipt,businessId,actorId,date)};
+}
+
+test('post-burst booking adds exactly one complete visit without disturbing earlier wins',()=>{
+ recovery().check();
+ for(const change of [
+  r=>r.after.appointments.get('load-9').revision++,
+  r=>r.after.bookingRequests.get(r.key).result.actorId='other',
+  r=>r.after.bookingLocks.get('staff_2027-01-07_1515').appointmentId='load-9',
+  r=>r.after.appointments.get('post-burst-recovery').customerUid='other',
+  r=>r.after.bookingLocks.set('extra',{})
+ ]){
+  const r=recovery();change(r);
+  assert.throws(r.check,assert.AssertionError);
  }
 });

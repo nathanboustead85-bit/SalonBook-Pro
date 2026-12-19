@@ -52,4 +52,77 @@ async function reconcileBurst(roots,users,ok,date,documents){
  }
  console.log(JSON.stringify({reconciledVisits:winners.size,reconciledReceipts:winners.size,reconciledLocks:winners.size*2}));
 }
-module.exports={reconcileShop,reconcileBurst};
+// Compare the complete synthetic collection including update timestamps.
+async function captureShop(root){
+ const collections=['appointments','bookingRequests','bookingLocks'];
+ const rows=await Promise.all(collections.map(async name=>{
+  const docs=(await root.collection(name).get()).docs;
+  return [name,new Map(docs.map(doc=>[doc.id,doc.data()]))];
+ }));
+ return Object.fromEntries(rows);
+}
+
+function checkRecovery(before,after,receipt,businessId,actorId,date){
+ const id='post-burst-recovery';
+ const expected={receiptVersion:1,appointmentId:id,accepted:true,status:'accepted',
+  businessId,actorId,requestId:id,revision:1};
+ assert.deepEqual(receipt,expected);
+ function addition(name,keys){
+  const remaining=new Map(after[name]);
+  for(const key of keys){
+   assert.ok(!before[name].has(key)&&remaining.has(key),'Missing new '+name+' entry');
+   remaining.delete(key);
+  }
+  assert.deepEqual(remaining,before[name],'Existing '+name+' changed during recovery');
+ }
+ const key=requestKey(businessId,actorId,id);
+ const slots=['1500','1515'].map(time=>'staff_'+date+'_'+time);
+ addition('appointments',[id]);
+ addition('bookingRequests',[key]);
+ addition('bookingLocks',slots);
+ const visit=after.appointments.get(id);
+ for(const [field,value] of Object.entries({id,businessId,customerUid:actorId,date,startMinute:900,
+  endMinute:930,staffId:'staff',serviceId:'cut',durationMinutes:30,price:20,status:'confirmed',revision:1})){
+  assert.equal(visit[field],value,'Unexpected recovery visit '+field);
+ }
+ assert.deepEqual(after.bookingRequests.get(key).result,receipt);
+ for(const slot of slots){
+  const lock=after.bookingLocks.get(slot);
+  assert.equal(lock.businessId,businessId);
+  assert.equal(lock.appointmentId,id);
+ }
+}
+
+async function verifyRecovery({server,roots,users,winner,date,active}){
+ assert.equal(active,0);
+ assert.equal(server.address().address,'127.0.0.1');
+ const {prepareCustomerRequest}=require('../sync/customer-contract.cjs');
+ const user=users[winner.i],root=roots[winner.i%roots.length];
+ const slot=Math.floor(winner.i/roots.length)%5;
+ const time=String(9+Math.floor(slot/2)).padStart(2,'0')+':'+(slot%2?'30':'00');
+ async function send(id,startTime){
+  const body=prepareCustomerRequest({verified:true,uid:user.uid},root.id,{action:'create',
+   appointmentId:id,expectedRevision:0,serviceId:'cut',staffId:'staff',date,startTime},id);
+  const start=performance.now();
+  const response=await fetch('http://127.0.0.1:'+server.address().port+'/booking',{
+   method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+user.token},
+   body:JSON.stringify(body),redirect:'error',signal:AbortSignal.timeout(60000)});
+  assert.equal(response.status,200);
+  return {receipt:await response.json(),ms:performance.now()-start};
+ }
+ const before=await captureShop(root);
+ assert.equal(before.appointments.size,5);
+ assert.equal(before.bookingRequests.size,5);
+ assert.equal(before.bookingLocks.size,10);
+ const replay=await send('load-'+winner.i,time);
+ assert.deepEqual(replay.receipt,winner.receipt);
+ assert.deepEqual(await captureShop(root),before,'Replay changed stored state');
+ const fresh=await send('post-burst-recovery','15:00');
+ const after=await captureShop(root);
+ assert.equal(after.appointments.size,6);
+ assert.equal(after.bookingRequests.size,6);
+ assert.equal(after.bookingLocks.size,12);
+ checkRecovery(before,after,fresh.receipt,root.id,user.uid,date);
+ console.log(JSON.stringify({recoveryReplayMs:replay.ms,recoveryNewBookingMs:fresh.ms}));
+}
+module.exports={reconcileShop,reconcileBurst,checkRecovery,verifyRecovery};

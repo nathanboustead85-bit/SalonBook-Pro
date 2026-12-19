@@ -16,5 +16,6 @@ console.log(JSON.stringify({bookingBurst:finishBurst(fulfilled,count),transactio
 const documents=[];
 for(const root of roots){const docs=(await root.collection('appointments').get()).docs;a.equal(docs.length,5);a.equal(new Set(docs.map(d=>d.data().startMinute)).size,5);const requests=await root.collection('bookingRequests').get();a.equal(requests.size,5);documents.push({appointments:docs,requests:requests.docs});for(const d of docs){const i=Number(d.id.slice(5));a.equal(roots[i%10].id,root.id);a.equal(d.data().customerUid,users[i].uid);a.ok(ok.some(r=>r.i===i&&r.receipt.appointmentId===d.id));}}
 await require('./booking-burst-integrity.cjs').reconcileBurst(roots,users,ok,date,documents);
+await require('./booking-burst-integrity.cjs').verifyRecovery({server,roots,users,winner:ok[0],date,active});
 }finally{await new Promise(resolve=>server.close(resolve));}
 });

@@ -16,12 +16,6 @@ console.log(JSON.stringify({bookingBurst:finishBurst(fulfilled,count),transactio
 const documents=[];
 for(const root of roots){const docs=(await root.collection('appointments').get()).docs;a.equal(docs.length,5);a.equal(new Set(docs.map(d=>d.data().startMinute)).size,5);const requests=await root.collection('bookingRequests').get();a.equal(requests.size,5);documents.push({appointments:docs,requests:requests.docs});for(const d of docs){const i=Number(d.id.slice(5));a.equal(roots[i%100].id,root.id);a.equal(d.data().customerUid,users[i].uid);a.ok(ok.some(r=>r.i===i&&r.receipt.appointmentId===d.id));}}
 await require('./booking-burst-integrity.cjs').reconcileBurst(roots,users,ok,date,documents);
-
-// After the burst, replay a successful request and book a previously unused slot.
-const winner=ok[0],u=users[winner.i],root=roots[winner.i%100],slot=Math.floor(winner.i/100)%5;
-const time=String(9+Math.floor(slot/2)).padStart(2,'0')+':'+(slot%2?'30':'00');
-const send=async(id,startTime)=>{const body=prepareCustomerRequest({verified:true,uid:u.uid},root.id,{action:'create',appointmentId:id,expectedRevision:0,serviceId:'cut',staffId:'staff',date,startTime},id);const start=performance.now();const r=await fetch('http://127.0.0.1:'+server.address().port+'/booking',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+u.token},body:JSON.stringify(body),signal:AbortSignal.timeout(60000)});a.equal(r.status,200);return {receipt:await r.json(),ms:performance.now()-start};};
-a.equal(active,0);const replay=await send('load-'+winner.i,time);a.deepEqual(replay.receipt,winner.receipt);a.equal((await root.collection('appointments').get()).size,5);
-const fresh=await send('post-burst-recovery','15:00');a.equal(fresh.receipt.appointmentId,'post-burst-recovery');a.equal((await root.collection('appointments').get()).size,6);a.equal((await root.collection('bookingRequests').get()).size,6);a.equal((await root.collection('appointments').doc('post-burst-recovery').get()).data().customerUid,u.uid);console.log(JSON.stringify({recoveryReplayMs:replay.ms,recoveryNewBookingMs:fresh.ms}));
+await require('./booking-burst-integrity.cjs').verifyRecovery({server,roots,users,winner:ok[0],date,active});
 }finally{await new Promise(resolve=>server.close(resolve));}
 });
