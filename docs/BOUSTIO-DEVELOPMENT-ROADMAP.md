@@ -3001,3 +3001,11 @@ The new regression failed before the fix. All 26 local recovery and rollback che
 The offline reviewer accepted two different run IDs with matching releases and an inventory recorded after rollback started. Both synthetic regressions failed before the fix. Supplied run IDs must now agree and the inventory must precede or coincide with a reported start. Older documents without those fields remain subject to the original release and completion checks. All 66 local evidence, rollback, recovery, capacity and handover checks passed.
 
 Next verify [both rollback cases](phase78-6-runtime-independence.md#check-the-rollback-sequence-on-samsung) on the hosted revision. No rollback executed. Release provenance, health evidence and a witnessed rehearsal remain outstanding. G1–G7 OPEN. NO-GO.
+
+### G2 · Require confirmation of the requested account action
+
+[Previous rollback checks](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/cce65056dc3b7a512bf3b5271b79a15149b7b624) passed in the [readiness job](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/50494127439/job/155803047139) with 281 passing and zero skipped. G7 still needs operational evidence.
+
+A synthetic HTTP 200 with an empty object could open the password form or claim success. The local account page now requires the expected reset or verification details. The new regression failed before the fix and all nine account action tests passed afterwards. Chromium passed five intercepted scenarios at each of 360, 390, 768 and 1440 CSS pixels. Twelve screenshots cover incomplete replies. No style changes or live requests.
+
+Next check the [account regression](customer-account-launch-gates.md#review-incomplete-account-replies-on-samsung) and successful emulator flows in Actions. Unused link expiry over time and staging revocation remain unverified. G1–G7 OPEN. NO-GO.

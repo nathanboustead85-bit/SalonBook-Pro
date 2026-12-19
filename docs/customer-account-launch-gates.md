@@ -35,3 +35,9 @@ The [synthetic checks](../tests/phase78-account-action.test.cjs) cover connectio
 2. Find “revoked session cleared the open preview and history before fresh sign-in” for Chromium, Firefox and WebKit. Record the revision, job link and each result privately. Mark a missing result unavailable.
 3. Check the ordering. A synthetic customer opens the cancellation preview without submitting it. The Auth emulator revokes the session. The next automatic history poll returns 401. The page removes the preview and history, disables renewal, refresh and sign-out, and stores no browser data in local or session storage. Fresh sign-in restores the history without opening the old preview.
 4. Keep this evidence separate from staging revocation, physical handset behaviour and expiry of an unused recovery link. Those require separate observations. Do not revoke a real account or change staging settings for this log review.
+
+### Review incomplete account replies on Samsung
+
+1. Open the account test job for the revision under review. Search for `incomplete account replies cannot unlock a reset or claim a successful change`. Record the revision and job link with the result. Mark missing results unavailable.
+2. In the isolated screenshots check that an incomplete link check keeps the password field hidden. After an ambiguous submission the page should suggest checking sign-in without claiming a password change or verified email.
+3. Keep synthetic responses separate from successful Auth emulator flows, real elapsed expiry of an unused link and authorised staging revocation. No account action or change to Firebase is needed for this review.

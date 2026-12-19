@@ -20,6 +20,12 @@ async function call(action,body){const r=await fetch('http://127.0.0.1:9099/iden
   throw Error();
  }
  if(!result||typeof result!=='object'||Array.isArray(result)||result.error)throw Error();
+ // A successful HTTP status alone cannot confirm which account action ran.
+ if(action==='resetPassword'){
+  if(result.kind!=='identitytoolkit#ResetPasswordResponse'||result.requestType!=='PASSWORD_RESET'||
+     typeof result.email!=='string'||!result.email.trim())throw Error();
+ }else if(action!=='update'||result.kind!=='identitytoolkit#SetAccountInfoResponse'||
+    result.emailVerified!==true||typeof result.localId!=='string'||!result.localId.trim())throw Error();
  return result;
 }
 if(!local||!code||code.length>2048||!['resetPassword','verifyEmail'].includes(mode))finish('Invalid or expired link. Request a new link.');
