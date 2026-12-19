@@ -108,7 +108,13 @@ test('real emulator transaction concurrency and replay',async()=>{
  }
 
  const {createStore}=require('./staging-firestore-adapter.cjs');
- const snapshot=await createStore(facade,auth.app).readOwnerSnapshot(uid,slug,501);
+ const store=createStore(facade,auth.app);
+ await ref.update({staff:[{id:'t',name:'Another stylist'},{id:'t',name:'Test staff'}]});
+ await a.rejects(store.readOwnerSnapshot(uid,slug,501),/Ambiguous catalogue ID/);
+ a.deepEqual(await book(request(winner)),{status:503});
+ await ref.update({staff:[{id:'t',name:'Test staff'}]});
+ a.deepEqual(await book(request(winner)),results.find(r=>r.status===200));
+ const snapshot=await store.readOwnerSnapshot(uid,slug,501);
  a.equal(snapshot.rows.length,2);
  const {projectCalendar}=require('./staging-calendar-contract.cjs');
  const calendar=projectCalendar({projectId:'boustio-staging',origin:'https://boustio-staging.web.app',method:'GET',path:'/api/business-setup?calendar=1'},{projectId:'boustio-staging',uid,verified:true,revoked:false,expiresAt:200,provider:'password',emailVerified:true},100,snapshot.setup,snapshot.catalogue,snapshot.rows);

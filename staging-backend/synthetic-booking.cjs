@@ -1,5 +1,5 @@
 const {createHash}=require('node:crypto');
-const {validCalendarText}=require('./staging-calendar-contract.cjs');
+const {validCalendarText,catalogueEntry}=require('./staging-calendar-contract.cjs');
 const {verifySession}=require('./staging-auth-adapter.cjs');
 const OWNER='E5sYhpGqSbbUERwRm72GGP8LA0o2';
 const hash=s=>createHash('sha256').update(s).digest('hex');
@@ -44,7 +44,7 @@ function createSyntheticBooking({db,auth,clock,environment,verify=verifySession}
     if(!s?.details||c?.syntheticOwner!==OWNER||c.business?.slug!==slug||c.business?.acceptingBookings!==false||c.syntheticBookingTest!==true)return {status:403};
     const previous=(await read(receipt)).data();
     if(previous&&(previous.synthetic!==true||previous.fingerprint!==fingerprint))return {status:409};
-    const service=c.services?.find(x=>x.id===b.serviceId),staff=c.staff?.find(x=>x.id===b.staffId);
+    const service=catalogueEntry(c.services,b.serviceId),staff=catalogueEntry(c.staff,b.staffId);
     if(!previous&&(!service||!staff))return {status:400};
     // Both new visits and recovered receipts need labels in the current calendar.
     if(!validCalendarText(service?.name)||!validCalendarText(staff?.name))return {status:503};

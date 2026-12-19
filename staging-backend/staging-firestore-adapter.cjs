@@ -1,5 +1,6 @@
 // Read-only adapter for a separately initialized staging Admin Firestore instance.
 const {createHash}=require('node:crypto');
+const {catalogueEntry}=require('./staging-calendar-contract.cjs');
 function createStore(db,app){
  if(app?.options?.projectId!=='boustio-staging'||db?.projectId!=='boustio-staging')throw Error('Wrong staging project');
  if(db.databaseId!=='boustio-synthetic')throw Error('Wrong staging database');
@@ -15,8 +16,8 @@ function createStore(db,app){
    const rows=snapshot.docs.map(d=>{
     const a=d.data();
     if(a.synthetic!==true)throw Error('Non-synthetic row');
-    const service=c.services?.find(s=>s.id===a.serviceId)?.name;
-    const staff=c.staff?.find(s=>s.id===a.staffId)?.name;
+    const service=catalogueEntry(c.services,a.serviceId)?.name;
+    const staff=catalogueEntry(c.staff,a.staffId)?.name;
     return {id:d.id,slug,synthetic:true,date:a.date,start:a.start,end:a.end,status:a.status,revision:a.revision,service,staff};
    }).sort((a,b)=>(a.date+a.start).localeCompare(b.date+b.start));
    return {setup:{owner:uid,completed:true},catalogue:c,rows};

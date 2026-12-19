@@ -125,8 +125,8 @@ No repeat screenshot is needed for this observation. For a future release decisi
 
 #### G5 calendar labels on Samsung
 
-1. For the revision under review open **Boustio integration readiness**, then **offline**. Find “confirmation requires service and staff labels” and “lost confirmation waits for a readable catalogue”. A missing or unreadable name stops confirmation. An ordinary name change is allowed.
-2. In **Disabled staging backend package** open **sdk-emulator**. Find “real emulator transaction concurrency and replay”. The synthetic test blanks a staff name after booking, checks that recovery is unavailable, then restores the name and recovers the original acknowledgement. The two visits, two receipts and twelve locks must match the saved inventory.
+1. For the revision under review open **Boustio integration readiness**, then **offline**. Find “confirmation requires service and staff labels” and “lost confirmation waits for a readable catalogue”. A missing or unreadable name stops confirmation. An ordinary name change is allowed. Find “ambiguous service or staff IDs” for duplicate entries in either order. A second ID with the same display name remains valid.
+2. In **Disabled staging backend package** open **sdk-emulator**. Find “real emulator transaction concurrency and replay”. The synthetic test blanks a staff name after booking, checks that recovery is unavailable, then restores the name and recovers the original acknowledgement. The two visits, two receipts and twelve locks must match the saved inventory. The same test checks that conflicting staff entries stop the calendar read and retry until the ID is unique again.
 3. Check “customer booking transaction to Android calendar” separately. Record the job link and revision privately. No real catalogue edit is needed. This does not establish physical device behaviour or guarantee that every other calendar record is valid.
 
 #### G5 duration check on Samsung

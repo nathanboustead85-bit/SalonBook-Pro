@@ -495,3 +495,22 @@ test('lost confirmation waits for a readable catalogue and preserves the origina
   a.deepEqual(f.data,repaired);
  }
 });
+
+test('ambiguous service or staff IDs block confirmation and recovery in either catalogue order',async()=>{
+ for(const key of ['services','staff'])for(const first of [true,false])for(const replay of [true,false]){
+  const f=fixture(),rows=f.data.get('previewBusinesses/'+slug)[key];
+  const receipt=replay?await f.book(req):null;
+  const conflict={...rows[0],name:'Other'};
+  if(key==='services')conflict.durationMinutes=5;
+  rows.splice(first?0:1,0,conflict);
+  const before=structuredClone([...f.data]);
+  a.deepEqual(await f.book(req),{status:503});
+  a.deepEqual([...f.data],before);
+  rows.splice(first?0:1,1);
+  rows.push({...rows[0],id:'other'});
+  const result=await f.book(req);
+  a.equal(result.status,200);
+  if(replay)a.deepEqual(result,receipt);
+  a.equal(f.data.get('previewBusinesses/'+slug+'/appointments/'+result.body.appointmentId).end,'10:30');
+ }
+});

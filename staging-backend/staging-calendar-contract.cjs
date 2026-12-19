@@ -7,6 +7,16 @@ function inspect(request,session,now){
  if(session.provider!=='password'||session.emailVerified!==true||session.business!=null)return 403;
  return 200;
 }
+// Never choose a label or duration by array order when an ID is ambiguous.
+function catalogueEntry(rows,id){
+ let match;
+ for(const row of rows??[]){
+  if(row.id!==id)continue;
+  if(match)throw Error('Ambiguous catalogue ID');
+  match=row;
+ }
+ return match;
+}
 // Match CalendarPayload's UTF-16 limit, ISO controls and Java isBlank check.
 function validCalendarText(value){
  return typeof value==='string'&&value.length<=160&&
@@ -38,4 +48,4 @@ function projectCalendar(request,session,now,setup,catalogue,rows){
 }
 // Deliberately disabled: fixture claims are not verified credentials.
 function entry(){return {status:503,body:{error:'Unavailable',acceptingBookings:false}};}
-module.exports={inspect,projectCalendar,entry,validCalendarText};
+module.exports={inspect,projectCalendar,entry,validCalendarText,catalogueEntry};
