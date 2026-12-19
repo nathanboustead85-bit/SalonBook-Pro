@@ -9,6 +9,16 @@ public class CalendarTransportTest {
         String value="old"; public void clear(){value=null;} public void render(String json){value=json;}
     }
     static CalendarTransport.Response ok(){return new CalendarTransport.Response(200,"application/json", CalendarPayloadTest.wrap("").getBytes(StandardCharsets.UTF_8));}
+    @Test public void interruptedJsonCannotDisplayTheFirstCalendar(){
+        View view=new View();
+        String visit=CalendarPayloadTest.wrap(CalendarPayloadTest.ROW);
+        byte[] interrupted=(visit+(char)0+CalendarPayloadTest.wrap("")).getBytes(StandardCharsets.UTF_8);
+        CalendarTransport.refresh(()->"a.b.c",()->true,
+            r->new CalendarTransport.Response(200,"application/json",interrupted),view);
+        assertNull(view.value);
+        CalendarTransport.refresh(()->"a.b.c",()->true,r->ok(),view);
+        assertEquals(CalendarPayloadTest.wrap(""),view.value);
+    }
     @Test public void exactHttpsRequestAndRecovery(){
         View v=new View(); AtomicBoolean online=new AtomicBoolean(true);
         CalendarTransport.Exchange exchange=r->{assertEquals("https://boustio-staging.web.app/api/business-setup?calendar=1",r.uri().toString());assertEquals("Bearer a.b.c",r.authorization());assertFalse(r.followRedirects());assertEquals(5000,r.timeoutMillis());return ok();};

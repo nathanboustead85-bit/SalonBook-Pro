@@ -14,6 +14,12 @@ final class CalendarPayload {
     }
     static boolean valid(String json) {
         try {
+            // JSONTokener can treat a literal NUL as end of input. Check the full
+            // response before parsing so a valid prefix cannot hide another calendar.
+            for(int i=0;i<json.length();i++){
+                char c=json.charAt(i);
+                if(c<0x20 && c!='\t' && c!='\n' && c!='\r')return false;
+            }
             JSONTokener tokener=new JSONTokener(json);
             Object value=tokener.nextValue();
             if(!(value instanceof JSONObject root)||tokener.nextClean()!=0||!keys(root).equals(Set.of("synthetic","acceptingBookings","appointments"))||!Boolean.TRUE.equals(root.get("synthetic"))||!Boolean.FALSE.equals(root.get("acceptingBookings")))return false;

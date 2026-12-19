@@ -3153,3 +3153,11 @@ All 27 local recovery checks passed. Next verify the [preview comparison](phase7
 A new disposable rehearsal took two SQLite images around a third synthetic booking. The older image passed integrity and its own record comparison but failed comparison with the later source. The latest image matched all three visits and both customers. A truncated copy failed before destination creation. Reusing an occupied target failed without changing it.
 
 All 28 local recovery tests and 55 evidence checks passed. The fresh image took 734 microseconds through export comparison in one local run. This excludes backup creation and service health. No recovery objective was assessed. Next verify the [separate image comparison](phase78-5-recovery.md#check-separate-sqlite-backups-on-samsung) in Actions. Approved staging restore, retention, timing and rollback evidence remain outstanding. G1–G7 OPEN. NO-GO.
+
+### G5 · Reject incomplete Android calendar responses before rendering
+
+[0ec86a4](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/0ec86a45c2d7183f734a6dedc12d99467d3b503d) passed [305 readiness checks](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/50505841532/job/155839074725) with zero skips. The disposable SQLite copy and comparison took 3,294 microseconds on that runner. This is a fixture measurement only.
+
+The offline Android transport passed two calendar objects separated by a literal NUL to its renderer because the JSON reader accepted the first object. Both payload and transport regressions failed before the fix. The validator now rejects raw control characters outside JSON whitespace before parsing. Normal spacing and a later clean refresh still work.
+
+All 13 local JVM payload and transport tests passed. Next verify [Android calendar response handling](phase78-8-review-handover.md#g5-interrupted-calendar-responses-on-samsung) in Actions. Physical device and witnessed staging evidence remain outstanding. No network activation or App Check changes. G1–G7 OPEN. NO-GO.
