@@ -163,7 +163,8 @@ No repeat screenshot is needed for this observation. For a future release decisi
 
 1. Open [Boustio payment contracts](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/workflows/boustio-payment-contracts.yml?query=branch%3Aboustio-release-integration) at the revision under review. Select **payment-fixtures** and expand **Verify billing and direct charge fixtures offline**.
 2. Find “Expanded charge adjustments cannot silently become a fully refundable Shop payment”. Check the [offline fixture](../tests/payment-architecture.test.cjs) uses a £24.99 charge with a £5 pending refund. The simulator must reject that inconsistent payment snapshot without changing the report or consuming the event ID. A corrected fixture can use that ID once and then replay as a duplicate.
-3. Record the commit and job result privately. No funds move. Provider test-mode verification, settlement and approval remain separate.
+3. In the same job find “Connect reconciles customer references”. When both customer fields are supplied, conflicting references must leave the report unchanged. Matching IDs and guest checkouts must each settle once, even after replay. The separate subscription total must stay at zero.
+4. Record the commit and job result privately. No funds move. Provider test-mode verification, settlement and approval remain separate.
 
 ### G7 · Operations and release authority · OPEN
 

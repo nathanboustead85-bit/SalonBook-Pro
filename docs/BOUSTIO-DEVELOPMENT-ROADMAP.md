@@ -3205,3 +3205,11 @@ Next verify the observer in Actions and distinguish client connection timing fro
 The client jobs printed local checksums without checking the [reviewed values](BOUSTIO-FIRESTORE-OWNER-CHECKS.md#check-on-samsung). Both fixtures now check the emulator configuration and corresponding rules file before running client assertions. The offline regression rejected swapped paths, swapped files and missing checksums. Separate local Firestore emulators passed nine root checks and four website checks with zero skips.
 
 Next verify both client suites and the G3 summary in Actions. The staging database identity, published revision and publication date still need an owner observation. No published rules, permissions or data were accessed or changed. G1–G7 OPEN. NO-GO.
+
+### G6 · Reconcile customer references before direct charge settlement
+
+[889b814](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/889b814bf112f0e47b0a0fa1bf545015189d7d8e) passed [308 readiness checks](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/50509043452/job/155848988859) and [9 root and 4 hosting checks](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/50509043415/job/155848988753) with zero skips and matching rules digests. Published Firestore rules remain unverified.
+
+An offline payment intent and its expanded charge could identify different customers. The new regression reproduced that mismatch. The simulator now checks both explicit references before queueing or settlement, without using the platform billing customer. Matching expanded and plain IDs, guest checkout, correction with the same event ID and duplicate handling passed before and after binding. Node 22 passed all 84 payment tests with zero skips.
+
+Next verify the [G6 evidence](phase78-8-review-handover.md#g6-refund-check-on-samsung) in Actions. Provider verification and approvals remain outstanding. No live services or records involved. G1–G7 OPEN. NO-GO.

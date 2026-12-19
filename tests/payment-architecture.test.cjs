@@ -2679,3 +2679,30 @@ test('sandbox events cannot contradict the checkout terms',()=>{
     assert.throws(()=>evaluateSandboxPayment(intent,{...event,...change}),/Invalid simulated event/);
   }
 });
+
+test('Connect reconciles customer references on the intent and expanded charge before settlement',()=>{
+  const buyer={object:'customer',id:'cus_buyer'};
+  for(const early of [true,false]){
+    for(const [intentCustomer,chargeCustomer] of [[buyer.id,buyer],[buyer,buyer.id],[null,null]]){
+      const {app,send}=fixture();
+      app.prepare(owner,snapshot);
+      if(!early)app.bind(owner,snapshot.id,'pi_A');
+      const post=customer=>send('connect',{id:'evt_buyer',account:'acct_A',
+        type:'payment_intent.succeeded',data:{object:{id:'pi_A',currency:'gbp',customer:intentCustomer,
+          metadata:{reference:snapshot.id},amount:2499,status:'succeeded',amount_received:2499,
+          latest_charge:{object:'charge',id:'ch_A',payment_intent:'pi_A',livemode:false,customer,
+            currency:'gbp',amount:2499,amount_captured:2499,paid:true,captured:true,status:'succeeded'}}}});
+      const before=app.report(owner,'connect');
+      for(const different of ['cus_other',{...buyer,id:'cus_other'},{object:'account',id:buyer.id},
+          ...(intentCustomer===null?[]:[null])]){
+        assert.throws(()=>post(different),/Rejected simulation/);
+        assert.deepEqual(app.report(owner,'connect'),before);
+      }
+      assert.equal(post(chargeCustomer),early?'queued':'paid');
+      if(early)app.bind(owner,snapshot.id,'pi_A');
+      assert.equal(post(chargeCustomer),'duplicate');
+      assert.equal(app.report(owner,'connect').paidMinor,2499);
+      assert.equal(app.report(owner,'billing').paidMinor,0);
+    }
+  }
+});

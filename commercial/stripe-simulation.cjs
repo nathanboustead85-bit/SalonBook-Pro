@@ -457,6 +457,13 @@ function engine({businessId,owner,account,customer,billingSecret,connectSecret,c
     // Older fixtures omit the charge. Supplied IDs must match the paid attempt.
     if(Object.hasOwn(obj,'charge'))check(chargeId(obj.charge)&&obj.charge===job.paidCharge);
   }
+  function customerReference(value){
+    if(value===null)return null;
+    if(typeof value!=='string')check(value?.object==='customer');
+    const id=typeof value==='string'?value:value.id;
+    check(valid(id)&&/^cus_.+/.test(id));
+    return id;
+  }
   function checkLatestCharge(intent,paid){
     const charge=intent.latest_charge;
     if(charge==null)return;
@@ -465,6 +472,11 @@ function engine({businessId,owner,account,customer,billingSecret,connectSecret,c
     // Validate before queueing an early notification or consuming its event ID.
     check(charge.object==='charge'&&chargeId(charge.id)&&charge.livemode===false);
     check(charge.payment_intent===intent.id&&charge.currency===intent.currency&&charge.amount===intent.amount);
+    // Only compare explicit Connect evidence. Sparse snapshots can omit
+    // either field and the platform subscription customer is unrelated.
+    if(Object.hasOwn(intent,'customer')&&Object.hasOwn(charge,'customer')){
+      check(customerReference(intent.customer)===customerReference(charge.customer));
+    }
     check(charge.application_fee==null&&(charge.application_fee_amount==null||charge.application_fee_amount===0));
     check(charge.transfer==null&&charge.transfer_data==null&&charge.on_behalf_of==null);
     check(charge.status===(paid?'succeeded':'failed')&&charge.paid===paid);
