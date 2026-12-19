@@ -32,9 +32,13 @@ function authorizeParticipant({actorUid,ownerUid,customerUid,actorVerified,conve
  return fail('NOT_PARTICIPANT');
 }
 function enforceRateLimit({recentMessageTimes,nowMs,limit=10,windowMs=60000}={}){
- if(!Array.isArray(recentMessageTimes)||!Number.isFinite(nowMs)||!Number.isSafeInteger(limit)||limit<1||limit>100||!Number.isSafeInteger(windowMs)||windowMs<1000)return fail('INVALID_RATE_CONTEXT');
- if(recentMessageTimes.some(t=>!Number.isFinite(t)||t>nowMs))return fail('INVALID_RATE_CONTEXT');
- const count=recentMessageTimes.filter(t=>t>nowMs-windowMs).length;
+ if(!Array.isArray(recentMessageTimes)||!Number.isSafeInteger(nowMs)||nowMs<0||!Number.isSafeInteger(limit)||limit<1||limit>100||!Number.isSafeInteger(windowMs)||windowMs<1000)return fail('INVALID_RATE_CONTEXT');
+ // Inspect every slot, including holes, before accepting the ledger.
+ let count=0;
+ for(const time of recentMessageTimes){
+  if(!Number.isSafeInteger(time)||time<0||time>nowMs)return fail('INVALID_RATE_CONTEXT');
+  if(time>nowMs-windowMs)count++;
+ }
  return count>=limit?fail('RATE_LIMITED'):{ok:true,remaining:limit-count};
 }
 module.exports={validateMessage,authorizeParticipant,enforceRateLimit,MAX_VOICE_SECONDS,MAX_IMAGE_BYTES};

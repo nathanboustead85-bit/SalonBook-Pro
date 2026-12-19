@@ -161,3 +161,19 @@ test('business message replay requires the original customer on the same thread'
  assert.equal(store.messages.get(key),incomplete);
  assert.equal(store.messages.size,1);
 });
+
+test('invalid quota timestamps cannot authorise a synthetic message through another adapter',async()=>{
+ let history;
+ const store={async transactMessage(args){
+  const access=args.validateConversation(convo);
+  const quota=args.validateQuota(history);
+  if(!quota.ok)return quota;
+  return {ok:true,record:args.makeRecord(access.role)};
+ }};
+ const backend=createMessageBackend({store,enabled:true,clock:()=>100000});
+ for(history of [[-1],[99999.5],[100001],['99999'],new Array(1)]){
+  assert.deepEqual(await backend.send(request),{ok:false,code:'INVALID_RATE_CONTEXT'});
+ }
+ history=[0,99999];
+ assert.equal((await backend.send(request)).ok,true);
+});

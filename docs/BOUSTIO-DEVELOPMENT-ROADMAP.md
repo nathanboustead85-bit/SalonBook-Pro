@@ -3169,3 +3169,11 @@ All 13 local JVM payload and transport tests passed. Next verify [Android calend
 Replaying the 305 results from [0ec86a4](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/50505841532/job/155839074725) showed eleven omitted results in the owner summary. The [Samsung checklist](BOUSTIO-OWNER-REVIEW.md) now indexes five additional booking results and six shutdown, restore and preview results. It distinguishes a missing readiness run from separate Android evidence. All eleven result positions were verified in the replay. Removing or duplicating each result independently blocked the summary. The 55 local evidence checks passed.
 
 Next verify the generated summary on this revision and record unavailable observations separately. Physical Android evidence, approved staging exercises and required sign-offs remain outstanding. No launch authority changed. G1–G7 OPEN. NO-GO.
+
+### G6 · Require valid sender quota history across message adapters
+
+[9822889](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/98228890e0864e2b28becb0cd418b545d56588a1) passed [305 checks](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/50507112128/job/155843026811) with zero skips. Replaying its numbered outcomes produced 73 owner-review references across G1–G7.
+
+The isolated Firestore adapter already checked negative and fractional timestamps. The shared quota check accepted them through a second adapter. A failing regression reproduced that difference. The shared check now requires nonnegative integer milliseconds and checks every array position, including missing entries. The one-minute boundary and replay rules are unchanged.
+
+All 18 local backend checks and 10 local emulator checks passed. The two-client rehearsal kept the damaged history intact, then recorded the second message exactly once after fixture correction. Next verify both [quota results](phase78-8-review-handover.md#g6-owner-check-on-samsung) in Actions. No external delivery or real records were involved. Messaging, media and payments remain disabled. G1–G7 OPEN. NO-GO.

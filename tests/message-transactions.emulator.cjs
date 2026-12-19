@@ -135,3 +135,23 @@ test('changing the recipient blocks owner replay across clients without a second
  assert.deepEqual(await send(1),{ok:true,duplicate:true,record:first.record});
  assert.deepEqual(await snapshot(),original);
 });
+
+test('a damaged sender quota blocks new messages until corrected without losing the first debit',async()=>{
+ const f=await fixture('damaged-quota');
+ const ledger=db.collection('syntheticSenderQuotas').doc('test-customer-damaged-quota');
+ const first=await f.send();
+ assert.equal(first.ok,true);
+ const saved=(await ledger.get()).data();
+ assert.deepEqual(saved,{times:[100000]});
+ for(const times of [[100000,-1],[100000,99999.5],[100000,100001],[100000,null]]){
+  await ledger.set({times});
+  assert.deepEqual(await f.send(1,'test-second'),{ok:false,code:'INVALID_RATE_CONTEXT'});
+  assert.equal(await f.count(),1);
+  assert.deepEqual(await f.times(),times);
+ }
+ await ledger.set(saved);
+ assert.equal((await f.send(1,'test-second')).duplicate,false);
+ assert.equal((await f.send(0,'test-second')).duplicate,true);
+ assert.equal(await f.count(),2);
+ assert.deepEqual(await f.times(),[100000,100000]);
+});

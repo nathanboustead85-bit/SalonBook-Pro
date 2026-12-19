@@ -49,6 +49,7 @@ const checks=[
   'synthetic booking preserves adjacent London slots and replay across seasonal changes'],
  ['G6','Messaging limits and disabled payment flag','media cannot be sent without verified upload backend',
   'release gates remain open; no live Firebase integration',
+  'invalid quota timestamps cannot authorise a synthetic message through another adapter',
   'quota recovers at one minute and a replay never consumes a slot',
   'image and voice limits are checked while all media remain unavailable',
   'a replay needs a valid stored timestamp and keeps the original time',
