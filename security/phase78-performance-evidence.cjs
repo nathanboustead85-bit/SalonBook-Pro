@@ -24,6 +24,21 @@ function validConcurrency(e){
  }
  return peak===e.concurrentUsers;
 }
+// Keep p95-only summaries readable. Additional measurements must describe
+// the same ordered latency distribution, without applying the p95 cap to p99.
+function validLatency(e){
+ if(!Number.isFinite(e.p95Ms)||e.p95Ms<0||!Number.isFinite(e.maxP95Ms)||
+    e.maxP95Ms<=0||e.p95Ms>e.maxP95Ms)return false;
+ if('p50Ms' in e){
+  const median=Object.getOwnPropertyDescriptor(e,'p50Ms')?.value;
+  if(!Number.isFinite(median)||median<0||median>e.p95Ms)return false;
+ }
+ if('p99Ms' in e){
+  const tail=Object.getOwnPropertyDescriptor(e,'p99Ms')?.value;
+  if(!Number.isFinite(tail)||tail<e.p95Ms)return false;
+ }
+ return true;
+}
 function evaluate(e){
  const failures=[];
  const required=['environment','projectId','syntheticOnly','independentApproval','billingApproved',
@@ -60,7 +75,7 @@ function evaluate(e){
    failures.push('stop evidence');
  }
  for(const k of ['p95Ms','maxP95Ms','errorRate','maxErrorRate','duplicateBookings','isolationFailures'])if(!Number.isFinite(e[k])||e[k]<0)failures.push(k);
- if(!Number.isFinite(e.p95Ms)||!Number.isFinite(e.maxP95Ms)||!(e.maxP95Ms>0)||!(e.p95Ms<=e.maxP95Ms))failures.push('latency');
+ if(!validLatency(e))failures.push('latency');
  if(!Number.isFinite(e.errorRate)||!Number.isFinite(e.maxErrorRate)||!(e.maxErrorRate>0&&e.maxErrorRate<=1)||!(e.errorRate<=e.maxErrorRate))failures.push('errors');
  if(e.duplicateBookings!==0||e.isolationFailures!==0)failures.push('integrity');
  if(!validConcurrency(e)||e.recoveryVerified!==true)failures.push('coverage');
@@ -79,7 +94,7 @@ function evaluateRamp(rows){
   if(!stage.passed)return result(stage.failures);
   if(row.concurrentUsers!==users)return result(['coverage']);
   const current=[row.maxP95Ms,row.maxErrorRate,row.maxConcurrentUsers,
-   'concurrencySamples' in row,...stopLimits.map(([,limit])=>row[limit])];
+   'concurrencySamples' in row,'p50Ms' in row,'p99Ms' in row,...stopLimits.map(([,limit])=>row[limit])];
   if(!limits)limits=current;
   if(current.some((value,i)=>value!==limits[i]))return result(['limits']);
   verifiedUsers.push(users);

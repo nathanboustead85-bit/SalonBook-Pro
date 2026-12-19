@@ -186,3 +186,31 @@ test('measured ramps keep the same cap and sample coverage through every stage',
  a.deepEqual(evaluateRamp([{...rows[0],maxConcurrentUsers:500},rows[1],rows[2]]),
    {passed:false,verifiedUsers:[100],failures:['limits'],cloudAuthorized:false});
 });
+
+test('reported latency percentiles must agree with p95 and be finite recorded numbers',()=>{
+ for(const patch of [{p50Ms:901},{p99Ms:899},{p50Ms:-1},{p99Ms:Infinity},
+                     {p50Ms:null},{p99Ms:'900'},{p50Ms:NaN},{p99Ms:undefined}]){
+  a.deepEqual(evaluate({...fixture,...patch}),{passed:false,failures:['latency'],cloudAuthorized:false});
+ }
+ for(const key of ['p50Ms','p99Ms']){
+  const inherited=Object.assign(Object.create({[key]:900}),fixture);
+  const computed=Object.defineProperty({...fixture},key,{get(){throw Error('Computed percentile')}});
+  for(const record of [inherited,computed])a.equal(evaluate(record).passed,false);
+ }
+ for(const patch of [{p50Ms:0,p99Ms:1400},{p50Ms:900,p99Ms:900},{p99Ms:901}]){
+  a.deepEqual(evaluate({...fixture,...patch}),{passed:true,failures:[],cloudAuthorized:false});
+ }
+});
+
+test('latency reporting stays consistent across the measured ramp',()=>{
+ const measured=()=>ramp().map(row=>({...row,p50Ms:200,p99Ms:1500}));
+ a.equal(evaluateRamp(measured()).passed,true);
+ for(const key of ['p50Ms','p99Ms']){
+  const rows=measured();
+  delete rows[1][key];
+  a.deepEqual(evaluateRamp(rows),{passed:false,verifiedUsers:[100],failures:['limits'],cloudAuthorized:false});
+ }
+ const rows=measured();
+ rows[1].p99Ms=100;
+ a.deepEqual(evaluateRamp(rows),{passed:false,verifiedUsers:[100],failures:['latency'],cloudAuthorized:false});
+});

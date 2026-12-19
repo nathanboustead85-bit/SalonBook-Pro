@@ -2695,3 +2695,9 @@ The [recovery](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/run
 The [previous revision](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/27f284b8bc4a0f35b12383544e2ff60973c16077) passed [190 hosted tests](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/50463383052) and [Android emulator verification](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/50463383167). A new regression reproduced a locked form after local rejection with zero booking requests. The staging form now shares validation with the submission client before locking the fields. A lost response still locks the selection and preserves the original request ID.
 
 Local verification passed 14 submission tests. Offline Chromium checks at 360, 390, 768 and 1440 pixels confirmed the default preview stayed disabled. In the synthetic fixture an unsupported date remained editable with zero calls and a corrected date reached the handler once. Physical device recovery and staged contention remain separate. G1–G7 OPEN. NO-GO.
+
+### G7 · Check consistency of measured latency
+
+All six workflows passed for [dd52ff7](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/dd52ff7c9a0740fe3d4c4a28295d5c3663e4dae4), including [192 offline tests](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/50464586305) and [Android calendar recovery](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/50464586355/job/155711640558).
+
+Two new isolated regressions exposed inconsistent percentile ordering and dropped latency fields across load stages. The [performance review](phase78-7-performance.md) now checks both. All 24 local performance tests passed. No load was dispatched. The historical 500-user p95 remains unresolved. Next compare the existing emulator timing evidence with the proposed limits and identify missing measurements. G1–G7 OPEN. NO-GO.
