@@ -11,4 +11,52 @@ await a.rejects(handle(customer.header,move),/Denied/);await a.rejects(handle(ow
 a.equal((await root.collection("appointments").doc("booking").get()).data().startMinute,540);a.equal((await root.collection("bookingLocks").get()).size,4);
 const available={...move,startTime:"11:00"};const moved=await handle(owner.header,available);a.equal(moved.revision,2);a.deepEqual(await handle(owner.header,available),moved);await a.rejects(handle(owner.header,{...available,requestId:"stale"}),/Stale/);
 const updated=(await root.collection("appointments").doc("booking").get()).data();a.equal(updated.startMinute,660);a.equal(updated.customerUid,customer.uid);a.equal(updated.price,20);a.equal((await root.collection("bookingLocks").get()).size,4);a.equal((await root.collection("bookingRequests").get()).size,3);
+
+// Race through both a shared handler and independent handlers. The latter
+// cannot coordinate locally and must still rely on the Firestore locks.
+for(const [i,other] of [handle,createHandler({db,auth,serverTimestamp:FieldValue.serverTimestamp})].entries()){
+ const attempt=(handler,id)=>handler(customer.header,{...draft,actorId:customer.uid,
+  startTime:i?'13:00':'12:00',appointmentId:id,requestId:id});
+ const results=await Promise.allSettled([attempt(handle,'a'+i),attempt(other,'b'+i)]);
+ const accepted=results.filter(x=>x.status==='fulfilled');
+ const rejected=results.filter(x=>x.status==='rejected');
+ a.equal(accepted.length,1);
+ a.equal(rejected.length,1);
+ a.match(rejected[0].reason.message,/Occupied/);
+ const winner=accepted[0].value;
+ a.deepEqual(await attempt(other,winner.appointmentId),winner);
+ a.equal((await root.collection('appointments').get()).size,3+i);
+ a.equal((await root.collection('bookingRequests').get()).size,4+i);
+ a.equal((await root.collection('bookingLocks').get()).size,6+2*i);
+}
+});
+
+test('a queued customer must still be verified as the same user before transaction entry',async()=>{
+ for(const outcome of ['revoked','unverified','switched']){
+  let release,calls=0,checks=0;
+  const fakeDb={projectId:'demo-boustio',runTransaction:async()=>{
+   calls++;
+   if(calls===1)await new Promise(resolve=>{release=resolve;});
+  }};
+  const fakeAuth={app,verifyIdToken:async(token,checkRevoked)=>{
+   a.equal(checkRevoked,true);
+   if(++checks===3){
+    if(outcome==='revoked')throw Error('revoked');
+    return {uid:outcome==='switched'?'new-user':'buyer',email_verified:outcome!=='unverified'};
+   }
+   return {uid:'buyer',email_verified:true};
+  }};
+  const handle=createHandler({db:fakeDb,auth:fakeAuth,serverTimestamp:FieldValue.serverTimestamp,strictActor:true});
+  const draft={action:'create',actorId:'buyer',businessId:'shop',appointmentId:'visit',requestId:'first',
+   expectedRevision:0,serviceId:'cut',staffId:'staff',date:'2027-01-01',startTime:'12:00'};
+  const first=handle('Bearer synthetic',draft);
+  await new Promise(resolve=>setImmediate(resolve));
+  const second=handle('Bearer synthetic',{...draft,requestId:'second'});
+  const denied=a.rejects(second,/Denied|Unauthenticated/);
+  await new Promise(resolve=>setImmediate(resolve));
+  release();
+  await Promise.all([first,denied]);
+  a.equal(calls,1);
+  a.equal(checks,3);
+ }
 });

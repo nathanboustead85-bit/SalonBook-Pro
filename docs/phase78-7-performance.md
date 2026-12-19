@@ -81,3 +81,22 @@ The five slowest full receipts in each burst are selected once. The last four co
 A separate diagnostic sent 100 simultaneous synthetic POSTs to a standalone loopback echo server in a fresh Node process per run. Its three full-response p95 values were 124.53, 124.08 and 124.79 ms. The echo used a different payload and no Firebase operations. Its timings cannot be subtracted from booking results.
 
 The pre-arrival interval includes client scheduling, connection setup and server event dispatch. The local HTTP server shares the client event loop. The evidence cannot isolate those components. Test process separation next while retaining the same authentication, concurrency and receipt checks. All three runs missed the proposed one-second target. Larger bursts and any capacity claim remain on hold.
+
+## Contention on existing connections
+
+Local diagnostics used the 100-client fixture, the same emulator versions and fresh synthetic projects for each burst. The initial separate-process experiment on [78f35d1](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/78f35d19fbacb42f2ba8281d1c38f83104208a86) rejected one inconsistent timestamp sequence. A separate process may decode a receipt before the server reports its finish event. Three diagnostic runs measuring the call to end the response instead yielded full-receipt p95 of 1482.33, 1383.98 and 1352.83 ms. One transaction retried in the third run. Keep these results separate from the single-process comparison below.
+
+For the single-process comparison a temporary test wrapper observed client dispatch, socket acceptance, request arrival, transaction callback counts and receipt decoding. Fresh runs used the regular client. For reuse, each of the 100 clients first sent a non-booking GET to a missing path on the ephemeral loopback bridge, checked HTTP 404, consumed the body and waited 100 ms after all responses. All 100 booking requests in each reuse run used connections established before dispatch. The warm-up is outside the timed interval. Each burst preserved all 50 accepted bookings and 50 explicit conflicts with zero unexpected outcomes.
+
+| Local handler | Connections | Full receipt p95 by run (ms) | Transactions retried by run |
+| --- | --- | --- | --- |
+| Original | Fresh | 1055.58, 1470.85, 1383.78 | 0, 0, 0 |
+| Original | Reused | 4514.75, 4737.76, 4672.88 | 34, 40, 38 |
+| Scheduled | Fresh | 1277.46, 1427.81, 1530.55 | 0, 0, 0 |
+| Scheduled | Reused | 1242.31, 1320.79, 1390.04 | 0, 0, 0 |
+
+Before scheduling, every one of the five slowest receipts in each reused-connection burst involved a retry. In the fresh runs the five slowest requests waited an average of 923–1129 ms from dispatch until the server connection event. This interval includes process scheduling. Neither finding isolates a production bottleneck.
+
+Median reused-connection p95 dropped 71.7%. Median fresh-connection p95 rose 3.2%. These small samples remain above the proposed one-second target. Do not extrapolate to larger loads.
+
+The [emulator queue](../backend/isolated-slot-queue.cjs) briefly sequences create attempts at the same business, staff member, date and start time within one handler. It stops waiting after one second and bypasses scheduling when 1000 calls are pending. Each waiting request verifies identity again. Firestore retains all transaction, overlap, ownership and replay checks. Separate handlers and different start times cannot rely on this queue. The emulator regression exercises both a shared handler and independent handlers, checks exact record counts and replays each winner.

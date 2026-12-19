@@ -2717,3 +2717,7 @@ Two new isolated regressions exposed inconsistent percentile ordering and droppe
 ### G7 · Match booking receipt times to server work
 
 [4152984](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/41529846b7aab9f32d2d4d16b0896566d4296d28) passed [200 checks](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/50466725391/job/155718419631). Five timing regressions passed locally. [Matched HTTP timings](phase78-7-performance.md#matched-http-timings) show a substantial delay before server arrival across three 100-client emulator bursts. Each preserved all expected booking outcomes. Next compare separate client and server processes before attributing cause. No increase in load or gate closure.
+
+### G5 and G7 · Reduce same-slot contention in the local booking handler
+
+[78f35d1](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/78f35d19fbacb42f2ba8281d1c38f83104208a86) passed [201 checks](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/50467004981/job/155719286605). Twelve local 100-client bursts preserved expected outcomes. [Reused connections](phase78-7-performance.md#contention-on-existing-connections) showed 112 retried transactions before scheduling and none afterwards. Fresh-connection median p95 rose 3.2%. Three scheduling checks and three emulator tests passed, including reauthentication after waiting and independent-handler contention. Next investigate fresh connection delays separately. Keep larger bursts on hold. G1–G7 OPEN.

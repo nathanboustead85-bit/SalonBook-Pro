@@ -12,6 +12,7 @@ function createHandler({db,auth,serverTimestamp,strictActor=false}){
  const {createStore}=require("./firestore-booking-store.cjs");
  if(!/^127\.0\.0\.1:\d+$/.test(process.env.FIREBASE_AUTH_EMULATOR_HOST||"")||auth?.app?.options?.projectId!=="demo-boustio")throw Error("Isolated auth emulator required");
  const store=createStore(db,serverTimestamp);
+ const schedule=require("./isolated-slot-queue.cjs").createSlotQueue();
  return async(authorization,body)=>{
  const identity=await authenticate(authorization,auth.verifyIdToken.bind(auth));
  if(!body||typeof body!=="object"||Array.isArray(body))throw Error("Invalid request");
@@ -22,7 +23,13 @@ function createHandler({db,auth,serverTimestamp,strictActor=false}){
  else if(d.action==="cancel"&&identity.uid===d.businessId)prepare=prepareCancellation(identity,d);
  else if(d.action==="reschedule"&&identity.uid===d.businessId)prepare=prepareReschedule(identity,d);
  else throw Error("Denied");
- return executeBooking({store,businessId:d.businessId,actorId:identity.uid,key:d.requestId,receiptVersion:1,fingerprint:createHash("sha256").update(JSON.stringify(d)).digest("hex"),prepare});
+ return schedule(d,async waited=>{
+  if(waited){
+   const current=await authenticate(authorization,auth.verifyIdToken.bind(auth));
+   if(current.uid!==identity.uid)throw Error("Denied");
+  }
+  return executeBooking({store,businessId:d.businessId,actorId:identity.uid,key:d.requestId,receiptVersion:1,fingerprint:createHash("sha256").update(JSON.stringify(d)).digest("hex"),prepare});
+ });
  };
 }
 module.exports={createHandler};
