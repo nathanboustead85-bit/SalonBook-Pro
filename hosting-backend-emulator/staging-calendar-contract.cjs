@@ -38,4 +38,4 @@ function projectCalendar(request,session,now,setup,catalogue,rows){
 }
 // Deliberately disabled: fixture claims are not verified credentials.
 function entry(){return {status:503,body:{error:'Unavailable',acceptingBookings:false}};}
-module.exports={inspect,projectCalendar,entry};
+module.exports={inspect,projectCalendar,entry,validCalendarText};

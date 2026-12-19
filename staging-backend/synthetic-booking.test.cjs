@@ -6,7 +6,7 @@ function fixture(verify,clock=()=>100){
  const claims={uid,sub:uid,aud:'boustio-staging',iss:'https://securetoken.google.com/boustio-staging',exp:200,iat:50,email_verified:true,firebase:{sign_in_provider:'password'}};
  const ref=p=>({path:p,collection:n=>({doc:id=>ref(p+'/'+n+'/'+id)})});
  data.set('syntheticBusinessSetup/'+uid,{details:{}});
- data.set('previewBusinesses/'+slug,{syntheticOwner:uid,syntheticBookingTest:true,business:{slug,acceptingBookings:false},services:[{id:'haircut',durationMinutes:30}],staff:[{id:'staff'}],syntheticTestSlots:['10:00','10:15'].map(start=>({date:'2027-01-01',start,staffId:'staff',serviceId:'haircut'}))});
+ data.set('previewBusinesses/'+slug,{syntheticOwner:uid,syntheticBookingTest:true,business:{slug,acceptingBookings:false},services:[{id:'haircut',name:'Haircut',durationMinutes:30}],staff:[{id:'staff',name:'Test stylist'}],syntheticTestSlots:['10:00','10:15'].map(start=>({date:'2027-01-01',start,staffId:'staff',serviceId:'haircut'}))});
  const db={databaseId:'boustio-synthetic',projectId:'boustio-staging',collection:n=>({doc:id=>ref(n+'/'+id)}),runTransaction:async fn=>{const writes=new Map();const result=await fn({get:async r=>({exists:data.has(r.path),data:()=>data.get(r.path)}),create:(r,v)=>{a(!data.has(r.path));writes.set(r.path,v);}});for(const [k,v] of writes)data.set(k,v);return result;}};
  const auth={app,verifyIdToken:async(t,revoke)=>{a.equal(revoke,true);return claims;}};
  return {data,claims,db,auth,book:createSyntheticBooking({db,auth,verify,clock,environment:{GCLOUD_PROJECT:'boustio-staging'}})};
@@ -460,5 +460,38 @@ test('recovery rejects a visit holding either adjacent lock without touching the
    a.deepEqual(await f.book(req),first);
    a.deepEqual(f.data,valid);
   }
+ }
+});
+
+test('confirmation requires service and staff labels the Android calendar can display',async()=>{
+ for(const collection of ['staff','services']){
+  for(const name of [undefined,null,17,'','\u2003','A\nB','A\u0085B','a'.repeat(161)]){
+   const f=fixture(),item=f.data.get('previewBusinesses/'+slug)[collection][0];
+   if(name===undefined)delete item.name;else item.name=name;
+   const before=structuredClone(f.data);
+   a.deepEqual(await f.book(req),{status:503});
+   a.deepEqual(f.data,before);
+   item.name='É'.repeat(160);
+   a.equal((await f.book(req)).status,200);
+  }
+ }
+});
+
+test('lost confirmation waits for a readable catalogue and preserves the original receipt',async()=>{
+ for(const collection of ['staff','services']){
+  const f=fixture(),first=await f.book(req);
+  a.equal(first.status,200);
+  const list=f.data.get('previewBusinesses/'+slug)[collection],item=list.pop();
+  const missing=structuredClone(f.data);
+  a.deepEqual(await f.book(req),{status:503});
+  a.deepEqual(f.data,missing);
+  list.push({...item,name:' '});
+  const blank=structuredClone(f.data);
+  a.deepEqual(await f.book(req),{status:503});
+  a.deepEqual(f.data,blank);
+  list[0].name='Updated label';
+  const repaired=structuredClone(f.data);
+  a.deepEqual(await f.book(req),first);
+  a.deepEqual(f.data,repaired);
  }
 });

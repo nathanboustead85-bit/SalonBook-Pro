@@ -3093,3 +3093,11 @@ Next check the [two owner results and checksums](BOUSTIO-FIRESTORE-OWNER-CHECKS.
 The Phase 78.2 findings mislabelled 14 supporting checks as launch gates. The offline inventory now reports the seven Phase 51 decisions separately and preserves the previous evidence fields for existing consumers. Two regressions failed before the correction and all 54 focused checks passed afterwards. The [G1 Samsung guide](phase78-8-review-handover.md#g1-evidence-on-samsung) separates confirmed monitoring closure from unverified signing dependencies and effective access.
 
 Next verify the inventory and handover results in Actions. No permission, registration, monitoring or approval changes. G1–G7 OPEN. NO-GO.
+
+### G5 · Check calendar labels before confirming website bookings
+
+[6ac8176](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/6ac8176af3f896ec7855777af3965f1f1d038a0f) passed [296 readiness checks](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/50500848470/job/155823630888), including the separate launch register and supporting evidence counts.
+
+The disabled synthetic writer could acknowledge a booking even when the Android calendar rejected its service or staff name. The two focused regressions and the Firestore SDK replay test failed before the correction. The writer now uses the calendar text validator for new visits and retries inside the existing transaction. A valid rename still permits recovery. No additional database reads or changes to the booking response format.
+
+All 50 local focused checks and the local Firestore transaction test passed. Restoring a synthetic staff name recovered the same receipt without changing the booking inventory. Next verify the [label and Android handoff checks](phase78-8-review-handover.md#g5-calendar-labels-on-samsung) in Actions. Device testing, witnessed staging evidence and approval remain outstanding. G1–G7 OPEN. NO-GO.

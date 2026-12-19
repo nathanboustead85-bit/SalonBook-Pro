@@ -123,6 +123,12 @@ No repeat screenshot is needed for this observation. For a future release decisi
 2. Check that the original create acknowledgement still identifies revision 1 after the visit moves to revision 2. The acknowledgement confirms the historical operation. Use the refreshed calendar for the current time and status.
 3. The test changes one synthetic receipt field at a time and checks that each inconsistent replay is refused without updating the visit or receipt. After the fixture restores the original receipt, both original and move acknowledgements must replay correctly. Record the result and revision privately. Do not edit Firebase documents to reproduce this test.
 
+#### G5 calendar labels on Samsung
+
+1. For the revision under review open **Boustio integration readiness**, then **offline**. Find “confirmation requires service and staff labels” and “lost confirmation waits for a readable catalogue”. A missing or unreadable name stops confirmation. An ordinary name change is allowed.
+2. In **Disabled staging backend package** open **sdk-emulator**. Find “real emulator transaction concurrency and replay”. The synthetic test blanks a staff name after booking, checks that recovery is unavailable, then restores the name and recovers the original acknowledgement. The two visits, two receipts and twelve locks must match the saved inventory.
+3. Check “customer booking transaction to Android calendar” separately. Record the job link and revision privately. No real catalogue edit is needed. This does not establish physical device behaviour or guarantee that every other calendar record is valid.
+
 #### G5 duration check on Samsung
 
 1. In **Boustio integration readiness**, open **offline**. Search for “shortened appointment” and “trailing locks”. Both checks must pass. Confirm the adjacent visit test also passed.

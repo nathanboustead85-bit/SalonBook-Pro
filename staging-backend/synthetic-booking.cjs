@@ -1,4 +1,5 @@
 const {createHash}=require('node:crypto');
+const {validCalendarText}=require('./staging-calendar-contract.cjs');
 const {verifySession}=require('./staging-auth-adapter.cjs');
 const OWNER='E5sYhpGqSbbUERwRm72GGP8LA0o2';
 const hash=s=>createHash('sha256').update(s).digest('hex');
@@ -42,8 +43,12 @@ function createSyntheticBooking({db,auth,clock,environment,verify=verifySession}
     const s=(await read(setup)).data(),c=(await read(business)).data();
     if(!s?.details||c?.syntheticOwner!==OWNER||c.business?.slug!==slug||c.business?.acceptingBookings!==false||c.syntheticBookingTest!==true)return {status:403};
     const previous=(await read(receipt)).data();
+    if(previous&&(previous.synthetic!==true||previous.fingerprint!==fingerprint))return {status:409};
+    const service=c.services?.find(x=>x.id===b.serviceId),staff=c.staff?.find(x=>x.id===b.staffId);
+    if(!previous&&(!service||!staff))return {status:400};
+    // Both new visits and recovered receipts need labels in the current calendar.
+    if(!validCalendarText(service?.name)||!validCalendarText(staff?.name))return {status:503};
     if(previous){
-     if(previous.synthetic!==true||previous.fingerprint!==fingerprint)return {status:409};
      const saved=(await read(appointment)).data();
      if(!saved||saved.synthetic!==true||saved.status!=='confirmed'||saved.date!==b.date||saved.start!==b.start||saved.staffId!==b.staffId||saved.serviceId!==b.serviceId)return {status:503};
      // A confirmed replay must still be readable by the Android calendar.
@@ -66,8 +71,7 @@ function createSyntheticBooking({db,auth,clock,environment,verify=verifySession}
      }
      return {status:200,body:{synthetic:true,appointmentId:id,acceptingBookings:false}};
     }
-    const service=c.services?.find(x=>x.id===b.serviceId),staff=c.staff?.find(x=>x.id===b.staffId);
-    if(!service||!staff||!Number.isInteger(service.durationMinutes)||service.durationMinutes<5||service.durationMinutes>180)return {status:400};
+    if(!Number.isInteger(service.durationMinutes)||service.durationMinutes<5||service.durationMinutes>180)return {status:400};
     const slot=c.syntheticTestSlots?.find(x=>x.date===b.date&&x.start===b.start&&x.staffId===b.staffId&&x.serviceId===b.serviceId);
     if(!slot)return {status:409};
     const [h,m]=b.start.split(':').map(Number),start=h*60+m,end=start+service.durationMinutes;

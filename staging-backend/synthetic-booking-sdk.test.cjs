@@ -73,6 +73,11 @@ test('real emulator transaction concurrency and replay',async()=>{
  a.equal((await ref.collection('bookingLocks').get()).size,12);
  // Reusing a confirmed request ID with a different selection must not create or alter records.
  const beforeReplay=JSON.stringify(inventory);
+ // The calendar resolves names from the current catalogue, including on retry.
+ await ref.update({staff:[{id:'t',name:' '}]});
+ a.deepEqual(await book(request(winner)),{status:503});
+ await ref.update({staff:[{id:'t',name:'Test staff'}]});
+ a.deepEqual(await book(request(winner)),results.find(r=>r.status===200));
  const changed=await book({...request(winner),body:{...request(winner).body,start:'11:00'}});
  a.equal(changed.status,409);
  const afterReplay={appointments:rows((await ref.collection('appointments').get()).docs),receipts:rows((await ref.collection('bookingRequests').get()).docs),locks:rows((await ref.collection('bookingLocks').get()).docs)};
