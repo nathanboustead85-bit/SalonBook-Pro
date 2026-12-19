@@ -6,10 +6,11 @@ function createMessageBackend({store,enabled=false,clock=Date.now}={}){
  if(!store||typeof store.transactMessage!=='function')throw new TypeError('trusted transactional store required');
  // No Firebase SDK, credentials, HTTP listener or deployment hook in this module.
  return Object.freeze({
-  async send({auth,conversationId,message,requestId}={}){
+  async send(request){
    if(enabled!==true)return deny('MESSAGING_DISABLED');
+   const {auth,conversationId,message,requestId}=request??{};
    if(!auth||typeof auth.uid!=='string'||!auth.uid||auth.emailVerified!==true)return deny('AUTH_REQUIRED');
-   if(!ID.test(conversationId||'')||!ID.test(requestId||''))return deny('INVALID_ID');
+   if(![conversationId,requestId].every(id=>typeof id==='string'&&ID.test(id)))return deny('INVALID_ID');
    const validated=validateMessage(message);
    if(!validated.ok)return validated;
    // Media metadata is not proof of content safety. Do not allow it until a

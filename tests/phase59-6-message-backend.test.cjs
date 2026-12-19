@@ -59,3 +59,41 @@ test('release gates remain open; no live Firebase integration',()=>{
  for(const key of ['messaging','deployment','payments','liveBookings','appCheckEnforcement'])assert.equal(gates[key],false);
  assert.doesNotMatch(fs.readFileSync('chat/backend.cjs','utf8'),/firebase-admin|https:\/\/|onRequest\(|onCall\(/);
 });
+
+test('disabled messaging declines empty input without consulting storage',async()=>{
+ const backend=createMessageBackend({store:{transactMessage(){assert.fail('unexpected write')}}});
+ assert.deepEqual(await backend.send(null),{ok:false,code:'MESSAGING_DISABLED'});
+});
+test('transaction identifiers must be strings before opening a transaction',async()=>{
+ const backend=createMessageBackend({enabled:true,store:{transactMessage(){assert.fail('unexpected transaction')}}});
+ for(const field of ['requestId','conversationId']){
+  for(const value of [12,true,['abc'],{},null,'a'.repeat(81)]){
+   assert.deepEqual(await backend.send({...request,[field]:value}),{ok:false,code:'INVALID_ID'});
+  }
+ }
+});
+test('quota recovers at one minute and a replay never consumes a slot',async()=>{
+ let now=100000;
+ const store=fakeStore(),backend=createMessageBackend({store,enabled:true,clock:()=>now});
+ for(let i=0;i<9;i++)assert.equal((await backend.send({...request,requestId:'m'+i})).ok,true);
+ assert.equal((await backend.send({...request,requestId:'m0'})).duplicate,true);
+ assert.equal((await backend.send({...request,requestId:'m9'})).ok,true);
+ now+=59999;
+ assert.equal((await backend.send({...request,requestId:'m0'})).duplicate,true);
+ assert.equal((await backend.send(request)).code,'RATE_LIMITED');
+ now++;
+ assert.equal((await backend.send(request)).ok,true);
+ assert.equal(store.messages.size,11);
+});
+test('image and voice limits are checked while all media remain unavailable',async()=>{
+ const backend=createMessageBackend({enabled:true,store:{transactMessage(){assert.fail('unexpected media write')}}});
+ const storagePath='staging-chat/ownerA/chatA/media';
+ const send=(type,attachment)=>backend.send({...request,message:{type,attachment:{storagePath,...attachment}}});
+ const image={mime:'image/png',bytes:5*1024*1024};
+ const voice={mime:'audio/ogg',bytes:10*1024*1024,durationSeconds:60};
+ assert.equal((await send('image',image)).code,'MEDIA_NOT_READY');
+ assert.equal((await send('voice',voice)).code,'MEDIA_NOT_READY');
+ assert.equal((await send('image',{...image,bytes:image.bytes+1})).code,'INVALID_IMAGE');
+ assert.equal((await send('voice',{...voice,bytes:voice.bytes+1})).code,'INVALID_VOICE');
+ assert.equal((await send('voice',{...voice,durationSeconds:61})).code,'INVALID_VOICE');
+});

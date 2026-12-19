@@ -42,6 +42,12 @@ Application revision [4d23fd6](https://github.com/nathanboustead85-bit/SalonBook
 - [ ] Confirm disabled states, tenant boundaries, replay behaviour, quotas, attachment and voice limits, media validation, retention and abuse handling. [Static chat checks](../security/phase59-3-messaging-security.json) disclose missing smoke prerequisites. Obtain executable evidence or record the remaining gap.
 - [ ] Independent reviewer checks [payment policy](BOUSTIO-PAYMENT-ARCHITECTURE.md), provider choice, billing separation and disabled transaction routes. Before offering payments, separately authorise provider test-mode verification of signed deliveries, failure recovery, refunds and reconciliation. No live charges, subscriptions or sends.
 
+#### G6 owner check on Samsung
+
+1. Open the [client rules job](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/50470469265/job/155730156583). Expand “Verify client rules on the local demo database”. Check that the owner read, foreign access and direct write cases passed. The [fixture list](https://github.com/nathanboustead85-bit/SalonBook-Pro/blob/27bb9d3e16aef383cabe666c403aff6433efd55c/tests/firestore-owner-boundaries.test.cjs) includes both conversations and nested messages.
+2. Open the [integration readiness runs](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/workflows/boustio-integration-readiness.yml?query=branch%3Aboustio-release-integration). Select the commit under review, then **offline** and the verification step. Find “disabled messaging declines empty input”, “transaction identifiers”, “quota recovers” and “image and voice limits”. Record each result and the commit privately. Mark any missing result unavailable.
+3. Keep the evidence separate. The first job exercises Firestore rules. The second uses an in-memory store and sends nothing. Neither verifies deployed rules, actual media scanning, retention, moderation or delivery. The legacy Functions smoke test still lacks its prerequisites. Keep G6 open.
+
 ### G7 · Operations and release authority · OPEN
 
 - [ ] Independent reviewer verifies credential scan and remediation, key retirement, audit delivery, branch protections, release authority and disabled legacy deployment routes. Record restricted evidence references only.
