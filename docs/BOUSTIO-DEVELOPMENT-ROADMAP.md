@@ -2901,3 +2901,9 @@ The isolated booking handler returned a saved acknowledgement for another appoin
 A synthetic owner reschedule at Number.MAX_SAFE_INTEGER was accepted in the demo emulator even though its next revision cannot be represented safely. The shared request contract now rejects edits at that limit before transaction entry. The preceding move still reaches the last exact revision and replays successfully. Rejected rescheduling and cancellation leave all appointments, request records and locks unchanged. Seven local emulator lifecycle checks and 14 focused integrity, lock and queue checks passed.
 
 Next check the hosted Android calendar and “owner edits stop before revision precision is lost” results. Physical handset evidence and required approvals remain outstanding. G1–G7 OPEN. NO-GO.
+
+### G4 · Owner observation of Firestore App Check
+
+[130bf4d](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/130bf4d06717cfe79dfe079a92fd1c4d35edf605) passed [the disabled backend workflow](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/50487696043). The [emulator log](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/50487696043/job/155783257160) confirms the calendar handoff and last valid revision replay.
+
+The [staging console summary](phase78-8-review-handover.md#g4-owner-observations-from-staging) now separates registration, enforcement and traffic. The owner observed Cloud Firestore Unenforced with 0 / 0 verified requests. The verification rate is undefined. The owner guide links to this evidence so the same observation need not be requested again. No screenshots, keys or account details were added. All 14 local provider inventory and handover checks passed with zero skipped. Check the hosted results for this revision. Test-key restrictions, supported-device attestation and separate review remain outstanding. No Firebase changes. G1–G7 OPEN. NO-GO.

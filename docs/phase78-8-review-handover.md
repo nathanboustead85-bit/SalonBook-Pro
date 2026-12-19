@@ -32,6 +32,19 @@ Application revision [4d23fd6](https://github.com/nathanboustead85-bit/SalonBook
 - [ ] Owner inventories web and Android registrations, providers and test-key restrictions without copying keys. Capture current enforcement state.
 - [ ] Independent reviewer checks test and release separation and documents production attestation, unsupported-device handling, failure monitoring and rollback. Record enforcement OFF in this review. Any activation requires a separate decision.
 
+#### G4 owner observations from staging
+
+The owner supplied read-only console views for Boustio Staging. The capture time in UTC is unknown. Keep the original screenshots private. These observations describe the displayed configuration only.
+
+| Console view | Observation | Evidence limit |
+| --- | --- | --- |
+| Cloud Firestore | **Unenforced**. Verified requests showed **0 / 0 total** for “Last 7 days”, labelled Dec 12 – Dec 20. | There is no sample from which to calculate a verification rate. This does not establish successful attestation, rejection behaviour or Firestore rules coverage. |
+| Authentication (Preview) | **Unenforced**. Metrics pending requests. | No authentication traffic count was visible. |
+| Staging Web | **Registered** with the label **Fraud Defense**. | Runtime initialization and test-key restrictions remain unverified. |
+| Staging Android | **Register** with no provider shown. | No App Check registration shown for the staging app. Device attestation remains unverified. |
+
+No repeat screenshot is needed for this observation. For a future release decision, retain the capture time and project privately and check the proposed build against the device support plan. Leave enforcement unchanged. Do not generate traffic to populate this panel. G4 remains OPEN.
+
 #### G4 owner check on Samsung
 
 1. Open [Android App Check inventory](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/workflows/boustio-app-check-inventory.yml?query=branch%3Aboustio-release-integration) for the revision under review. Open **inventory** and expand **Inventory resolved Firebase providers**. Read the three `:app` results separately from the `:staging-android stagingSdkPreparation` result. The latter checks the SDK preparation build for `uk.co.boustio.staging`. A result for `:app` alone cannot establish which providers are included in this package. Missing or failed reports mean unknown. A release debug provider blocks the review. If Play Integrity is absent, identify the intended provider before proposing enforcement.
