@@ -4,6 +4,9 @@ on:
     branches: [boustio-release-integration]
     paths:
       - 'firestore.rules'
+      - 'firebase.backend-emulator.json'
+      - 'hosting-backend-emulator/firestore.rules'
+      - 'tests/firestore-hosting-boundaries.test.cjs'
       - 'firebase.phase73.json'
       - 'tests/firestore-owner-boundaries.test.cjs'
       - '.github/workflows/boustio-firestore-owner-boundaries.yml'
@@ -33,3 +36,8 @@ jobs:
           sha256sum firestore.rules
           node_modules/.bin/firebase emulators:exec --config firebase.phase73.json --only firestore --project demo-boustio-g3 \
             "node --test --test-reporter=tap tests/firestore-owner-boundaries.test.cjs"
+      - name: Verify separate hosting rules on a fresh local demo database
+        run: |
+          sha256sum hosting-backend-emulator/firestore.rules
+          node_modules/.bin/firebase emulators:exec --config firebase.backend-emulator.json --only firestore --project demo-boustio-g3-hosting \
+            "node --test --test-reporter=tap tests/firestore-hosting-boundaries.test.cjs"

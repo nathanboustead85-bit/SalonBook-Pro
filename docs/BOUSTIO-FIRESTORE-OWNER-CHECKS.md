@@ -19,4 +19,12 @@ After the permitted profile update, the test captured all nine documents in the 
 2. Open **client-rules** and expand **Verify client rules on the local demo database**. Match the rules checksum. Check the four cases, enclosing comparison and zero failures or skips.
 3. Keep the run URL, revision, UTC date and observations in a private note. If a different revision or checksum appears, treat it as separate evidence.
 
-This check does not establish published rules, named database coverage, server IAM or real authentication status. It covers the root rules only. The hosting backend uses a [separate rules file](../hosting-backend-emulator/firestore.rules). The [Phase 78.8 requirements](phase78-8-review-handover.md#seven-launch-gates) for deployed revision evidence and separately authorised, witnessed synthetic staging checks remain outstanding. No cloud tests, deployment or gate approval are included.
+This check does not establish published rules, named database coverage, server IAM or real authentication status. The first test covers the root rules only. The hosting backend uses a [separate rules file](../hosting-backend-emulator/firestore.rules). The [Phase 78.8 requirements](phase78-8-review-handover.md#seven-launch-gates) for deployed revision evidence and separately authorised, witnessed synthetic staging checks remain outstanding. No cloud tests, deployment or gate approval are included.
+
+## Website emulator rules
+
+The [website test](../tests/firestore-hosting-boundaries.test.cjs) runs in a fresh loopback emulator with project `demo-boustio-g3-hosting` and [the website configuration](../firebase.backend-emulator.json). The reviewed hosting rules SHA-256 is `f3c89c2262f26ae917a01afbaf5d6186cb3f9f0bc31d9ff9efc740552a2a14d3`. In the same workflow open **Verify separate hosting rules on a fresh local demo database**. Check the checksum, three client cases and enclosing record comparison.
+
+The verified owner, another customer and a guest each received explicit permission denials for get, list, create, update and delete on five synthetic paths. These cover a preview business, a nested appointment, business setup, an owner appointment and a published directory entry. The latter two distinguish the website configuration from the root rules. Five documents matched the expected IDs, counts and contents before and after all 75 denied operations.
+
+The fixture contexts are local. This verifies direct client access restrictions only. Backend authorisation, cloud permissions and deployed rules still require separate evidence.
