@@ -124,3 +124,21 @@ test('message replay must match the current conversation and business',async()=>
  assert.equal(first.record.businessId,convo.businessId);
  assert.equal(first.record.conversationId,convo.id);
 });
+
+test('a replay needs a valid stored timestamp and keeps the original time',async()=>{
+ let now=0;
+ const store=fakeStore(),backend=createMessageBackend({store,enabled:true,clock:()=>now});
+ const first=await backend.send(request);
+ assert.equal(first.record.createdAtMs,0);
+ now=10000;
+ const key=auth.uid+':'+request.requestId;
+ for(const value of [undefined,null,'0',-1,0.5,NaN,Number.MAX_SAFE_INTEGER+1]){
+  const broken={...first.record,createdAtMs:value};
+  if(value===undefined)delete broken.createdAtMs;
+  store.messages.set(key,broken);
+  assert.deepEqual(await backend.send(request),{ok:false,code:'REQUEST_CONFLICT'});
+  assert.equal(store.messages.get(key),broken);
+ }
+ store.messages.set(key,first.record);
+ assert.deepEqual(await backend.send(request),{ok:true,duplicate:true,record:first.record});
+});

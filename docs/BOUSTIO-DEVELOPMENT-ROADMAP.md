@@ -2929,3 +2929,11 @@ Eight emulator lifecycle tests, 15 focused booking checks and 15 handover and in
 Two independent Firestore clients on the same disposable emulator submitted identical bookings, changed the slot under one key and reused an appointment ID under separate keys. Exact repeats agreed. Each conflicting pair had one winner. Every pair added one appointment, one receipt and the two expected slot locks. Replays through the opposite clients preserved the full inventory. No handler change was required. Nine emulator lifecycle checks and 15 handover and provider checks passed locally.
 
 Next verify the [duplicate submission check](phase78-8-review-handover.md#g5-duplicate-submission-check-on-samsung) in Actions. The test shares one synthetic customer identity and host. Physical device observations and witnessed staging checks remain outstanding. G1–G7 OPEN. NO-GO.
+
+### G6 · Refuse incomplete message replay acknowledgements
+
+[9053d57](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/9053d571a6e64fadc917ea3880f195884cc78bfb) passed [the backend package workflow](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/50489607506). The [SDK log](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/50489607506/job/155789125935) confirms all three two-client booking races and the Android calendar handoff.
+
+A synthetic replay returned success without a stored creation timestamp. Require the same nonnegative safe integer format used by the server clock. In a disposable Firestore database, a second client received a conflict until the test restored the original record. The valid retry preserved the first timestamp, one message and one quota entry. No live messages or delivery calls were made.
+
+After supplying the existing workflow file to the isolated test directory, the new regression alone failed before the fix. All 21 offline messaging checks, seven transaction checks and 15 handover and provider checks passed after the change. Next verify [the hosted checks](phase78-8-review-handover.md#g6-owner-check-on-samsung). Legacy Functions smoke prerequisites, media validation and delivery evidence remain outstanding. G1–G7 OPEN. NO-GO.

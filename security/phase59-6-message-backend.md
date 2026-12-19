@@ -8,7 +8,7 @@ No Firestore rules changed or deployed, no customer chat UI was activated, and n
 
 ## Replay matching
 
-The stored text record includes the business and conversation derived from verified membership. A successful result must match those fields, the verified sender and role, the request ID, type and normalized message text. The first write supplies the timestamp. An exact retry returns that original timestamp. A conflicting result yields `REQUEST_CONFLICT` without a message body. The in-memory test deliberately returns a mismatched record to exercise this check. A transactional store must still scope its lookup by conversation and sender and check current membership before returning a replay.
+The stored text record includes the business and conversation derived from verified membership. A successful result must match those fields, the verified sender and role, the request ID, type and normalized message text. The first write supplies the timestamp. An exact retry returns that original timestamp. The stored time must be a nonnegative safe integer in milliseconds, matching the backend clock contract. Missing or malformed timestamps cause a conflict. The handler never substitutes the retry time. This check cannot establish that a plausible timestamp is authentic. A conflicting result yields `REQUEST_CONFLICT` without a message body. The in-memory test deliberately returns a mismatched record to exercise this check. A transactional store must still scope its lookup by conversation and sender and check current membership before returning a replay.
 
 ## Local transaction checks
 

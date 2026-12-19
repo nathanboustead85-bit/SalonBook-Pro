@@ -102,3 +102,18 @@ test('an interrupted transaction leaves no message or quota debit before retry',
  assert.equal(await f.count(),1);
  assert.deepEqual(await f.times(),[100000]);
 });
+
+test('a damaged message timestamp cannot acknowledge a retry or debit another quota slot',async()=>{
+ const f=await fixture('timestamp');
+ const first=await f.send();
+ const ref=(await f.thread.collection('messages').get()).docs[0].ref;
+ const {createdAtMs,...partial}=first.record;
+ await ref.set(partial);
+ f.advance(500);
+ assert.deepEqual(await f.send(1),{ok:false,code:'REQUEST_CONFLICT'});
+ assert.deepEqual((await ref.get()).data(),partial);
+ await ref.set(first.record);
+ assert.deepEqual(await f.send(1),{ok:true,duplicate:true,record:first.record});
+ assert.equal(await f.count(),1);
+ assert.deepEqual(await f.times(),[createdAtMs]);
+});

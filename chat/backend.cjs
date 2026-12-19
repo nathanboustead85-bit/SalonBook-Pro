@@ -44,7 +44,9 @@ function createMessageBackend({store,enabled=false,clock=Date.now}={}){
    });
    if(result?.ok!==true)return result;
    // A retry keeps the original timestamp. Never return another request's record.
-   if(!expected||!Object.entries(expected).every(([key,value])=>result.record?.[key]===value))
+   const createdAtMs=result.record?.createdAtMs;
+   if(!expected||!Number.isSafeInteger(createdAtMs)||createdAtMs<0||
+      !Object.entries(expected).every(([key,value])=>result.record?.[key]===value))
     return deny('REQUEST_CONFLICT');
    return result;
   }
