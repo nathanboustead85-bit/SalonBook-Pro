@@ -78,6 +78,23 @@ const checks=[
   'one stop report cannot verify two different load stages',
   'backup preview rejects malformed JSON and non-array payloads in each field']
 ];
+// Additional review links use the job revision and fixed public descriptions.
+// Test numbers are resolved from this run, never carried over from a prior run.
+const details=[
+ ['G5','Same-slot timeouts','phase78-7-performance.md#check-same-slot-requests-after-a-timeout',
+  'a timed-out contender finishing first cannot hide a still-running slot holder',
+  'an earlier holder finishing cannot release waiters while a timed-out contender is active'],
+ ['G6','Incomplete message text','phase78-8-review-handover.md#g6-owner-check-on-samsung',
+  'incomplete emoji are rejected before storage while complete pairs fit the text limit'],
+ ['G7','Recovery run ID','phase78-5-recovery.md#compare-recovery-time-and-recovery-point-on-samsung',
+  'recovery evidence requires a visible run ID even when plan and report agree'],
+ ['G7','Reschedule in the write-ahead log','phase78-5-recovery.md#check-a-reschedule-in-the-sqlite-write-ahead-log-on-samsung',
+  'SQLite WAL snapshot keeps a committed reschedule and excludes a pending cancellation'],
+ ['G7','Worker inventory','phase78-4-cloud-stop-verification.md#compare-the-worker-inventory-on-samsung',
+  'a stop report cannot omit a worker from the separate inventory at the same instant'],
+ ['G7','Paired dispatch','phase78-7-performance.md#separate-dispatch-order-from-booking-outcome-at-100-clients',
+  'paired dispatch preserves all 100 users and places both contenders for each slot together']
+];
 function summarize(tap,sha){
  if(!/^[a-f0-9]{40}$/.test(sha))throw Error('Missing revision');
  const lines=tap.split(/\r?\n/);
@@ -96,12 +113,22 @@ function summarize(tap,sha){
   throw Error('Incomplete or ambiguous test numbering');
  const result=['## Boustio owner review','',sha,'',
   counts.pass+' isolated tests passed. All seven launch gates remain OPEN.',''];
- for(const [id,label,...names] of checks){
-  if(names.some(name=>passed.filter(value=>value===name).length!==1))throw Error(id+' missing or duplicate result');
-  const numbers=names.map(name=>passed.indexOf(name)+1).sort((a,b)=>a-b);
-  result.push('- **'+id+'** '+label+' — offline check passed. Find '+numbers.map(n=>'`ok '+n+' -`').join(', ')+'.');
+ const docs='https://github.com/nathanboustead85-bit/SalonBook-Pro/blob/'+sha+'/docs/';
+ function references(id,names){
+  const numbers=names.map(name=>{
+   const index=passed.indexOf(name);
+   if(index<0||index!==passed.lastIndexOf(name))throw Error(id+' missing or duplicate result');
+   return index+1;
+  });
+  return numbers.sort((a,b)=>a-b).map(n=>'`ok '+n+' -`').join(', ');
  }
- result.push('','[Samsung checklist](https://github.com/nathanboustead85-bit/SalonBook-Pro/blob/'+sha+'/docs/BOUSTIO-OWNER-REVIEW.md)',
+ for(const [id,label,...names] of checks){
+  result.push('- **'+id+'** '+label+' — offline check passed. Find '+references(id,names)+'.');
+  for(const [gate,title,path,...results] of details){
+   if(gate===id)result.push('  - ['+title+']('+docs+path+') — '+references(id,results)+'.');
+  }
+ }
+ result.push('','[Samsung checklist]('+docs+'BOUSTIO-OWNER-REVIEW.md)',
   '','No staging verification, independent sign-off or launch approval.','');
  return result.join('\n');
 }
@@ -109,4 +136,5 @@ if(require.main===module){
  const report=summarize(fs.readFileSync(process.argv[2],'utf8'),process.env.GITHUB_SHA);
  fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,report);
 }
-module.exports={summarize};
+const requiredResults=Object.freeze([...checks.map(row=>row.slice(2)),...details.map(row=>row.slice(3))].flat());
+module.exports={summarize,requiredResults};

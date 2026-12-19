@@ -118,3 +118,38 @@ test('security review and owner handover identify the same launch decisions',()=
  a.ok(handover.includes('#### G1 evidence on Samsung'));
  a.ok(fs.readFileSync('docs/BOUSTIO-OWNER-REVIEW.md','utf8').includes('phase78-8-review-handover.md#g1-evidence-on-samsung'));
 });
+
+test('owner topic links use the reviewed revision and unique result numbers from that run',()=>{
+ const {summarize,requiredResults}=require('../security/owner-review-summary.cjs');
+ const sha='b'.repeat(40);
+ const names=['unrelated private diagnostic',...requiredResults.slice().reverse()];
+ function render(rows){
+  const lines=rows.map((name,i)=>'ok '+(i+1)+' - '+name);
+  return summarize([...lines,'1..'+rows.length,'# tests '+rows.length,'# pass '+rows.length,
+   '# fail 0','# cancelled 0','# skipped 0','# todo 0'].join('\n'),sha);
+ }
+ const report=render(names);
+ a.ok(!report.includes(names[0]));
+ const links=report.split('\n').filter(line=>line.startsWith('  - ['));
+ a.equal(links.length,6);
+ for(const line of links){
+  const [,file,anchor]=line.match(/\/blob\/[0-9a-f]+\/docs\/([\w-]+\.md)#([\w-]+)\)/);
+  a.ok(line.includes('/blob/'+sha+'/docs/'));
+  const headings=fs.readFileSync('docs/'+file,'utf8').split('\n')
+   .filter(value=>/^#{2,4} /.test(value)).map(value=>value.replace(/^#+ /,'').toLowerCase().replaceAll(' ','-'));
+  a.ok(headings.includes(anchor),anchor);
+ }
+ const numbered=[...report.matchAll(/`ok (\d+) -`/g)].map(match=>Number(match[1])).sort((x,y)=>x-y);
+ a.deepEqual(numbered,requiredResults.map((_,i)=>i+2));
+ for(const [gate,start] of [['G5','a timed-out contender'],['G5','an earlier holder finishing'],
+  ['G6','incomplete emoji'],['G7','recovery evidence requires'],['G7','SQLite WAL snapshot'],
+  ['G7','a stop report cannot omit'],['G7','paired dispatch preserves']]){
+  const name=names.find(value=>value.startsWith(start));
+  a.ok(name,start);
+  const group=report.split('**'+gate+'**')[1].split('\n- **')[0];
+  a.ok(group.includes('`ok '+(names.indexOf(name)+1)+' -`'));
+  const error=new RegExp(gate+' missing or duplicate result');
+  a.throws(()=>render(names.filter(value=>value!==name)),error);
+  a.throws(()=>render([...names,name]),error);
+ }
+});

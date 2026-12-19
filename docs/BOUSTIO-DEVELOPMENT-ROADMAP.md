@@ -3271,3 +3271,11 @@ Verify the dispatch regression in Actions. Larger stages remain on hold. No book
 A failing regression showed that a second request could time out waiting, finish first and remove the original request from queue tracking. A third request then started immediately. The isolated scheduler now counts active requests and wakes waiters in order when the slot is idle. The one-second wait limit, identity checks, scheduling cap and Firestore transactions are preserved.
 
 Five local queue tests and nine booking and identity checks passed. [Paired receipt p95](phase78-7-performance.md#check-same-slot-requests-after-a-timeout) was 1649.86 ms. No speed gain claimed. Next verify hosted readiness and emulator results. Keep larger stages on hold. G1–G7 OPEN. NO-GO.
+
+### G5–G7 · Include the new regressions in the Samsung review
+
+[a341e5f](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/a341e5fc4179ecdce14ce44155455634089b84a5) passed [315 readiness checks](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/50512147339/job/155858590012), [disabled package verification](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/50512147347/job/155858590224) and the [SDK emulator job](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/50512147347/job/155858589935). The latter included nine booking checks, the failed timeout recheck and a successful Android calendar read using local Auth.
+
+The [owner review](BOUSTIO-OWNER-REVIEW.md) now links six topics to the exact reviewed revision. Seven additional results cover both queue completion orders, message text, recovery IDs, SQLite rescheduling, worker inventories and paired dispatch. Replaying the 315 numbered outcomes and totals locally resolved all 82 required references. All 13 handover checks passed, including missing and duplicate results and revision-specific headings.
+
+Next verify the generated summary against its own Actions run. These results cannot substitute for owner observations, independent verification, physical device evidence or approved staging exercises. G1–G7 OPEN. NO-GO.
