@@ -5,6 +5,7 @@ const {inventory} = require('../security/app-check-inventory.cjs');
 const release = 'standardReleaseRuntimeClasspath';
 const isolated = 'isolatedDebugRuntimeClasspath';
 const report = (name, edge) => [
+ "Project ':app'",
  name+' - Runtime classpath',
  '+--- com.google.firebase:firebase-bom:34.4.0',
  '|    +--- com.google.firebase:firebase-appcheck-debug:19.0.0 (c)',
@@ -63,5 +64,19 @@ test('staging Android inventory rejects an unrelated debug graph or a missing Au
   valid.replace(staging,isolated),valid.replace('BUILD SUCCESSFUL','BUILD FAILED')]){
   assert.throws(()=>inventory(staging,bad));
  }
- assert.throws(()=>inventory(isolated,valid.replace(staging,isolated)),/Firestore/);
+ assert.throws(()=>inventory(isolated,valid.replace(':staging-android',':app').replace(staging,isolated)),/Firestore/);
+});
+
+test('provider evidence belongs to one module and a completed Gradle invocation',()=>{
+ const app = report(release,sdk);
+ const prep = stagingReport(sdk);
+ for(const [configuration,invalid] of [
+  [release,app.replace("Project ':app'","Project ':other'")],
+  [release,app.replace("Project ':app'","")],
+  [release,prep+'\n'+app],
+  [staging,prep+'\n'+app],
+  [staging,"Project ':staging-android'\n"+prep.replace(':staging-android',':other')],
+  [release,'BUILD SUCCESSFUL in 1s\n'+app.split('BUILD SUCCESSFUL')[0]],
+  [release,app.replace('BUILD SUCCESSFUL','BUILD SUCCESSFUL\nBUILD SUCCESSFUL')]
+ ]) assert.throws(()=>inventory(configuration,invalid),/report/);
 });

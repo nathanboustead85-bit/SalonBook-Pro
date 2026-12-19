@@ -8,11 +8,15 @@ const configurations = ['isolatedDebugRuntimeClasspath', 'stagingAuthDebugRuntim
 function inventory(configuration, report) {
  if (!configurations.includes(configuration)) throw Error('Unexpected configuration');
  const lines = report.split(/\r?\n/);
- if (configuration === preparation && !lines.includes("Project ':staging-android'")) {
-  throw Error('Expected the staging Android module report');
- }
+ const expectedProject = configuration === preparation ? ':staging-android' : ':app';
+ const projects = lines.filter(line => /^(?:Root project|Project) '/.test(line));
  const headers = lines.filter(line => line.startsWith(configuration+' - '));
- if (headers.length !== 1 || !lines.some(line => line.startsWith('BUILD SUCCESSFUL')) ||
+ const completions = lines.filter(line => /^BUILD SUCCESSFUL(?: in .+)?$/.test(line));
+ // A successful build for another module must not validate a partial report.
+ if (projects.length !== 1 || projects[0] !== "Project '"+expectedProject+"'" ||
+     headers.length !== 1 || completions.length !== 1 ||
+     lines.indexOf(projects[0]) >= lines.indexOf(headers[0]) ||
+     lines.indexOf(headers[0]) >= lines.indexOf(completions[0]) ||
      lines.some(line => /\bFAILED\b|\(n\)\s*$/.test(line))) {
   throw Error('Incomplete dependency report for '+configuration);
  }
