@@ -173,3 +173,42 @@ test('a split emoji leaves no message or quota debit and a corrected retry survi
  assert.equal(await f.count(),1);
  assert.deepEqual(await f.times(),[100000]);
 });
+
+test('a lost acknowledgement on the last quota slot is recoverable across clients and windows',async()=>{
+ const businessId='test-ack',uid='test-customer-ack';
+ const f=await fixture('ack',businessId,uid);
+ for(let i=0;i<9;i++)assert.equal((await f.send(0,'test-prior-'+i)).duplicate,false);
+ const store=createIsolatedMessageStore(db,businessId);
+ const backend=createMessageBackend({enabled:true,clock:()=>100000,store:{
+  async transactMessage(args){
+   // Wait for the real emulator commit, then lose only the response.
+   const result=await store.transactMessage(args);
+   assert.equal(result.duplicate,false);
+   throw Error('Synthetic lost acknowledgement');
+  }
+ }});
+ await assert.rejects(backend.send({auth:{uid,emailVerified:true},conversationId:'test-thread',
+  requestId:'test-request',message:{type:'text',text:'Synthetic text'}}),/Synthetic lost acknowledgement/);
+ const saved=await f.thread.collection('messages').doc(uid+':test-request').get();
+ const original=saved.data();
+ assert.equal(original.createdAtMs,100000);
+ assert.equal(original.text,'Synthetic text');
+ assert.equal(await f.count(),10);
+ const full=Array(10).fill(100000);
+ assert.deepEqual(await f.times(),full);
+
+ f.advance(59999);
+ assert.equal((await f.send(1,'test-new')).code,'RATE_LIMITED');
+ assert.deepEqual(await f.send(1,'test-request','Different'),{ok:false,code:'REQUEST_CONFLICT'});
+ const expected={ok:true,duplicate:true,record:original};
+ assert.deepEqual(await f.send(1),expected);
+ assert.deepEqual(await f.times(),full);
+ assert.equal(await f.count(),10);
+
+ f.advance(1);
+ assert.equal((await f.send(1,'test-new')).duplicate,false);
+ assert.deepEqual(await f.send(1),expected);
+ assert.deepEqual(await f.times(),[160000]);
+ assert.equal(await f.count(),11);
+ assert.ok((await saved.ref.get()).updateTime.isEqual(saved.updateTime));
+});

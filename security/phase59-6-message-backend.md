@@ -14,6 +14,8 @@ The stored text record includes the business and conversation derived from verif
 
 The [test adapter](../chat/isolated-message-store.cjs) requires the loopback Firestore emulator, project `demo-boustio-chat` and synthetic identifiers. The [transaction tests](../tests/message-transactions.emulator.cjs) and [local identity test](../tests/message-identity.emulator.cjs) share this adapter. It checks current membership before reading any previous message. A new message and the sender quota are committed in one transaction. The test uses one sliding window per synthetic sender across conversations and businesses. This fixture does not set a commercial messaging policy.
 
+An interruption before commit leaves no message and no quota debit. The separate lost acknowledgement check discards the response after the tenth message commits. At 59,999 milliseconds the second client cannot send a new message or change the original text, but can recover the saved receipt. At 60,000 milliseconds a new message succeeds. Replaying the earlier request leaves only the new debit in the sliding window and preserves the original document update time.
+
 Two Admin SDK clients use a fresh local database. The transaction suite supplies fictional verified identities directly. These results cover transaction behaviour only. They cannot establish client rule enforcement, authentication, moderation, retention, notification delivery or cloud behaviour. The legacy Functions smoke prerequisites remain missing. No live route or service is enabled.
 
 ## Local identity and replay
