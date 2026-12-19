@@ -163,3 +163,20 @@ A separate experiment reused a London date formatter while reading the clock for
 | Original first | 1327.31 | 1160.11 |
 
 All six bursts passed the booking and recovery checks. The formatter experiment was discarded. Keep larger loads on hold. Compare a separate client process against this shared process using the same authenticated fixture and full receipt timing before drawing capacity conclusions.
+
+### Separate client process diagnostic
+
+A temporary local diagnostic based on [8064902](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/806490201d9bae6a4afafc17df2f1bb821a84733) ran the 100 authenticated synthetic requests from a child Node process. Both processes shared the host. The parent retained the HTTP bridge, Auth and Firestore emulator connections, transaction profiling, reconciliation and recovery. The client timed each request through receipt parsing using its own clock.
+
+The first fixture used an incorrect ready-message assertion. After fixing that, the shared-clock decomposition rejected inconsistent timing across processes. Server finish events and client receipt parsing cannot be assumed to have the same ordering across processes. The completed diagnostic reported separate client and server distributions without subtracting timestamps between processes. The committed shared-process checks remain unchanged.
+
+| Local measurement | Result |
+| --- | ---: |
+| Peak client requests in flight | 100 |
+| Client event loop active | 22.92% |
+| Bridge process event loop active | 95.04% |
+| Client full receipt p50 / p95 / p99 (ms) | 835.57 / 1113.79 / 1122.78 |
+| Bridge request to finish p95 (ms) | 685.63 |
+| Transaction p95 (ms) | 615.68 |
+
+All 50 successful visits, 50 receipts and 100 locks reconciled. The other 50 requests were expected conflicts. Replay took 15.44 ms and a fresh booking took 25.87 ms. One diagnostic cannot isolate a cause or establish capacity. The next useful comparison is server timing from authentication through transaction completion, retaining verification on every request. Keep the larger stages on hold.
