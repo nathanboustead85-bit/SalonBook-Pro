@@ -3069,3 +3069,11 @@ Next verify [the three hosted results](phase78-5-recovery.md#check-appointment-d
 The [Samsung checklist](BOUSTIO-OWNER-REVIEW.md) and readiness summary now cover twelve additional results across G2, G4, G5, G6 and G7. Replaying the previous hosted test names and totals produced 62 numbered checks. Replacing each new result in turn prevented the summary from accepting incomplete evidence. All ten local handover tests passed, including the account and recovery link checks.
 
 Next verify the generated mappings against the new readiness run. A result number identifies an offline check in that run only. Owner observations, physical-device evidence, staging and approval decisions remain separate. G1–G7 OPEN. NO-GO.
+
+### G2 and G5 · Close outdated appointment previews
+
+[ea0986f](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/ea0986fc8603b5008dd5373553e2fec022dba112) passed [292 readiness tests](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/50499294270/job/155818831089). The generated owner summary mapped 62 results. Rechecking the twelve additions against this run confirmed their gate assignments and detected every simulated omission.
+
+A successful history poll could leave a missing or changed visit available for confirmation. The new regression failed before the fix. The isolated customer page checks the selected visit on each poll, clears stale details and refreshes without submitting a change. An unrelated update leaves the open edit intact. All 15 local account and preview checks passed. Chromium passed 12 intercepted scenarios at 360, 390, 768 and 1440 pixels for cancellation, rescheduling and practice payment panels. Eight local screenshots capture the edit and changed states. No styling or production route changed.
+
+Next verify [both preview results](customer-account-launch-gates.md#check-an-open-appointment-on-samsung) and browser workflows. Physical handset, staging revocation and concurrency observations remain outstanding. G1–G7 OPEN. NO-GO.

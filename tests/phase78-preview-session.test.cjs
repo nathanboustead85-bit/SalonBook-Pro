@@ -3,6 +3,7 @@ const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const vm=require('node:vm');
 const html=require('node:fs').readFileSync(require.resolve('../website/manage/index.html'),'utf8');
+const visit={id:'test-visit',revision:1,service:'Fixture',staff:'Team',date:'2027-01-20',start:'10:00',status:'confirmed'};
 function fixture(){
  const fields={},timers=new Map(),requests=[];
  function element(){
@@ -11,14 +12,14 @@ function fixture(){
  }
  const get=id=>fields[id]??=element();
  get('business').value='demo-boustio';
- const response=status=>({ok:status===200,status,json:async()=>({
-  previewOnly:true,acceptingBookings:false,appointments:[{status:'confirmed',service:'Fixture'}]
+ const response=(status,appointments=[visit])=>({ok:status===200,status,json:async()=>({
+  previewOnly:true,acceptingBookings:false,appointments
  })});
  const context=vm.createContext({
   location:{origin:'http://127.0.0.1:5000',search:''},navigator:{onLine:true},URLSearchParams,AbortSignal,
   document:{getElementById:get,createElement:element,addEventListener(){}},window:{addEventListener(){}},
   setTimeout(fn,ms){timers.set(fn,ms);return fn;},clearTimeout(fn){timers.delete(fn);},
-  fetch(url,options){return new Promise(resolve=>requests.push({url,options,reply:status=>resolve(response(status))}));}
+  fetch(url,options){return new Promise(resolve=>requests.push({url,options,reply:(status,rows)=>resolve(response(status,rows))}));}
  });
  vm.runInContext(html.split('<script>')[1].split('</script>')[0],context);
  const login=async()=>{
@@ -112,4 +113,39 @@ test('a delayed successful preview check cannot restart polling after sign-out',
  assert.equal(get('preview').hidden,true);
  assert.equal(get('status').textContent,'Signed out');
  assert.equal(polls(),0);
+});
+
+test('a valid poll clears a changed or missing appointment before another confirmation',async()=>{
+ for(const rows of [[],[visit,visit],...[{id:'other'},{revision:2},{status:'cancelled'},
+  {date:'2027-01-21'},{start:'12:15'},{staff:'Other'},{serviceId:'replacement'}].map(change=>[{...visit,...change}])]){
+  const {get,requests,login,tick,polls}=fixture();
+  await login();
+  get('history').children[0].children[1].onclick();
+  tick();
+  requests[1].reply(200,rows);
+  await flush();
+  assert.equal(get('preview').hidden,true);
+  assert.equal(get('preview').children.length,0);
+  assert.equal(get('refresh').disabled,false);
+  assert.equal(get('history').children.length,0);
+  assert.equal(polls(),1);
+  tick();
+  requests[2].reply(200,[]);
+  await flush();
+  assert.equal(get('status').textContent,'No appointments');
+  assert.equal(requests.length,3);
+  assert.ok(requests.every(r=>r.url.startsWith('/api/customer-history?')));
+ }
+});
+
+test('a change to another visit leaves the selected appointment preview in place',async()=>{
+ const {get,requests,login,tick,polls}=fixture();
+ await login();
+ get('history').children[0].children[1].onclick();
+ const original=get('preview').children[0];
+ tick();
+ requests[1].reply(200,[{...visit,id:'other',revision:2},{...visit}]);
+ await flush();
+ assert.equal(get('preview').children[0],original);
+ assert.equal(polls(),1);
 });

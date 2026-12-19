@@ -19,7 +19,7 @@ The [isolated account page](../website/account-action/index.html) closes pending
 
 ## Access checks while a customer preview is open
 
-The [customer page](../website/manage/index.html) keeps the five-second history check active during preview. A valid response leaves the open form in place. A current access denial clears the session and private content. An unavailable check hides history and the preview, then retries the read. Late outcomes from an old session cannot change the next customer's view.
+The [customer page](../website/manage/index.html) keeps the five-second history check active during preview. A valid response leaves the open form in place only when the selected appointment still matches exactly once. A current access denial clears the session and private content. An unavailable check hides history and the preview, then retries the read. Late outcomes from an old session cannot change the next customer's view.
 
 [Offline tests](../tests/phase78-preview-session.test.cjs) simulate rejection, account changes, temporary loss of service and sign-out. The browser check used an intercepted 401. Actual revocation and expiry still require the evidence listed above.
 
@@ -41,3 +41,9 @@ The [synthetic checks](../tests/phase78-account-action.test.cjs) cover connectio
 1. Open the account test job for the revision under review. Search for `incomplete account replies cannot unlock a reset or claim a successful change`. Record the revision and job link with the result. Mark missing results unavailable.
 2. In the isolated screenshots check that an incomplete link check keeps the password field hidden. After an ambiguous submission the page should suggest checking sign-in without claiming a password change or verified email.
 3. Keep synthetic responses separate from successful Auth emulator flows, real elapsed expiry of an unused link and authorised staging revocation. No account action or change to Firebase is needed for this review.
+
+## Check an open appointment on Samsung
+
+1. In the readiness job for the reviewed revision, find “a valid poll clears a changed or missing appointment” and “a change to another visit leaves the selected appointment preview in place”. Record each result and the job link privately.
+2. In the isolated screenshots, compare the selected rescheduling time with the view after the visit changed. The old confirmation must disappear and refresh must remain available. The next history read can show the new details. No change is submitted by this check.
+3. A removed or duplicated visit, a new revision, a status change or changed schedule, staff or service details invalidate the preview. Cancellation, rescheduling and practice payment panels share this check. It does not prove staging revocation or confirm the outcome of an already submitted request.

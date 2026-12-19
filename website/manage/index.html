@@ -95,13 +95,33 @@ function scheduleHistory(){
  clearTimeout(poll);
  if(token&&navigator.onLine&&!document.hidden)poll=setTimeout(checkHistory,5000);
 }
+// Associate the rendered panel with the appointment used to build it.
+// Removing the panel content also releases its association.
+const previewVisit=new WeakMap();
+function stillCurrent(visit,rows){
+ if(!visit||!visit.id)return false;
+ const matches=rows.filter(row=>row?.id===visit.id);
+ return matches.length===1&&['revision','status','date','start','end','serviceId','staffId','service','staff']
+  .every(field=>matches[0][field]===visit[field]);
+}
 async function checkHistory(){
  if(!navigator.onLine||document.hidden||!activeSession(generation))return;
  if($('preview').hidden)return load();
  // Keep a valid edit intact while checking access with the same scoped read.
  const g=generation;
  try{
-  await requestHistory(g);
+  const data=await requestHistory(g);
+  if(!data||!activeSession(g))return;
+  const panel=$('preview');
+  if(!panel.hidden&&!stillCurrent(previewVisit.get(panel.children[0]),data.appointments)){
+   generation++;
+   $('history').replaceChildren();
+   panel.replaceChildren();
+   panel.hidden=true;
+   $('status').textContent='Appointment details changed — refreshing history';
+   scheduleHistory();
+   return;
+  }
  }catch{
   if(!activeSession(g))return;
   generation++;
@@ -127,7 +147,7 @@ async function showPayment(a,g,selection={},updated=null){
  const panel=$('preview'),slug=$('business').value;
  if(!activeSession(g))return;
  const box=document.createElement('div');
- panel.replaceChildren(box);panel.hidden=false;
+ panel.replaceChildren(box);panel.hidden=false;previewVisit.set(box,a);
  function add(parent,tag,text){
    const el=document.createElement(tag);el.textContent=text;parent.append(el);return el;
  }
@@ -220,7 +240,7 @@ function openManagement(a,action,g){
  const panel=$('preview'),slug=$('business').value;
  panel.replaceChildren();panel.hidden=false;
  const current=()=>local&&navigator.onLine&&!document.hidden&&activeSession(g)&&panel.contains(confirm);
- const msg=document.createElement('p');msg.textContent=action+' synthetic appointment: '+a.date+' '+a.start;panel.append(msg);
+ const msg=document.createElement('p');msg.textContent=action+' synthetic appointment: '+a.date+' '+a.start;panel.append(msg);previewVisit.set(msg,a);
  const confirm=document.createElement('button');confirm.textContent='Confirm '+action.toLowerCase()+' test appointment';
  const back=document.createElement('button');back.textContent='Go back';back.onclick=()=>{panel.replaceChildren();panel.hidden=true;};
  let date,time,sequence=0,busy=false;
