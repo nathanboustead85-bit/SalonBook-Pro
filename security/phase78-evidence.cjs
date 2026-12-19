@@ -139,4 +139,33 @@ function reviewRollbackAgainstInventory(record,plan){
  return Object.freeze({status:failures.length?'incomplete':review.status,
   failures:Object.freeze(failures),deploymentAuthorized:false});
 }
-module.exports={inventory,reviewRollback,reviewRollbackAgainstInventory,reviewStop,reviewStopDeadline};
+// Read only the separately recorded objectives. The report cannot set its own limits.
+function reviewRecoveryObjectives(report,plan){
+ const failures=[];
+ const read=(doc,key)=>doc&&typeof doc==='object'&&!Array.isArray(doc)?field(doc,key):undefined;
+ const scoped=doc=>read(doc,'environment')==='staging'&&read(doc,'projectId')==='boustio-staging'&&
+  read(doc,'syntheticOnly')===true;
+ const run=read(report,'runId');
+ if(!scoped(report)||!scoped(plan)||typeof run!=='string'||!run.trim()||run!==read(plan,'runId'))
+  failures.push('scope');
+ const reference=read(plan,'reference');
+ if(!hasDocumentation(report)||typeof reference!=='string'||!reference.trim()||
+    reference.trim()===read(report,'reference').trim())failures.push('documentation');
+ if(read(report,'exportMatched')!==true||read(report,'serviceHealthy')!==true)
+  failures.push('recovery');
+ const recorded=read(plan,'recordedAt'),point=read(report,'recoveryPointAt');
+ const start=read(report,'interruptedAt'),end=read(report,'observedAt');
+ const ordered=[recorded,point,start,end].every(v=>validObservation(v)&&v.length>10)&&
+  earlier(recorded,start)&&!earlier(start,point)&&!earlier(end,start);
+ if(!ordered)failures.push('time');
+ const timeLimit=read(plan,'maxRecoveryMs'),lossLimit=read(plan,'maxDataLossMs');
+ if(!Number.isSafeInteger(timeLimit)||timeLimit<0||!Number.isSafeInteger(lossLimit)||lossLimit<0){
+  failures.push('limits');
+ }else if(ordered){
+  if(earlier(start,end,timeLimit))failures.push('recovery-time');
+  if(earlier(point,start,lossLimit))failures.push('recovery-point');
+ }
+ return Object.freeze({status:failures.length?'incomplete':'awaiting-independent-verification',
+  failures:Object.freeze(failures),restoreAuthorized:false,deploymentAuthorized:false});
+}
+module.exports={reviewRecoveryObjectives,inventory,reviewRollback,reviewRollbackAgainstInventory,reviewStop,reviewStopDeadline};
