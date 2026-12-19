@@ -3,14 +3,22 @@
 function createStore(db,serverTimestamp,{customerCreation=false}={}){
  if(!/^(127\.0\.0\.1|localhost):\d+$/.test(process.env.FIRESTORE_EMULATOR_HOST||"")||!db||db.projectId!=="demo-boustio"||typeof serverTimestamp!=="function")throw Error("Isolated emulator required");
  const ref=(b,c,k)=>{if(![b,k].every(x=>typeof x==="string"&&/^[A-Za-z0-9_-]{1,180}$/.test(x)))throw Error("Invalid path");return db.collection("businesses").doc(b).collection(c).doc(k);};
+ // Only an explicit missing-document result establishes absence.
+ function documentData(snapshot){
+  if(snapshot?.exists===false)return null;
+  if(snapshot?.exists!==true||typeof snapshot.data!=="function")throw Error("Incomplete booking snapshot");
+  const value=snapshot.data();
+  if(!value||typeof value!=="object"||Array.isArray(value))throw Error("Incomplete booking snapshot");
+  return value;
+ }
  function lockOwner(b,snapshot){
-  if(!snapshot.exists)return null;
-  const v=snapshot.data();
+  const v=documentData(snapshot);
+  if(v===null)return null;
   if(!v||typeof v.appointmentId!=="string"||v.businessId!==b)throw Error("Invalid lock record");
   return v.appointmentId;
  }
  return {runTransaction:fn=>db.runTransaction(async t=>{
- const read=async(b,c,k)=>{const s=await t.get(ref(b,c,k));return s.exists?s.data():null;};
+ const read=async(b,c,k)=>{const s=await t.get(ref(b,c,k));return documentData(s);};
  // Keep this prefetch inside one transaction attempt, including on retries.
  let catalogue;
  const prefetched=new Map();
@@ -21,8 +29,8 @@ function createStore(db,serverTimestamp,{customerCreation=false}={}){
   const rows=await t.getAll(request,current);
   if(rows.length!==2||rows[0].ref.path!==request.path||rows[1].ref.path!==current.path)
    throw Error("Unexpected customer booking context");
-  catalogue={businessId:b,value:rows[1].exists?rows[1].data():null};
-  return rows[0].exists?rows[0].data():null;
+  catalogue={businessId:b,value:documentData(rows[1])};
+  return documentData(rows[0]);
  },
  readLock:async(b,k)=>{
   const doc=ref(b,"bookingLocks",k);
@@ -44,7 +52,7 @@ function createStore(db,serverTimestamp,{customerCreation=false}={}){
   if(rows.length!==refs.length||refs.some((r,i)=>rows[i]?.ref?.path!==r.path))
    throw Error("Unexpected appointment and lock context");
   for(const row of rows.slice(1))prefetched.set(row.ref.path,row);
-  return rows[0].exists?rows[0].data():null;
+  return documentData(rows[0]);
  },
  readCatalogue:async b=>catalogue?.businessId===b?catalogue.value:read(b,"catalogue","current"),
  releaseLock:(b,k)=>t.delete(ref(b,"bookingLocks",k)),

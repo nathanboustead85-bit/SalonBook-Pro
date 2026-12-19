@@ -141,3 +141,37 @@ test('stored duration protects partial slots while legacy visits retain their in
  }
  assert.throws(()=>existingLocks({...visit,endMinute:540}),/Invalid interval/);
 });
+
+test('incomplete lock snapshots cannot be treated as free appointment times',async()=>{
+ for(const corrupt of [ref=>({ref}),ref=>({ref,exists:0}),ref=>({ref,exists:true,data:()=>undefined})]){
+  const s=scenario(locks(),rows=>[rows[0],rows[1],corrupt(rows[2].ref)]);
+  await assert.rejects(s.run(),/Incomplete booking snapshot/);
+  assert.deepEqual(s.writes,[]);
+ }
+});
+
+test('an incomplete receipt, catalogue or appointment is never a new booking',async()=>{
+ for(const target of ['bookingRequests','catalogue','appointments','bookingLocks']){
+  const s=scenario(new Map(),rows=>rows.map(row=>
+   row.ref.path.includes('/'+target+'/')?{ref:row.ref}:row
+  ),{customerCreation:true});
+  await assert.rejects(s.store.runTransaction(async tx=>{
+   await tx.readRequest('shop','new');
+   await tx.readAppointment('shop','visit',['first']);
+   await tx.readLock('shop','first');
+   tx.writeAppointment('shop','visit',{revision:0});
+  }),/Incomplete booking snapshot/);
+  assert.deepEqual(s.writes,[]);
+ }
+});
+
+test('single reads distinguish an absent document from a missing document body',async()=>{
+ const {store,writes}=scenario(new Map([['damaged',undefined]]));
+ await store.runTransaction(async tx=>{
+  for(const read of [tx.readRequest,tx.readLock,tx.readAppointment]){
+   assert.equal(await read('shop','absent'),null);
+   await assert.rejects(read('shop','damaged'),/Incomplete booking snapshot/);
+  }
+ });
+ assert.deepEqual(writes,[]);
+});

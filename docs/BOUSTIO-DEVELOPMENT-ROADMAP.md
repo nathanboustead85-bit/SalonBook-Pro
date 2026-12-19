@@ -3327,3 +3327,11 @@ Next inspect the hosted suites, confirm the two source digests privately and obt
 A damaged final page could end a calendar sequence on a valid prefix. One of 17 isolated Java tests reproduced this. Both paths now check the complete original text before using a parsed object. The failed sequence cannot finish or accept a retry in place. A fresh two-page retry succeeds. All 17 local tests passed after the fix. The owner chose Google Play only, with signing and provider decisions still pending.
 
 Next verify [Android calendar recovery](phase78-8-review-handover.md#g5-interrupted-calendar-responses-on-samsung) in Actions. No physical handset, deployment or service activation. G1–G7 OPEN. NO-GO.
+
+### G5 · Require complete booking snapshots before treating records as absent
+
+[b3431e5](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/b3431e50206a784f05ba94fd31f4ec9eb6a0c08a) passed [staging readiness 50549568575](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/50549568575), [unified calendar 50549568572](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/50549568572), [disabled backend 50549568594](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/50549568594) and [offline build 50549568555](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/50549568555). The emulator lifecycle log confirmed background, resume, close and reopen. This does not establish handset behaviour.
+
+Two injected failures reproduced missing booking snapshot metadata being interpreted as a free slot or missing record in the emulator adapter. Only explicit absence now represents a missing document. Missing bodies stop single and batched operations before writes. The focused unit suite passed 21 checks and fresh Auth and Firestore demo emulators passed nine handler checks including contention, retry and cancellation. No application data or real permissions were used.
+
+Next review hosted transaction checks. Physical reconnect, production separation and required approvals remain outstanding. G1–G7 OPEN. NO-GO.
