@@ -46,6 +46,8 @@ function createSyntheticBooking({db,auth,clock,environment,verify=verifySession}
      if(previous.synthetic!==true||previous.fingerprint!==fingerprint)return {status:409};
      const saved=(await read(appointment)).data();
      if(!saved||saved.synthetic!==true||saved.status!=='confirmed'||saved.date!==b.date||saved.start!==b.start||saved.staffId!==b.staffId||saved.serviceId!==b.serviceId)return {status:503};
+     // A confirmed replay must still be readable by the Android calendar.
+     if(!Number.isSafeInteger(saved.revision)||saved.revision<0)return {status:503};
      if(typeof saved.end!=='string'||!/^([01][0-9]|2[0-3]):[0-5][0-9]$/.test(saved.end))return {status:503};
      const minute=value=>Number(value.slice(0,2))*60+Number(value.slice(3));
      const from=minute(saved.start),to=minute(saved.end);

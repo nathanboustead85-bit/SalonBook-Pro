@@ -426,3 +426,19 @@ test('a legacy booking can still be recovered beside an adjacent visit',async()=
  a.deepEqual(await f.book(req),first);
  a.deepEqual(f.data,before);
 });
+
+test('a recovered visit must have a revision the Android calendar can read',async()=>{
+ const f=fixture(),first=await f.book(req);
+ const visit=f.data.get('previewBusinesses/'+slug+'/appointments/'+first.body.appointmentId);
+ for(const revision of [undefined,null,'1',-1,1.5,Number.MAX_SAFE_INTEGER+1]){
+  if(revision===undefined)delete visit.revision;
+  else visit.revision=revision;
+  const before=structuredClone(f.data);
+  a.deepEqual(await f.book(req),{status:503});
+  a.deepEqual(f.data,before);
+ }
+ for(const revision of [0,1,2]){
+  visit.revision=revision;
+  a.deepEqual(await f.book(req),first);
+ }
+});

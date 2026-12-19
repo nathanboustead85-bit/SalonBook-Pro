@@ -101,7 +101,8 @@ No repeat screenshot is needed for this observation. For a future release decisi
 1. In **Boustio integration readiness**, open **offline**. Search for “shortened appointment” and “trailing locks”. Both checks must pass. Confirm the adjacent visit test also passed.
 2. In **Disabled staging backend package**, open **verify** and find “shortened lock set”. In **sdk-emulator**, find “real emulator transaction concurrency and replay”. Use the same revision for both jobs.
 3. In **sdk-emulator**, find “owner changes reject a shortened appointment”. Check that both cancellation and rescheduling rejected the inconsistent interval, leaving all visits, locks and request records unchanged. After repair of the synthetic fixture, the move must release both old slots and cancellation must release both new slots. No owner data changes are needed.
-4. Record the results privately. New synthetic receipts preserve the reserved duration. An earlier receipt without that field can only be checked against the remaining records. If the end and every trailing lock were lost together, the original duration cannot be inferred reliably from the current catalogue. Do not change existing bookings to fill this gap.
+4. Check “a recovered visit must have a revision” in **offline** and “complete inventory requires a calendar-compatible revision” in **verify**. Missing or malformed revisions must stop confirmation without changing the stored visit. Revision zero remains readable.
+5. Record the results privately. New synthetic receipts preserve the reserved duration. An earlier receipt without that field can only be checked against the remaining records. If the end and every trailing lock were lost together, the original duration cannot be inferred reliably from the current catalogue. Do not change existing bookings to fill this gap.
 
 ### G6 · Payments and messaging · OPEN
 

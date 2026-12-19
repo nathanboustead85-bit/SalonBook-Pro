@@ -4,7 +4,7 @@ const {verifyAppointmentInventory}=require('./appointment-integrity.cjs');
 const hash=s=>createHash('sha256').update(s).digest('hex');
 function fixture(){
  const id=hash('appointment'),date='2026-12-10',staffId='staff',serviceId='service',start='10:00';
- return {appointments:[{id,synthetic:true,date,staffId,serviceId,start,end:'10:10',status:'confirmed'}],locks:[600,605].map(t=>({id:hash(date+':'+staffId+':'+t),synthetic:true,appointmentId:id})),receipts:[{id,synthetic:true,fingerprint:hash(JSON.stringify([date,start,serviceId,staffId]))}]};
+ return {appointments:[{id,synthetic:true,date,staffId,serviceId,start,end:'10:10',status:'confirmed',revision:1}],locks:[600,605].map(t=>({id:hash(date+':'+staffId+':'+t),synthetic:true,appointmentId:id})),receipts:[{id,synthetic:true,fingerprint:hash(JSON.stringify([date,start,serviceId,staffId]))}]};
 }
 test('complete inventory and empty inventory pass',()=>{
  assert.deepEqual(verifyAppointmentInventory(fixture()),{appointments:1,locks:2,receipts:1});
@@ -32,4 +32,16 @@ test('a shortened visit and matching shortened lock set cannot override the rese
  f.appointments[0].end='10:05';
  f.locks.pop();
  assert.throws(()=>verifyAppointmentInventory(f),/Receipt duration mismatch/);
+});
+
+test('complete inventory requires a calendar-compatible revision',()=>{
+ const f=fixture(),visit=f.appointments[0];
+ delete visit.revision;
+ assert.throws(()=>verifyAppointmentInventory(f),/Invalid appointment/);
+ for(const revision of [null,-1,1.5,'1',Number.MAX_SAFE_INTEGER+1]){
+  visit.revision=revision;
+  assert.throws(()=>verifyAppointmentInventory(f),/Invalid appointment/);
+ }
+ visit.revision=0;
+ assert.equal(verifyAppointmentInventory(f).appointments,1);
 });

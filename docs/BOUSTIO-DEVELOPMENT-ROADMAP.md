@@ -2953,3 +2953,11 @@ All eight local emulator tests and 15 handover and inventory checks passed. Work
 The [timed ramp review](phase78-7-performance.md#check-the-stop-deadline-at-each-stage) applies a separately supplied confirmation deadline to each stage. An ordinary summary can pass even when confirmation is late. The timed review preserves only earlier verified stages when a stop report is late, missing or mismatched. There is no default deadline. All 29 local performance and stop checks and 15 handover and inventory checks passed. No load was generated.
 
 Next verify [the hosted regression](phase78-8-review-handover.md#g7-stop-deadline-check-on-samsung). Measured latency, witnessed stop controls, budget and approvals remain unresolved. Keep larger stages on hold. G1–G7 OPEN. NO-GO.
+
+### G5 · Require a calendar-readable revision before confirming recovery
+
+[76447e1](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/76447e13bed21d9a40e650cbb6cc09d3f31e3814) passed [276 hosted readiness checks](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/50491059045/job/155793584287), including the shutdown deadline comparison. No capacity or cloud approval follows.
+
+A synthetic retry returned HTTP 200 with a missing appointment revision. The offline inventory accepted the same omission, although the Android calendar requires an integer from zero through the largest safe JavaScript integer. Both checks now reject missing, fractional, negative, unsafe and nonnumeric revisions. Recovery returns HTTP 503 without a confirmation or mutation. No revision is invented.
+
+Both regressions failed before the fix. All 40 local booking and inventory checks, the disposable SDK transaction and calendar test, and 15 handover and inventory checks passed. Next verify the [recovery results](phase78-8-review-handover.md#g5-duration-check-on-samsung) and Android handoff in Actions. Physical device and separate staging evidence remain outstanding. G1–G7 OPEN. NO-GO.

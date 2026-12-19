@@ -10,6 +10,7 @@ function verifyAppointmentInventory({appointments,locks,receipts}={}){
  const index=rows=>{const m=new Map();for(const row of rows){if(!id(row?.id)||row.synthetic!==true||m.has(row.id))throw Error('Invalid inventory record');m.set(row.id,row);}return m;};
  const a=index(appointments),l=index(locks),r=index(receipts),expected=new Map();
  for(const [key,row] of a){
+  if(!Number.isSafeInteger(row.revision)||row.revision<0)throw Error('Invalid appointment revision');
   if(row.status!=='confirmed'||!time(row.start)||!time(row.end)||typeof row.date!=='string'||!/^20[0-9]{2}-[0-9]{2}-[0-9]{2}$/.test(row.date)||!['staffId','serviceId'].every(k=>typeof row[k]==='string'&&/^[A-Za-z0-9_-]{1,80}$/.test(row[k])))throw Error('Invalid appointment');
   const date=new Date(row.date+'T00:00:00Z');if(!Number.isFinite(+date)||date.toISOString().slice(0,10)!==row.date)throw Error('Invalid date');
   const start=minute(row.start),end=minute(row.end);
