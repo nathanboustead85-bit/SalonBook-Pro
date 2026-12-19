@@ -125,3 +125,38 @@ test('edits during token refresh require a fresh submit before any booking reque
   a.equal(f.elements.submit.disabled,true);
  }
 });
+
+test('local selection errors stay editable and correction sends exactly one request',async()=>{
+ for(const [field,value] of Object.entries({date:'1999-10-10',start:'25:00',service:'',staff:'!'})){
+  const f=formFixture(),requests=[];
+  const submit=client(async(url,options)=>{requests.push(JSON.parse(options.body));return confirmation();});
+  bindForm({...f,approved:true,submit});
+  const input=f.elements[field],original=input.value;
+  input.value=value;
+  await f.run();
+  a.equal(requests.length,0);
+  a.ok(!input.disabled,field);
+  a.match(f.elements.status.textContent,/Check the appointment/);
+  input.value=original;
+  await f.run();
+  a.deepEqual(requests,[{...selection,requestId:'request-1'}]);
+  a.ok(f.elements.submit.disabled);
+ }
+});
+
+test('lost response keeps fields locked even when transport reports a selection error',async()=>{
+ const f=formFixture(),requests=[];
+ const submit=client(async(url,options)=>{
+  requests.push(JSON.parse(options.body));
+  if(requests.length===1)throw Error('Invalid selection');
+  return confirmation();
+ });
+ bindForm({...f,approved:true,submit});
+ await f.run();
+ a.match(f.elements.status.textContent,/Retry the same selection/);
+ for(const key of ['date','start','service','staff'])a.ok(f.elements[key].disabled);
+ await f.run();
+ a.equal(requests.length,2);
+ a.deepEqual(requests[0],requests[1]);
+ a.ok(f.elements.submit.disabled);
+});
