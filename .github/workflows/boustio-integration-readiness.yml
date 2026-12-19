@@ -7,6 +7,8 @@ on:
       - '.github/workflows/**'
       - 'docs/integration-readiness.md'
       - 'security/**'
+      - 'sync/migration-*.cjs'
+      - 'backend/booking-lock-contract.cjs'
       - 'tests/phase51*'
       - 'tests/phase77*'
       - 'chat/backend.cjs'

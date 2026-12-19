@@ -1,0 +1,92 @@
+'use strict';
+// Test-only storage. No external input, production adapters or restore endpoint.
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const {DatabaseSync}=require('node:sqlite');
+const {mkdtempSync,rmSync}=require('node:fs');
+const {tmpdir}=require('node:os');
+const {join}=require('node:path');
+const {createHash}=require('node:crypto');
+const {rehearseRecovery,compareRecoveredExport}=require('../sync/migration-recovery.cjs');
+
+const businessId='demo-recovery';
+const customers=['fictional-a','fictional-b'].map(id=>({id,businessId,profile:{label:id}}));
+const appointments=customers.map(({id},i)=>({
+ id:'visit-'+i,businessId,customerId:id,staffId:'fictional-staff',status:'confirmed',
+ date:'2027-01-08',startMinute:540+i*30,endMinute:570+i*30
+}));
+const source=JSON.stringify({schemaVersion:1,businessId,customers,appointments});
+const hash=text=>createHash('sha256').update(text).digest('hex');
+const digest=hash(source);
+const inputs=[{uid:businessId,verified:true},businessId,source,
+ {businessId,digest,sourceRevision:7,appointmentCount:2,customerCount:2},{revision:7,digest}];
+
+function target(t){
+ const dir=mkdtempSync(join(tmpdir(),'boustio-rehearsal-'));
+ t.after(()=>rmSync(dir,{recursive:true,force:true}));
+ const file=join(dir,'empty.db');
+ const db=new DatabaseSync(file);
+ try{
+  db.exec('CREATE TABLE rows(kind TEXT, id TEXT, payload TEXT, PRIMARY KEY(kind,id))');
+ }finally{db.close()}
+ return file;
+}
+function read(db){
+ const rows=db.prepare('SELECT payload FROM rows WHERE kind=? ORDER BY id DESC');
+ const collection=kind=>rows.all(kind).map(row=>JSON.parse(row.payload));
+ return JSON.stringify({schemaVersion:1,businessId,customers:collection('customers'),
+  appointments:collection('appointments')});
+}
+function reopen(file){
+ const db=new DatabaseSync(file,{readOnly:true});
+ try{return read(db)}finally{db.close()}
+}
+function compare(snapshot){
+ return compareRecoveredExport(...inputs,snapshot,hash(snapshot));
+}
+function attempt(file,{interrupt=false,reassign=false}={}){
+ assert.equal(rehearseRecovery(...inputs).restoreAllowed,false);
+ const db=new DatabaseSync(file);
+ try{
+  db.exec('BEGIN IMMEDIATE');
+  if(db.prepare('SELECT 1 FROM rows LIMIT 1').get())throw Error('Target occupied');
+  const insert=db.prepare('INSERT INTO rows VALUES (?,?,?)');
+  const data=JSON.parse(source);
+  if(reassign)data.appointments[0].customerId=data.customers[1].id;
+  for(const kind of ['customers','appointments']){
+   for(const row of data[kind]){
+    insert.run(kind,row.id,JSON.stringify(row));
+    if(interrupt&&kind==='appointments'){
+     assert.equal(db.prepare('SELECT COUNT(*) AS n FROM rows').get().n,3);
+     assertEmpty(file);
+     return; // Close with an incomplete transaction.
+    }
+   }
+  }
+  assert.equal(compare(read(db)).state,'export-matched');
+  db.exec('COMMIT');
+ }finally{db.close()}
+}
+function assertEmpty(file){
+ const data=JSON.parse(reopen(file));
+ assert.deepEqual(data.customers,[]);
+ assert.deepEqual(data.appointments,[]);
+}
+
+test('interrupted synthetic recovery exposes no partial records and retries into an empty database',t=>{
+ const file=target(t);
+ attempt(file,{interrupt:true});
+ assertEmpty(file);
+ attempt(file);
+ const saved=reopen(file);
+ assert.notEqual(saved,source); // Independent ordering.
+ assert.deepEqual(compare(saved),{state:'export-matched',migrationAllowed:false,restoreAllowed:false,writes:0});
+ assert.throws(()=>attempt(file),/Target occupied/);
+ assert.equal(reopen(file),saved);
+});
+
+test('reassigned visit aborts the synthetic recovery transaction despite matching counts',t=>{
+ const file=target(t);
+ assert.throws(()=>attempt(file,{reassign:true}),/Recovery export mismatch/);
+ assertEmpty(file);
+});

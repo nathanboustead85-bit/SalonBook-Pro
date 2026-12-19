@@ -7,3 +7,11 @@ Real recovery gate: independently approve isolated staging, select backup storag
 Use `compareRecoveredExport` in `sync/migration-recovery.cjs` with the existing rehearsal inputs followed by the normalized export string and its independently retained SHA-256 digest. Keep both source and target digests separate from the files. The check first runs the source rehearsal, then compares all customer and appointment fields by ID within each collection. Record order may differ. Missing, duplicated or changed records fail the comparison, including a visit reassigned to another existing customer.
 
 The result covers only the two normalized collections. It cannot verify how an export was created, database isolation, restoration time, rollback or service health. It returns no records and authorizes no writes.
+
+## Reopen a disposable local recovery target
+
+The [SQLite rehearsal](../tests/phase78-5-recovery-sqlite.test.cjs) creates a fresh temporary database for each test and discards it afterwards. Only the test writes to it. The recovery comparator remains read-only. The test does not accept input files or database connections.
+
+1. In the readiness job, find “interrupted synthetic recovery”. A second connection sees no data while two fictional customers and one visit are uncommitted. Closing the writer before commit leaves the database empty. A retry restores both customers and both visits. A fresh reader reconciles the reordered export and an occupied target refuses a repeat.
+2. Find “reassigned visit”. Changing the link to another valid customer leaves the counts intact. The comparator rejects the change before commit. Reopening confirms neither collection was retained.
+3. Record the revision and both outcomes separately from any staging result. This exercises SQLite transaction boundaries on orderly connection close. It cannot establish process crash recovery, cloud restore behaviour, backup retention, recovery time or data loss targets.
