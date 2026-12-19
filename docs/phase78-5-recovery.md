@@ -46,3 +46,11 @@ The [SQLite rehearsal](../tests/phase78-5-recovery-sqlite.test.cjs) creates a fr
 1. Open the reviewed revision's **Boustio integration readiness** job. Find “backup preview distinguishes missing local data from a verified empty list”.
 2. In the synthetic example, two local bookings and zero cloud bookings must appear as separate counts. An explicit empty services list must show zero. A missing or malformed local collection must stop the entire preview.
 3. Record the job link and result privately. The reference policy is offline and preview-only. Leave the installed app, backups and appointments untouched.
+
+## Check separate SQLite backups on Samsung
+
+1. Open **Boustio integration readiness** for the reviewed revision. In **offline** find “a separate SQLite restore detects a booking committed after the backup”.
+2. Check that the test passed. The two-customer fixture takes one image before the third appointment and one after. Both images pass the database integrity check. Only the newer image matches all three committed visits. The earlier target refuses replacement. A truncated image fails before a destination exists.
+3. Find “SQLite only, fresh image through export comparison” and record the microseconds with the job link. The monotonic timer covers checking the image digest, copying to a new path, checking the copy, opening it read-only, checking SQLite integrity, reading the records and comparing the full export. It excludes snapshot creation and the later checks that the source and images remain unchanged.
+
+The fixture creates all files in a disposable directory. One omitted booking is a known synthetic difference. The timing cannot establish service recovery time or an acceptable data loss window. No approved cloud target, real outage or service health check is involved.

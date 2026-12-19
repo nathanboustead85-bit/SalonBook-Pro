@@ -3145,3 +3145,11 @@ All 26 local recovery checks passed, including writer exit before and after comm
 The offline reference policy reported zero bookings when the local bookings list was missing. A new test reproduced the false count. The preview now requires explicit arrays for local bookings, services and staff before returning any counts. Known empty arrays still show zero. This does not change the installed Android app or grant write access.
 
 All 27 local recovery checks passed. Next verify the [preview comparison](phase78-5-recovery.md#check-backup-preview-counts-on-samsung) in Actions. Device and separate restore evidence remain outstanding. G1–G7 OPEN. NO-GO.
+
+### G7 · Restore separate SQLite images across a committed booking
+
+[1f1c932](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/1f1c9328ffb9f60c1bbb8adcd0edb67de6d61812) passed [304 readiness checks](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/50505638535/job/155838436973), [22 public catalogue and backup checks](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/50505638516/job/155838436912) and [four isolation checks](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/50505638537/job/155838437120). All three jobs reported zero failures and skips.
+
+A new disposable rehearsal took two SQLite images around a third synthetic booking. The older image passed integrity and its own record comparison but failed comparison with the later source. The latest image matched all three visits and both customers. A truncated copy failed before destination creation. Reusing an occupied target failed without changing it.
+
+All 28 local recovery tests and 55 evidence checks passed. The fresh image took 734 microseconds through export comparison in one local run. This excludes backup creation and service health. No recovery objective was assessed. Next verify the [separate image comparison](phase78-5-recovery.md#check-separate-sqlite-backups-on-samsung) in Actions. Approved staging restore, retention, timing and rollback evidence remain outstanding. G1–G7 OPEN. NO-GO.

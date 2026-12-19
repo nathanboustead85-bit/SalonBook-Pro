@@ -182,3 +182,58 @@ test('reopened SQLite rows preserve conflicting fields and fractional minutes fo
   assert.throws(()=>attempt(file),/Target occupied/);
  }
 });
+
+test('a separate SQLite restore detects a booking committed after the backup',t=>{
+ const {copyFileSync,constants,readFileSync,writeFileSync}=require('node:fs');
+ const file=target(t);
+ attempt(file);
+ const dir=dirname(file);
+ const early=join(dir,'early.db'),latest=join(dir,'latest.db');
+ const next={...appointments[1],id:'visit-2',startMinute:600,endMinute:630};
+ const db=new DatabaseSync(file);
+ try{
+  // The source stays open, but each completed SQLite image stands alone.
+  const snapshot=db.prepare('VACUUM INTO ?');
+  snapshot.run(early);
+  db.prepare('INSERT INTO rows VALUES (?,?,?)').run('appointments',next.id,JSON.stringify(next));
+  snapshot.run(latest);
+ }finally{db.close()}
+ const current=JSON.stringify({...JSON.parse(source),appointments:[...appointments,next]});
+ const currentDigest=hash(current);
+ const checkCurrent=raw=>compareRecoveredExport(inputs[0],businessId,current,
+  {businessId,digest:currentDigest,sourceRevision:8,appointmentCount:3,customerCount:2},
+  {revision:8,digest:currentDigest},raw,hash(raw));
+ const original=reopen(file);
+ assert.equal(checkCurrent(original).state,'export-matched');
+ const earlyHash=hash(readFileSync(early)),latestHash=hash(readFileSync(latest));
+ const restore=(image,expected,destination)=>{
+  assert.equal(hash(readFileSync(image)),expected);
+  copyFileSync(image,destination,constants.COPYFILE_EXCL);
+  assert.equal(hash(readFileSync(destination)),expected);
+  const restored=new DatabaseSync(destination,{readOnly:true});
+  try{
+   assert.equal(restored.prepare('PRAGMA integrity_check').get().integrity_check,'ok');
+   return read(restored);
+  }finally{restored.close()}
+ };
+ const damaged=join(dir,'truncated.db'),unused=join(dir,'unused.db');
+ writeFileSync(damaged,readFileSync(latest).subarray(0,-1),{flag:'wx'});
+ assert.throws(()=>restore(damaged,latestHash,unused),{code:'ERR_ASSERTION'});
+ assert.equal(existsSync(unused),false);
+ const stale=join(dir,'restored-early.db');
+ const older=restore(early,earlyHash,stale);
+ assert.equal(compare(older).state,'export-matched');
+ assert.throws(()=>checkCurrent(older),/Recovery export mismatch/);
+ assert.throws(()=>restore(latest,latestHash,stale),{code:'EEXIST'});
+ assert.equal(reopen(stale),older);
+
+ const fresh=join(dir,'restored-latest.db');
+ const start=process.hrtime.bigint();
+ const recovered=restore(latest,latestHash,fresh);
+ assert.equal(checkCurrent(recovered).state,'export-matched');
+ const elapsed=process.hrtime.bigint()-start;
+ assert.equal(reopen(file),original);
+ assert.equal(hash(readFileSync(early)),earlyHash);
+ assert.equal(hash(readFileSync(latest)),latestHash);
+ t.diagnostic('SQLite only, fresh image through export comparison (microseconds) '+elapsed/1000n);
+});
