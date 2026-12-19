@@ -93,6 +93,54 @@ await t.test('overlapping starts on separate handlers retain only the winner and
   return Object.fromEntries(rows.docs.map(doc=>[doc.id,doc.data()]));
  }));
 
+await t.test('two clients reconcile duplicate submissions, changed slots and reused appointment IDs',async t=>{
+ const second=initializeApp({projectId:'demo-boustio'},'independent-retry');
+ t.after(()=>deleteApp(second));
+ const clients=[db,getFirestore(second)].map(client=>createHandler({
+  db:client,auth,strictActor:true,serverTimestamp:FieldValue.serverTimestamp
+ }));
+ const nextWeek=new Date(Date.parse(date+'T12:00:00Z')+7*86400000).toISOString().slice(0,10);
+ const {requestKey}=require('../backend/booking-lock-contract.cjs');
+ for(const [name,hours,denial] of [
+  ['repeat',[9,9],null],
+  ['changed-slot',[10,11],/Request key reused/],
+  ['duplicate-id',[12,13],/Invalid or existing appointment/]
+ ]){
+  const before=await inventory();
+  const commands=hours.map((hour,i)=>({...draft,actorId:customer.uid,date:nextWeek,
+   appointmentId:name,requestId:name==='duplicate-id'?name+i:name,
+   startTime:String(hour).padStart(2,'0')+':00'}));
+  const send=(client,i)=>clients[client](customer.header,commands[i]);
+  const outcomes=await Promise.allSettled([send(0,0),send(1,1)]);
+  const winner=outcomes.findIndex(r=>r.status==='fulfilled');
+  a.notEqual(winner,-1,name);
+  const other=outcomes[1-winner],receipt=outcomes[winner].value;
+  if(denial){
+   a.equal(other.status,'rejected');
+   a.match(other.reason.message,denial);
+  }else{
+   a.equal(other.status,'fulfilled');
+   a.deepEqual(other.value,receipt);
+  }
+  const saved=await inventory();
+  const key=requestKey(b,customer.uid,commands[winner].requestId);
+  const prefix='staff_'+nextWeek+'_'+String(hours[winner]).padStart(2,'0');
+  const additions=[[name],[key],[prefix+'00',prefix+'15']];
+  saved.forEach((rows,i)=>{
+   a.deepEqual(Object.keys(rows).filter(id=>!Object.hasOwn(before[i],id)).sort(),additions[i]);
+   for(const [id,data] of Object.entries(before[i]))a.deepEqual(rows[id],data);
+  });
+  a.equal(saved[0][name].startMinute,hours[winner]*60);
+  a.equal(saved[0][name].customerUid,customer.uid);
+  a.deepEqual(saved[1][key].result,receipt);
+  for(const id of additions[2])a.equal(saved[2][id].appointmentId,name);
+  // Recover through the other client, regardless of which transaction committed.
+  a.deepEqual(await send(1-winner,winner),receipt);
+  if(denial)await a.rejects(send(winner,1-winner),denial);
+  a.deepEqual(await inventory(),saved);
+ }
+});
+
 await t.test('queued verification interruption leaves no partial booking and a verified retry commits once',{timeout:15000},async()=>{
  const before=await inventory();
  const waiting={...draft,actorId:customer.uid,startTime:'16:00',appointmentId:'retry-visit',requestId:'retry-request'};

@@ -2921,3 +2921,11 @@ Next verify all four reports in the hosted Android inventory. Treat missing evid
 A disposable owner move succeeded after a 30-minute visit was shortened to 15 minutes in storage, leaving a reservation at the old time. Compare the saved interval with the booked duration before releasing locks during rescheduling or cancellation. A present but inconsistent duration stops the transaction. Visits without a duration retain their previous interval and lock checks. The original duration cannot be inferred for those visits.
 
 Eight emulator lifecycle tests, 15 focused booking checks and 15 handover and inventory checks passed. The new fixture compares all appointments, locks and requests on rejection, then verifies slot release after a synthetic repair. An unrelated local-only diagnostic for a discarded formatter optimisation failed its one-formatter assumption. It is absent from the branch and excluded from the counts. Next verify the [duration and recovery steps](phase78-8-review-handover.md#g5-duration-check-on-samsung) in Actions. G1–G7 OPEN. NO-GO.
+
+### G5 · Recover duplicate submissions across two Firestore clients
+
+[b81fcef](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/b81fcef1a50d7f9ab425c82a3b1ad33a46636954) passed [274 integration checks](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/50488843944/job/155786807381) and [the hosted emulator suite](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/50488843976/job/155786807946), including shortened duration, slot release and the Android calendar.
+
+Two independent Firestore clients on the same disposable emulator submitted identical bookings, changed the slot under one key and reused an appointment ID under separate keys. Exact repeats agreed. Each conflicting pair had one winner. Every pair added one appointment, one receipt and the two expected slot locks. Replays through the opposite clients preserved the full inventory. No handler change was required. Nine emulator lifecycle checks and 15 handover and provider checks passed locally.
+
+Next verify the [duplicate submission check](phase78-8-review-handover.md#g5-duplicate-submission-check-on-samsung) in Actions. The test shares one synthetic customer identity and host. Physical device observations and witnessed staging checks remain outstanding. G1–G7 OPEN. NO-GO.

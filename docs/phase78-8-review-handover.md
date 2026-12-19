@@ -84,6 +84,12 @@ No repeat screenshot is needed for this observation. For a future release decisi
 2. Open **Boustio integration readiness** for the revision under review. In **offline**, search for “fresh submission after a lost confirmation”. The isolated staging submission test creates a new instance without the original key. The same time and an overlapping time must both return conflicts. The saved visit, receipt and locks must stay unchanged.
 3. Record each result and revision separately. The emulator browser test above retains the original request key. A fresh staging instance prevents duplicates but cannot retrieve the original confirmation with a new key. Leave physical restart and receipt recovery pending. No installation or live booking is needed for this log review.
 
+#### G5 duplicate submission check on Samsung
+
+1. Open the **Disabled staging backend package** run for the revision under review. In **sdk-emulator**, expand **Verify competing bookings and rescheduling on fresh local emulators**.
+2. Find “two clients reconcile duplicate submissions, changed slots and reused appointment IDs”. Identical requests should receive the same acknowledgement. A different time under the same request key or a different key for the same appointment should produce one acceptance and one rejection.
+3. Check the [fixture](../tests/phase73-5-rescheduling.test.cjs) for the stored result. Each pair adds one visit, one request record and two 15-minute locks. Repeating the requests through the opposite clients leaves the inventory unchanged. This uses two Firestore clients on one host. Physical handset and staging evidence remain outstanding.
+
 #### G5 original receipt after a move
 
 1. Open **Disabled staging backend package**, then **sdk-emulator**. Expand **Verify competing bookings and rescheduling on fresh local emulators**. Find “a retry reconciles the original receipt even after the visit moves”.
