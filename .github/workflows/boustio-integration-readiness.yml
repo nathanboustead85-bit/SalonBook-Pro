@@ -21,6 +21,7 @@ on:
       - 'tests/phase59-3-messaging-security.test.cjs'
       - 'tests/phase59-6-message-backend.test.cjs'
       - 'tests/phase78*'
+      - 'tests/booking-burst-integrity.cjs'
       - 'docs/BOUSTIO-OWNER-REVIEW.md'
       - 'staging-backend/synthetic-booking*.cjs'
       - 'staging-backend/*calendar*.cjs'

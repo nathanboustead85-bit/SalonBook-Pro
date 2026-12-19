@@ -131,3 +131,11 @@ Following the previous three paired-read measurements on [312c7f8](https://githu
 | 3 | 79 | 789.38 | 999.21 | 1026.76 | 793.94 | 1004.71 |
 
 Each run returned 50 accepted and 50 occupied with zero unexpected responses or transaction retries. Client peak was 100. Receipt and appointment assertions passed. The preceding three runs had accepted p95 values of 972.32, 907.23 and 912.63 ms and conflict p95 values of 1225.39, 1263.11 and 1203.95 ms. The overall median p95 changed from 1220.21 to 1048.17 ms. These consecutive samples were not interleaved and bridge concurrency differed. Two overall runs and all conflict groups still exceeded the proposed one-second threshold. Keep higher loads on hold.
+
+### Reconcile every winning booking after the burst
+
+The [post-burst comparison](../tests/booking-burst-integrity.cjs) uses the original customer and slot assignments. It checks each appointment and both receipts against the expected customer, business, appointment and request. It also checks both quarter-hour locks against their expected owner and path. Reconciliation happens after the timing window. A timing line alone cannot establish that the assertions passed.
+
+On 19 December 2026 a fresh 100-client local run returned 50 accepted, 50 occupied and zero unexpected responses. It reconciled 50 visits, 50 stored receipts and 100 locks. Full receipt p50/p95/p99 were 1122.72/1442.01/1454.51 ms. Peak bridge concurrency was 37. The five slowest responses averaged 1351.26 ms before the bridge, 96.04 ms inside it and 2.40 ms after it. Scheduling contributes to these values. No transaction retried.
+
+An earlier one-pair diagnostic compared the current handler with a temporary 16-request processing limit. Full receipt p95 was 1202.14 ms with the current handler and 1247.35 ms with the limit. There was no observed improvement, so the limit was discarded. No larger load was run. The 500 and 1000 fixtures now use the same checks. Only their syntax and synthetic per-business indexing have been checked for this change.
