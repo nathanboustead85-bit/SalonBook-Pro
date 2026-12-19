@@ -3009,3 +3009,11 @@ Next verify [both rollback cases](phase78-6-runtime-independence.md#check-the-ro
 A synthetic HTTP 200 with an empty object could open the password form or claim success. The local account page now requires the expected reset or verification details. The new regression failed before the fix and all nine account action tests passed afterwards. Chromium passed five intercepted scenarios at each of 360, 390, 768 and 1440 CSS pixels. Twelve screenshots cover incomplete replies. No style changes or live requests.
 
 Next check the [account regression](customer-account-launch-gates.md#review-incomplete-account-replies-on-samsung) and successful emulator flows in Actions. Unused link expiry over time and staging revocation remain unverified. G1–G7 OPEN. NO-GO.
+
+### G4 · Reject interrupted Android App Check reports
+
+[Account confirmation 3ab898e](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/3ab898edcbe6574326173b8d92b5f326709e3f52) passed [readiness](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/50494498130/job/155804175395) with 282 passes and no skips, [hosting browsers](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/50494498434/job/155804175652), [responsive dashboard](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/50494498332/job/155804175524) and [backend emulators](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/50494498122/job/155804174729). The backend job steps passed including browser verification and preview clearance. The connector could not retrieve its raw log. Actual staging expiry and revocation remain outstanding.
+
+A blank line previously ended the provider inventory even when more dependency edges followed. Both interrupted and mixed synthetic reports reproduced the problem. The checker now rejects either case and accepts Gradle legends and Windows line endings. All nine local inventory tests passed. See the [Samsung review steps](phase78-8-review-handover.md#g4-owner-check-on-samsung).
+
+Next verify the four Gradle configurations in Actions. Provider presence alone cannot establish runtime attestation, registration or key restrictions. No Firebase settings or application dependencies changed. G1–G7 OPEN. NO-GO.

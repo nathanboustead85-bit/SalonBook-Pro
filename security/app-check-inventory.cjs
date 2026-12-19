@@ -21,10 +21,17 @@ function inventory(configuration, report) {
   throw Error('Incomplete dependency report for '+configuration);
  }
  const modules = new Set();
+ // Gradle prints one graph followed by optional legends and build diagnostics.
+ // A later edge means the requested graph was interrupted or mixed with another.
+ let graphEnded = false;
  for (const line of lines.slice(lines.indexOf(headers[0])+1)) {
-  if (!line.trim()) break;
-  if (/\(c\)\s*$/.test(line)) continue;
+  if (!line.trim()) { graphEnded = true; continue; }
   const edge = line.match(/(?:\+|\\)--- (.+)$/);
+  if (graphEnded) {
+   if (edge) throw Error('Ambiguous dependency report for '+configuration);
+   continue;
+  }
+  if (/\(c\)\s*$/.test(line)) continue;
   if (!edge) throw Error('Unexpected dependency line for '+configuration);
   const [requested, selected] = edge[1].split(' -> ');
   const coordinate = selected?.includes(':') ? selected : requested;

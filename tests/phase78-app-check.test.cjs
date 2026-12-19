@@ -80,3 +80,19 @@ test('provider evidence belongs to one module and a completed Gradle invocation'
   [release,app.replace('BUILD SUCCESSFUL','BUILD SUCCESSFUL\nBUILD SUCCESSFUL')]
  ]) assert.throws(()=>inventory(configuration,invalid),/report/);
 });
+
+test('a blank line cannot hide later provider edges from the inventory',()=>{
+ const interrupted=report(release,sdk).replace('\n\nBUILD','\n\n'+debug+'\n\nBUILD');
+ assert.throws(()=>inventory(release,interrupted),/report/);
+ const split=stagingReport('\n'+debug);
+ assert.throws(()=>inventory(staging,split),/report/);
+});
+
+test('a second configuration cannot supply ambiguous provider evidence',()=>{
+ const app=report(release,sdk);
+ const mixed=app.replace('\n\nBUILD','\n\n'+isolated+' - Runtime classpath\n'+debug+'\n\nBUILD');
+ assert.throws(()=>inventory(release,mixed),/report/);
+ const legend='\n\n(c) - A dependency constraint, not a dependency.\n(*) - Repeated occurrences.\n\nBUILD';
+ assert.deepEqual(inventory(release,app.replace('\n\nBUILD',legend).replaceAll('\n','\r\n')),
+  {debug:false,integrity:false});
+});
