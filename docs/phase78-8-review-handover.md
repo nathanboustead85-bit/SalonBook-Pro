@@ -56,6 +56,12 @@ Application revision [4d23fd6](https://github.com/nathanboustead85-bit/SalonBook
 2. Find “Browser recovered a lost booking response”. The test interrupts the reply after a synthetic booking commits, reloads the page and signs in again. It verifies the retry carries the same selection and request ID, clears the pending state and leaves exactly one customer booking alongside the original fixture.
 3. Check that “customer booking transaction to Android calendar over isolated HTTP” also passed. The browser line alone cannot confirm subsequent Android refreshes, rescheduling or cancellation. Keep physical handset and staging observations separate.
 
+#### G5 recovery checks when verification or the request key is lost
+
+1. In **sdk-emulator**, open **Verify competing bookings and rescheduling on fresh local emulators**. Find “queued verification interruption leaves no partial booking”. This covers an interrupted recheck, a verified retry and an unchanged replay in disposable storage.
+2. Open **Boustio integration readiness** for the revision under review. In **offline**, search for “fresh submission after a lost confirmation”. The isolated staging submission test creates a new instance without the original key. The same time and an overlapping time must both return conflicts. The saved visit, receipt and locks must stay unchanged.
+3. Record each result and revision separately. The emulator browser test above retains the original request key. A fresh staging instance prevents duplicates but cannot retrieve the original confirmation with a new key. Leave physical restart and receipt recovery pending. No installation or live booking is needed for this log review.
+
 ### G6 · Payments and messaging · OPEN
 
 - [ ] Confirm disabled states, tenant boundaries, replay behaviour, quotas, attachment and voice limits, media validation, retention and abuse handling. [Static chat checks](../security/phase59-3-messaging-security.json) disclose missing smoke prerequisites. Obtain executable evidence or record the remaining gap.

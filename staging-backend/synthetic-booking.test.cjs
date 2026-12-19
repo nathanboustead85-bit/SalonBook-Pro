@@ -359,3 +359,28 @@ test('reauthentication after committed response expiry retains one booking',asyn
  a.equal([...saved.keys()].filter(k=>k.includes('/appointments/')).length,1);
  a.ok(saved.has('previewBusinesses/'+slug+'/appointments/'+id));
 });
+
+test('fresh submission after a lost confirmation cannot duplicate the visit or claim the original receipt',async()=>{
+ const {createSubmission}=require('../website/book/staging-submission.js');
+ const f=fixture(),attempts=[];
+ function openPage(key,lose=false){
+  return createSubmission({approved:true,origin:req.origin,makeId:()=>key,fetcher:async(url,options)=>{
+   const body=JSON.parse(options.body);
+   const response=await f.book({...req,url,body,authorization:options.headers.Authorization});
+   attempts.push([body.requestId,response.status]);
+   if(lose)throw Error('Synthetic response loss');
+   return {ok:response.status===200,json:async()=>response.body};
+  }});
+ }
+ await a.rejects(openPage('original',true)(req.body,'one.two.three'),/Synthetic response loss/);
+ const saved=structuredClone(f.data);
+ const visits=[...saved.keys()].filter(k=>k.includes('/appointments/'));
+ a.equal(visits.length,1);
+ // A new instance starts without the previous in-memory request key.
+ const reopened=openPage('reopened');
+ await a.rejects(reopened(req.body,'new.two.three'),/Booking not confirmed/);
+ await a.rejects(reopened(req.body,'new.two.three'),/Booking not confirmed/);
+ await a.rejects(openPage('overlap')({...req.body,start:'10:15'},'new.two.three'),/Booking not confirmed/);
+ a.deepEqual(attempts,[['original',200],['reopened',409],['reopened',409],['overlap',409]]);
+ a.deepEqual(f.data,saved);
+});
