@@ -3191,3 +3191,9 @@ All 18 local backend checks and 10 local emulator checks passed. The two-client 
 Eight focused observer tests passed locally. [Six isolated 100-client bursts](phase78-7-performance.md#match-connections-to-the-slowest-booking-receipts) matched all 30 tail receipts. Four bursts missed the proposed one-second p95. The server connection event to HTTP callback averaged 2.62–23.18 ms across the six tail groups. Five groups spent most of the time before the connection event and one in request processing. Integrity, replay and fresh booking recovery passed in every burst.
 
 Next verify the observer in Actions and distinguish client connection timing from server scheduling. No runtime change or larger load. G1–G7 OPEN. NO-GO.
+
+### G7 · Compare client and server observations on two Node versions
+
+[217b41c](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/217b41c20c9493bcf99270405bf77741b1d460ad) passed [307 readiness checks](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/50508324015/job/155846751769) with no failures or skips. The socket matching regression passed.
+
+[Six isolated bursts](phase78-7-performance.md#compare-client-and-server-connection-events) matched all 600 client requests. The longest mean interval for each slowest group was between client header dispatch and the server connection event. Both fresh Node runs on each version exceeded the proposed latency target. All reconciliation and recovery checks passed. The temporary observer was removed. No application, runtime or threshold change. Keep 500 and 1,000 clients on hold. Next review outstanding owner decisions and available isolated evidence without repeating the same benchmark. G1–G7 OPEN. NO-GO.

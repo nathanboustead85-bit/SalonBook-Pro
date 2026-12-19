@@ -298,3 +298,24 @@ The two local groups below used the [same A, B and C sequence](#compare-first-an
 All six bursts reached 100 client requests in flight and reconciled 50 visits, 50 receipts and 100 locks with 50 expected slot conflicts, zero unexpected outcomes and successful recovery. All 30 tail receipts had matched connections.
 
 The connection-to-request interval averaged at most 23.18 ms in any group. Five bursts spent most of the tail interval before the connection event. In 1 A, request processing dominated instead. These observations cannot distinguish kernel connection timing from Node scheduling. Both first bursts and both subsequent fresh Node processes exceeded the proposed one-second p95. The two reused processes were below it. Keep larger stages on hold. A client-side connection event on the same clock would distinguish delay before connection establishment from delayed server observation.
+
+### Compare client and server connection events
+
+The [same 100-client sequence](#compare-first-and-subsequent-100-client-bursts) ran locally on [217b41c](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/217b41c20c9493bcf99270405bf77741b1d460ad) with two Node versions. The second matches the Node 22.24.0 version in the [readiness job](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/50508324015/job/155846751769). The job itself did not run these bursts. Each version started fresh emulators for A, restarted only the Node fixture for B, and reused B's process for C. Keep the versions separate. One group each cannot establish a difference in runtime speed.
+
+A temporary Node diagnostics subscriber timestamped `undici:client:connected` and `undici:client:sendHeaders` on the fixture's loopback port. The observer matched client and server socket endpoints in memory, then joined the request index to its parsed receipt. It required one pair of client events for every request, excluded later recovery traffic and retained only aggregate measurements. The send event marks the client callback, not arrival at the server. The server connection event can precede or follow it. The difference is signed.
+
+In all six bursts, the server connection event followed the send event on 99 of 100 requests. Receipt p95 covers all 100. Other columns are means for the same five slowest receipts in milliseconds. Their component sum matches the last column before rounding.
+
+| Node and run | Receipt p95 | Dispatch to client connection | Client connection to send | Send to server connection | Server connection to request | Request to finish | Finish to receipt | Tail mean |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 24.22.3 A | 1460.26 | 47.06 | 0.02 | 1228.83 | 34.84 | 158.54 | 10.07 | 1479.37 |
+| 24.22.3 B | 1068.38 | 38.36 | 0.02 | 923.14 | 16.22 | 97.04 | 1.60 | 1076.38 |
+| 24.22.3 C | 886.66 | 21.88 | 0.02 | 660.22 | 55.68 | 149.22 | 4.49 | 891.50 |
+| 22.24.0 A | 1605.01 | 41.06 | 0.02 | 1447.73 | 2.50 | 142.84 | 5.45 | 1639.60 |
+| 22.24.0 B | 1196.30 | 43.19 | 0.02 | 1039.36 | 2.05 | 107.75 | 4.73 | 1197.10 |
+| 22.24.0 C | 851.59 | 26.15 | 0.01 | 784.09 | 9.21 | 34.06 | 1.95 | 855.48 |
+
+Each burst reached 100 client requests in flight, accepted 50 visits and returned 50 expected conflicts. No unexpected outcomes. Each reconciled 50 visits, 50 receipts and 100 locks, recovered the original receipt and created one further booking.
+
+The largest mean tail interval in all six bursts was between the send event and the server connection event. This includes socket queueing and shared runtime scheduling. It cannot isolate network latency or establish a production cause. Both A and B missed the proposed 1,000 ms p95 in each group. Both C runs were below it. Keep the original fixture and larger-stage hold. Revisit only with a specific change or a separately authorised representative environment. No load approval follows from these measurements.
