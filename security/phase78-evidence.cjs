@@ -4,6 +4,7 @@ const {required}=require('./phase77-final-audit.cjs');
 function field(record,key){
  return Object.getOwnPropertyDescriptor(record,key)?.value;
 }
+const identifier=value=>typeof value==='string'&&value.length>0&&!/[\s\p{Cc}\p{Cf}]/u.test(value);
 function validObservation(value){
  if(typeof value!=='string')return false;
  const match=/^(\d{4}-\d{2}-\d{2})(?:T(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2}))?$/i.exec(value);
@@ -54,8 +55,6 @@ function reviewRollback(record){
  }));
  // Compare individual release IDs. Reject invisible differences instead of
  // stripping them and inferring a match with an observed deployment.
- const identifier=value=>typeof value==='string'&&value.length>0&&
-  !/[\s\p{Cc}\p{Cf}]/u.test(value);
  if(releases.some(({target,previous,observed})=>
      !identifier(target)||!identifier(previous)||observed!==target)||
     releases.every(({target,previous})=>target===previous))failures.push('release');
@@ -63,7 +62,10 @@ function reviewRollback(record){
   failures.push('health');
  const completed=read('completedAt'),observed=read('observedAt');
  const instant=value=>validObservation(value)&&value.length>10;
- if(!instant(completed)||!instant(observed)||earlier(observed,completed))
+ const hasStart=record!==null&&typeof record==='object'&&'startedAt' in record;
+ const started=read('startedAt');
+ if(!instant(completed)||!instant(observed)||earlier(observed,completed)||
+    (hasStart&&(!instant(started)||earlier(completed,started))))
   failures.push('time');
  return Object.freeze({status:failures.length?'incomplete':'awaiting-independent-verification',
   failures:Object.freeze(failures),deploymentAuthorized:false});
@@ -74,7 +76,6 @@ function reviewStop(record){
  const failures=[];
  const read=key=>record&&typeof record==='object'&&!Array.isArray(record)?field(record,key):undefined;
  const instant=value=>validObservation(value)&&value.length>10;
- const identifier=value=>typeof value==='string'&&value.length>0&&!/[\s\p{Cc}\p{Cf}]/u.test(value);
  if(!hasDocumentation(record))failures.push('documentation');
  if(read('environment')!=='staging'||read('projectId')!=='boustio-staging'||read('syntheticOnly')!==true)
   failures.push('scope');
@@ -129,9 +130,18 @@ function reviewRollbackAgainstInventory(record,plan){
   if(typeof reference!=='string'||!reference.trim()||reference.trim()===field(record,'reference').trim())return false;
   if(field(plan,'environment')!=='staging'||field(plan,'projectId')!=='boustio-staging'||
      field(plan,'syntheticOnly')!==true)return false;
+  // A release pair may recur across rehearsals. Do not mix labelled runs.
+  if('runId' in record||'runId' in plan){
+   const run=field(record,'runId');
+   if(!identifier(run)||run!==field(plan,'runId'))return false;
+  }
   const at=field(plan,'recordedAt'),completed=field(record,'completedAt');
   if(!validObservation(at)||at.length<=10||!validObservation(completed)||completed.length<=10||
      earlier(completed,at))return false;
+  if('startedAt' in record){
+   const started=field(record,'startedAt');
+   if(!validObservation(started)||started.length<=10||earlier(started,at))return false;
+  }
   return ['previousWebsite','previousBackend','targetWebsite','targetBackend'].every(key=>
    typeof field(plan,key)==='string'&&field(plan,key)===field(record,key));
  }

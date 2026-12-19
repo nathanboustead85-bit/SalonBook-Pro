@@ -23,6 +23,12 @@ At least one component must have changed. Both observations must match their tar
 
 Use `reviewRollbackAgainstInventory(record, plan)` for the two-document check. The single-report check cannot detect a target and observation copied together from the wrong release.
 
-1. Retain the pre-rollback inventory separately. Supply its own `reference`, the same staging scope fields, and `recordedAt` with an explicit time zone. It must have been recorded no later than completion.
+1. Retain the pre-rollback inventory separately. Supply its own `reference`, the same staging scope fields, and `recordedAt` with an explicit time zone. Record the inventory before the rehearsal. Use the same `runId` on the report and inventory, and include `startedAt` with a time zone on the report.
 2. Compare `previousWebsite`, `previousBackend`, `targetWebsite` and `targetBackend` with that inventory. Include unchanged components. Preserve the release IDs exactly.
 3. A missing or inconsistent inventory leaves the result incomplete. Check health, compatibility and observation times separately. Matching documents still require provenance checks and a witnessed rehearsal. No result permits a deployment.
+
+### Check the rollback sequence on Samsung
+
+1. In **Boustio integration readiness**, open **offline** for the commit under review. Find “rollback evidence from different runs”. If either document lists a run ID, both must contain the same nonempty ID without spaces or invisible formatting. Repeating the same versions in a different run cannot establish a match.
+2. Find “a rollback inventory recorded after the observed start”. The expected sequence is inventory, start, completion and health observation. Equal timestamps are allowed. The test rejects an inventory recorded one microsecond late, including when timestamps use different offsets.
+3. Record the job link privately. Older reports without a start time can only be checked against completion. When both run IDs are absent the reviewer cannot establish that the documents describe the same rehearsal. Record these limits separately. The offline test makes no changes to hosting or backend releases.

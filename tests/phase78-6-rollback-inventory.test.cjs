@@ -49,3 +49,33 @@ test('release inventory cannot replace rollback health or timing evidence',()=>{
   for(const failure of reviewRollback(invalid).failures)assert.ok(result.failures.includes(failure));
  }
 });
+
+test('rollback evidence from different runs cannot be combined even for identical releases',()=>{
+ const observed={...report,runId:'demo-rollback'};
+ const inventory={...plan,runId:observed.runId};
+ assert.deepEqual(reviewRollbackAgainstInventory(observed,inventory).failures,[]);
+ const computed={...inventory,get runId(){throw Error('Unexpected getter')}};
+ for(const [left,right] of [[report,inventory],[observed,plan],[observed,computed],
+  [observed,{...inventory,runId:'other-run'}],
+  [Object.assign(Object.create({runId:observed.runId}),report),inventory]]){
+  assert.deepEqual(reviewRollbackAgainstInventory(left,right),
+   {status:'incomplete',failures:['inventory'],deploymentAuthorized:false});
+ }
+ for(const runId of [undefined,'',' ',42,'demo\u200b-rollback']){
+  assert.deepEqual(reviewRollbackAgainstInventory({...report,runId},{...plan,runId}).failures,['inventory']);
+ }
+});
+
+test('a rollback inventory recorded after the observed start cannot establish the intended targets',()=>{
+ const observed={...report,startedAt:'2026-12-01T11:00:00.000001+01:00'};
+ const at=value=>reviewRollbackAgainstInventory(observed,{...plan,recordedAt:value});
+ assert.deepEqual(at('2026-12-01T10:00:00.000001Z').failures,[]);
+ assert.deepEqual(at('2026-12-01T10:00:00.000002Z').failures,['inventory']);
+ for(const startedAt of ['2026-12-01','2026-12-01T10:02:00.000001Z',undefined,null]){
+  const result=reviewRollbackAgainstInventory({...report,startedAt},plan);
+  assert.ok(result.failures.includes('time'));
+  assert.equal(result.deploymentAuthorized,false);
+ }
+ const computed={...report,get startedAt(){throw Error('Unexpected getter')}};
+ assert.ok(reviewRollbackAgainstInventory(computed,plan).failures.includes('time'));
+});

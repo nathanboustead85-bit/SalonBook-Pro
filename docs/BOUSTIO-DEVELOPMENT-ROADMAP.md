@@ -2993,3 +2993,11 @@ Next verify the generated summary in Actions. Owner observations, independent re
 A synthetic source and target both showed a 15-minute interval for a confirmed 30-minute visit. The recovery rehearsal accepted them even though a later owner edit would fail. Use the booking lock helper to reject a contradictory recorded duration before reporting a match. The [offline export check](phase78-5-recovery.md#compare-normalized-synthetic-exports-offline) preserves valid partial slots and legacy visits without a duration. No appointment or backup is rewritten.
 
 The new regression failed before the fix. All 26 local recovery and rollback checks and 16 handover and provider checks passed afterwards. Require the duration result in the owner summary and verify the hosted run next. A witnessed restore, service health and approved recovery objectives remain outstanding. G1–G7 OPEN. NO-GO.
+
+### G7 · Keep rollback evidence tied to one rehearsal
+
+[0c3e2b8](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/0c3e2b8a920605a10209df0d856eb65ecaebb574) passed [279 readiness checks](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/50493269976/job/155800456100) and the [Android emulator job](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/50493269980/job/155800456494). The owner summary linked 50 checks.
+
+The offline reviewer accepted two different run IDs with matching releases and an inventory recorded after rollback started. Both synthetic regressions failed before the fix. Supplied run IDs must now agree and the inventory must precede or coincide with a reported start. Older documents without those fields remain subject to the original release and completion checks. All 66 local evidence, rollback, recovery, capacity and handover checks passed.
+
+Next verify [both rollback cases](phase78-6-runtime-independence.md#check-the-rollback-sequence-on-samsung) on the hosted revision. No rollback executed. Release provenance, health evidence and a witnessed rehearsal remain outstanding. G1–G7 OPEN. NO-GO.
