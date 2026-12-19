@@ -3029,3 +3029,11 @@ Next verify the four Gradle configurations in Actions. Provider presence alone c
 [4752ee2](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/4752ee2f91161ccd9dab775e4dad2c7e0b4bc5cb) was documentation only with no push workflow observed. Its table used header timings for receipts. Reconciled all four rows against saved full receipt distributions. The 100-client summary now labels the legacy values and prints the full distribution separately. Seven focused tests and the standard synthetic 100-client regression passed. The summary matched both detailed distributions at p50, p95 and p99. Full receipt p95 was 1195.60 ms.
 
 [Three separate-process measurements](phase78-7-performance.md#separate-client-and-server-cpu) showed higher Node CPU use in the bridge process than the client. One trial using incompatible timing assumptions was excluded. Next profile server work locally. No larger load, staging test or launch approval. G1–G7 OPEN. NO-GO.
+
+### G5 · Reject bookings in the missing UK spring hour
+
+[9807877](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/980787733bf6a6f7ca16dd9ef6b62c20d45417d7) passed [284 readiness tests](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/50496223629/job/155809451641) with zero skips. A local parent CPU profile sampled the London clock function 33 times in 645 samples. The earlier formatter experiment had no demonstrated end-to-end gain. No performance change or larger run follows from this observation.
+
+The shared availability calculation accepted 01:15 on 28 March 2027 although that local time does not exist. The new regression failed before the fix. Owner creation, customer creation and rescheduling now reject intervals using skipped London minutes. The check uses time-zone data and preserves adjacent slots. Existing appointment cancellation and recovery paths are unchanged. All 17 focused checks and nine local Auth and Firestore emulator tests passed.
+
+Next verify [both London checks](phase78-8-review-handover.md#check-uk-spring-appointments-on-samsung) in Actions. Autumn ambiguity, handset behaviour and isolated staging evidence remain outside this result. G1–G7 OPEN. NO-GO.

@@ -69,6 +69,14 @@ No repeat screenshot is needed for this observation. For a future release decisi
 
 ### G5 · Booking consistency and recovery · OPEN
 
+#### Check UK spring appointments on Samsung
+
+1. Open the readiness job for the reviewed revision. In **offline**, search for both tests beginning with **London spring gap**. Record each result and the job link privately.
+2. Check the [synthetic times](../tests/phase78-booking-clock.test.cjs). A 01:15 appointment and a 00:45 appointment lasting 30 minutes must be rejected on 28 March 2027. A 30-minute appointment at 00:30 ends exactly at the jump and a 02:00 start is valid.
+3. These checks exercise the shared server availability calculation. Keep device display, repeated autumn hours and staging concurrency separate. Do not create appointments for this log review.
+
+#### Remaining booking evidence
+
 - [ ] Review the three expiry results above and [Android recovery](#check-one-android-revision-on-samsung). Record a separate physical handset result on an approved disposable build. Preserve both DEV appointments and the original installation.
 - [ ] Independently witness isolated staging races for the same slot, overlapping times, duplicate IDs, changed payloads, lost replies, cancellation and retry. Require one winner per contested slot, consistent locks and receipts, no duplicate visits and agreement between website and Android after reconnect. Record all unexpected outcomes and repeat after fixes.
 

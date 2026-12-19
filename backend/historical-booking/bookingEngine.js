@@ -319,6 +319,19 @@ function workingHours(catalogue, member, day) {
   return { open, close };
 }
 
+// A UK spring transition skips local 01:00–01:59. Consult the zone data
+// rather than assuming every Sunday in March has a missing hour.
+const londonHour = new Intl.DateTimeFormat("en-GB", {
+  timeZone: TIME_ZONE,
+  hour: "2-digit",
+  hourCycle: "h23"
+});
+
+function skipsLondonHour(date) {
+  return londonHour.format(new Date(date + "T00:00:00Z")) === "00" &&
+    londonHour.format(new Date(date + "T01:00:00Z")) === "02";
+}
+
 function validateAvailability(
   catalogue,
   service,
@@ -343,6 +356,11 @@ function validateAvailability(
     fail(
       "Appointment is outside working hours."
     );
+  }
+
+  // Intervals are half-open, so ending at the jump is still valid.
+  if (overlaps(start, end, 60, 120) && skipsLondonHour(date)) {
+    fail("Appointment overlaps the UK clock change.");
   }
 
   const breaks =
