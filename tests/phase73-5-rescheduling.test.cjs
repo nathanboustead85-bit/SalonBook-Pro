@@ -65,6 +65,58 @@ await t.test('overlapping starts on separate handlers retain only the winner and
  a.equal((await root.collection('bookingRequests').get()).size,7);
  a.equal((await root.collection('bookingLocks').get()).size,12);
 });
+await t.test('queued verification interruption leaves no partial booking and a verified retry commits once',{timeout:15000},async()=>{
+ const collections=['appointments','bookingRequests','bookingLocks'];
+ const inventory=()=>Promise.all(collections.map(async name=>{
+  const rows=await root.collection(name).get();
+  return Object.fromEntries(rows.docs.map(doc=>[doc.id,doc.data()]));
+ }));
+ const before=await inventory();
+ const waiting={...draft,actorId:customer.uid,startTime:'16:00',appointmentId:'retry-visit',requestId:'retry-request'};
+ let enter,release,queued;
+ const started=new Promise(resolve=>{enter=resolve;});
+ const blocked=new Promise(resolve=>{release=resolve;});
+ const checked=new Promise(resolve=>{queued=resolve;});
+ let transactions=0,checks=0;
+ const store={projectId:db.projectId,collection:db.collection.bind(db),async runTransaction(...args){
+  if(++transactions===1){
+   enter();
+   await blocked;
+   throw Error('Synthetic predecessor interruption');
+  }
+  return db.runTransaction(...args);
+ }};
+ const verifier={app,async verifyIdToken(token,checkRevoked){
+  a.equal(checkRevoked,true);
+  const identity=await auth.verifyIdToken(token,checkRevoked);
+  if(++checks===2)queued();
+  if(checks===3)throw Error('Synthetic verification interruption');
+  return identity;
+ }};
+ const attempt=createHandler({db:store,auth:verifier,serverTimestamp:FieldValue.serverTimestamp,strictActor:true});
+ const predecessor=a.rejects(attempt(customer.header,{...waiting,appointmentId:'held',requestId:'held'}),/predecessor interruption/);
+ await started;
+ const denied=a.rejects(attempt(customer.header,waiting),/Unauthenticated/);
+ await checked;
+ await new Promise(resolve=>setImmediate(resolve));
+ release();
+ await Promise.all([predecessor,denied]);
+ a.equal(transactions,1);
+ a.equal(checks,3);
+ a.deepEqual(await inventory(),before);
+ const receipt=await attempt(customer.header,waiting);
+ a.equal(receipt.accepted,true);
+ a.equal(receipt.appointmentId,waiting.appointmentId);
+ const after=await inventory();
+ for(const [i,rows] of after.entries()){
+  a.equal(Object.keys(rows).length,Object.keys(before[i]).length+[1,1,2][i]);
+  for(const [id,data] of Object.entries(before[i]))a.deepEqual(rows[id],data);
+ }
+ a.equal(after[0][waiting.appointmentId].customerUid,customer.uid);
+ a.deepEqual(await attempt(customer.header,waiting),receipt);
+ a.equal(checks,5);
+ a.deepEqual(await inventory(),after);
+});
 });
 
 test('a queued customer must still be verified as the same user before transaction entry',async()=>{
