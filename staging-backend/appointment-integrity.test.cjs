@@ -24,3 +24,12 @@ test('invalid date, duration and status fail',()=>{
  const f=fixture();Object.assign(f.appointments[0],change);assert.throws(()=>verifyAppointmentInventory(f));
  }
 });
+
+test('a shortened visit and matching shortened lock set cannot override the reserved duration',()=>{
+ const f=fixture();
+ f.receipts[0].durationMinutes=10;
+ assert.equal(verifyAppointmentInventory(f).appointments,1);
+ f.appointments[0].end='10:05';
+ f.locks.pop();
+ assert.throws(()=>verifyAppointmentInventory(f),/Receipt duration mismatch/);
+});

@@ -86,7 +86,7 @@ test('real emulator transaction concurrency and replay',async()=>{
   const start=minute(row.start),end=minute(row.end);
   a.ok(Number.isInteger(start)&&Number.isInteger(end)&&start>=0&&end<1440&&start<end&&start%5===0&&end%5===0);
   const receipt=receipts.find(r=>r.id===doc.id);
-  a.ok(receipt);a.equal(receipt.data().synthetic,true);
+  a.ok(receipt);a.equal(receipt.data().synthetic,true);a.equal(receipt.data().durationMinutes,30);
   a.equal(receipt.data().fingerprint,digest(JSON.stringify([row.date,row.start,row.serviceId,row.staffId])));
   for(let t=start;t<end;t+=5){
    const key=digest(row.date+':'+row.staffId+':'+t);

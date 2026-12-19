@@ -15,6 +15,8 @@ function verifyAppointmentInventory({appointments,locks,receipts}={}){
   const start=minute(row.start),end=minute(row.end);
   if(start%5||end%5||end<=start||end-start>180)throw Error('Invalid duration');
   if(r.get(key)?.fingerprint!==hash(JSON.stringify([row.date,row.start,row.serviceId,row.staffId])))throw Error('Receipt mismatch');
+  const receipt=r.get(key);
+  if(Object.hasOwn(receipt,'durationMinutes')&&receipt.durationMinutes!==end-start)throw Error('Receipt duration mismatch');
   for(let t=start;t<end;t+=5){const lock=hash(row.date+':'+row.staffId+':'+t);if(expected.has(lock))throw Error('Overlapping appointments');expected.set(lock,key);}
  }
  if(r.size!==a.size||l.size!==expected.size)throw Error('Inventory count mismatch');

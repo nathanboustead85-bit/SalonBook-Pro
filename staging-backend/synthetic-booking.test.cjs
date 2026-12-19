@@ -384,3 +384,45 @@ test('fresh submission after a lost confirmation cannot duplicate the visit or c
  a.deepEqual(attempts,[['original',200],['reopened',409],['reopened',409],['overlap',409]]);
  a.deepEqual(f.data,saved);
 });
+
+test('a shortened appointment cannot confirm the original longer reservation',async()=>{
+ for(const legacy of [false,true]){
+  const f=fixture(),first=await f.book(req);
+  const base='previewBusinesses/'+slug,id=first.body.appointmentId;
+  const receipt=f.data.get(base+'/bookingRequests/'+id);
+  if(legacy)delete receipt.durationMinutes;
+  // A later catalogue edit does not change the duration of an existing visit.
+  f.data.get(base).services[0].durationMinutes=15;
+  a.deepEqual(await f.book(req),first);
+  f.data.get(base+'/appointments/'+id).end='10:15';
+  const saved=structuredClone(f.data);
+  a.equal((await f.book(req)).status,503);
+  a.deepEqual(f.data,saved);
+ }
+});
+
+test('recovery checks the original duration even when trailing locks are missing',async()=>{
+ const f=fixture(),first=await f.book(req);
+ const base='previewBusinesses/'+slug,id=first.body.appointmentId;
+ const receipt=f.data.get(base+'/bookingRequests/'+id);
+ a.equal(receipt.durationMinutes,30);
+ f.data.get(base+'/appointments/'+id).end='10:15';
+ for(const minute of [615,620,625]){
+  const key=createHash('sha256').update('2027-01-01:staff:'+minute).digest('hex');
+  a.ok(f.data.delete(base+'/bookingLocks/'+key));
+ }
+ const before=structuredClone(f.data);
+ a.equal((await f.book(req)).status,503);
+ a.deepEqual(f.data,before);
+});
+
+test('a legacy booking can still be recovered beside an adjacent visit',async()=>{
+ const f=fixture(),first=await f.book(req);
+ const base='previewBusinesses/'+slug,id=first.body.appointmentId;
+ delete f.data.get(base+'/bookingRequests/'+id).durationMinutes;
+ const slot=createHash('sha256').update('2027-01-01:staff:630').digest('hex');
+ f.data.set(base+'/bookingLocks/'+slot,{synthetic:true,appointmentId:'next'});
+ const before=structuredClone(f.data);
+ a.deepEqual(await f.book(req),first);
+ a.deepEqual(f.data,before);
+});

@@ -50,6 +50,14 @@ function createSyntheticBooking({db,auth,clock,environment,verify=verifySession}
      const minute=value=>Number(value.slice(0,2))*60+Number(value.slice(3));
      const from=minute(saved.start),to=minute(saved.end);
      if(from%5||to%5||to<=from||to-from>180)return {status:503};
+     if(Object.hasOwn(previous,'durationMinutes')){
+      if(previous.durationMinutes!==to-from)return {status:503};
+     }else{
+      // Legacy receipts lack duration. A lock for this visit at its end
+      // contradicts the saved interval. An adjacent visit may own that slot.
+      const boundary=business.collection('bookingLocks').doc(hash(b.date+':'+b.staffId+':'+to));
+      if((await read(boundary)).data()?.appointmentId===id)return {status:503};
+     }
      for(let t=from;t<to;t+=5){
       const lock=(await read(business.collection('bookingLocks').doc(hash(b.date+':'+b.staffId+':'+t)))).data();
       if(lock?.synthetic!==true||lock.appointmentId!==id)return {status:503};
@@ -69,7 +77,7 @@ function createSyntheticBooking({db,auth,clock,environment,verify=verifySession}
     requireCurrent();
     for(const lock of locks)tx.create(lock,{synthetic:true,appointmentId:id});
     tx.create(appointment,{synthetic:true,date:b.date,start:b.start,end:String(Math.floor(end/60)).padStart(2,'0')+':'+String(end%60).padStart(2,'0'),serviceId:b.serviceId,staffId:b.staffId,status:'confirmed',revision:1});
-    tx.create(receipt,{synthetic:true,fingerprint});
+    tx.create(receipt,{synthetic:true,fingerprint,durationMinutes:service.durationMinutes});
     return {status:200,body:{synthetic:true,appointmentId:id,acceptingBookings:false}};
    });
    // A commit can finish after expiry. A renewed session can recover by request ID.

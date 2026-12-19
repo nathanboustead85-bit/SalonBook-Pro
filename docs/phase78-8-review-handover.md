@@ -62,6 +62,12 @@ Application revision [4d23fd6](https://github.com/nathanboustead85-bit/SalonBook
 2. Open **Boustio integration readiness** for the revision under review. In **offline**, search for “fresh submission after a lost confirmation”. The isolated staging submission test creates a new instance without the original key. The same time and an overlapping time must both return conflicts. The saved visit, receipt and locks must stay unchanged.
 3. Record each result and revision separately. The emulator browser test above retains the original request key. A fresh staging instance prevents duplicates but cannot retrieve the original confirmation with a new key. Leave physical restart and receipt recovery pending. No installation or live booking is needed for this log review.
 
+#### G5 duration check on Samsung
+
+1. In **Boustio integration readiness**, open **offline**. Search for “shortened appointment” and “trailing locks”. Both checks must pass. Confirm the adjacent visit test also passed.
+2. In **Disabled staging backend package**, open **verify** and find “shortened lock set”. In **sdk-emulator**, find “real emulator transaction concurrency and replay”. Use the same revision for both jobs.
+3. Record the results privately. New synthetic receipts preserve the reserved duration. An earlier receipt without that field can only be checked against the remaining records. If the end and every trailing lock were lost together, the original duration cannot be inferred reliably from the current catalogue. Do not change existing bookings to fill this gap.
+
 ### G6 · Payments and messaging · OPEN
 
 - [ ] Confirm disabled states, tenant boundaries, replay behaviour, quotas, attachment and voice limits, media validation, retention and abuse handling. [Static chat checks](../security/phase59-3-messaging-security.json) disclose missing smoke prerequisites. Obtain executable evidence or record the remaining gap.
