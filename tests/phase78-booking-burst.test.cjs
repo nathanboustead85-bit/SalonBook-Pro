@@ -23,6 +23,9 @@ test('loopback burst reports receipt timings and excludes later recovery traffic
  }
  const rows=await Promise.all(['/ok','/conflict'].map(send));
  const report=finish([...rows].reverse(),2);
+ const {activeMs,idleMs,utilization}=report.sharedEventLoop;
+ assert.ok(activeMs>0 && idleMs>=0 && utilization>=0 && utilization<=1);
+ assert.ok(Math.abs(utilization-activeMs/(activeMs+idleMs))<1e-6);
  const tail=report.matched.slowestFivePercent;
  assert.equal(tail.count,1);
  assert.ok(Math.abs(tail.meanDispatchToBridgeMs+tail.meanBridgeMs+tail.meanFinishToReceiptMs-tail.meanTotalMs)<1e-6);

@@ -53,7 +53,10 @@ function observeBurst(server,now=()=>performance.now()){
   });
  }
  server.prependListener('request',observe);
+ // Client and bridge share a Node event loop. Exclude setup and later recovery.
+ const initial=performance.eventLoopUtilization();
  return (rows,count)=>{
+  const loop=performance.eventLoopUtilization(initial);
   server.removeListener('request',observe);
   assert.equal(active,0,'Bridge responses still outstanding');
   assert.equal(bridge.length,count,'Incomplete bridge timings');
@@ -62,6 +65,7 @@ function observeBurst(server,now=()=>performance.now()){
   const conflicts=rows.filter(r=>r.status===400 && r.receipt?.category==='slot-conflict');
   assert.equal(accepted.length+conflicts.length,count,'Unexpected booking outcome');
   return {
+   sharedEventLoop:{activeMs:loop.active,idleMs:loop.idle,utilization:loop.utilization},
    peakBridgeRequests:peak,bridgeToFinish:distribution(bridge.map(r=>r.end-r.start)),
    headersToReceipt:distribution(rows.map(r=>r.receiptMs)),
    fullReceipt:distribution(rows.map(r=>r.totalMs)),

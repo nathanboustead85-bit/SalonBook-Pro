@@ -147,3 +147,19 @@ After reconciliation, each fixture retries the first winning request. It compare
 The local 100-client rehearsal returned 50 successes and 50 slot conflicts. All 50 visits, 50 receipts and 100 locks matched. Replay took 13.41 ms and the new booking took 26.62 ms. These are single samples. Full burst p50/p95/p99 were 902.91/1258.79/1261.30 ms. The 500 and 1000 fixtures passed syntax checks only for this change. Do not increase the load on the strength of the recovery results.
 
 Two earlier temporary diagnostics on [aa40c0d](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/aa40c0dfaef17c499b20730552be6ebfffe24a69) matched each local client to its server arrival. For the five slowest receipts, the mean interval from request creation to the Node client send-headers event was 36.25 and 34.39 ms. From that event to the HTTP request handler it was 1093.13 and 1226.59 ms. On the second run the mean interval from the server connection event to the request handler was 15.58 ms. Client and server shared one process. These events cannot distinguish transport delay from host scheduling and do not measure staging latency. No request headers or records are included in this report.
+
+### Measure the shared booking event loop
+
+The loopback client and HTTP bridge share one Node process. The burst report now includes active and idle milliseconds and the fraction of time the event loop was active between attaching the observer and completing the client receipts. Setup, integrity checks and recovery requests are outside the sample. Utilization measures time outside the event provider's wait state. It cannot attribute CPU cost to a specific component.
+
+A local 100-client check recorded 1067.35 ms active and 39.32 ms idle (96.45% utilization). Full receipt p50/p95/p99 were 818.70/1065.45/1086.45 ms. The 50 accepted requests had p95 847.35 ms and the 50 expected conflicts had p95 1085.99 ms. Reconciliation passed. Replay and the fresh booking took 16.56 and 38.67 ms respectively.
+
+A separate experiment reused a London date formatter while reading the clock for each validation. It passed midnight and UK clock change checks. Six alternating batches of 1,000 sequential date validations each had median batch times of about 115 ms before and 11 ms after. The end-to-end comparison did not establish a gain.
+
+| Local 100-client pair | Original p95 ms | Experiment p95 ms |
+| --- | ---: | ---: |
+| Original first | 797.86 | 1286.95 |
+| Experiment first | 1048.37 | 1057.38 |
+| Original first | 1327.31 | 1160.11 |
+
+All six bursts passed the booking and recovery checks. The formatter experiment was discarded. Keep larger loads on hold. Compare a separate client process against this shared process using the same authenticated fixture and full receipt timing before drawing capacity conclusions.
