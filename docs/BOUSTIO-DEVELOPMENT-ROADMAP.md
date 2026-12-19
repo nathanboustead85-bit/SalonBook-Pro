@@ -3077,3 +3077,11 @@ Next verify the generated mappings against the new readiness run. A result numbe
 A successful history poll could leave a missing or changed visit available for confirmation. The new regression failed before the fix. The isolated customer page checks the selected visit on each poll, clears stale details and refreshes without submitting a change. An unrelated update leaves the open edit intact. All 15 local account and preview checks passed. Chromium passed 12 intercepted scenarios at 360, 390, 768 and 1440 pixels for cancellation, rescheduling and practice payment panels. Eight local screenshots capture the edit and changed states. No styling or production route changed.
 
 Next verify [both preview results](customer-account-launch-gates.md#check-an-open-appointment-on-samsung) and browser workflows. Physical handset, staging revocation and concurrency observations remain outstanding. G1–G7 OPEN. NO-GO.
+
+### G3 · Verify matching record IDs across two owner accounts
+
+[1a60d09](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/1a60d09bffcade5dc417ba3f73b23e702a6733cd) passed [294 readiness checks](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/50499622499/job/155819843930), [hosting browsers](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/50499622469/job/155819843421), [responsive dashboard](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/50499622450/job/155819843397) and [backend emulators](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/50499622515/job/155819843713). Backend step results showed successful preview clearance after revocation. The raw backend log remained unavailable through the connector.
+
+Two verified synthetic owners now read and list separate visits, conversations and messages using the same document IDs. Concurrent permitted edits changed only the intended profile notes and timestamps. The local comparison checks exact document paths and contents across thirteen fixtures. All nine root and four separate hosting emulator tests passed with no skips. Both rules checksums were unchanged.
+
+Next check the [two owner results and checksums](BOUSTIO-FIRESTORE-OWNER-CHECKS.md#check-on-samsung) in Actions. Deployed revisions, staging observations and server permissions remain outstanding. G1–G7 OPEN. NO-GO.

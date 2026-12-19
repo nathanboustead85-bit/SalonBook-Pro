@@ -17,6 +17,7 @@ const root='businesses/'+owner+'/';
 const privatePaths=[
  root+'appointments/visit',root+'conversations/thread',root+'conversations/thread/messages/message'
 ];
+const otherPrivatePaths=privatePaths.map(path=>path.replace(root,'businesses/'+other+'/'));
 const internalPaths=[root+'bookingLocks/slot',root+'bookingRequests/request',root+'migrations/android-bookings-v1'];
 const published='publicBusinesses/visible',draft='publicBusinesses/draft';
 const read=(db,path)=>getDocFromServer(doc(db,path));
@@ -33,7 +34,8 @@ async function snapshot(env,paths){
    result[path]=rows.docs.map(row=>[row.id,row.data()]);
   }
  });
- assert.equal(Object.values(result).reduce((n,rows)=>n+rows.length,0),paths.length);
+ const actual=Object.entries(result).flatMap(([parent,rows])=>rows.map(([id])=>parent+'/'+id));
+ assert.deepEqual(actual.sort(),[...paths].sort());
  return result;
 }
 
@@ -44,10 +46,13 @@ test('client rules isolate synthetic owners and preserve records after rejected 
  const foreign=env.authenticatedContext(other,{email_verified:true}).firestore();
  const pending=env.authenticatedContext(owner,{email_verified:false}).firestore();
  const guest=env.unauthenticatedContext().firestore();
- const fixtures=[...privatePaths,...internalPaths,published,draft];
+ const fixtures=[...privatePaths,...otherPrivatePaths,...internalPaths,published,draft];
  await env.withSecurityRulesDisabled(async context=>{
   const db=context.firestore();
-  for(const path of fixtures)await setDoc(doc(db,path),{published:path===published,fixture:true});
+  for(const path of fixtures){
+   const marker=privatePaths.includes(path)?'A':otherPrivatePaths.includes(path)?'B':null;
+   await setDoc(doc(db,path),{published:path===published,fixture:true,marker});
+  }
  });
 
  await t.test('verified owner can create and update a private profile and read own schedule',async()=>{
@@ -63,6 +68,16 @@ test('client rules isolate synthetic owners and preserve records after rejected 
  await setDoc(doc(foreign,secondProfile),contact());
  const paths=[...fixtures,profile,secondProfile];
  const before=await snapshot(env,paths);
+ await t.test('both owners read distinct appointments and messages with matching document IDs',async()=>{
+  for(const [db,ownPaths,marker] of [[verified,privatePaths,'A'],[foreign,otherPrivatePaths,'B']]){
+   for(const path of ownPaths){
+    const [record,rows]=await Promise.all([read(db,path),list(db,path.slice(0,path.lastIndexOf('/')))]);
+    assert.equal(record.data().marker,marker);
+    assert.deepEqual(rows.docs.map(row=>[row.ref.path,row.data()]),[[path,record.data()]]);
+   }
+  }
+  assert.deepEqual(await snapshot(env,paths),before);
+ });
  await t.test('foreign, unverified and anonymous clients cannot read, list or alter owner records',async()=>{
   for(const db of [foreign,pending,guest]){
    for(const path of [profile,...privatePaths]){
@@ -112,5 +127,19 @@ test('client rules isolate synthetic owners and preserve records after rejected 
    assert.equal((await read(db,own)).data().notes,'Synthetic batch update');
    assert.deepEqual((await read(peer,otherPath)).data(),untouched);
   }
+ });
+ await t.test('concurrent permitted edits change only the two intended profiles',async()=>{
+  const expected=await snapshot(env,paths);
+  const edits=[[verified,profile,'First synthetic edit'],[foreign,secondProfile,'Second synthetic edit']];
+  await Promise.all(edits.map(([db,path,notes])=>updateDoc(doc(db,path),{notes,updatedAt:serverTimestamp()})));
+  for(const [db,path,notes] of edits){
+   const current=(await read(db,path)).data();
+   const original=expected[path.slice(0,path.lastIndexOf('/'))][0][1];
+   assert.ok(current.updatedAt.toMillis()>=original.updatedAt.toMillis());
+   original.updatedAt=current.updatedAt;
+   original.notes=notes;
+   assert.deepEqual(current,original);
+  }
+  assert.deepEqual(await snapshot(env,paths),expected);
  });
 });

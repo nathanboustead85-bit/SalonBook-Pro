@@ -31,7 +31,8 @@ Application revision [4d23fd6](https://github.com/nathanboustead85-bit/SalonBook
 
 1. Open the [client rules workflow](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/workflows/boustio-firestore-owner-boundaries.yml?query=branch%3Aboustio-release-integration) at the revision under review. Select **client-rules** and expand **Verify client rules on the local demo database**.
 2. Find “a mixed owner batch rolls back both profile edits” and “each owner can retry their own profile edit alone”. Check both passed and compare the [root rules checksum](BOUSTIO-FIRESTORE-OWNER-CHECKS.md).
-3. Record the job link privately. These are simulated client checks. Leave published rules, real records and IAM untouched.
+3. Find “both owners read distinct appointments and messages” and “concurrent permitted edits”. The two owners should see their own records with matching document IDs. Only the two profile edits should change the final snapshot.
+4. Record the job link privately. These are simulated client checks. Leave published rules, real records and IAM untouched.
 
 ### G4 · App Check · OPEN
 
