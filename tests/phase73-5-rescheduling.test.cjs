@@ -12,6 +12,28 @@ a.equal((await root.collection("appointments").doc("booking").get()).data().star
 const available={...move,startTime:"11:00"};const moved=await handle(owner.header,available);a.equal(moved.revision,2);a.deepEqual(await handle(owner.header,available),moved);await a.rejects(handle(owner.header,{...available,requestId:"stale"}),/Stale/);
 const updated=(await root.collection("appointments").doc("booking").get()).data();a.equal(updated.startMinute,660);a.equal(updated.customerUid,customer.uid);a.equal(updated.price,20);a.equal((await root.collection("bookingLocks").get()).size,4);a.equal((await root.collection("bookingRequests").get()).size,3);
 
+await t.test('a retry reconciles the original receipt even after the visit moves',async()=>{
+ const {requestKey}=require('../backend/booking-lock-contract.cjs');
+ const ref=root.collection('bookingRequests').doc(requestKey(b,customer.uid,draft.requestId));
+ const saved=(await ref.get()).data();
+ const visit=root.collection('appointments').doc(draft.appointmentId);
+ const snapshot=await visit.get();
+ a.equal(snapshot.data().revision,2);
+ a.deepEqual(await handle(customer.header,draft),receipt);
+ try{
+  for(const patch of [{appointmentId:'other'},{revision:2},{actorId:b},{businessId:'other'},
+                      {requestId:'move'},{accepted:false},{status:'cancelled'},{unexpected:'extra'}]){
+   await ref.set({...saved,result:{...saved.result,...patch}});
+   const before=await ref.get();
+   await a.rejects(handle(customer.header,draft),/Receipt mismatch/);
+   a.ok(before.updateTime.isEqual((await ref.get()).updateTime));
+   a.ok(snapshot.updateTime.isEqual((await visit.get()).updateTime));
+  }
+ }finally{await ref.set(saved);}
+ a.deepEqual(await handle(customer.header,draft),receipt);
+ a.deepEqual(await handle(owner.header,available),moved);
+});
+
 // Race through both a shared handler and independent handlers. The latter
 // cannot coordinate locally and must still rely on the Firestore locks.
 for(const [i,other] of [handle,createHandler({db,auth,serverTimestamp:FieldValue.serverTimestamp})].entries()){
@@ -124,7 +146,10 @@ test('a queued customer must still be verified as the same user before transacti
   let release,calls=0,checks=0;
   const fakeDb={projectId:'demo-boustio',runTransaction:async()=>{
    calls++;
-   if(calls===1)await new Promise(resolve=>{release=resolve;});
+   a.equal(calls,1);
+   await new Promise(resolve=>{release=resolve;});
+   return {receiptVersion:1,appointmentId:'visit',accepted:true,status:'accepted',
+    businessId:'shop',actorId:'buyer',requestId:'first',revision:1};
   }};
   const fakeAuth={app,verifyIdToken:async(token,checkRevoked)=>{
    a.equal(checkRevoked,true);

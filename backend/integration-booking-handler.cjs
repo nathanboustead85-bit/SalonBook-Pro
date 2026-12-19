@@ -1,4 +1,5 @@
 "use strict";
+const {isDeepStrictEqual}=require("node:util");
 const {authenticate}=require("./integration-auth.cjs");
 const {prepareRequest}=require("../sync/android-request.cjs");
 const {executeBooking}=require("./booking-transaction.cjs");
@@ -29,7 +30,13 @@ function createHandler({db,auth,serverTimestamp,strictActor=false}){
    const current=await authenticate(authorization,auth.verifyIdToken.bind(auth));
    if(current.uid!==identity.uid)throw Error("Denied");
   }
-  return executeBooking({store:d.action==="create"&&identity.uid!==d.businessId?customerStore:store,businessId:d.businessId,actorId:identity.uid,key:d.requestId,receiptVersion:1,fingerprint:createHash("sha256").update(JSON.stringify(d)).digest("hex"),prepare});
+  const receipt=await executeBooking({store:d.action==="create"&&identity.uid!==d.businessId?customerStore:store,businessId:d.businessId,actorId:identity.uid,key:d.requestId,receiptVersion:1,fingerprint:createHash("sha256").update(JSON.stringify(d)).digest("hex"),prepare});
+  // An acknowledgement describes the submitted change, even after later edits.
+  // Never forward a stored result that disagrees with the verified command.
+  const expected={receiptVersion:1,appointmentId:d.appointmentId,accepted:true,status:"accepted",
+   businessId:d.businessId,actorId:identity.uid,requestId:d.requestId,revision:d.expectedRevision+1};
+  if(!isDeepStrictEqual(receipt,expected))throw Error("Receipt mismatch");
+  return receipt;
  });
  };
 }

@@ -71,6 +71,12 @@ Application revision [4d23fd6](https://github.com/nathanboustead85-bit/SalonBook
 2. Open **Boustio integration readiness** for the revision under review. In **offline**, search for “fresh submission after a lost confirmation”. The isolated staging submission test creates a new instance without the original key. The same time and an overlapping time must both return conflicts. The saved visit, receipt and locks must stay unchanged.
 3. Record each result and revision separately. The emulator browser test above retains the original request key. A fresh staging instance prevents duplicates but cannot retrieve the original confirmation with a new key. Leave physical restart and receipt recovery pending. No installation or live booking is needed for this log review.
 
+#### G5 original receipt after a move
+
+1. Open **Disabled staging backend package**, then **sdk-emulator**. Expand **Verify competing bookings and rescheduling on fresh local emulators**. Find “a retry reconciles the original receipt even after the visit moves”.
+2. Check that the original create acknowledgement still identifies revision 1 after the visit moves to revision 2. The acknowledgement confirms the historical operation. Use the refreshed calendar for the current time and status.
+3. The test changes one synthetic receipt field at a time and checks that each inconsistent replay is refused without updating the visit or receipt. After the fixture restores the original receipt, both original and move acknowledgements must replay correctly. Record the result and revision privately. Do not edit Firebase documents to reproduce this test.
+
 #### G5 duration check on Samsung
 
 1. In **Boustio integration readiness**, open **offline**. Search for “shortened appointment” and “trailing locks”. Both checks must pass. Confirm the adjacent visit test also passed.
