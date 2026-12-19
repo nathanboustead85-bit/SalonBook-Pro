@@ -20,6 +20,7 @@ const checks=[
   'expiry after commit withholds the receipt until a verified retry',
   'incomplete account replies cannot unlock a reset or claim a successful change'],
  ['G3','Owner and database scope','foreign business prevents appointment reads',
+  'each emulator rules file matches its own reviewed checksum and configuration',
   'post-read identity changes discard both empty and populated calendar outcomes',
   'calendar entry rejects default, missing and other database IDs before Firestore access'],
  ['G4','App Check register and dependency report parser','No live activation or Android appointment mutation',

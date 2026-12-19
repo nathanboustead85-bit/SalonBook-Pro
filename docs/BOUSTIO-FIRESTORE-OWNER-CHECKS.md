@@ -20,8 +20,9 @@ The two owners use matching profile, appointment, conversation and message IDs u
 ## Check on Samsung
 
 1. Open the [workflow history](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/workflows/boustio-firestore-owner-boundaries.yml?query=branch%3Aboustio-release-integration). Choose the run matching the rules revision under review.
-2. Open **client-rules** and expand **Verify client rules on the local demo database**. Match the rules checksum. Check the eight cases, enclosing comparison and zero failures or skips.
-3. Keep the run URL, revision, UTC date and observations in a private note. If a different revision or checksum appears, treat it as separate evidence.
+2. The [offline comparison](../tests/firestore-rule-evidence.cjs) checks each emulator configuration against its expected rules path and compares that file with the checksum in its own section of this guide. A missing or mismatched checksum stops the corresponding client suite. Treat any mismatch as a reason to review the change before updating this record. A matching local file says nothing about which revision Firebase currently serves.
+3. Open **client-rules** and expand **Verify client rules on the local demo database**. Match the rules checksum. Check the eight cases, enclosing comparison and zero failures or skips.
+4. Keep the run URL, revision, UTC date and observations in a private note. If a different revision or checksum appears, treat it as separate evidence.
 
 This check does not establish published rules, named database coverage, server IAM or real authentication status. The first test covers the root rules only. The hosting backend uses a [separate rules file](../hosting-backend-emulator/firestore.rules). The [Phase 78.8 requirements](phase78-8-review-handover.md#seven-launch-gates) for deployed revision evidence and separately authorised, witnessed synthetic staging checks remain outstanding. No cloud tests, deployment or gate approval are included.
 

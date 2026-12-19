@@ -7,6 +7,7 @@ const host='127.0.0.1', port=8080;
 if(process.env.GCLOUD_PROJECT!==projectId || process.env.FIRESTORE_EMULATOR_HOST!==host+':'+port){
  throw Error('Dedicated local rules emulator required');
 }
+require('./firestore-rule-evidence.cjs').checkRules(projectId);
 const {initializeTestEnvironment}=require('@firebase/rules-unit-testing');
 const {collection,doc,getDocFromServer,getDocsFromServer,setDoc,updateDoc,deleteDoc,
  serverTimestamp,writeBatch,setLogLevel}=require('firebase/firestore');

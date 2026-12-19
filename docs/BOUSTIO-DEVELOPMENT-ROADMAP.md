@@ -3197,3 +3197,11 @@ Next verify the observer in Actions and distinguish client connection timing fro
 [217b41c](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/217b41c20c9493bcf99270405bf77741b1d460ad) passed [307 readiness checks](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/50508324015/job/155846751769) with no failures or skips. The socket matching regression passed.
 
 [Six isolated bursts](phase78-7-performance.md#compare-client-and-server-connection-events) matched all 600 client requests. The longest mean interval for each slowest group was between client header dispatch and the server connection event. Both fresh Node runs on each version exceeded the proposed latency target. All reconciliation and recovery checks passed. The temporary observer was removed. No application, runtime or threshold change. Keep 500 and 1,000 clients on hold. Next review outstanding owner decisions and available isolated evidence without repeating the same benchmark. G1–G7 OPEN. NO-GO.
+
+### G3 · Check the rules files behind the owner and website results
+
+[33412c9](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/33412c9f70fa73a001e0345800e2d4802b18ada1) recorded the client timing evidence. No push workflow was observed for that documentation revision. All seven gates still require external evidence or decisions documented in the [handover](phase78-8-review-handover.md#seven-launch-gates).
+
+The client jobs printed local checksums without checking the [reviewed values](BOUSTIO-FIRESTORE-OWNER-CHECKS.md#check-on-samsung). Both fixtures now check the emulator configuration and corresponding rules file before running client assertions. The offline regression rejected swapped paths, swapped files and missing checksums. Separate local Firestore emulators passed nine root checks and four website checks with zero skips.
+
+Next verify both client suites and the G3 summary in Actions. The staging database identity, published revision and publication date still need an owner observation. No published rules, permissions or data were accessed or changed. G1–G7 OPEN. NO-GO.
