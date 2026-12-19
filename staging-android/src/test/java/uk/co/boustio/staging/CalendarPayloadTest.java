@@ -6,4 +6,13 @@ public class CalendarPayloadTest {
     static String wrap(String rows){return "{\"synthetic\":true,\"acceptingBookings\":false,\"appointments\":["+rows+"]}";}
     @Test public void validLifecycle(){assertTrue(CalendarPayload.valid(wrap("")));assertTrue(CalendarPayload.valid(wrap(ROW)));assertTrue(CalendarPayload.valid(wrap(ROW.replace("confirmed","cancelled"))));}
     @Test public void invalidPayloads(){for(String s:new String[]{"{}",wrap(ROW)+ " trailing",wrap(ROW).replace("false","true"),wrap(ROW+","+ROW),wrap(ROW.replace("2027-01-04","2027-02-30")),wrap(ROW.replace("09:30","08:30")),wrap(ROW.replace("confirmed","unknown")),wrap(ROW.replace("\"revision\":0","\"revision\":-1")),wrap(ROW.replace("\"revision\":0","\"revision\":0,\"privateNote\":\"secret\""))})assertFalse(s,CalendarPayload.valid(s));}
+    @Test public void calendarDeliveryTextMatchesBackendContract() throws Exception {
+        for (String[] change : new String[][] {
+                {"id","x".repeat(161)}, {"id"," "}, {"service","\u2003"},
+                {"staff","\t"}, {"service","Cut\nColour"}, {"staff","A\u0085B"}}) {
+            String changed = new org.json.JSONObject(ROW).put("id","other").put(change[0],change[1]).toString();
+            assertFalse(CalendarPayload.valid(wrap(ROW + "," + changed)));
+        }
+        assertTrue(CalendarPayload.valid(wrap(ROW.replace("Haircut","Cut & Colour · Zoë"))));
+    }
 }

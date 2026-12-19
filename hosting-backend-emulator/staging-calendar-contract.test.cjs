@@ -20,3 +20,12 @@ test('calendar rejects invalid dates and reversed intervals without returning pa
  const leapDay={...row,date:'2028-02-29',start:'23:30',end:'23:59'};
  assert.equal(read([leapDay]).body.appointments[0].date,leapDay.date);
 });
+
+test('calendar text accepted for delivery is readable by Android',()=>{
+ for(const change of [{id:'x'.repeat(161)},{id:' '},{service:'\u2003'},
+                      {staff:'\t'},{service:'Cut\nColour'},{staff:'A\u0085B'}]){
+  assert.deepEqual(read([row,{...row,id:'other',...change}]),{status:503});
+ }
+ const label='Cut & Colour · Zoë';
+ assert.equal(read([{...row,service:label}]).body.appointments[0].service,label);
+});

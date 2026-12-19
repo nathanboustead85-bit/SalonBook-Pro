@@ -7,6 +7,12 @@ function inspect(request,session,now){
  if(session.provider!=='password'||session.emailVerified!==true||session.business!=null)return 403;
  return 200;
 }
+// Match CalendarPayload's UTF-16 limit, ISO controls and Java isBlank check.
+function validCalendarText(value){
+ return typeof value==='string'&&value.length<=160&&
+  !/[\u0000-\u001f\u007f-\u009f]/.test(value)&&
+  /[^\u0020\u1680\u2000-\u2006\u2008-\u200a\u2028\u2029\u205f\u3000]/.test(value);
+}
 function validInterval({date,start,end}){
  if(!/^\d{4}-\d{2}-\d{2}$/.test(date))return false;
  const day=new Date(date+'T00:00:00Z');
@@ -22,7 +28,7 @@ function projectCalendar(request,session,now,setup,catalogue,rows){
  if(!Array.isArray(rows)||rows.length>500)return {status:503};
  const ids=new Set(),appointments=[];
  for(const row of rows){
-  if(!row||row.synthetic!==true||row.slug!==slug||typeof row.id!=='string'||!row.id||ids.has(row.id)||!['confirmed','cancelled'].includes(row.status)||!Number.isSafeInteger(row.revision)||row.revision<0||!['date','start','end','service','staff'].every(k=>typeof row[k]==='string'&&row[k].length>0&&row[k].length<=160))return {status:503};
+  if(!row||row.synthetic!==true||row.slug!==slug||ids.has(row.id)||!['confirmed','cancelled'].includes(row.status)||!Number.isSafeInteger(row.revision)||row.revision<0||!['id','date','start','end','service','staff'].every(k=>validCalendarText(row[k])))return {status:503};
   if(!validInterval(row))return {status:503};
   ids.add(row.id);
   const {id,date,start,end,service,staff,status,revision}=row;
