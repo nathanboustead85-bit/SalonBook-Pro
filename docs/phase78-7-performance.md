@@ -180,3 +180,14 @@ The first fixture used an incorrect ready-message assertion. After fixing that, 
 | Transaction p95 (ms) | 615.68 |
 
 All 50 successful visits, 50 receipts and 100 locks reconciled. The other 50 requests were expected conflicts. Replay took 15.44 ms and a fresh booking took 25.87 ms. One diagnostic cannot isolate a cause or establish capacity. The next useful comparison is server timing from authentication through transaction completion, retaining verification on every request. Keep the larger stages on hold.
+
+### Time initial verification and queued rechecks
+
+The 100-client fixture uses one synthetic identity per request. An initial diagnostic expected exactly 100 verifications and observed 105. The handler verifies identity again when a booking waits behind another request for the same slot. The observer now counts the first successful verification per expected user and measures subsequent checks separately. It delegates each call, including the revocation flag, to the original emulator verifier. Recovery runs after measurement stops. Only aggregate durations and counts are reported.
+
+| Local run | Initial checks and p95 | Rechecks and p95 | Transaction p95 | Full receipt p95 |
+| --- | --- | --- | --- | --- |
+| Initial observer | 100 at 149.12 ms | 50 at 96.87 ms | 568.00 ms | 1041.49 ms |
+| Final observer with unexpected identity check | 100 at 50.62 ms | None observed | 393.35 ms | 1020.58 ms |
+
+Both runs reconciled 50 visits, 50 receipts and 100 locks and passed recovery. Peak bridge concurrency varied from 81 to 39. When the second request arrives after the first leaves the queue there is no wait. A null recheck distribution means no sample. The first verification remains compulsory. The percentiles describe different observations and cannot be added. Neither run clears the proposed latency threshold. Keep larger loads on hold.

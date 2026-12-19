@@ -2829,3 +2829,7 @@ Two new offline tests reproduced acceptance of a missing business and contradict
 ### G7 · Separate client and server measurements
 
 [8064902](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/806490201d9bae6a4afafc17df2f1bb821a84733) passed [256 readiness checks](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/50479990772/job/155759757932) with zero skips. The [separate client diagnostic](phase78-7-performance.md#separate-client-process-diagnostic) preserved all expected outcomes and recovery, with full receipt p95 1113.79 ms. The bridge process recorded 95.04% event loop utilization. Next measure server-side authentication and transaction intervals separately. No change to authentication, no increase in load and no approval. G1–G7 OPEN. NO-GO.
+
+### G7 · Distinguish initial verification from rechecks after slot contention
+
+[7fd117b](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/7fd117b2fb5230d1d09403aca63978dfec7a2800) recorded the separate-process result. No workflow appeared for that documentation change. Seven focused tests passed. The [100-client timing checks](phase78-7-performance.md#time-initial-verification-and-queued-rechecks) observed all expected initial verifications, preserved additional checks after waiting and reconciled all winners and locks. Final full receipt p95 was 1020.58 ms. Larger loads remain on hold. Next verify hosted checks and review queued booking recovery when the user session changes. G1–G7 OPEN. NO-GO.

@@ -4,7 +4,7 @@ const assert=require('node:assert/strict');
 const {EventEmitter}=require('node:events');
 const {createServer}=require('node:http');
 const {performance}=require('node:perf_hooks');
-const {observeBurst,readReceipt,profileTransactions}=require('./booking-burst-metrics.cjs');
+const {observeBurst,readReceipt,profileTransactions,profileVerification}=require('./booking-burst-metrics.cjs');
 
 test('loopback burst reports receipt timings and excludes later recovery traffic',async t=>{
  const server=createServer((req,res)=>{
@@ -121,4 +121,43 @@ test('slowest booking group uses matched stage averages for the same receipts',(
  const report=finish(rows.reverse(),40);
  assert.deepEqual(report.matched.slowestFivePercent,{count:2,meanDispatchToBridgeMs:45.5,
   meanBridgeMs:41,meanFinishToReceiptMs:5.5,meanTotalMs:92});
+});
+
+test('verification timings distinguish queued rechecks without retaining credentials in reports',async()=>{
+ const app={options:{projectId:'demo-boustio'}};
+ let calls=0;
+ const auth={app,async verifyIdToken(value,checkRevoked){
+  assert.equal(this,auth);
+  assert.equal(checkRevoked,true);
+  calls++;
+  if(value==='bad')throw Error('Denied');
+  return {uid:value};
+ }};
+ const {profiled,finish}=profileVerification(auth,['synthetic-A','synthetic-B']);
+ assert.equal(profiled.app,app);
+ await assert.rejects(profiled.verifyIdToken('bad',true),/Denied/);
+ for(const uid of ['synthetic-A','synthetic-B','synthetic-A']){
+  assert.deepEqual(await profiled.verifyIdToken(uid,true),{uid});
+ }
+ const report=finish();
+ assert.equal(report.initialMs.count,2);
+ assert.equal(report.recheckMs.count,1);
+ assert.equal(JSON.stringify(report).includes('synthetic-'),false);
+ await profiled.verifyIdToken('synthetic-A',true);
+ assert.equal(calls,5);
+ assert.equal(report.recheckMs.count,1);
+});
+
+test('verification report requires one initial result per synthetic user',async()=>{
+ const auth={async verifyIdToken(uid){return {uid};}};
+ assert.throws(()=>profileVerification(auth,['A','A']),/Duplicate/);
+ const missing=profileVerification(auth,['A','B']);
+ await missing.profiled.verifyIdToken('A',true);
+ await missing.profiled.verifyIdToken('A',true);
+ assert.throws(()=>missing.finish(),/Missing/);
+ const unexpected=profileVerification(auth,['A']);
+ await assert.rejects(unexpected.profiled.verifyIdToken('B',true),/Unexpected verified user/);
+ const once=profileVerification(auth,['A']);
+ await once.profiled.verifyIdToken('A',true);
+ assert.equal(once.finish().recheckMs,null);
 });

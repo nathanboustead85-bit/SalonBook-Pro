@@ -117,4 +117,32 @@ function profileTransactions(db){
  }
  return {profiled,finish};
 }
-module.exports={observeBurst,readReceipt,profileTransactions};
+// The burst sends one request per synthetic user. Queued creates recheck identity.
+function profileVerification(auth,uids){
+ const firstByUser=new Map(uids.map(uid=>[uid,true]));
+ assert.equal(firstByUser.size,uids.length,'Duplicate synthetic user');
+ const initial=[],rechecks=[];
+ let recording=true;
+ const profiled={
+  app:auth.app,
+  async verifyIdToken(...args){
+   if(!recording)return auth.verifyIdToken(...args);
+   const start=performance.now();
+   const identity=await auth.verifyIdToken(...args);
+   const elapsed=performance.now()-start;
+   assert.ok(firstByUser.has(identity.uid),'Unexpected verified user');
+   const samples=firstByUser.get(identity.uid)?initial:rechecks;
+   samples.push(elapsed);
+   firstByUser.set(identity.uid,false);
+   return identity;
+  }
+ };
+ function finish(){
+  recording=false;
+  assert.equal(initial.length,firstByUser.size,'Missing initial verification');
+  firstByUser.clear();
+  return {initialMs:distribution(initial),recheckMs:rechecks.length?distribution(rechecks):null};
+ }
+ return {profiled,finish};
+}
+module.exports={observeBurst,readReceipt,profileTransactions,profileVerification};
