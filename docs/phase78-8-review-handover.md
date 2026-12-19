@@ -44,6 +44,12 @@ Application revision [4d23fd6](https://github.com/nathanboustead85-bit/SalonBook
 - [ ] Review the three expiry results above and [Android recovery](#check-one-android-revision-on-samsung). Record a separate physical handset result on an approved disposable build. Preserve both DEV appointments and the original installation.
 - [ ] Independently witness isolated staging races for the same slot, overlapping times, duplicate IDs, changed payloads, lost replies, cancellation and retry. Require one winner per contested slot, consistent locks and receipts, no duplicate visits and agreement between website and Android after reconnect. Record all unexpected outcomes and repeat after fixes.
 
+#### G5 overlap check on Samsung
+
+1. Open [Disabled staging backend package](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/workflows/staging-backend-package.yml?query=branch%3Aboustio-release-integration) for the exact revision. Select **sdk-emulator**.
+2. Expand **Verify competing bookings and rescheduling on fresh local emulators**. Find “overlapping starts on separate handlers”. Verify the test passed and record the job link privately. If the step or result is missing, mark it unavailable.
+3. This [synthetic test](../tests/phase73-5-rescheduling.test.cjs) uses two separate customers, two handlers and one shared 15-minute slot. It checks that only the winner holds both required locks, replay leaves counts unchanged, and the other customer can book at the winner's end time. It cannot establish physical handset behaviour, reconnect recovery or staging isolation.
+
 ### G6 · Payments and messaging · OPEN
 
 - [ ] Confirm disabled states, tenant boundaries, replay behaviour, quotas, attachment and voice limits, media validation, retention and abuse handling. [Static chat checks](../security/phase59-3-messaging-security.json) disclose missing smoke prerequisites. Obtain executable evidence or record the remaining gap.

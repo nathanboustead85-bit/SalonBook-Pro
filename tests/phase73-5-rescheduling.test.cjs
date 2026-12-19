@@ -1,7 +1,7 @@
 const {test,after}=require("node:test");const a=require("node:assert/strict");const {initializeApp,deleteApp}=require("firebase-admin/app");const {getAuth}=require("firebase-admin/auth");const {getFirestore,FieldValue}=require("firebase-admin/firestore");const {createHandler}=require("../backend/integration-booking-handler.cjs");
 const host=process.env.FIREBASE_AUTH_EMULATOR_HOST;if(!/^127\.0\.0\.1:\d+$/.test(host||"")||!/^127\.0\.0\.1:\d+$/.test(process.env.FIRESTORE_EMULATOR_HOST||"")||process.env.GCLOUD_PROJECT!=="demo-boustio")throw Error("Isolated emulators required");
 const app=initializeApp({projectId:"demo-boustio"}),auth=getAuth(app),db=getFirestore(app);after(()=>deleteApp(app));
-test("authenticated handler creates and cancels with trusted identity and denies cross-owner cancellation",async()=>{const password="TestOnly123!",login=async email=>{const u=await auth.createUser({email,password,emailVerified:true});const r=await fetch("http://"+host+"/identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=fake-api-key",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({email,password,returnSecureToken:true})});a.ok(r.ok);return {uid:u.uid,header:"Bearer "+(await r.json()).idToken};};const owner=await login("move-owner@example.test"),customer=await login("move-customer@example.test"),b=owner.uid,date=new Date(Date.now()+3*86400000).toISOString().slice(0,10),day=["sunday","monday","tuesday","wednesday","thursday","friday","saturday"][new Date(date+"T12:00:00Z").getUTCDay()],root=db.collection("businesses").doc(b);
+test("authenticated handler reschedules and reconciles competing customer bookings",async t=>{const password="TestOnly123!",login=async email=>{const u=await auth.createUser({email,password,emailVerified:true});const r=await fetch("http://"+host+"/identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=fake-api-key",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({email,password,returnSecureToken:true})});a.ok(r.ok);return {uid:u.uid,header:"Bearer "+(await r.json()).idToken};};const owner=await login("move-owner@example.test"),customer=await login("move-customer@example.test"),b=owner.uid,date=new Date(Date.now()+3*86400000).toISOString().slice(0,10),day=["sunday","monday","tuesday","wednesday","thursday","friday","saturday"][new Date(date+"T12:00:00Z").getUTCDay()],root=db.collection("businesses").doc(b);
 await root.collection("catalogue").doc("current").set({schemaVersion:1,business:{ownerUid:b,published:true,acceptingBookings:true},services:[{id:"cut",name:"Cut",active:true,durationMinutes:30,price:20}],staff:[{id:"staff",name:"Staff",active:true,serviceIds:["cut"],weeklySchedule:{[day]:{open:"09:00",close:"17:00"}}}]});
 const handle=createHandler({db,auth,serverTimestamp:FieldValue.serverTimestamp}),draft={action:"create",businessId:b,appointmentId:"booking",requestId:"create",expectedRevision:0,serviceId:"cut",staffId:"staff",date,startTime:"09:00",actorId:b,price:1};
 await a.rejects(handle("Bearer invalid",draft),/Unauthenticated/);const receipt=await handle(customer.header,draft);a.deepEqual(receipt,{receiptVersion:1,appointmentId:"booking",accepted:true,status:"accepted",businessId:b,actorId:customer.uid,requestId:"create",revision:1});a.deepEqual(await handle(customer.header,{...draft,price:999,actorId:"spoof"}),receipt);await a.rejects(handle(customer.header,{...draft,appointmentId:"different"}),/Request key reused/);const record=(await root.collection("appointments").doc("booking").get()).data();a.equal(record.customerUid,customer.uid);a.equal(record.price,20);
@@ -29,6 +29,42 @@ for(const [i,other] of [handle,createHandler({db,auth,serverTimestamp:FieldValue
  a.equal((await root.collection('bookingRequests').get()).size,4+i);
  a.equal((await root.collection('bookingLocks').get()).size,6+2*i);
 }
+
+await t.test('overlapping starts on separate handlers retain only the winner and permit an adjacent visit',async()=>{
+ const other=await login('overlap-customer@example.test');
+ const independent=createHandler({db,auth,serverTimestamp:FieldValue.serverTimestamp});
+ const attempts=[customer,other].map((user,i)=>({
+  user,body:{...draft,actorId:user.uid,appointmentId:'overlap-'+i,requestId:'overlap-'+i,startTime:i?'14:15':'14:00'}
+ }));
+ const results=await Promise.allSettled(attempts.map(({user,body},i)=>(i?independent:handle)(user.header,body)));
+ const winner=results.findIndex(x=>x.status==='fulfilled');
+ a.notEqual(winner,-1);
+ const lost=results[1-winner];
+ a.equal(lost.status,'rejected');
+ a.match(lost.reason.message,/Occupied/);
+ const {user,body}=attempts[winner];
+ a.deepEqual(await (winner?handle:independent)(user.header,body),results[winner].value);
+ const loser=attempts[1-winner];
+ const visits=root.collection('appointments');
+ a.equal((await visits.doc(loser.body.appointmentId).get()).exists,false);
+ const saved=(await visits.doc(body.appointmentId).get()).data();
+ a.equal(saved.customerUid,user.uid);
+ a.equal(saved.startMinute,840+15*winner);
+ const ownedLocks=(await root.collection('bookingLocks').get()).docs
+  .filter(doc=>doc.data().appointmentId===body.appointmentId).map(doc=>doc.id).sort();
+ const prefix='staff_'+date+'_';
+ a.deepEqual(ownedLocks,(winner?['1415','1430']:['1400','1415']).map(k=>prefix+k));
+ a.equal((await visits.get()).size,5);
+ a.equal((await root.collection('bookingRequests').get()).size,6);
+ a.equal((await root.collection('bookingLocks').get()).size,10);
+ const adjacent={...loser.body,startTime:winner?'14:45':'14:30'};
+ const accepted=await independent(loser.user.header,adjacent);
+ a.equal(accepted.accepted,true);
+ a.equal((await visits.doc(adjacent.appointmentId).get()).data().startMinute,saved.endMinute);
+ a.equal((await visits.get()).size,6);
+ a.equal((await root.collection('bookingRequests').get()).size,7);
+ a.equal((await root.collection('bookingLocks').get()).size,12);
+});
 });
 
 test('a queued customer must still be verified as the same user before transaction entry',async()=>{

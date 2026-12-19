@@ -8,6 +8,7 @@ on:
       - 'security/employee-backend-preview.cjs'
       - 'tests/phase66-8-employee-backend.test.cjs'
       - 'staging-android/**'
+      - 'tests/phase73-5-rescheduling.test.cjs'
       - 'tests/web-android-gateway.test.cjs'
       - 'tests/android-auth-calendar.test.cjs'
       - 'backend/**'
@@ -149,6 +150,10 @@ jobs:
           npm install --no-save --package-lock=false firebase-admin@13.4.0 firebase-tools@14.22.0 playwright@1.51.1
           npx --no-install playwright install --with-deps chromium
           npx --no-install firebase emulators:exec --config firebase.phase73.json --only auth,firestore --project demo-boustio "node --test tests/web-android-gateway.test.cjs"
+      - name: Verify competing bookings and rescheduling on fresh local emulators
+        env:
+          GCLOUD_PROJECT: demo-boustio
+        run: npx --no-install firebase emulators:exec --config firebase.phase73.json --only auth,firestore --project demo-boustio "node --test tests/phase73-5-rescheduling.test.cjs"
       - name: Enable KVM for isolated Android emulator
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
