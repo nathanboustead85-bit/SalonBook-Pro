@@ -68,3 +68,20 @@ test('Samsung checklist links to the matching gate in the review handover',()=>{
  }
  a.deepEqual([...links],['G3','G4','G5','G6','G7']);
 });
+
+test('Samsung account and recovery links resolve to the correct evidence sections',()=>{
+ const guide=fs.readFileSync('docs/BOUSTIO-OWNER-REVIEW.md','utf8');
+ const sections=guide.split('## Seven checks')[1].split('## Private decision record')[0];
+ for(const [gate,file,required] of [
+  ['G2','customer-account-launch-gates.md','review-incomplete-account-replies-on-samsung'],
+  ['G7','phase78-5-recovery.md','check-appointment-duration-and-storage-identity-on-samsung']
+ ]){
+  const section=sections.split('**'+gate+' · ')[1].split('\n')[1];
+  const headings=fs.readFileSync('docs/'+file,'utf8').split('\n')
+   .filter(line=>/^#{2,3} /.test(line))
+   .map(line=>line.replace(/^#+ /,'').toLowerCase().replaceAll(' ','-'));
+  const anchors=section.split(']('+file+'#').slice(1).map(part=>part.split(')')[0]);
+  a.ok(anchors.includes(required),gate);
+  for(const anchor of anchors)a.equal(headings.filter(value=>value===anchor).length,1,anchor);
+ }
+});

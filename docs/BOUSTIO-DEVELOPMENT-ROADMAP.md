@@ -3061,3 +3061,11 @@ Next check [the hosted recipient and quota results](phase78-8-review-handover.md
 Matching exports could carry contradictory completed or cancelled visit durations. The dry run now checks supplied booked durations against the normalized interval while preserving older records without that field. The disposable SQLite reader also missed misplaced keys and extra collections. It now reads every row and checks the storage key against the payload ID. All three new regressions failed before their fixes. All 25 local recovery checks passed afterwards, including child process interruption and occupied target protection.
 
 Next verify [the three hosted results](phase78-5-recovery.md#check-appointment-duration-and-storage-identity-on-samsung). Isolated staging recovery, approved objectives and witnessed rollback remain outstanding. No restore authority. G1–G7 OPEN. NO-GO.
+
+### Owner review · Include recent recovery and account checks
+
+[f528cd1](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/f528cd14fce08264500f2258857ec225a8ab40d8) passed [291 readiness tests](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/50498694873/job/155816961056) and the [disabled backend package](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/50498694890/job/155816961416). The [emulator log](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/50498694890/job/155816961203) confirms the synthetic booking reached Android, the authenticated owner could read the calendar and the foreign owner was rejected.
+
+The [Samsung checklist](BOUSTIO-OWNER-REVIEW.md) and readiness summary now cover twelve additional results across G2, G4, G5, G6 and G7. Replaying the previous hosted test names and totals produced 62 numbered checks. Replacing each new result in turn prevented the summary from accepting incomplete evidence. All ten local handover tests passed, including the account and recovery link checks.
+
+Next verify the generated mappings against the new readiness run. A result number identifies an offline check in that run only. Owner observations, physical-device evidence, staging and approval decisions remain separate. G1–G7 OPEN. NO-GO.
