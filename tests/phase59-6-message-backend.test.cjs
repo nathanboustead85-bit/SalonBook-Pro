@@ -177,3 +177,19 @@ test('invalid quota timestamps cannot authorise a synthetic message through anot
  history=[0,99999];
  assert.equal((await backend.send(request)).ok,true);
 });
+
+test('incomplete emoji are rejected before storage while complete pairs fit the text limit',async()=>{
+ let calls=0;
+ const store=fakeStore();
+ const backend=createMessageBackend({enabled:true,clock:()=>10000,store:{
+  transactMessage(args){calls++;return store.transactMessage(args);}
+ }});
+ const send=text=>backend.send({...request,message:{type:'text',text}});
+ for(const text of ['end\uD83D','\uDCC5start','a\uD83Db','\uDCC5\uD83D']){
+  assert.deepEqual(await send(text),{ok:false,code:'INVALID_TEXT'});
+ }
+ assert.equal(calls,0);
+ const full='a'.repeat(3998)+'\u{1F4C5}';
+ assert.equal((await send(full)).record.text,full);
+ assert.equal(calls,1);
+});

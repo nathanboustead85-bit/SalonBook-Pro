@@ -155,3 +155,21 @@ test('a damaged sender quota blocks new messages until corrected without losing 
  assert.equal(await f.count(),2);
  assert.deepEqual(await f.times(),[100000,100000]);
 });
+
+test('a split emoji leaves no message or quota debit and a corrected retry survives a second client',async()=>{
+ const f=await fixture('unicode');
+ const text='Appointment \u{1F4C5}';
+ const id='test-unicode';
+ const damaged=text.slice(0,-1);
+ assert.deepEqual(await f.send(0,id,damaged),{ok:false,code:'INVALID_TEXT'});
+ assert.equal(await f.count(),0);
+ assert.equal(await f.times(),undefined);
+ const first=await f.send(0,id,text);
+ assert.equal(first.ok,true);
+ assert.equal(first.record.text,text);
+ const retry=await f.send(1,id,text);
+ assert.equal(retry.duplicate,true);
+ assert.deepEqual(retry.record,first.record);
+ assert.equal(await f.count(),1);
+ assert.deepEqual(await f.times(),[100000]);
+});

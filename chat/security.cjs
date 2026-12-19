@@ -9,6 +9,9 @@ function validateMessage(input){
  if(keys.some(k=>!['type','text','attachment'].includes(k)))return fail('UNKNOWN_FIELD');
  if(input.type==='text'){
   if(keys.includes('attachment')||typeof input.text!=='string'||!input.text.trim()||input.text.length>MAX_TEXT_LENGTH)return fail('INVALID_TEXT');
+  // In Unicode mode a complete pair is one code point. Reject lone
+  // surrogates before Firestore tries to encode the transaction as UTF-8.
+  if(/[\uD800-\uDFFF]/u.test(input.text))return fail('INVALID_TEXT');
   return {ok:true,type:'text',text:input.text.trim()};
  }
  if(input.type!=='image'&&input.type!=='voice')return fail('INVALID_TYPE');

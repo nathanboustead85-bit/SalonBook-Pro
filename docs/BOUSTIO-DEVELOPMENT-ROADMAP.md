@@ -3213,3 +3213,11 @@ Next verify both client suites and the G3 summary in Actions. The staging databa
 An offline payment intent and its expanded charge could identify different customers. The new regression reproduced that mismatch. The simulator now checks both explicit references before queueing or settlement, without using the platform billing customer. Matching expanded and plain IDs, guest checkout, correction with the same event ID and duplicate handling passed before and after binding. Node 22 passed all 84 payment tests with zero skips.
 
 Next verify the [G6 evidence](phase78-8-review-handover.md#g6-refund-check-on-samsung) in Actions. Provider verification and approvals remain outstanding. No live services or records involved. G1–G7 OPEN. NO-GO.
+
+### G6 · Reject incomplete message text before Firestore encoding
+
+[9358b07](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/9358b075c324ce578c73d0f830cb84b60a69a1a5) passed [84 offline payment checks](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/50509559743/job/155850587961), including the customer reconciliation regression, with zero skips.
+
+A split calendar emoji reached the local Firestore emulator and caused an invalid UTF-8 RPC error. Text validation now rejects lone surrogates before opening a transaction. A complete emoji at the 4,000-unit limit passed. A corrected send using the same request ID and a replay from a second client left one message and one quota entry.
+
+Local Node 22 passed 24 offline checks and 11 Auth and Firestore emulator checks without skips. Next verify both [messaging jobs](phase78-8-review-handover.md#g6-owner-check-on-samsung) on this revision. The legacy smoke workflow still lacks its prerequisites. No outbound delivery, live account, rules or deployment changes. G1–G7 OPEN. NO-GO.
