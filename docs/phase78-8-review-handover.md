@@ -117,6 +117,12 @@ No repeat screenshot is needed for this observation. For a future release decisi
 4. In the same step find “local Auth checks identity before a message write or replay”. Check the result at the same revision. The synthetic account is disabled only inside the Auth emulator. Do not change any Firebase account or settings.
 5. Keep the evidence separate. The first job exercises Firestore client rules. The second uses an in-memory store. The third uses two Admin SDK clients for transaction checks and a separate local Auth test for identity checks in a [local emulator](../security/phase59-6-message-backend.md#local-transaction-checks). None verifies deployed rules, actual media scanning, retention, moderation or delivery. The legacy Functions smoke test still lacks its prerequisites. Keep G6 open.
 
+#### G6 refund check on Samsung
+
+1. Open [Boustio payment contracts](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/workflows/boustio-payment-contracts.yml?query=branch%3Aboustio-release-integration) at the revision under review. Select **payment-fixtures** and expand **Verify billing and direct charge fixtures offline**.
+2. Find “Expanded charge adjustments cannot silently become a fully refundable Shop payment”. Check the [offline fixture](../tests/payment-architecture.test.cjs) uses a £24.99 charge with a £5 pending refund. The simulator must reject that inconsistent payment snapshot without changing the report or consuming the event ID. A corrected fixture can use that ID once and then replay as a duplicate.
+3. Record the commit and job result privately. No funds move. Provider test-mode verification, settlement and approval remain separate.
+
 ### G7 · Operations and release authority · OPEN
 
 - [ ] Independent reviewer verifies credential scan and remediation, key retirement, audit delivery, branch protections, release authority and disabled legacy deployment routes. Record restricted evidence references only.

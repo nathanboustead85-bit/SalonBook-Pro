@@ -2205,7 +2205,7 @@ test('An outstanding legacy Shop claim holds a matching deposit in both settleme
 });
 
 test('Expanded charge adjustments cannot silently become a fully refundable Shop payment',()=>{
-  for(const early of [true,false]){
+  for(const early of [true,false])for(const expanded of [false,true]){
     const {app,send}=fixture();
     app.prepare(owner,snapshot);
     if(!early)app.bind(owner,'sale','pi_A');
@@ -2217,16 +2217,20 @@ test('Expanded charge adjustments cannot silently become a fully refundable Shop
         status:'succeeded',amount_received:2499,latest_charge:{...charge,...patch}}}});
     const read=()=>app.report(owner,'connect');
     const before=read();
-    for(const patch of [{amount_refunded:1},{amount_refunded:-1},{amount_refunded:'0'},
+    const empty={object:'list',data:[],has_more:false};
+    for(const patch of [{refunds:{...empty,data:[{id:'re_pending',status:'pending',amount:500}]}},
+        {refunds:{...empty,has_more:true}},{refunds:{...empty,total_count:1}},
+        {refunds:{data:[]}},{refunds:null},{refunds:[]},{amount_refunded:1},{amount_refunded:-1},{amount_refunded:'0'},
         {refunded:true,amount_refunded:2499},{refunded:'false'},{disputed:true},
         {disputed:0},{dispute:'dp_fixture'},{dispute:{id:'dp_fixture'}}]){
       assert.throws(()=>post(patch),/Rejected simulation/);
       assert.deepEqual(read(),before);
       assert.throws(()=>app.refund(owner,'sale'));
     }
-    assert.equal(post({}),early?'queued':'paid');
+    const accepted=expanded?{refunds:empty}:{};
+    assert.equal(post(accepted),early?'queued':'paid');
     if(early)app.bind(owner,'sale','pi_A');
-    assert.equal(post({}),'duplicate');
+    assert.equal(post(accepted),'duplicate');
     assert.equal(read().refundableMinor,2499);
     assert.equal(read().paidMinor,2499);
     assert.equal(read().refundedMinor,0);

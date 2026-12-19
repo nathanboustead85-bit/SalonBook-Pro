@@ -2961,3 +2961,11 @@ Next verify [the hosted regression](phase78-8-review-handover.md#g7-stop-deadlin
 A synthetic retry returned HTTP 200 with a missing appointment revision. The offline inventory accepted the same omission, although the Android calendar requires an integer from zero through the largest safe JavaScript integer. Both checks now reject missing, fractional, negative, unsafe and nonnumeric revisions. Recovery returns HTTP 503 without a confirmation or mutation. No revision is invented.
 
 Both regressions failed before the fix. All 40 local booking and inventory checks, the disposable SDK transaction and calendar test, and 15 handover and inventory checks passed. Next verify the [recovery results](phase78-8-review-handover.md#g5-duration-check-on-samsung) and Android handoff in Actions. Physical device and separate staging evidence remain outstanding. G1–G7 OPEN. NO-GO.
+
+### G6 · Check refund lists before reporting refundable Shop funds
+
+[2e9835c](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/2e9835cb2c38c23df9d5a795c77e22bd65fb3f5d) passed [277 integration checks](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/50491405900/job/155794629891), [booking writer checks](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/50491405951) and [Android calendar delivery](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/50491405897/job/155794629976).
+
+The offline simulator accepted a £24.99 charge with a pending £5 refund in its expanded list and zero reported refunded amount. If supplied, the list must be complete and empty before this snapshot can establish a fully refundable payment. Reject ambiguous evidence before binding or posting. The tests preserve absent and explicitly empty list cases, verify no report changes after rejection and reuse the original event ID for a corrected delivery and duplicate retry. Premium revenue stays separate.
+
+The new regression failed before the fix. After restoring a missing dependency in the local fixture and permitting subprocesses for three SQLite interruption tests, all 83 offline payment checks and 15 handover and inventory checks passed. Next verify [the hosted payment fixture](phase78-8-review-handover.md#g6-refund-check-on-samsung). No provider calls or financial operations occurred. G1–G7 OPEN. NO-GO.

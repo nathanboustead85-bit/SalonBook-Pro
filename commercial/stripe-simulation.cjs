@@ -476,6 +476,13 @@ function engine({businessId,owner,account,customer,billingSecret,connectSecret,c
       if(Object.hasOwn(charge,field))check(charge[field]===false);
     }
     check(charge.dispute==null);
+    // A pending refund may be listed before the cumulative refunded amount changes.
+    // Never infer an available balance from a partial list or post a refund from it.
+    if(Object.hasOwn(charge,'refunds')){
+      const list=charge.refunds;
+      check(list?.object==='list'&&Array.isArray(list.data)&&list.data.length===0&&
+        list.has_more===false&&(!Object.hasOwn(list,'total_count')||list.total_count===0));
+    }
     if(paid)check(charge.captured===true&&charge.failure_code==null&&charge.failure_message==null);
     return charge.id;
   }
