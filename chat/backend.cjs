@@ -21,17 +21,32 @@ function createMessageBackend({store,enabled=false,clock=Date.now}={}){
    // Adapter must load membership, check idempotency, reserve quota and persist
    // the message within ONE serializable transaction; it must not trust client
    // supplied membership, timestamps, sender, or quota counters.
-   return store.transactMessage({conversationId,requestId,actorUid:auth.uid,now,
+   const actorUid=auth.uid,actorVerified=auth.emailVerified;
+   let expected;
+   const result=await store.transactMessage({conversationId,requestId,actorUid,now,
     validateConversation(conversation){
+     // The store can retry its callback with a different snapshot.
+     expected=undefined;
      if(!conversation||conversation.id!==conversationId||conversation.status!=='open')return deny('CONVERSATION_UNAVAILABLE');
-     const access=authorizeParticipant({actorUid:auth.uid,actorVerified:auth.emailVerified,
+     const access=authorizeParticipant({actorUid,actorVerified,
       ownerUid:conversation.ownerUid,customerUid:conversation.customerUid,
       conversationBusinessId:conversation.businessId});
-     return access.ok?{ok:true,role:access.role}:deny('NOT_AUTHORIZED');
+     if(!access.ok)return deny('NOT_AUTHORIZED');
+     expected=Object.freeze({businessId:conversation.businessId,conversationId,requestId,
+      senderUid:actorUid,senderRole:access.role,type:'text',text:validated.text});
+     return {ok:true,role:access.role};
     },
     validateQuota(recentMessageTimes){return enforceRateLimit({recentMessageTimes,nowMs:now,limit:10,windowMs:60000})},
-    makeRecord(role){return Object.freeze({senderUid:auth.uid,senderRole:role,type:'text',text:validated.text,createdAtMs:now,requestId})}
+    makeRecord(role){
+     if(!expected||role!==expected.senderRole)throw Error('Missing verified conversation');
+     return Object.freeze({...expected,createdAtMs:now});
+    }
    });
+   if(result?.ok!==true)return result;
+   // A retry keeps the original timestamp. Never return another request's record.
+   if(!expected||!Object.entries(expected).every(([key,value])=>result.record?.[key]===value))
+    return deny('REQUEST_CONFLICT');
+   return result;
   }
  });
 }

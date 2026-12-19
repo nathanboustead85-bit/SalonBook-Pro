@@ -97,3 +97,30 @@ test('image and voice limits are checked while all media remain unavailable',asy
  assert.equal((await send('voice',{...voice,bytes:voice.bytes+1})).code,'INVALID_VOICE');
  assert.equal((await send('voice',{...voice,durationSeconds:61})).code,'INVALID_VOICE');
 });
+
+test('message retry requires the original normalized text and leaves quota unchanged',async()=>{
+ const store=fakeStore(),backend=createMessageBackend({store,enabled:true,clock:()=>10000});
+ const first=await backend.send(request);
+ const retry=await backend.send({...request,message:{type:'text',text:'Hello'}});
+ assert.equal(retry.duplicate,true);
+ assert.deepEqual(retry.record,first.record);
+ assert.deepEqual(await backend.send({...request,message:{type:'text',text:'Different'}}),
+  {ok:false,code:'REQUEST_CONFLICT'});
+ assert.equal(store.messages.size,1);
+ for(let i=0;i<9;i++)assert.equal((await backend.send({...request,requestId:'extra'+i})).ok,true);
+ assert.equal((await backend.send({...request,requestId:'overflow'})).code,'RATE_LIMITED');
+});
+
+test('message replay must match the current conversation and business',async()=>{
+ const current={...convo},store=fakeStore(current);
+ const backend=createMessageBackend({store,enabled:true,clock:()=>10000});
+ const first=await backend.send(request);
+ current.id='chatB';
+ assert.deepEqual(await backend.send({...request,conversationId:current.id}),{ok:false,code:'REQUEST_CONFLICT'});
+ current.id=convo.id;
+ current.ownerUid=current.businessId='ownerB';
+ assert.deepEqual(await backend.send(request),{ok:false,code:'REQUEST_CONFLICT'});
+ assert.equal(store.messages.size,1);
+ assert.equal(first.record.businessId,convo.businessId);
+ assert.equal(first.record.conversationId,convo.id);
+});
