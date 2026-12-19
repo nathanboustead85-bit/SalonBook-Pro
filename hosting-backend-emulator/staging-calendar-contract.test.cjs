@@ -10,4 +10,13 @@ test('only exact staging read route',()=>{assert.equal(inspect(request,session,1
 test('reject missing, expired, revoked and foreign sessions',()=>{for(const s of [null,{...session,expiresAt:100},{...session,revoked:true},{...session,verified:false},{...session,projectId:'other'}])assert.equal(inspect(request,s,100),401);for(const s of [{...session,provider:'anonymous'},{...session,emailVerified:false},{...session,business:'other'}])assert.equal(inspect(request,s,100),403)});
 test('owner isolation and minimal response',()=>{const result=read();assert.equal(result.status,200);assert.equal(result.body.appointments.length,1);assert.equal(Object.hasOwn(result.body.appointments[0],'privateNote'),false);assert.equal(read([row],{...session,uid:'other'}).status,404);assert.equal(read([row],session,{...catalogue,business:{slug,acceptingBookings:true}}).status,404)});
 test('fail closed for duplicate, foreign or malformed rows',()=>{for(const rows of [[row,row],[{...row,slug:'other'}],[{...row,synthetic:false}],[{...row,revision:-1}],Array(501).fill(row)])assert.equal(read(rows).status,503)});
-test('lifecycle snapshots and disabled entry',()=>{assert.deepEqual(read([]).body.appointments,[]);assert.equal(read([{...row,start:'10:00',revision:1}]).body.appointments[0].start,'10:00');assert.equal(read([{...row,status:'cancelled',revision:2}]).body.appointments[0].status,'cancelled');assert.equal(entry().status,503)});
+test('lifecycle snapshots and disabled entry',()=>{assert.deepEqual(read([]).body.appointments,[]);assert.equal(read([{...row,start:'10:00',end:'10:30',revision:1}]).body.appointments[0].start,'10:00');assert.equal(read([{...row,status:'cancelled',revision:2}]).body.appointments[0].status,'cancelled');assert.equal(entry().status,503)});
+
+test('calendar rejects invalid dates and reversed intervals without returning partial results',()=>{
+ for(const change of [{date:'2027-02-29'},{date:'2027-04-31'},{date:'2027-1-04'},
+   {start:'9:00'},{start:'09:60'},{end:'24:00'},{end:'09:00'},{start:'10:00'}]){
+  assert.deepEqual(read([row,{...row,id:'other',...change}]),{status:503});
+ }
+ const leapDay={...row,date:'2028-02-29',start:'23:30',end:'23:59'};
+ assert.equal(read([leapDay]).body.appointments[0].date,leapDay.date);
+});

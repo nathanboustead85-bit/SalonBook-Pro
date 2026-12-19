@@ -11,7 +11,7 @@ function fixture(){
  return {deps,snapshot,reads:()=>reads,checks:()=>checks};
 }
 const run=(f,r=request,b='Bearer abc.def.ghi')=>readCalendar(r,b,f.deps);
-test('authenticated owner snapshot and lifecycle',async()=>{const f=fixture();assert.equal((await run(f)).body.appointments[0].start,'09:00');f.snapshot.rows[0].start='10:00';f.snapshot.rows[0].revision=1;assert.equal((await run(f)).body.appointments[0].start,'10:00');f.snapshot.rows[0].status='cancelled';assert.equal((await run(f)).body.appointments[0].status,'cancelled');assert.equal(f.checks(),6)});
+test('authenticated owner snapshot and lifecycle',async()=>{const f=fixture();assert.equal((await run(f)).body.appointments[0].start,'09:00');f.snapshot.rows[0].start='10:00';f.snapshot.rows[0].end='10:30';f.snapshot.rows[0].revision=1;assert.equal((await run(f)).body.appointments[0].start,'10:00');f.snapshot.rows[0].status='cancelled';assert.equal((await run(f)).body.appointments[0].status,'cancelled');assert.equal(f.checks(),6)});
 test('denied request never reads store',async()=>{const f=fixture();assert.equal((await run(f,request,'invalid')).status,401);assert.equal((await run(f,{...request,method:'POST'})).status,400);f.deps.store.projectId='salonbook-pro-ad5ff';assert.equal((await run(f)).status,503);assert.equal(f.reads(),0)});
 test('revocation during read clears result',async()=>{const f=fixture(),read=f.deps.store.readOwnerSnapshot;f.deps.store.readOwnerSnapshot=async(...args)=>{const result=await read(...args);f.deps.auth.verifyIdToken=async()=>{throw Error('revoked')};return result;};assert.deepEqual(await run(f),{status:401})});
 test('foreign data and unavailable store fail closed',async()=>{const f=fixture();f.snapshot.catalogue.syntheticOwner='other';assert.equal((await run(f)).status,404);f.deps.store.readOwnerSnapshot=async()=>{throw Error('unavailable')};assert.deepEqual(await run(f),{status:503});assert.equal(entry().status,503)});
@@ -35,4 +35,16 @@ test('post-read identity changes discard both empty and populated calendar outco
    assert.equal(f.checks(),2);
   }
  }
+});
+
+test('rescheduling requires a coherent date and time range before returning a calendar',async()=>{
+ const f=fixture(),appointment=f.snapshot.rows[0];
+ appointment.revision++;
+ appointment.start='10:00';
+ assert.deepEqual(await run(f),{status:503});
+ appointment.end='10:30';
+ const result=await run(f);
+ assert.equal(result.status,200);
+ assert.equal(result.body.appointments[0].end,'10:30');
+ assert.equal(result.body.appointments[0].revision,1);
 });

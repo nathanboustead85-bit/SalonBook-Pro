@@ -7,6 +7,13 @@ function inspect(request,session,now){
  if(session.provider!=='password'||session.emailVerified!==true||session.business!=null)return 403;
  return 200;
 }
+function validInterval({date,start,end}){
+ if(!/^\d{4}-\d{2}-\d{2}$/.test(date))return false;
+ const day=new Date(date+'T00:00:00Z');
+ if(!Number.isFinite(+day)||day.toISOString().slice(0,10)!==date)return false;
+ const time=/^(?:[01]\d|2[0-3]):[0-5]\d$/;
+ return time.test(start)&&time.test(end)&&start<end;
+}
 function projectCalendar(request,session,now,setup,catalogue,rows){
  const status=inspect(request,session,now);
  if(status!==200)return {status};
@@ -16,6 +23,7 @@ function projectCalendar(request,session,now,setup,catalogue,rows){
  const ids=new Set(),appointments=[];
  for(const row of rows){
   if(!row||row.synthetic!==true||row.slug!==slug||typeof row.id!=='string'||!row.id||ids.has(row.id)||!['confirmed','cancelled'].includes(row.status)||!Number.isSafeInteger(row.revision)||row.revision<0||!['date','start','end','service','staff'].every(k=>typeof row[k]==='string'&&row[k].length>0&&row[k].length<=160))return {status:503};
+  if(!validInterval(row))return {status:503};
   ids.add(row.id);
   const {id,date,start,end,service,staff,status,revision}=row;
   appointments.push({id,date,start,end,service,staff,status,revision});

@@ -12,6 +12,10 @@ on:
       - 'tests/phase78*'
       - 'docs/BOUSTIO-OWNER-REVIEW.md'
       - 'staging-backend/synthetic-booking*.cjs'
+      - 'staging-backend/*calendar*.cjs'
+      - 'staging-backend/staging-*-adapter*.cjs'
+      - 'hosting-backend-emulator/staging-calendar*.cjs'
+      - 'hosting-backend-emulator/staging-*-adapter*.cjs'
       - 'website/book/staging-*.js'
       - 'app/build.gradle.kts'
 permissions:
@@ -65,6 +69,7 @@ jobs:
             tests/phase51_staging_observations.test.cjs \
             hosting-backend-emulator/staging-auth-adapter.test.cjs \
             hosting-backend-emulator/staging-firestore-adapter.test.cjs \
+            hosting-backend-emulator/staging-calendar-contract.test.cjs \
             hosting-backend-emulator/staging-calendar-service.test.cjs \
             | tee "$RUNNER_TEMP/owner-review.tap"
           node security/owner-review-summary.cjs "$RUNNER_TEMP/owner-review.tap"
