@@ -18,3 +18,11 @@ Use `reviewRollback(record)` in `security/phase78-evidence.cjs` to check an inde
 | `websiteHealthy`, `backendHealthy`, `schemaCompatible` | Explicit boolean results from the recovery checks |
 
 At least one component must have changed. Both observations must match their targets, including any component that stayed in place. Retain the underlying release and health records for independent verification. A consistent report cannot establish service health on its own or authorize deployment.
+
+### Cross-check the separately retained inventory
+
+Use `reviewRollbackAgainstInventory(record, plan)` for the two-document check. The single-report check cannot detect a target and observation copied together from the wrong release.
+
+1. Retain the pre-rollback inventory separately. Supply its own `reference`, the same staging scope fields, and `recordedAt` with an explicit time zone. It must have been recorded no later than completion.
+2. Compare `previousWebsite`, `previousBackend`, `targetWebsite` and `targetBackend` with that inventory. Include unchanged components. Preserve the release IDs exactly.
+3. A missing or inconsistent inventory leaves the result incomplete. Check health, compatibility and observation times separately. Matching documents still require provenance checks and a witnessed rehearsal. No result permits a deployment.

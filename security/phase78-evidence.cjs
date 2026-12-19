@@ -118,4 +118,25 @@ function reviewStopDeadline(record,maxConfirmationMs){
  return Object.freeze({status:failures.length?'incomplete':review.status,
   failures:Object.freeze(failures),cloudAuthorized:false});
 }
-module.exports={inventory,reviewRollback,reviewStop,reviewStopDeadline};
+// Compare the report with a separately retained pre-rollback inventory.
+// Distinct references cannot establish the provenance of either document.
+function reviewRollbackAgainstInventory(record,plan){
+ const review=reviewRollback(record);
+ const failures=[...review.failures];
+ function matches(){
+  if(!hasDocumentation(record)||!plan||typeof plan!=='object'||Array.isArray(plan))return false;
+  const reference=field(plan,'reference');
+  if(typeof reference!=='string'||!reference.trim()||reference.trim()===field(record,'reference').trim())return false;
+  if(field(plan,'environment')!=='staging'||field(plan,'projectId')!=='boustio-staging'||
+     field(plan,'syntheticOnly')!==true)return false;
+  const at=field(plan,'recordedAt'),completed=field(record,'completedAt');
+  if(!validObservation(at)||at.length<=10||!validObservation(completed)||completed.length<=10||
+     earlier(completed,at))return false;
+  return ['previousWebsite','previousBackend','targetWebsite','targetBackend'].every(key=>
+   typeof field(plan,key)==='string'&&field(plan,key)===field(record,key));
+ }
+ if(!matches())failures.push('inventory');
+ return Object.freeze({status:failures.length?'incomplete':review.status,
+  failures:Object.freeze(failures),deploymentAuthorized:false});
+}
+module.exports={inventory,reviewRollback,reviewRollbackAgainstInventory,reviewStop,reviewStopDeadline};
