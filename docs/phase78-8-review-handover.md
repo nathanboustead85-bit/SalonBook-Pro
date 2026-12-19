@@ -75,6 +75,12 @@ No repeat screenshot is needed for this observation. For a future release decisi
 2. Check the [synthetic times](../tests/phase78-booking-clock.test.cjs). A 01:15 appointment and a 00:45 appointment lasting 30 minutes must be rejected on 28 March 2027. A 30-minute appointment at 00:30 ends exactly at the jump and a 02:00 start is valid.
 3. These checks exercise the shared server availability calculation. Keep device display, repeated autumn hours and staging concurrency separate. Do not create appointments for this log review.
 
+#### Check recovery at both appointment boundaries
+
+1. In the readiness job for this revision find **recovery rejects a visit holding either adjacent lock**. Keep the job link and result in the owner record.
+2. For a synthetic visit from 10:00 to 10:30 the 09:55 and 10:30 locks may belong to another visit. If this visit owns either lock, recovery must withhold confirmation and leave the records unchanged. Check both current and older receipts.
+3. Record the full inventory audit separately. A retry checks only the booked interval and its immediate neighbours on the same date. It cannot rule out unrelated or distant orphaned locks.
+
 #### Remaining booking evidence
 
 - [ ] Review the three expiry results above and [Android recovery](#check-one-android-revision-on-samsung). Record a separate physical handset result on an approved disposable build. Preserve both DEV appointments and the original installation.

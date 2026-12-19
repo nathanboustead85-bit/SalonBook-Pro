@@ -442,3 +442,23 @@ test('a recovered visit must have a revision the Android calendar can read',asyn
   a.deepEqual(await f.book(req),first);
  }
 });
+
+test('recovery rejects a visit holding either adjacent lock without touching the inventory',async()=>{
+ for(const legacy of [false,true]){
+  for(const minute of [595,630]){
+   const f=fixture(),first=await f.book(req);
+   const base='previewBusinesses/'+slug,id=first.body.appointmentId;
+   if(legacy)delete f.data.get(base+'/bookingRequests/'+id).durationMinutes;
+   const key=createHash('sha256').update('2027-01-01:staff:'+minute).digest('hex');
+   const lock={synthetic:true,appointmentId:id};
+   f.data.set(base+'/bookingLocks/'+key,lock);
+   const inconsistent=structuredClone(f.data);
+   a.deepEqual(await f.book(req),{status:503});
+   a.deepEqual(f.data,inconsistent);
+   lock.appointmentId='adjacent-visit';
+   const valid=structuredClone(f.data);
+   a.deepEqual(await f.book(req),first);
+   a.deepEqual(f.data,valid);
+  }
+ }
+});

@@ -52,12 +52,12 @@ function createSyntheticBooking({db,auth,clock,environment,verify=verifySession}
      const minute=value=>Number(value.slice(0,2))*60+Number(value.slice(3));
      const from=minute(saved.start),to=minute(saved.end);
      if(from%5||to%5||to<=from||to-from>180)return {status:503};
-     if(Object.hasOwn(previous,'durationMinutes')){
-      if(previous.durationMinutes!==to-from)return {status:503};
-     }else{
-      // Legacy receipts lack duration. A lock for this visit at its end
-      // contradicts the saved interval. An adjacent visit may own that slot.
-      const boundary=business.collection('bookingLocks').doc(hash(b.date+':'+b.staffId+':'+to));
+     if(Object.hasOwn(previous,'durationMinutes')&&previous.durationMinutes!==to-from)return {status:503};
+     // A neighbouring slot can belong to another visit, never this one.
+     // Check within the same day, even when the receipt includes a duration.
+     for(const minute of [from-5,to]){
+      if(minute<0||minute>=1440)continue;
+      const boundary=business.collection('bookingLocks').doc(hash(b.date+':'+b.staffId+':'+minute));
       if((await read(boundary)).data()?.appointmentId===id)return {status:503};
      }
      for(let t=from;t<to;t+=5){

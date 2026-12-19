@@ -3037,3 +3037,11 @@ Next verify the four Gradle configurations in Actions. Provider presence alone c
 The shared availability calculation accepted 01:15 on 28 March 2027 although that local time does not exist. The new regression failed before the fix. Owner creation, customer creation and rescheduling now reject intervals using skipped London minutes. The check uses time-zone data and preserves adjacent slots. Existing appointment cancellation and recovery paths are unchanged. All 17 focused checks and nine local Auth and Firestore emulator tests passed.
 
 Next verify [both London checks](phase78-8-review-handover.md#check-uk-spring-appointments-on-samsung) in Actions. Autumn ambiguity, handset behaviour and isolated staging evidence remain outside this result. G1–G7 OPEN. NO-GO.
+
+### G5 · Verify both ends of a recovered synthetic booking
+
+[3db907b](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/3db907bdc661135adf43d9b5f975ed7fc13f1b44) passed [286 readiness tests](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/50496573599/job/155810506924), including both UK spring checks. The [disabled package](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/50496573590/job/155810506339) and [Android emulator workflow](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/50496573590/job/155810506480) passed.
+
+The disabled synthetic writer confirmed a retry when the appointment still held a neighbouring five-minute lock outside its recorded time. The regression failed before the fix. Replay now checks both immediate same-day boundaries within the transaction for current and legacy receipts. An adjacent visit can own either slot. Contradictions return 503 without changes. This adds up to two point reads for a current receipt. Full inventory reconciliation remains necessary.
+
+All 41 local booking and inventory tests and one local Firestore SDK transaction and replay test passed. Next verify the [boundary regression](phase78-8-review-handover.md#check-recovery-at-both-appointment-boundaries) and calendar handoff in Actions. Physical device, staging and approval evidence remain outstanding. G1–G7 OPEN. NO-GO.
