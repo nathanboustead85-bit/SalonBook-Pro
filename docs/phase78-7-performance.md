@@ -249,3 +249,33 @@ On [4752ee2](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/4752ee
 An earlier trial failed the single-process timing assertion and was excluded. For these three local diagnostics, match unique request indices and check header plus parsing time against total time on the client. Do not infer cross-process event ordering from response finish callbacks. No cross-process latency breakdown is claimed. The committed single-process fixture retains all timing assertions.
 
 All three comparisons passed 50 accepts, 50 slot conflicts, reconciliation, replay and fresh booking recovery. Parent CPU was more than twice client CPU each time. That does not identify which server operation dominates. Profile the parent before changing the booking path. In the standard single-process regression, p95 was 1194.86 ms at headers and 1195.60 ms after parsing. The proposed 1000 ms target remains unmet.
+
+### Compare first and subsequent 100-client bursts
+
+On [7b13ab7](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/7b13ab7c1a12d6e1c41d6a0aa16a80d079c78f3a) the first booking burst missed the proposed 1,000 ms full receipt p95 in all three local starts. Four of six subsequent bursts were under the proposal. Keep first bursts in the assessment. Later success alone cannot support a capacity claim.
+
+Each group started fresh loopback Auth and Firestore emulators for `demo-boustio`. The environment used two CPU cores of quota, Node 24.22.3, Java 21, firebase-tools 14.27.0 and firebase-admin 13.10.0. The sequence was the same in each group.
+
+1. A ran the [100-client fixture](../tests/phase76-12-load-100.test.cjs) unchanged. Account creation and catalogue setup precede the timed burst.
+2. B started a new Node test process against the same emulators. A temporary copy ran the same test body twice in sequence, with B and C suffixes on fixture emails to create distinct accounts.
+3. C reused B's Node process and Admin SDK. All three bursts used separate HTTP bridges, businesses and customers. Each completed its recovery checks before the next began.
+
+All times below are milliseconds. The first three columns after the run measure the full parsed receipt. Dispatch and transaction p95 are separate distributions and cannot be added. Bridge peak counts simultaneous requests observed at the server. All bursts reached 100 client requests in flight.
+
+| Run | p50 | p95 | p99 | Dispatch to bridge p95 | Transaction p95 | Bridge peak | Retried transactions |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 A | 755.06 | 1126.85 | 1142.69 | 1050.58 | 379.93 | 46 | 0 |
+| 1 B | 510.63 | 774.79 | 775.86 | 609.35 | 168.27 | 35 | 0 |
+| 1 C | 551.53 | 877.65 | 887.75 | 754.58 | 123.88 | 18 | 0 |
+| 2 A | 847.25 | 1175.56 | 1181.50 | 863.11 | 669.75 | 86 | 0 |
+| 2 B | 766.69 | 1138.11 | 1158.76 | 1053.63 | 262.88 | 27 | 0 |
+| 2 C | 558.08 | 903.70 | 910.28 | 853.61 | 159.39 | 26 | 0 |
+| 3 A | 934.10 | 1320.03 | 1325.75 | 1194.50 | 544.27 | 63 | 0 |
+| 3 B | 835.05 | 940.75 | 953.78 | 712.44 | 404.23 | 65 | 0 |
+| 3 C | 615.26 | 1006.15 | 1013.56 | 636.65 | 243.86 | 49 | 0 |
+
+Each burst produced 50 confirmed visits, 50 expected conflicts, zero unexpected results, 50 matching receipts and 100 locks. Original receipt replay and the additional recovery booking passed for every burst. Transaction p95 fell from A to C in every group. The fixed order also changes accumulated emulator state and scheduling, so these measurements cannot attribute the improvement to one process.
+
+A separate first-burst diagnostic used a temporary first-in, first-out queue before authentication, with 12 handlers executing at once. All 100 requests retained their identity and transaction checks. Of them, 88 waited. Full receipt p50, p95 and p99 were 1140.42, 1623.03 and 1629.59 ms. Integrity and recovery passed. This single observation gives no reason to adopt the limit. The queue was discarded.
+
+Keep 500 and 1,000 clients on hold. For the next diagnostic, separate the wait for a socket to be accepted from the wait between acceptance and the HTTP request callback on the same request. Keep first and subsequent bursts separate and retain the full receipt endpoint. No cloud traffic, spending or capacity approval.
