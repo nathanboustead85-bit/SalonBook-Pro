@@ -3263,3 +3263,11 @@ All 54 local evidence and handover tests passed. Next check the [worker omission
 The original 100-client order separated winners and conflicts by dispatch position. An optional [paired mode](phase78-7-performance.md#separate-dispatch-order-from-booking-outcome-at-100-clients) kept the same workload and exercised 50 queued identity rechecks in each paired run. Nine local timing tests passed. Fresh receipt p95 was 1414.96 ms in the original mode and 1487.10 ms paired. Both passed integrity and recovery but missed the proposed 1000 ms target.
 
 Verify the dispatch regression in Actions. Larger stages remain on hold. No booking implementation, policy, limit or cloud configuration changed. G1–G7 OPEN. NO-GO.
+
+### G5 and G7 · Preserve active same-slot requests across wait timeouts
+
+[6fcc9b1](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/6fcc9b1fe28cebeab763a718322d7bccf4a032d8) passed [313 readiness checks](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/50511738701/job/155857332207), including paired dispatch, with no skips.
+
+A failing regression showed that a second request could time out waiting, finish first and remove the original request from queue tracking. A third request then started immediately. The isolated scheduler now counts active requests and wakes waiters in order when the slot is idle. The one-second wait limit, identity checks, scheduling cap and Firestore transactions are preserved.
+
+Five local queue tests and nine booking and identity checks passed. [Paired receipt p95](phase78-7-performance.md#check-same-slot-requests-after-a-timeout) was 1649.86 ms. No speed gain claimed. Next verify hosted readiness and emulator results. Keep larger stages on hold. G1–G7 OPEN. NO-GO.

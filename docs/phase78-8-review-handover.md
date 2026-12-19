@@ -108,7 +108,7 @@ No repeat screenshot is needed for this observation. For a future release decisi
 
 #### G5 recovery checks when verification or the request key is lost
 
-1. In **sdk-emulator**, open **Verify competing bookings and rescheduling on fresh local emulators**. Find “queued verification interruption leaves no partial booking”. This covers an interrupted recheck, a verified retry and an unchanged replay in disposable storage.
+1. In **sdk-emulator**, open **Verify competing bookings and rescheduling on fresh local emulators**. Find “queued verification interruption leaves no partial booking”. This covers an interrupted recheck, a verified retry and an unchanged replay in disposable storage. In the same job find “a failed timeout recheck”. The synthetic clock and test doubles simulate a second request timing out while the first remains active. Check that the third request also verifies identity again. Only the first request may enter a transaction in this case.
 2. Open **Boustio integration readiness** for the revision under review. In **offline**, search for “fresh submission after a lost confirmation”. The isolated staging submission test creates a new instance without the original key. The same time and an overlapping time must both return conflicts. The saved visit, receipt and locks must stay unchanged.
 3. Record each result and revision separately. The emulator browser test above retains the original request key. A fresh staging instance prevents duplicates but cannot retrieve the original confirmation with a new key. Leave physical restart and receipt recovery pending. No installation or live booking is needed for this log review.
 

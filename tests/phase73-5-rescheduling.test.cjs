@@ -266,3 +266,40 @@ test('a queued customer must still be verified as the same user before transacti
   a.equal(checks,3);
  }
 });
+
+test('a failed timeout recheck cannot let a later queued request skip identity verification',async t=>{
+ t.mock.timers.enable({apis:['setTimeout']});
+ const turn=()=>new Promise(resolve=>setImmediate(resolve));
+ let release,transactions=0,checks=0;
+ const db={projectId:'demo-boustio',runTransaction:async()=>{
+  if(++transactions!==1)throw Error('Unexpected transaction');
+  await new Promise(resolve=>{release=resolve;});
+  return {receiptVersion:1,appointmentId:'visit',accepted:true,status:'accepted',
+   businessId:'shop',actorId:'buyer',requestId:'first',revision:1};
+ }};
+ const auth={app,verifyIdToken:async(_,checkRevoked)=>{
+  a.equal(checkRevoked,true);
+  checks++;
+  if(checks===3||checks===5)throw Error('Synthetic verification interruption');
+  return {uid:'buyer',email_verified:true};
+ }};
+ const handle=createHandler({db,auth,serverTimestamp:FieldValue.serverTimestamp,strictActor:true});
+ const submit=requestId=>handle('Bearer synthetic',{action:'create',actorId:'buyer',businessId:'shop',
+  appointmentId:'visit',requestId,expectedRevision:0,serviceId:'cut',staffId:'staff',
+  date:'2027-01-01',startTime:'12:00'});
+ const first=submit('first');
+ await turn();
+ const second=a.rejects(submit('second'),/Unauthenticated/);
+ await turn();
+ t.mock.timers.tick(1000);
+ await second;
+ const third=a.rejects(submit('third'),/Unauthenticated/);
+ try{
+  await turn();
+  a.equal(checks,4);
+  a.equal(transactions,1);
+ }finally{release();}
+ await Promise.all([first,third]);
+ a.equal(checks,5);
+ a.equal(transactions,1);
+});

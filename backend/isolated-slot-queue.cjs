@@ -2,28 +2,40 @@
 // Local scheduling hint for the emulator only. Every request still runs its
 // own authorised Firestore transaction, including timeout and overflow cases.
 function createSlotQueue(){
- const tails=new Map();
+ const slots=new Map();
  let pending=0;
  return async function schedule(d,run){
   if(d.action!=="create"||pending>=1000)return run(false);
   const key=JSON.stringify([d.businessId,d.staffId,d.date,d.startTime]);
-  const prior=tails.get(key);
-  let release;
-  const done=new Promise(resolve=>{release=resolve;});
-  tails.set(key,done);
+  let slot=slots.get(key);
+  const waited=Boolean(slot);
   pending++;
+  if(!slot){
+   slot={active:1,waiting:new Set()};
+   slots.set(key,slot);
+  }else{
+   await new Promise(resolve=>{
+    // Reserve the slot before waking a waiter. A timeout admits one
+    // more transaction but never removes a holder still in progress.
+    const admit=()=>{
+     if(!slot.waiting.delete(admit))return;
+     clearTimeout(timer);
+     slot.active++;
+     resolve();
+    };
+    const timer=setTimeout(admit,1000);
+    slot.waiting.add(admit);
+   });
+  }
   try{
-   if(prior){
-    let timer;
-    try{
-     await Promise.race([prior,new Promise(resolve=>{timer=setTimeout(resolve,1000);})]);
-    }finally{clearTimeout(timer);}
-   }
-   return await run(Boolean(prior));
+   return await run(waited);
   }finally{
    pending--;
-   if(tails.get(key)===done)tails.delete(key);
-   release();
+   if(--slot.active===0){
+    const next=slot.waiting.values().next().value;
+    if(next)next();
+    else slots.delete(key);
+   }
   }
  };
 }

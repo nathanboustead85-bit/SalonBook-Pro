@@ -340,3 +340,9 @@ A temporary harness used distinct synthetic identities in one process. After one
 | Paired fresh | 25 | 50 | 45 | 1310.10 | 1489.79 | 1487.10 |
 
 Each row reached 100 client requests in flight, with 50 accepted bookings, 50 expected conflicts, zero unexpected responses and no transaction retries. All passed reconciliation, replay and fresh booking checks. Adjacent dispatch increased observed queue coverage here. Scheduling can vary. The timing gap between accepted and rejected requests in the original order cannot be attributed solely to conflict handling. Both fresh p95 results exceeded the proposed 1,000 ms target. Keep 500 and 1,000 on hold. No cloud load or release authorisation.
+
+### Check same-slot requests after a timeout
+
+In the isolated handler a one-second wait can expire before an earlier request finishes. The queue now tracks every active create for that slot. A timed-out request finishing first no longer hides an earlier active request. The next waiter resumes when the slot becomes idle or its own wait expires. The transaction still decides availability.
+
+The [queue tests](../tests/phase78-slot-queue.test.cjs) cover both completion orders. The [handler regression](../tests/phase73-5-rescheduling.test.cjs) uses a synthetic clock and injected verification failures. A separate paired 100-client emulator run reached 100 in flight with 50 queued rechecks, 50 confirmed visits, 50 expected conflicts, zero unexpected outcomes and zero transaction retries. Reconciliation, replay and new-booking recovery passed. Receipt p50/p95/p99 were 1186.77/1649.86/1668.70 ms. This run did not establish a speed improvement or meet the proposed 1000 ms p95. Larger stages remain on hold.
