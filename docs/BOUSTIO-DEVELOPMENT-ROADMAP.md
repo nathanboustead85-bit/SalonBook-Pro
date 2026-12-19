@@ -2969,3 +2969,11 @@ Both regressions failed before the fix. All 40 local booking and inventory check
 The offline simulator accepted a £24.99 charge with a pending £5 refund in its expanded list and zero reported refunded amount. If supplied, the list must be complete and empty before this snapshot can establish a fully refundable payment. Reject ambiguous evidence before binding or posting. The tests preserve absent and explicitly empty list cases, verify no report changes after rejection and reuse the original event ID for a corrected delivery and duplicate retry. Premium revenue stays separate.
 
 The new regression failed before the fix. After restoring a missing dependency in the local fixture and permitting subprocesses for three SQLite interruption tests, all 83 offline payment checks and 15 handover and inventory checks passed. Next verify [the hosted payment fixture](phase78-8-review-handover.md#g6-refund-check-on-samsung). No provider calls or financial operations occurred. G1–G7 OPEN. NO-GO.
+
+### G3 · Confirm mixed-owner batch rollback and retry
+
+[609d77e](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/609d77e2f26e1c0bbc7e9f9e581ad6082900ac39) passed [83 hosted payment checks](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/50492497083/job/155797961753), including the expanded refund list case. No provider verification is implied.
+
+Two synthetic verified owners held separate profiles under the same profile ID. Each attempted a batch containing their own edit and the other owner's edit in both orders. All four returned permission denied. Every comparison preserved all ten documents. Each owner could then commit only their own edit without changing the other profile. The unchanged local root rules passed seven checks. All 15 handover and inventory checks passed.
+
+Next compare both hosted client rules suites and [record the batch result](phase78-8-review-handover.md#g3-batch-check-on-samsung). No cloud reads or rules changes. Published rules, server IAM and separate approval remain outstanding. G1–G7 OPEN. NO-GO.

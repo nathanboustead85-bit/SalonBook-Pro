@@ -27,6 +27,12 @@ Application revision [4d23fd6](https://github.com/nathanboustead85-bit/SalonBook
 - [ ] Owner records published rules revision, database identity and deployment date for each relevant database. Keep client rules evidence separate from server IAM.
 - [ ] Independent reviewer verifies own-record controls and cross-owner read and write denials using only approved staging fixtures. Compare before and after counts, privileged paths and tenant boundaries. The [single canary denial](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/46483917845) covers one read. Any additional cloud test requires separate authorisation. No default-database writes.
 
+#### G3 batch check on Samsung
+
+1. Open the [client rules workflow](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/workflows/boustio-firestore-owner-boundaries.yml?query=branch%3Aboustio-release-integration) at the revision under review. Select **client-rules** and expand **Verify client rules on the local demo database**.
+2. Find “a mixed owner batch rolls back both profile edits” and “each owner can retry their own profile edit alone”. Check both passed and compare the [root rules checksum](BOUSTIO-FIRESTORE-OWNER-CHECKS.md).
+3. Record the job link privately. These are simulated client checks. Leave published rules, real records and IAM untouched.
+
 ### G4 · App Check · OPEN
 
 - [ ] Owner inventories web and Android registrations, providers and test-key restrictions without copying keys. Capture current enforcement state.

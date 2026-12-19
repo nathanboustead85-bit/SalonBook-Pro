@@ -9,7 +9,7 @@ if(process.env.GCLOUD_PROJECT!==projectId || process.env.FIRESTORE_EMULATOR_HOST
 }
 const {initializeTestEnvironment}=require('@firebase/rules-unit-testing');
 const {collection,doc,getDocFromServer,getDocsFromServer,setDoc,updateDoc,deleteDoc,
- serverTimestamp,setLogLevel}=require('firebase/firestore');
+ serverTimestamp,writeBatch,setLogLevel}=require('firebase/firestore');
 setLogLevel('silent');
 const owner='fixture-a', other='fixture-b';
 const profile='users/'+owner+'/clientProfiles/'+ 'a'.repeat(64);
@@ -59,7 +59,9 @@ test('client rules isolate synthetic owners and preserve records after rejected 
    assert.equal((await list(verified,path.slice(0,path.lastIndexOf('/')))).size,1);
   }
  });
- const paths=[...fixtures,profile];
+ const secondProfile='users/'+other+'/clientProfiles/'+'a'.repeat(64);
+ await setDoc(doc(foreign,secondProfile),contact());
+ const paths=[...fixtures,profile,secondProfile];
  const before=await snapshot(env,paths);
  await t.test('foreign, unverified and anonymous clients cannot read, list or alter owner records',async()=>{
   for(const db of [foreign,pending,guest]){
@@ -83,6 +85,17 @@ test('client rules isolate synthetic owners and preserve records after rejected 
    await denied(deleteDoc(doc(verified,path)));
   }
  });
+ await t.test('a mixed owner batch rolls back both profile edits in either order',async()=>{
+  const update=()=>({notes:'Synthetic batch update',updatedAt:serverTimestamp()});
+  for(const [db,own,unrelated] of [[verified,profile,secondProfile],[foreign,secondProfile,profile]]){
+   for(const targets of [[own,unrelated],[unrelated,own]]){
+    const batch=writeBatch(db);
+    for(const path of targets)batch.update(doc(db,path),update());
+    await denied(batch.commit());
+    assert.deepEqual(await snapshot(env,paths),before);
+   }
+  }
+ });
  await t.test('public directory permits published document reads only',async()=>{
   assert.equal((await read(guest,published)).data().published,true);
   await denied(read(guest,draft));
@@ -90,4 +103,14 @@ test('client rules isolate synthetic owners and preserve records after rejected 
   await denied(updateDoc(doc(verified,draft),{published:true}));
  });
  assert.deepEqual(await snapshot(env,paths),before);
+ await t.test('each owner can retry their own profile edit alone after a rejected batch',async()=>{
+  for(const [db,own,peer,otherPath] of [[verified,profile,foreign,secondProfile],[foreign,secondProfile,verified,profile]]){
+   const untouched=(await read(peer,otherPath)).data();
+   const batch=writeBatch(db);
+   batch.update(doc(db,own),{notes:'Synthetic batch update',updatedAt:serverTimestamp()});
+   await batch.commit();
+   assert.equal((await read(db,own)).data().notes,'Synthetic batch update');
+   assert.deepEqual((await read(peer,otherPath)).data(),untouched);
+  }
+ });
 });
