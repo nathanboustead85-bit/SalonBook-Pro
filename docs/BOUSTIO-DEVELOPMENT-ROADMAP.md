@@ -3311,3 +3311,11 @@ Next verify the [six Gradle reports](phase78-8-review-handover.md#g4-owner-check
 The offline pilot checklist could report completion without three decisions listed in the handover. A synthetic regression reproduced that gap. [Pilot scope, stop criteria and manual fallback](phase78-9-pilot-readiness.md#review-the-pilot-safeguards-on-samsung) now each require their own recorded flag. All 33 local pilot and handover tests passed. No flags were set for an actual pilot.
 
 Next verify the updated G7 summary in Actions. Consent, an agreed scope, fallback rehearsal and separate approvals remain outstanding. G1–G7 OPEN. NO-GO.
+
+### G3 · Compare the Android backup candidate separately
+
+[Previous pilot safeguards](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/c6d751b9fae58a0d829029ed3b9243268c76f857) passed [323 readiness checks](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/50516962720/job/155873523987) with no skips. No pilot was authorised.
+
+The owner supplied release metadata for both staging databases. The pasted backup and booking-mode clauses resemble Phase 57.9 and differ from the root reference. Keep all three [rules references and the owner source comparison](BOUSTIO-FIRESTORE-OWNER-CHECKS.md) separate. Add coverage for the checksum helper and guide to Firestore CI. In fresh local demo emulators, root passed 9 tests, hosting 4 and the candidate 10, including rollback across migration and a backup retry. Two offline preflight tests passed. Mock release metadata checked the comparison steps. No published source was fetched.
+
+Next inspect the hosted suites, confirm the two source digests privately and obtain separately approved staging evidence. No rules, deployment or cloud changes. G1–G7 OPEN. NO-GO.

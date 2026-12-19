@@ -39,3 +39,47 @@ The fixture contexts are local. This verifies direct client access restrictions 
 The same owner must remain verified when a calendar read finishes, including when the store returns no snapshot. The service repeats identity verification and checks the current time before reporting absence. A valid owner receives 404 for a missing calendar. Expired, unverified or changed identities receive 401 without any appointment fields. The runtime response uses `Cache-Control: no-store`.
 
 The [service tests](../hosting-backend-emulator/staging-calendar-service.test.cjs) use synthetic claims and a fake store. The [runtime tests](../staging-backend/runtime-calendar.test.cjs) also advance the clock during the final verification. These checks do not establish live IAM, deployed database rules or actual revocation behaviour.
+
+## Android backup candidate
+
+The [Phase 57.9 candidate](../security/candidates/phase57-9-firestore.rules) has SHA-256 `42186658fd7169acf7066d03f5779b6a4f2cbe9037b6a3ef081aee89d8dc3071`.
+
+Use the **Check owner isolation and migration recovery on the Android candidate** step. The root reference permits missing booking mode and has a different backup policy. The candidate requires explicit legacy mode and constrains the backup envelope. Run the same owner cases against each on separate demo instances. Only the candidate suite also rehearses a queued backup and bookings batch crossing migration. Verify rollback of both writes, a standalone backup retry and preservation of the last bookings and migration marker. No deployed revision is inferred from editor text or timestamps.
+
+## Compare the two staging sources on Samsung
+
+Only the owner runs this read-only check in [browser Cloud Shell](https://shell.cloud.google.com/). No Firestore documents are accessed. Keep shell tracing off. Paste one line at a time into the same tab. Stop on any error or permission prompt to enable an API. Never share a token or rules source.
+
+1. Define a GET helper limited to the staging Rules API. The shell function keeps the bearer header out of curl's argument list.
+
+```bash
+rules_get() { local t; t=$(gcloud auth print-access-token) || return 1; printf 'Authorization: Bearer %s\n' "$t" | curl -fsS -H @- -H 'x-goog-user-project: boustio-staging' "https://firebaserules.googleapis.com/v1/projects/boustio-staging/$1"; }
+```
+
+2. Capture the two active release identities and dates, stopping on missing or ambiguous entries. A paginated response needs separate review.
+
+```bash
+revisions() { (set -o pipefail; rules_get releases | jq -er '[select(.nextPageToken == null) | .releases[] | select(.name | test("/releases/cloud[.]firestore(/boustio-synthetic)?$"))] | sort_by(.name) | select(length==2 and .[0].name != .[1].name) | .[] | [.name,.updateTime,.rulesetName] | @tsv'); }
+```
+
+```bash
+before=$(revisions) && printf '%s\n' "$before"
+```
+
+3. Confirm two rows for the expected staging project. Compute the exact UTF-8 source checksum for each single-file ruleset. The output follows the same order as the release rows.
+
+```bash
+digest() { local id=${1#projects/boustio-staging/rulesets/}; [[ $id =~ ^[0-9a-fA-F-]{36}$ ]] || return 1; (set -o pipefail; rules_get "rulesets/$id" | jq -ej --arg n "$1" 'select(.name==$n) | .source.files | select(length==1) | .[0].content | strings | select(length>0)' | sha256sum | cut -d' ' -f1); }
+```
+
+```bash
+while read -r name date ref; do hash=$(digest "$ref") || { echo STOP; break; }; echo "$name $hash"; done <<< "$before"
+```
+
+4. Verify neither release changed during the check. Discard both results on any error, missing digest, STOP or change.
+
+```bash
+after=$(revisions) && [ -n "$before" ] && [ "$before" = "$after" ] && echo STABLE || echo STOP
+```
+
+Record the UTC observation time and keep the IDs private. Compare the default digest to **both** root and candidate references above. Compare the named database separately to the website reference only as a byte comparison. No automatic mapping exists. A mismatch including formatting needs source review. Do not publish a reference file to resolve a mismatch. Matching bytes do not verify live permissions or grant approval.

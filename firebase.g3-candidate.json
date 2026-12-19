@@ -1,0 +1,14 @@
+{
+  "firestore": {
+    "rules": "security/candidates/phase57-9-firestore.rules"
+  },
+  "emulators": {
+    "firestore": {
+      "host": "127.0.0.1",
+      "port": 8080
+    },
+    "ui": {
+      "enabled": false
+    }
+  }
+}

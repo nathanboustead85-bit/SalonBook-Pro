@@ -2,9 +2,10 @@
 const assert=require('node:assert/strict');
 const {test}=require('node:test');
 
-const projectId='demo-boustio-g3';
+const projectId=process.env.GCLOUD_PROJECT;
+const candidate=projectId==='demo-boustio-g3-candidate';
 const host='127.0.0.1', port=8080;
-if(process.env.GCLOUD_PROJECT!==projectId || process.env.FIRESTORE_EMULATOR_HOST!==host+':'+port){
+if((!candidate && projectId!=='demo-boustio-g3') || process.env.FIRESTORE_EMULATOR_HOST!==host+':'+port){
  throw Error('Dedicated local rules emulator required');
 }
 require('./firestore-rule-evidence.cjs').checkRules(projectId);
@@ -143,4 +144,36 @@ test('client rules isolate synthetic owners and preserve records after rejected 
   }
   assert.deepEqual(await snapshot(env,paths),expected);
  });
+});
+
+if(candidate)test('a queued legacy sync crossing migration leaves backup and bookings intact',async t=>{
+ const env=await initializeTestEnvironment({projectId,firestore:{host,port}});
+ t.after(()=>env.cleanup());
+ const uid='fixture-migration';
+ const db=env.authenticatedContext(uid,{email_verified:true}).firestore();
+ const backup=doc(db,'users/'+uid+'/backups/latest');
+ const bookings=doc(db,'users/'+uid+'/liveData/bookings');
+ const mode='businesses/'+uid+'/settings/bookingMode';
+ const marker='businesses/'+uid+'/migrations/android-bookings-v1';
+ const setFixture=(path,data)=>env.withSecurityRulesDisabled(async context=>{
+  await setDoc(doc(context.firestore(),path),data);
+ });
+ const envelope={bookings:'[]',services:'[]',staff:'[]',schemaVersion:1};
+ const live={json:'[]',schemaVersion:1,updatedAt:serverTimestamp()};
+ await setDoc(backup,envelope);
+ await denied(setDoc(bookings,live));
+ await setFixture(mode,{mode:'legacy'});
+ await setDoc(bookings,live);
+ const queued=writeBatch(db);
+ const next={...envelope,bookings:'[{"id":"synthetic"}]'};
+ queued.set(backup,next);
+ queued.set(bookings,{...live,json:next.bookings});
+ await setFixture(marker,{complete:true});
+ const paths=[backup.path,bookings.path,mode,marker];
+ const before=await snapshot(env,paths);
+ await denied(queued.commit());
+ assert.deepEqual(await snapshot(env,paths),before);
+ await setDoc(backup,next);
+ const expected={...before,[backup.parent.path]:[['latest',next]]};
+ assert.deepEqual(await snapshot(env,paths),expected);
 });

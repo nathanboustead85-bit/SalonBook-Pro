@@ -3,6 +3,10 @@ on:
   push:
     branches: [boustio-release-integration]
     paths:
+      - 'tests/firestore-rule-evidence.cjs'
+      - 'docs/BOUSTIO-FIRESTORE-OWNER-CHECKS.md'
+      - 'firebase.g3-candidate.json'
+      - 'security/candidates/phase57-9-firestore.rules'
       - 'firestore.rules'
       - 'firebase.backend-emulator.json'
       - 'hosting-backend-emulator/firestore.rules'
@@ -41,3 +45,9 @@ jobs:
           sha256sum hosting-backend-emulator/firestore.rules
           node_modules/.bin/firebase emulators:exec --config firebase.backend-emulator.json --only firestore --project demo-boustio-g3-hosting \
             "node --test --test-reporter=tap tests/firestore-hosting-boundaries.test.cjs"
+
+      - name: Check owner isolation and migration recovery on the Android candidate
+        run: |
+          sha256sum security/candidates/phase57-9-firestore.rules
+          node_modules/.bin/firebase emulators:exec --config firebase.g3-candidate.json --only firestore --project demo-boustio-g3-candidate \
+            "node --test --test-reporter=tap tests/firestore-owner-boundaries.test.cjs"
