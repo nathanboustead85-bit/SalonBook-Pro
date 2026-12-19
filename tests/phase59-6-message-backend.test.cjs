@@ -142,3 +142,22 @@ test('a replay needs a valid stored timestamp and keeps the original time',async
  store.messages.set(key,first.record);
  assert.deepEqual(await backend.send(request),{ok:true,duplicate:true,record:first.record});
 });
+
+test('business message replay requires the original customer on the same thread',async()=>{
+ const current={...convo},store=fakeStore(current);
+ const backend=createMessageBackend({store,enabled:true,clock:()=>10000});
+ const send=()=>backend.send({...request,auth:{...auth,uid:convo.ownerUid}});
+ const first=await send();
+ assert.equal(first.ok,true);
+ current.customerUid='customerB';
+ assert.deepEqual(await send(),{ok:false,code:'REQUEST_CONFLICT'});
+ current.customerUid=convo.customerUid;
+ assert.deepEqual(await send(),{ok:true,duplicate:true,record:first.record});
+ const key=convo.ownerUid+':'+request.requestId;
+ const incomplete={...first.record};
+ delete incomplete.customerUid;
+ store.messages.set(key,incomplete);
+ assert.deepEqual(await send(),{ok:false,code:'REQUEST_CONFLICT'});
+ assert.equal(store.messages.get(key),incomplete);
+ assert.equal(store.messages.size,1);
+});

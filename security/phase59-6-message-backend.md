@@ -21,3 +21,9 @@ Two Admin SDK clients use a fresh local database. The transaction suite supplies
 The identity test uses the existing integration verifier with the Admin SDK pointed at the local Auth emulator. It passes the verified identity into the isolated message backend. Missing authentication and an unverified email stop before any message transaction. A verified nonmember cannot create a message or consume quota. A verified member can retry the same request and recover the original acknowledgement. After the fixture disables that synthetic account, reusing the previous session fails before transaction entry. One stored message and one quota debit remain unchanged.
 
 This test exercises the components together without a deployed endpoint. The legacy Functions smoke test still lacks its dependencies. Do not treat this as evidence of live delivery, deployed authentication, media checks or approval.
+
+## Business replies after a conversation changes customers
+
+The synthetic store records the customer ID from the verified conversation on business replies. A customer reply already identifies both parties through the sender ID and the business ID. The caller cannot specify a recipient in the message body.
+
+For an owner retry, the stored customer ID must match the customer on the current thread. A missing or different ID returns `REQUEST_CONFLICT` without returning the old text, replacing the stored message or consuming another quota slot. The backend never fills in an unknown recipient from the current thread. No existing records are migrated.

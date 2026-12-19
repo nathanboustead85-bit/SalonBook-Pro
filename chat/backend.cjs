@@ -33,6 +33,9 @@ function createMessageBackend({store,enabled=false,clock=Date.now}={}){
       conversationBusinessId:conversation.businessId});
      if(!access.ok)return deny('NOT_AUTHORIZED');
      expected=Object.freeze({businessId:conversation.businessId,conversationId,requestId,
+      // Customer sends already bind both parties via senderUid and businessId.
+      // An owner may still have access after the thread changes customers.
+      ...(access.role==='business'?{customerUid:conversation.customerUid}:{}),
       senderUid:actorUid,senderRole:access.role,type:'text',text:validated.text});
      return {ok:true,role:access.role};
     },

@@ -3045,3 +3045,11 @@ Next verify [both London checks](phase78-8-review-handover.md#check-uk-spring-ap
 The disabled synthetic writer confirmed a retry when the appointment still held a neighbouring five-minute lock outside its recorded time. The regression failed before the fix. Replay now checks both immediate same-day boundaries within the transaction for current and legacy receipts. An adjacent visit can own either slot. Contradictions return 503 without changes. This adds up to two point reads for a current receipt. Full inventory reconciliation remains necessary.
 
 All 41 local booking and inventory tests and one local Firestore SDK transaction and replay test passed. Next verify the [boundary regression](phase78-8-review-handover.md#check-recovery-at-both-appointment-boundaries) and calendar handoff in Actions. Physical device, staging and approval evidence remain outstanding. G1–G7 OPEN. NO-GO.
+
+### G6 · Confirm the original customer on business message retries
+
+[16c11cd](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/16c11cd3fea9e7c89de15995b360c6724e96f505) passed [287 readiness checks](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/50497256129/job/155812555844), [eight booking writer checks](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/50497256134/job/155812556586) and [Android calendar handoff and authentication](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/50497256158/job/155812556267). No physical device result is implied.
+
+A business retry previously returned success after the same conversation was assigned to a different customer. Both the in-memory test and two-client Firestore emulator reproduced it. The disabled backend now [checks the original recipient](../security/phase59-6-message-backend.md#business-replies-after-a-conversation-changes-customers). Missing recipient evidence on an older business reply also returns a conflict. Existing records remain untouched. All 22 offline checks and nine local emulator checks passed.
+
+Next check [the hosted recipient and quota results](phase78-8-review-handover.md#g6-owner-check-on-samsung). Media, live delivery, retention and approval remain outstanding. G1–G7 OPEN. NO-GO.

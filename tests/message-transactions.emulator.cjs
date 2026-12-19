@@ -117,3 +117,21 @@ test('a damaged message timestamp cannot acknowledge a retry or debit another qu
  assert.equal(await f.count(),1);
  assert.deepEqual(await f.times(),[createdAtMs]);
 });
+
+test('changing the recipient blocks owner replay across clients without a second debit',async()=>{
+ const owner='test-reassignment',f=await fixture('reassignment');
+ const send=client=>f.send(client,'test-owner-request','Synthetic owner text',owner);
+ const first=await send(0);
+ assert.equal(first.ok,true);
+ const message=f.thread.collection('messages').doc(owner+':test-owner-request');
+ const quota=db.collection('syntheticSenderQuotas').doc(owner);
+ const snapshot=async()=>[(await message.get()).data(),(await quota.get()).data(),await f.count()];
+ const original=await snapshot();
+ assert.deepEqual(original,[first.record,{times:[100000]},1]);
+ await f.thread.update({customerUid:'test-other-recipient'});
+ assert.deepEqual(await send(1),{ok:false,code:'REQUEST_CONFLICT'});
+ assert.deepEqual(await snapshot(),original);
+ await f.thread.update({customerUid:'test-customer-reassignment'});
+ assert.deepEqual(await send(1),{ok:true,duplicate:true,record:first.record});
+ assert.deepEqual(await snapshot(),original);
+});
