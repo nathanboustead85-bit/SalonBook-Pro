@@ -51,3 +51,20 @@ test('final assessment distinguishes launch decisions from supporting audit chec
  a.ok(assessment.includes(required.length+' supporting audit checks'));
  a.doesNotMatch(assessment,/\b(?:14|fourteen) (?:launch )?gates\b/i);
 });
+
+test('Samsung checklist links to the matching gate in the review handover',()=>{
+ const guide=fs.readFileSync('docs/BOUSTIO-OWNER-REVIEW.md','utf8');
+ const handover=fs.readFileSync('docs/phase78-8-review-handover.md','utf8');
+ const sections=guide.split('## Seven checks')[1].split('## Private decision record')[0];
+ const links=new Set();
+ for(const [,gate,body] of sections.matchAll(/^\d+\. \*\*(G\d+) · ([^\n]+\n[^\n]+)/gm)){
+  for(const [,anchor] of body.matchAll(/\(phase78-8-review-handover\.md#([^)]+)\)/g)){
+   a.ok(anchor.startsWith(gate.toLowerCase()+'-'),anchor);
+   const matches=handover.split('\n').filter(line=>line.startsWith('#### ')&&
+    line.slice(5).toLowerCase().replaceAll(' ','-')===anchor);
+   a.equal(matches.length,1,anchor);
+   links.add(gate);
+  }
+ }
+ a.deepEqual([...links],['G3','G4','G5','G6','G7']);
+});

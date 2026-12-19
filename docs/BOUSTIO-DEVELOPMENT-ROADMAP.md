@@ -2977,3 +2977,11 @@ The new regression failed before the fix. After restoring a missing dependency i
 Two synthetic verified owners held separate profiles under the same profile ID. Each attempted a batch containing their own edit and the other owner's edit in both orders. All four returned permission denied. Every comparison preserved all ten documents. Each owner could then commit only their own edit without changing the other profile. The unchanged local root rules passed seven checks. All 15 handover and inventory checks passed.
 
 Next compare both hosted client rules suites and [record the batch result](phase78-8-review-handover.md#g3-batch-check-on-samsung). No cloud reads or rules changes. Published rules, server IAM and separate approval remain outstanding. G1–G7 OPEN. NO-GO.
+
+### Owner review · Include recent gate checks in the numbered results
+
+[bf78628](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/bf78628cb5ad881f1024bd98177e49d9f26d72c7) passed [seven root and four hosting rules checks](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/50492783977/job/155798925390). Both reported rules checksums matched the local files. The emulator confirmed all four rejected mixed-owner batches and both permitted retries.
+
+The [Samsung guide](BOUSTIO-OWNER-REVIEW.md) now distinguishes separate job revisions and links to the corresponding gate checks. The owner summary requires eight additional results across G2, G4, G5, G6 and G7. Using the names, plan and totals from [277 hosted checks](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/50491405900/job/155794629891), replacing an expiry result with an unrelated pass previously produced a summary. The updated reader rejected each of eight individual substitutions while retaining the complete results. All 16 local handover and provider checks passed, including the new guide link check.
+
+Next verify the generated summary in Actions. Owner observations, independent requirements and release approval remain separate. G1–G7 OPEN. NO-GO.
