@@ -16,9 +16,8 @@ final class CalendarPageAccumulator {
  JSONObject append(String json)throws JSONException{
   if(complete||failed)throw new IllegalStateException("Closed");
   try{
-   JSONTokener parser=new JSONTokener(json);
-   JSONObject page=(JSONObject)parser.nextValue();
-   if(parser.nextClean()!=0||page.length()!=4||!page.has("nextCursor"))throw new JSONException("Invalid page");
+   JSONObject page=CalendarPayload.parseResponse(json);
+   if(page.length()!=4||!page.has("nextCursor"))throw new JSONException("Invalid page");
    Object cursor=page.remove("nextCursor");
    if(!CalendarPayload.valid(page.toString()))throw new JSONException("Invalid payload");
    JSONArray a=page.getJSONArray("appointments");

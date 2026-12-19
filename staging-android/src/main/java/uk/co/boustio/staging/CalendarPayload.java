@@ -12,17 +12,23 @@ final class CalendarPayload {
         while(iterator.hasNext())result.add(iterator.next());
         return result;
     }
+    static JSONObject parseResponse(String json) throws JSONException {
+        // JSONTokener can treat a literal NUL as end of input. Check the full
+        // response before parsing so a valid prefix cannot hide another calendar.
+        for(int i=0;i<json.length();i++){
+            char c=json.charAt(i);
+            if(c<0x20 && c!='\t' && c!='\n' && c!='\r')throw new JSONException("Invalid calendar character");
+        }
+        JSONTokener tokener=new JSONTokener(json);
+        Object value=tokener.nextValue();
+        if(!(value instanceof JSONObject root)||tokener.nextClean()!=0)
+            throw new JSONException("Expected one calendar object");
+        return root;
+    }
     static boolean valid(String json) {
         try {
-            // JSONTokener can treat a literal NUL as end of input. Check the full
-            // response before parsing so a valid prefix cannot hide another calendar.
-            for(int i=0;i<json.length();i++){
-                char c=json.charAt(i);
-                if(c<0x20 && c!='\t' && c!='\n' && c!='\r')return false;
-            }
-            JSONTokener tokener=new JSONTokener(json);
-            Object value=tokener.nextValue();
-            if(!(value instanceof JSONObject root)||tokener.nextClean()!=0||!keys(root).equals(Set.of("synthetic","acceptingBookings","appointments"))||!Boolean.TRUE.equals(root.get("synthetic"))||!Boolean.FALSE.equals(root.get("acceptingBookings")))return false;
+            JSONObject root=parseResponse(json);
+            if(!keys(root).equals(Set.of("synthetic","acceptingBookings","appointments"))||!Boolean.TRUE.equals(root.get("synthetic"))||!Boolean.FALSE.equals(root.get("acceptingBookings")))return false;
             JSONArray rows=root.getJSONArray("appointments");
             if(rows.length()>500)return false;
             Set<String> ids=new HashSet<>();

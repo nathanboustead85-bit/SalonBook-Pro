@@ -3319,3 +3319,11 @@ Next verify the updated G7 summary in Actions. Consent, an agreed scope, fallbac
 The owner supplied release metadata for both staging databases. The pasted backup and booking-mode clauses resemble Phase 57.9 and differ from the root reference. Keep all three [rules references and the owner source comparison](BOUSTIO-FIRESTORE-OWNER-CHECKS.md) separate. Add coverage for the checksum helper and guide to Firestore CI. In fresh local demo emulators, root passed 9 tests, hosting 4 and the candidate 10, including rollback across migration and a backup retry. Two offline preflight tests passed. Mock release metadata checked the comparison steps. No published source was fetched.
 
 Next inspect the hosted suites, confirm the two source digests privately and obtain separately approved staging evidence. No rules, deployment or cloud changes. G1–G7 OPEN. NO-GO.
+
+### G5 · Drop interrupted calendar pages before assembling the schedule
+
+[19c6bcb](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/19c6bcb7f2e4278b04196c1ad5604bb8560e10fd) passed [324 readiness checks](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/50549259253/job/155974399843) and [root 9, hosting 4 and candidate 10](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/50549259254/job/155974399826). All three hosted checksums agreed with the local files. Staging source comparison remains outstanding.
+
+A damaged final page could end a calendar sequence on a valid prefix. One of 17 isolated Java tests reproduced this. Both paths now check the complete original text before using a parsed object. The failed sequence cannot finish or accept a retry in place. A fresh two-page retry succeeds. All 17 local tests passed after the fix. The owner chose Google Play only, with signing and provider decisions still pending.
+
+Next verify [Android calendar recovery](phase78-8-review-handover.md#g5-interrupted-calendar-responses-on-samsung) in Actions. No physical handset, deployment or service activation. G1–G7 OPEN. NO-GO.

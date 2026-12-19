@@ -28,4 +28,19 @@ public class CalendarPageAccumulatorTest {
   var a=fresh();assertThrows(JSONException.class,()->a.append(page(row("a","2027-02-01","09:00"),JSONObject.NULL)));
   var b=fresh();assertThrows(JSONException.class,()->b.append(page(row("a","2027-01-01","09:00"),cursor("b"))));
  }
+ @Test public void interruptedLastPageNeverCompletesAnEarlierCalendar()throws Exception{
+  String first=page(row("a","2027-01-01","09:00"),cursor("a"));
+  String last=page(row("b","2027-01-01","10:00"),JSONObject.NULL);
+  for(String suffix:new String[]{"\0"+first,"\f","\u001f",first}){
+   var sequence=fresh();
+   sequence.append(first);
+   assertThrows(JSONException.class,()->sequence.append(last+suffix));
+   assertThrows(IllegalStateException.class,sequence::finish);
+   assertThrows(IllegalStateException.class,()->sequence.append(last));
+  }
+  var retry=fresh();
+  retry.append(first);
+  assertNull(retry.append(last+" \n\t\r"));
+  assertEquals(2,new JSONObject(retry.finish()).getJSONArray("appointments").length());
+ }
 }
