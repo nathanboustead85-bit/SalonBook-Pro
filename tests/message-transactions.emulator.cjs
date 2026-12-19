@@ -1,0 +1,104 @@
+'use strict';
+const {test,after}=require('node:test');
+const assert=require('node:assert/strict');
+const {initializeApp,deleteApp}=require('firebase-admin/app');
+const {getFirestore}=require('firebase-admin/firestore');
+const {createMessageBackend}=require('../chat/backend.cjs');
+const {createIsolatedMessageStore}=require('../chat/isolated-message-store.cjs');
+const projectId='demo-boustio-chat';
+assert.equal(process.env.GCLOUD_PROJECT,projectId);
+assert.equal(process.env.FIRESTORE_EMULATOR_HOST,'127.0.0.1:8080');
+const apps=['left','right'].map(name=>initializeApp({projectId},name));
+after(()=>Promise.all(apps.map(app=>deleteApp(app))));
+const clients=apps.map(app=>getFirestore(app));
+const db=clients[0];
+async function fixture(name,businessId='test-'+name,uid='test-customer-'+name){
+ const conversationId='test-thread';
+ const thread=db.collection('businesses').doc(businessId).collection('conversations').doc(conversationId);
+ await thread.create({id:conversationId,businessId,ownerUid:businessId,customerUid:uid,status:'open'});
+ let now=100000;
+ const backends=clients.map(client=>createMessageBackend({enabled:true,clock:()=>now,
+  store:createIsolatedMessageStore(client,businessId)}));
+ return {
+  thread,advance:ms=>{now+=ms;},
+  send:(client=0,id='test-request',text='Synthetic text',sender=uid)=>backends[client].send({
+   auth:{uid:sender,emailVerified:true},conversationId,requestId:id,message:{type:'text',text}}),
+  count:async()=>(await thread.collection('messages').get()).size,
+  times:async()=>(await db.collection('syntheticSenderQuotas').doc(uid).get()).data()?.times
+ };
+}
+
+test('emulator store refuses a different project or non-fixture business',()=>{
+ assert.throws(()=>createIsolatedMessageStore({projectId:'demo-other'},'test-shop'),/Local chat/);
+ assert.throws(()=>createIsolatedMessageStore(db,'other'),/Synthetic business/);
+});
+
+test('concurrent retries on two clients commit one message and consume one quota slot',async()=>{
+ const f=await fixture('retry');
+ const results=await Promise.all([f.send(0),f.send(1)]);
+ assert.deepEqual(results.map(r=>r.duplicate).sort(),[false,true]);
+ assert.deepEqual(results[0].record,results[1].record);
+ f.advance(500);
+ assert.deepEqual((await f.send(1)).record,results[0].record);
+ assert.deepEqual(await f.send(0,'test-request','Changed'),{ok:false,code:'REQUEST_CONFLICT'});
+ assert.equal(await f.count(),1);
+ assert.deepEqual(await f.times(),[100000]);
+});
+
+test('independent businesses and senders may reuse a request ID without sharing messages',async()=>{
+ const a=await fixture('first'),b=await fixture('second','test-second','test-customer-first');
+ const results=[await a.send(),await b.send(1),await a.send(1,'test-request','Owner text','test-first')];
+ assert.deepEqual(results.map(r=>r.duplicate),[false,false,false]);
+ assert.deepEqual(results.map(r=>r.record.businessId),['test-first','test-second','test-first']);
+ assert.equal(results[2].record.senderRole,'business');
+ assert.equal(await a.count(),2);
+ assert.equal(await b.count(),1);
+});
+
+test('membership and open status are rechecked before returning a stored message',async()=>{
+ const f=await fixture('membership');
+ assert.equal((await f.send()).ok,true);
+ await f.thread.update({customerUid:'test-replacement'});
+ assert.deepEqual(await f.send(1),{ok:false,code:'NOT_AUTHORIZED'});
+ await f.thread.update({customerUid:'test-customer-membership',status:'closed'});
+ assert.deepEqual(await f.send(1),{ok:false,code:'CONVERSATION_UNAVAILABLE'});
+ assert.equal(await f.count(),1);
+ assert.deepEqual(await f.times(),[100000]);
+});
+
+test('the final sender quota slot is atomic across two businesses and reopens at one minute',async()=>{
+ const a=await fixture('quota'),b=await fixture('quota-b','test-quota-b','test-customer-quota');
+ for(let i=0;i<9;i++)assert.equal((await a.send(0,'test-'+i)).ok,true);
+ const pair=await Promise.all([a.send(0,'test-left'),b.send(1,'test-right')]);
+ assert.equal(pair.filter(r=>r.ok).length,1);
+ assert.equal(pair.filter(r=>r.code==='RATE_LIMITED').length,1);
+ assert.equal(await a.count()+await b.count(),10);
+ assert.equal((await a.times()).length,10);
+ b.advance(59999);
+ assert.equal((await b.send(1,'test-next')).code,'RATE_LIMITED');
+ b.advance(1);
+ assert.equal((await b.send(1,'test-next')).ok,true);
+ assert.equal(await a.count()+await b.count(),11);
+ assert.deepEqual(await b.times(),[160000]);
+});
+
+test('an interrupted transaction leaves no message or quota debit before retry',async()=>{
+ const f=await fixture('interrupt');
+ const interrupted={
+  projectId,collection:db.collection.bind(db),
+  runTransaction:fn=>db.runTransaction(async tx=>{
+   const result=await fn(tx);
+   assert.equal(result.ok,true);
+   throw Error('Synthetic interruption before commit');
+  })
+ };
+ const backend=createMessageBackend({enabled:true,clock:()=>100000,
+  store:createIsolatedMessageStore(interrupted,'test-interrupt')});
+ await assert.rejects(backend.send({auth:{uid:'test-customer-interrupt',emailVerified:true},
+  conversationId:'test-thread',requestId:'test-request',message:{type:'text',text:'Synthetic text'}}),/Synthetic interruption/);
+ assert.equal(await f.count(),0);
+ assert.equal(await f.times(),undefined);
+ assert.equal((await f.send(1)).duplicate,false);
+ assert.equal(await f.count(),1);
+ assert.deepEqual(await f.times(),[100000]);
+});
