@@ -129,3 +129,15 @@ test('existing appointments remain visible and owner reads stay separate',async(
   assert.equal(reads.length,customerCreation?1:0);
  }
 });
+
+test('stored duration protects partial slots while legacy visits retain their interval checks',()=>{
+ const {existingLocks}=require('../backend/booking-lock-contract.cjs');
+ const visit={staffId:'member',date:'2027-01-07',startMinute:540,endMinute:557};
+ const keys=['member_2027-01-07_0900','member_2027-01-07_0915'];
+ assert.deepEqual(existingLocks(visit),keys);
+ assert.deepEqual(existingLocks({...visit,durationMinutes:17}),keys);
+ for(const durationMinutes of [15,18,'17',null,undefined]){
+  assert.throws(()=>existingLocks({...visit,durationMinutes}),/Invalid stored duration/);
+ }
+ assert.throws(()=>existingLocks({...visit,endMinute:540}),/Invalid interval/);
+});

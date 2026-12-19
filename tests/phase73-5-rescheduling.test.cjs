@@ -141,6 +141,32 @@ await t.test('queued verification interruption leaves no partial booking and a v
  a.deepEqual(await inventory(),after);
 });
 
+await t.test('owner changes reject a shortened appointment without stranding trailing locks',async()=>{
+ const visit=root.collection('appointments').doc('other');
+ const original=(await visit.get()).data();
+ a.equal(original.durationMinutes,30);
+ const change={...move,appointmentId:'other',startTime:'09:30',requestId:'repair-move'};
+ const cancel={...change,action:'cancel',requestId:'repair-cancel'};
+ for(const patch of [{endMinute:original.startMinute+15},{durationMinutes:15},{durationMinutes:null}]){
+  await visit.set({...original,...patch});
+  const before=await inventory();
+  for(const command of [change,cancel]){
+   await a.rejects(handle(owner.header,command),/Invalid stored duration/);
+   a.deepEqual(await inventory(),before);
+  }
+ }
+ // Repair only this disposable fixture. The failed requests must not consume either key.
+ await visit.set(original);
+ const moved=await handle(owner.header,change);
+ a.equal(moved.revision,2);
+ const occupied=async()=>Object.entries((await inventory())[2])
+  .filter(([,lock])=>lock.appointmentId==='other').map(([key])=>key).sort();
+ a.deepEqual(await occupied(),['staff_'+date+'_0930','staff_'+date+'_0945']);
+ const cancelled=await handle(owner.header,{...cancel,expectedRevision:2});
+ a.equal(cancelled.revision,3);
+ a.deepEqual(await occupied(),[]);
+});
+
 await t.test('owner edits stop before revision precision is lost and the final valid move replays',async()=>{
  const last=Number.MAX_SAFE_INTEGER;
  const visit=root.collection('appointments').doc(draft.appointmentId);

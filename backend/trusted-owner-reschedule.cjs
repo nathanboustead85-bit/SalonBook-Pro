@@ -1,5 +1,5 @@
 "use strict";
-const {locks}=require("./booking-lock-contract.cjs");
+const {locks,existingLocks}=require("./booking-lock-contract.cjs");
 const {validateCatalogue}=require("./historical-booking/trustedCatalogue.js");
 const {validateAvailability,validateBookingDate}=require("./historical-booking/bookingEngine.js");
 function prepareReschedule(identity,d){
@@ -13,7 +13,7 @@ function prepareReschedule(identity,d){
  if(!service||!member)throw Error("Unavailable");
  validateBookingDate(d.date,d.startTime);
  const {start,end}=validateAvailability(catalogue,service,member,d.date,d.startTime);
- return {authorized:true,available:true,revisionValid:true,appointmentId:current.id,oldLocks:locks(current.staffId,current.date,current.startMinute,current.endMinute),newLocks:locks(member.id,d.date,start,end),record:{...current,revision:current.revision+1,staffId:member.id,serviceId:service.id,date:d.date,startMinute:start,endMinute:end,price:service.price,durationMinutes:service.durationMinutes}};
+ return {authorized:true,available:true,revisionValid:true,appointmentId:current.id,oldLocks:existingLocks(current),newLocks:locks(member.id,d.date,start,end),record:{...current,revision:current.revision+1,staffId:member.id,serviceId:service.id,date:d.date,startMinute:start,endMinute:end,price:service.price,durationMinutes:service.durationMinutes}};
  };
 }
 module.exports={prepareReschedule};
