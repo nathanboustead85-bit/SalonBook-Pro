@@ -3017,3 +3017,9 @@ Next check the [account regression](customer-account-launch-gates.md#review-inco
 A blank line previously ended the provider inventory even when more dependency edges followed. Both interrupted and mixed synthetic reports reproduced the problem. The checker now rejects either case and accepts Gradle legends and Windows line endings. All nine local inventory tests passed. See the [Samsung review steps](phase78-8-review-handover.md#g4-owner-check-on-samsung).
 
 Next verify the four Gradle configurations in Actions. Provider presence alone cannot establish runtime attestation, registration or key restrictions. No Firebase settings or application dependencies changed. G1–G7 OPEN. NO-GO.
+
+### G7 · CPU limits during isolated booking tests
+
+[G4 report validation](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/e0fc0dfa13330aa2618f07be6861c16df446a568) passed [284 readiness checks](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/50495452879/job/155807105015) and [nine Android inventory tests](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/50495452838/job/155807104932). All four Gradle configurations reported both debug and Play Integrity providers absent. Registration and device attestation remain outstanding.
+
+[Four local 100-client runs](phase78-7-performance.md#check-cpu-throttling-during-the-100-client-burst) passed booking integrity and recovery. Throttling affected 43 of 47 observed CPU periods and receipt p95 ranged from 1115.88 to 1187.60 ms. The JVM sizing experiment did not clear the proposed limit. Keep larger stages on hold and separate client CPU from handler work next. G1–G7 OPEN. NO-GO.

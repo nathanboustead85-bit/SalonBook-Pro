@@ -218,3 +218,18 @@ Both direct samples were faster, but one still exceeded the proposed 1,000 ms li
 The observer now checks that each request's header time plus its receipt parsing interval matches the total within one millionth of a millisecond. A contradictory breakdown previously passed. With this check enabled, the standard fixture recorded parsed receipt p50/p95/p99 of 850.23/1296.99/1331.05 ms. For the same five slowest requests, dispatch to bridge averaged 1259.59 ms and bridge handling averaged 51.16 ms. This includes scheduling on a shared event loop. Investigate scheduling before changing transaction semantics.
 
 All five runs produced 50 accepted bookings and 50 expected conflicts each, with zero unexpected outcomes. Each reconciled 50 visits, 50 receipts and 100 locks and passed replay and fresh booking recovery. Larger stages remain on hold. No cloud capacity or approval follows from these local results.
+
+### Check CPU throttling during the 100-client burst
+
+Four fresh local Auth and Firestore emulator runs used [e0fc0df](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/e0fc0dfa13330aa2618f07be6861c16df446a568) with Node 24.22.3, Java 21 and synthetic data only. The worker's CPU quota was 200,000 microseconds per 100,000 microsecond period. The two middle runs requested `JAVA_TOOL_OPTIONS=-XX:ActiveProcessorCount=1` for JVM sizing. The worker quota stayed the same.
+
+| JVM option in run order | Peak bridge requests | Throttled periods / periods | Wall ms | Group CPU ms | Receipt p50 ms | p95 ms | p99 ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Default | 33 | 11/12 | 1201.55 | 2399.57 | 788.73 | 1168.83 | 1186.66 |
+| One processor requested | 42 | 11/12 | 1189.63 | 2347.19 | 952.39 | 1169.23 | 1171.30 |
+| One processor requested | 50 | 10/11 | 1142.60 | 2271.52 | 894.16 | 1115.88 | 1123.42 |
+| Default | 99 | 11/12 | 1230.76 | 2447.87 | 1087.76 | 1187.60 | 1208.31 |
+
+To reproduce the measurement, sample the local cgroup v2 `cpu.stat` before `observeBurst` and after the 100 client promises settle in the [fixture](../tests/phase76-12-load-100.test.cjs). Record elapsed monotonic time and the changes in `nr_throttled`, `nr_periods` and `usage_usec`. Divide the usage change by 1,000 for group CPU milliseconds. The local observer left the requests, transaction path, receipt checks and recovery assertions unchanged. Group usage includes other processes sharing the quota. The counters cannot attribute the delay to any one component.
+
+Every run reached 100 client requests in flight, accepted 50 bookings, returned 50 expected conflicts and had zero unexpected results. Reconciliation, replay and fresh booking recovery passed each time. The bridge handled fewer than 100 requests simultaneously in all four runs. All four p95 values exceeded the proposed 1,000 ms limit. Keep the default JVM settings. Profile client and handler CPU separately before attempting another scheduling change. Keep 500 and 1,000 on hold.
