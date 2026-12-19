@@ -3231,3 +3231,11 @@ Local Node 22 passed 24 offline checks and 11 Auth and Firestore emulator checks
 The previous interruption test stopped before commit. A new [emulator check](../tests/message-transactions.emulator.cjs) drops the reply after the tenth message commits. A second client recovered the original receipt while new sends were rate limited and again after the window advanced. Changed text was rejected. The stored message update time and the new window's quota were unchanged by replay.
 
 All 12 local emulator checks passed with zero skips. Next check the transaction job for this revision. Transport delivery, retention, moderation and the legacy Functions smoke prerequisites remain unverified. No runtime or policy change. G1–G7 OPEN. NO-GO.
+
+### G7 · Verify a reschedule held in the SQLite write-ahead log
+
+[Message recovery a09204c](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/a09204c3f5c52b061ba2bd3f8a2e2da9ee8f2ec5) passed [12 emulator checks](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/50510407739), [19 backend checks](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/50510407719) and [309 readiness checks](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/50510407687), including recovery of the last quota slot in the emulator.
+
+A [new synthetic recovery check](phase78-5-recovery.md#check-a-reschedule-in-the-sqlite-write-ahead-log-on-samsung) showed that a main-file copy could pass database integrity with matching counts and still omit a committed reschedule. Full comparison rejected the stale time. A second connection captured the committed change while a cancellation was pending. It excluded the uncommitted cancellation and matched the source after rollback.
+
+All 29 local Node 22 recovery checks passed without skips. Next verify the readiness job. No installed app or real backup was accessed. Approved recovery limits, an isolated witnessed service restore and rollback remain outstanding. G1–G7 OPEN. NO-GO.

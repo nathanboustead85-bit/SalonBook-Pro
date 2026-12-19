@@ -237,3 +237,52 @@ test('a separate SQLite restore detects a booking committed after the backup',t=
  assert.equal(hash(readFileSync(latest)),latestHash);
  t.diagnostic('SQLite only, fresh image through export comparison (microseconds) '+elapsed/1000n);
 });
+
+test('SQLite WAL snapshot keeps a committed reschedule and excludes a pending cancellation',t=>{
+ const {copyFileSync,constants,statSync}=require('node:fs');
+ const file=target(t);
+ attempt(file);
+ const mainOnly=join(dirname(file),'main-only.db');
+ const snapshot=join(dirname(file),'snapshot.db');
+ const moved={...appointments[0],startMinute:600,endMinute:630};
+ const current=JSON.stringify({schemaVersion:1,businessId,customers,appointments:[moved,appointments[1]]});
+ const currentDigest=hash(current);
+ const verify=raw=>compareRecoveredExport(inputs[0],businessId,current,
+  {...inputs[3],sourceRevision:8,digest:currentDigest},{revision:8,digest:currentDigest},raw,hash(raw));
+ function inspect(path){
+  const db=new DatabaseSync(path,{readOnly:true});
+  try{
+   assert.equal(db.prepare('PRAGMA integrity_check').get().integrity_check,'ok');
+   return read(db);
+  }finally{db.close()}
+ }
+
+ const writer=new DatabaseSync(file);
+ try{
+  assert.equal(writer.prepare('PRAGMA journal_mode=WAL').get().journal_mode,'wal');
+  writer.exec('PRAGMA wal_autocheckpoint=0');
+  const update=writer.prepare("UPDATE rows SET payload=? WHERE kind='appointments' AND id=?");
+  assert.equal(update.run(JSON.stringify(moved),moved.id).changes,1);
+  assert.ok(statSync(file+'-wal').size>0);
+  // Negative control only. The writer is idle and no checkpoint can run.
+  copyFileSync(file,mainOnly,constants.COPYFILE_EXCL);
+  const stale=inspect(mainOnly);
+  assert.equal(compare(stale).state,'export-matched');
+  assert.throws(()=>verify(stale),/Recovery export mismatch/);
+
+  writer.exec('BEGIN IMMEDIATE');
+  assert.equal(update.run(JSON.stringify({...moved,status:'cancelled'}),moved.id).changes,1);
+  assert.throws(()=>verify(read(writer)),/Recovery export mismatch/);
+  const reader=new DatabaseSync(file);
+  try{
+   reader.prepare('VACUUM INTO ?').run(snapshot);
+  }finally{reader.close()}
+  writer.exec('ROLLBACK');
+ }finally{writer.close()}
+
+ const recovered=inspect(snapshot);
+ assert.deepEqual(verify(recovered),{state:'export-matched',migrationAllowed:false,restoreAllowed:false,writes:0});
+ assert.equal(reopen(file),recovered);
+ assert.throws(()=>attempt(snapshot),/Target occupied/);
+ assert.equal(reopen(snapshot),recovered);
+});

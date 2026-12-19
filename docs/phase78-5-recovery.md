@@ -54,3 +54,10 @@ The [SQLite rehearsal](../tests/phase78-5-recovery-sqlite.test.cjs) creates a fr
 3. Find “SQLite only, fresh image through export comparison” and record the microseconds with the job link. The monotonic timer covers checking the image digest, copying to a new path, checking the copy, opening it read-only, checking SQLite integrity, reading the records and comparing the full export. It excludes snapshot creation and the later checks that the source and images remain unchanged.
 
 The fixture creates all files in a disposable directory. One omitted booking is a known synthetic difference. The timing cannot establish service recovery time or an acceptable data loss window. No approved cloud target, real outage or service health check is involved.
+
+## Check a reschedule in the SQLite write-ahead log on Samsung
+
+1. Open [integration readiness](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/workflows/boustio-integration-readiness.yml?query=branch%3Aboustio-release-integration) at the revision under review. Select **offline** and find “SQLite WAL snapshot keeps a committed reschedule”.
+2. Check the [fixture](../tests/phase78-5-recovery-sqlite.test.cjs). Both copies pass SQLite integrity checks and contain two appointments. The main file alone still has the 09:00 visit. It must fail comparison against the committed 10:00 reschedule.
+3. Confirm the separate SQLite snapshot includes the 10:00 visit and excludes the cancellation still in progress. After rollback the source must match that snapshot. A replacement attempt must leave the snapshot unchanged.
+4. Record the revision and job link privately. This checks a disposable local database only. Leave the installed app and its backups untouched.
