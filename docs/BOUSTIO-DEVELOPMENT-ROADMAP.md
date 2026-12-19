@@ -3335,3 +3335,11 @@ Next verify [Android calendar recovery](phase78-8-review-handover.md#g5-interrup
 Two injected failures reproduced missing booking snapshot metadata being interpreted as a free slot or missing record in the emulator adapter. Only explicit absence now represents a missing document. Missing bodies stop single and batched operations before writes. The focused unit suite passed 21 checks and fresh Auth and Firestore demo emulators passed nine handler checks including contention, retry and cancellation. No application data or real permissions were used.
 
 Next review hosted transaction checks. Physical reconnect, production separation and required approvals remain outstanding. G1–G7 OPEN. NO-GO.
+
+### G6 · Defer recovery while uploads are pending
+
+[6b11012](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/6b11012ab6feea1115bf8dd18b3d51032baca9cc) passed [Boustio integration readiness 50550352238](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/50550352238) and [Disabled staging backend package 50550352149](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/50550352149).
+
+Six synthetic fault cases exposed unsafe recovery assumptions involving unfinished uploads, timestamps, unrelated objects, sweep options and generation numbers. [The disabled emulator module](../security/phase59-14-crash-recovery.md) now defers the whole conversation when an upload is pending. Dry-run verification preserved both the linked and unlinked fixtures in an idle thread. All 11 local checks passed, including six with in-memory dependencies. Only test doubles exercised non-dry-run options. No deletion enabled.
+
+Next check the hosted Firestore and Storage suite. Cross-process coordination, media validation, retention and live delivery remain outside these results. G1–G7 OPEN. NO-GO.

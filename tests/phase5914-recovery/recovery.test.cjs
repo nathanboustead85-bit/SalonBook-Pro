@@ -30,7 +30,24 @@ test('orphan sweep dry run does not delete files',async()=>{
  await file.save(Buffer.from('orphan'),{resumable:false});
  const r=await recovery.sweepOrphans({conversationId:'chatA',dryRun:true});
  assert.equal(r.ok,true);assert.equal(r.deleted.length,0);
+ assert.equal(r.deferred,'PENDING_UPLOAD');
+ assert.deepEqual(r.candidates,[]);
  assert.equal((await file.exists())[0],true);
+});
+test('an idle conversation reports only unreferenced files without deleting them',async()=>{
+ const thread=db.doc('businesses/ownerA/conversations/idle');
+ await thread.set({businessId:'ownerA'});
+ const prefix='staging-chat/ownerA/idle/';
+ const linked=bucket.file(prefix+'a'.repeat(32)),orphan=bucket.file(prefix+'b'.repeat(32));
+ for(const file of [linked,orphan])await file.save(Buffer.from('fixture'),{resumable:false});
+ await thread.collection('messages').doc('saved').set({status:'ready',attachment:{storagePath:linked.name}});
+ const later=Date.now()+7200000;
+ const scan=createMediaRecovery({db,bucket,businessId:'ownerA',clock:()=>later,enabled:true});
+ const result=await scan.sweepOrphans({conversationId:'idle'});
+ assert.deepEqual(result.candidates,[orphan.name]);
+ assert.equal(result.dryRun,true);
+ assert.deepEqual(result.deleted,[]);
+ for(const file of [linked,orphan])assert.equal((await file.exists())[0],true);
 });
 test('disabled recovery, cross-business isolation and launch gates',async()=>{
  const disabled=createMediaRecovery({db,bucket,businessId:'ownerA'});
@@ -40,3 +57,6 @@ test('disabled recovery, cross-business isolation and launch gates',async()=>{
  for(const g of Object.values(gates.gates))assert.equal(g.status,'OPEN');
  assert.equal(gates.messaging,false);assert.equal(gates.deployment,false);
 });
+
+// Run metadata boundary tests with in-memory doubles only.
+require('./metadata.test.cjs');
