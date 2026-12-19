@@ -215,8 +215,8 @@ test('latency reporting stays consistent across the measured ramp',()=>{
  a.deepEqual(evaluateRamp(rows),{passed:false,verifiedUsers:[100],failures:['latency'],cloudAuthorized:false});
 });
 
-test('timed ramp stops at the first late or missing confirmation without reading a higher stage',()=>{
- const rows=ramp().map(stage=>{
+function timedRamp(){
+ return ramp().map(stage=>{
   const runId='demo-'+stage.concurrentUsers;
   return {...stage,runId,stopEvidence:{
    runId,environment:'staging',projectId:stage.projectId,syntheticOnly:true,
@@ -226,6 +226,23 @@ test('timed ramp stops at the first late or missing confirmation without reading
    exits:[{runId,workerId:'worker',state:'stopped',stoppedAt:'2026-12-17T08:00:01Z'}]
   }};
  });
+}
+
+test('one stop report cannot verify two different load stages',()=>{
+ for(const review of [evaluateRamp,rows=>evaluateRampWithStopDeadline(rows,1000)]){
+  for(const index of [2,1]){
+   const rows=timedRamp();
+   rows[index].runId=rows[0].runId;
+   rows[index].stopEvidence=structuredClone(rows[0].stopEvidence);
+   if(index===1)Object.defineProperty(rows,2,{get(){throw Error('Read beyond reused report')}});
+   a.deepEqual(review(rows),{passed:false,verifiedUsers:index===1?[100]:[100,500],
+    failures:['stop evidence'],cloudAuthorized:false});
+  }
+ }
+});
+
+test('timed ramp stops at the first late or missing confirmation without reading a higher stage',()=>{
+ const rows=timedRamp();
  a.deepEqual(evaluateRampWithStopDeadline(rows,1000),
   {passed:true,verifiedUsers:[100,500,1000],failures:[],cloudAuthorized:false});
  const late={...rows[1],stopEvidence:{...rows[1].stopEvidence,

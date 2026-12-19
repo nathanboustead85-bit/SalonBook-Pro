@@ -96,6 +96,7 @@ function evaluateRampWithStopDeadline(rows,maxConfirmationMs){
 
 function reviewRamp(rows,maxConfirmationMs){
  const verifiedUsers=[];
+ const stopRuns=new Set();
  const result=failures=>({passed:failures.length===0,verifiedUsers,failures,cloudAuthorized:false});
  if(!Array.isArray(rows)||rows.length!==stages.length)return result(['coverage']);
  let limits;
@@ -108,6 +109,12 @@ function reviewRamp(rows,maxConfirmationMs){
    'concurrencySamples' in row,'p50Ms' in row,'p99Ms' in row,...stopLimits.map(([,limit])=>row[limit])];
   if(!limits)limits=current;
   if(current.some((value,i)=>value!==limits[i]))return result(['limits']);
+  // Each reported shutdown belongs to one stage, even if the report was copied.
+  if('stopEvidence' in row){
+   const runId=row.runId; // evaluate() required a matching own data property.
+   if(stopRuns.has(runId))return result(['stop evidence']);
+   stopRuns.add(runId);
+  }
   if(maxConfirmationMs!==undefined){
    // evaluate() already checked the run ID, exit records and idle telemetry if supplied.
    const report=Object.getOwnPropertyDescriptor(row,'stopEvidence')?.value;

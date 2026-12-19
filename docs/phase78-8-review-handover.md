@@ -167,7 +167,7 @@ No repeat screenshot is needed for this observation. For a future release decisi
 #### G7 stop deadline check on Samsung
 
 1. Open **Boustio integration readiness** for the revision under review. In **offline**, find “timed ramp stops at the first late or missing confirmation”.
-2. Check the [synthetic example](../tests/phase78-7-performance.test.cjs). The 500-user observation is one microsecond late. Only the 100-user stage should remain in the result.
+2. Check the [synthetic example](../tests/phase78-7-performance.test.cjs). The 500-user observation is one microsecond late. Only the 100-user stage should remain in the result. Also find “one stop report cannot verify two different load stages”. A copy of the 100-user report at 1,000 users must leave only 100 and 500 in the result.
 3. Record the job link as a test of the [deadline evaluator](phase78-7-performance.md#check-the-stop-deadline-at-each-stage). Actual load, confirmed shutdown, the agreed limit and spending approval require separate evidence. Do not start a cloud test.
 
 ### Private review record

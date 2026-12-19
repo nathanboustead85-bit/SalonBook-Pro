@@ -12,7 +12,7 @@ For three records, `verifiedUsers` lists the consecutive stages that met the sup
 
 Use `evaluateRampWithStopDeadline(records, maxConfirmationMs)` for a review against a separately agreed [stop confirmation deadline](phase78-4-cloud-stop-verification.md#review-the-confirmation-deadline-offline). Pass a positive whole number of milliseconds from the plan. There is no default. A value in the submitted evidence cannot set or override the deadline.
 
-1. Supply the 100, 500 and 1,000 user records in order. Each needs its own matching run ID and stop report with worker exits and a zero-activity observation.
+1. Supply the 100, 500 and 1,000 user records in order. Each needs its own matching run ID and stop report with worker exits and a zero-activity observation. Both evaluation functions reject a repeated stop run ID at the first reuse, even if the report was copied. Reusing the 100-user shutdown at 1,000 users leaves only 100 and 500 verified.
 2. Check the interval from the stop request to the observation of zero active workers and zero in-flight requests. Equality with the deadline is allowed. Earlier worker exits alone cannot establish when the last request finished.
 3. Read `verifiedUsers` as the consecutive stages that passed the supplied checks. For example, a late observation at 500 users leaves only 100 verified. The evaluator stops before examining 1,000 users. A missing report also stops the review.
 
