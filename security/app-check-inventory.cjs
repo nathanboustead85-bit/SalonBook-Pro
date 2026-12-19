@@ -1,0 +1,45 @@
+'use strict';
+
+// Read only Gradle's plain dependencies report. BOM constraints do not install SDKs.
+const configurations = ['isolatedDebugRuntimeClasspath', 'stagingAuthDebugRuntimeClasspath',
+ 'standardReleaseRuntimeClasspath'];
+
+function inventory(configuration, report) {
+ if (!configurations.includes(configuration)) throw Error('Unexpected configuration');
+ const lines = report.split(/\r?\n/);
+ const headers = lines.filter(line => line.startsWith(configuration+' - '));
+ if (headers.length !== 1 || !lines.some(line => line.startsWith('BUILD SUCCESSFUL')) ||
+     lines.some(line => /\bFAILED\b|\(n\)\s*$/.test(line))) {
+  throw Error('Incomplete dependency report for '+configuration);
+ }
+ const modules = new Set();
+ for (const line of lines.slice(lines.indexOf(headers[0])+1)) {
+  if (!line.trim()) break;
+  if (/\(c\)\s*$/.test(line)) continue;
+  const edge = line.match(/(?:\+|\\)--- (.+)$/);
+  if (!edge) throw Error('Unexpected dependency line for '+configuration);
+  const [requested, selected] = edge[1].split(' -> ');
+  const coordinate = selected?.includes(':') ? selected : requested;
+  if (coordinate.startsWith('com.google.firebase:')) modules.add(coordinate.split(':')[1]);
+ }
+ if (!modules.has('firebase-auth') || !modules.has('firebase-firestore')) {
+  throw Error('Expected Auth and Firestore dependencies missing for '+configuration);
+ }
+ const debug = modules.has('firebase-appcheck-debug');
+ const integrity = modules.has('firebase-appcheck-playintegrity');
+ if (configuration === 'standardReleaseRuntimeClasspath' && debug) {
+  throw Error('Debug App Check provider in release dependency graph');
+ }
+ return {debug, integrity};
+}
+
+if (require.main === module) {
+ const fs = require('node:fs');
+ const path = require('node:path');
+ for (const name of configurations) {
+  const result = inventory(name, fs.readFileSync(path.join(process.argv[2],name+'.txt'),'utf8'));
+  console.log(name, 'debug provider', result.debug, 'Play Integrity provider', result.integrity);
+ }
+ console.log('G4 OPEN. Dependency inventory only. Registration, initialization and attestation unverified.');
+}
+module.exports = {inventory};

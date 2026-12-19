@@ -32,6 +32,13 @@ Application revision [4d23fd6](https://github.com/nathanboustead85-bit/SalonBook
 - [ ] Owner inventories web and Android registrations, providers and test-key restrictions without copying keys. Capture current enforcement state.
 - [ ] Independent reviewer checks test and release separation and documents production attestation, unsupported-device handling, failure monitoring and rollback. Record enforcement OFF in this review. Any activation requires a separate decision.
 
+#### G4 owner check on Samsung
+
+1. Open [Android App Check inventory](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/workflows/boustio-app-check-inventory.yml?query=branch%3Aboustio-release-integration) for the revision under review. Open **inventory** and expand **Inventory resolved Firebase providers**. Record the two provider results for isolated debug, staging authentication debug and standard release separately. Missing or failed reports mean unknown. A release debug provider blocks the review. If Play Integrity is absent, identify the intended provider before proposing enforcement.
+2. In the official Firebase console, select **boustio-staging** and open **App Check**. View the Apps tab only. Record whether the staging web and Android apps are registered and which providers are shown. Mark unknowns explicitly. Leave registration, keys and debug tokens untouched. Never share keys, tokens or account details.
+3. View the APIs tab. Record the UTC time and the state shown for each relevant service, including Firestore and Authentication where listed. If there are metrics, note the period and whether verified requests appear. The [November observation](security/phase-51-staging-observations-2026-11-22.md) covered Firestore only. No traffic cannot establish attestation.
+4. Keep the notes private. A dependency report cannot prove provider initialization or device behaviour. Keep enforcement unchanged. Unsupported devices, failure monitoring, rollback, test-key restrictions, release attestation and the required separate review remain outstanding.
+
 ### G5 · Booking consistency and recovery · OPEN
 
 - [ ] Review the three expiry results above and [Android recovery](#check-one-android-revision-on-samsung). Record a separate physical handset result on an approved disposable build. Preserve both DEV appointments and the original installation.

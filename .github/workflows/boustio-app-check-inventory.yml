@@ -1,0 +1,42 @@
+name: Boustio Android App Check inventory
+on:
+  push:
+    branches: [boustio-release-integration]
+    paths:
+      - 'security/app-check-inventory.cjs'
+      - 'tests/phase78-app-check.test.cjs'
+      - '.github/workflows/boustio-app-check-inventory.yml'
+      - 'app/build.gradle.kts'
+      - 'build.gradle.kts'
+      - 'settings.gradle.kts'
+permissions:
+  contents: read
+jobs:
+  inventory:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - run: node --test tests/phase78-app-check.test.cjs
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v4
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+          cache-read-only: true
+      - name: Inventory resolved Firebase providers without assembling or running an app
+        shell: bash
+        run: |
+          set -euo pipefail
+          for name in isolatedDebugRuntimeClasspath stagingAuthDebugRuntimeClasspath standardReleaseRuntimeClasspath; do
+            gradle --console=plain :app:dependencies --configuration "$name" > "$RUNNER_TEMP/$name.txt"
+          done
+          node security/app-check-inventory.cjs "$RUNNER_TEMP"
