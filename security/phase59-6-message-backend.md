@@ -12,6 +12,12 @@ The stored text record includes the business and conversation derived from verif
 
 ## Local transaction checks
 
-The [test adapter](../chat/isolated-message-store.cjs) requires the loopback Firestore emulator, project `demo-boustio-chat` and synthetic identifiers. It is used only by the [transaction tests](../tests/message-transactions.emulator.cjs). It checks current membership before reading any previous message. A new message and the sender quota are committed in one transaction. The test uses one sliding window per synthetic sender across conversations and businesses. This fixture does not set a commercial messaging policy.
+The [test adapter](../chat/isolated-message-store.cjs) requires the loopback Firestore emulator, project `demo-boustio-chat` and synthetic identifiers. The [transaction tests](../tests/message-transactions.emulator.cjs) and [local identity test](../tests/message-identity.emulator.cjs) share this adapter. It checks current membership before reading any previous message. A new message and the sender quota are committed in one transaction. The test uses one sliding window per synthetic sender across conversations and businesses. This fixture does not set a commercial messaging policy.
 
-Two Admin SDK clients use a fresh local database. The test supplies fictional verified identities directly. These results cover transaction behaviour only. They cannot establish client rule enforcement, authentication, moderation, retention, notification delivery or cloud behaviour. The legacy Functions smoke prerequisites remain missing. No live route or service is enabled.
+Two Admin SDK clients use a fresh local database. The transaction suite supplies fictional verified identities directly. These results cover transaction behaviour only. They cannot establish client rule enforcement, authentication, moderation, retention, notification delivery or cloud behaviour. The legacy Functions smoke prerequisites remain missing. No live route or service is enabled.
+
+## Local identity and replay
+
+The identity test uses the existing integration verifier with the Admin SDK pointed at the local Auth emulator. It passes the verified identity into the isolated message backend. Missing authentication and an unverified email stop before any message transaction. A verified nonmember cannot create a message or consume quota. A verified member can retry the same request and recover the original acknowledgement. After the fixture disables that synthetic account, reusing the previous session fails before transaction entry. One stored message and one quota debit remain unchanged.
+
+This test exercises the components together without a deployed endpoint. The legacy Functions smoke test still lacks its dependencies. Do not treat this as evidence of live delivery, deployed authentication, media checks or approval.

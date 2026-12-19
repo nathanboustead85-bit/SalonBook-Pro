@@ -7,6 +7,8 @@ on:
       - 'chat/security.cjs'
       - 'chat/isolated-message-store.cjs'
       - 'tests/message-transactions.emulator.cjs'
+      - 'tests/message-identity.emulator.cjs'
+      - 'backend/integration-auth.cjs'
       - 'firebase.phase73.json'
       - 'firestore.rules'
       - '.github/workflows/boustio-chat-transactions.yml'
@@ -33,5 +35,5 @@ jobs:
         run: npm install --ignore-scripts --no-save --package-lock=false --no-audit --no-fund firebase-tools@14.27.0 firebase-admin@13.10.0
       - name: Verify concurrent message transactions in the local demo database
         run: |
-          node_modules/.bin/firebase emulators:exec --only firestore --config firebase.phase73.json --project demo-boustio-chat \
-            "node --test --test-reporter=tap tests/message-transactions.emulator.cjs"
+          node_modules/.bin/firebase emulators:exec --only auth,firestore --config firebase.phase73.json --project demo-boustio-chat \
+            "node --test --test-reporter=tap --test-concurrency=1 tests/message-transactions.emulator.cjs tests/message-identity.emulator.cjs"

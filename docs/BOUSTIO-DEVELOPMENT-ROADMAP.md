@@ -2937,3 +2937,11 @@ Next verify the [duplicate submission check](phase78-8-review-handover.md#g5-dup
 A synthetic replay returned success without a stored creation timestamp. Require the same nonnegative safe integer format used by the server clock. In a disposable Firestore database, a second client received a conflict until the test restored the original record. The valid retry preserved the first timestamp, one message and one quota entry. No live messages or delivery calls were made.
 
 After supplying the existing workflow file to the isolated test directory, the new regression alone failed before the fix. All 21 offline messaging checks, seven transaction checks and 15 handover and provider checks passed after the change. Next verify [the hosted checks](phase78-8-review-handover.md#g6-owner-check-on-samsung). Legacy Functions smoke prerequisites, media validation and delivery evidence remain outstanding. G1–G7 OPEN. NO-GO.
+
+### G6 · Verify message identity and replay with local Auth
+
+[d3c7b8b](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/d3c7b8ba8d3393256b268451bc0a261d5f35cc43) passed [275 readiness checks](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/50490394226/job/155791561192), [16 messaging core checks](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/50490394273/job/155791561009) and [seven transaction checks](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/50490394259/job/155791560927).
+
+The isolated messaging workflow now runs a separate identity test alongside transaction checks. The local Auth emulator verifies synthetic users through the existing integration verifier. Missing authentication, unverified email and nonmembership leave storage unchanged. After one accepted message and an exact replay, disabling the synthetic account stops another replay before transaction entry. One message and one quota debit remain.
+
+All eight local emulator tests and 15 handover and inventory checks passed. Workflow syntax, branch filter and read-only repository permission checked. Next verify the [identity result](phase78-8-review-handover.md#g6-owner-check-on-samsung) in GitHub Actions. The test supplies its own local composition. The legacy Functions smoke check, delivery, media safety and staging evidence remain outstanding. G1–G7 OPEN. NO-GO.
