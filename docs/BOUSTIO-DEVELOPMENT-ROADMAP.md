@@ -3129,3 +3129,11 @@ A synthetic copy of the 100-user shutdown record incorrectly passed as 1,000-use
 The separate synthetic writer accepted a listed 00:45 appointment lasting 30 minutes on 28 March 2027. The focused test and Firestore emulator both reproduced the incorrect confirmation. New reservations now follow the shared London rule for skipped minutes. Ending at the jump and starting at 02:00 remain valid. This leaves recovery of existing appointments and autumn behaviour unchanged.
 
 All 55 focused booking and calendar checks passed with a New York process time zone. The local SDK transaction regression passed with no visit, receipt or lock after the rejected slot. All 55 evidence checks passed. Next verify the [clock checks](phase78-8-review-handover.md#check-uk-spring-appointments-on-samsung) in Actions. Repeated-hour interpretation and physical handset evidence remain outstanding. G1–G7 OPEN. NO-GO.
+
+### G7 · Preserve original appointment fields during the SQLite rehearsal
+
+[2cfc67b](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/2cfc67bb951cab91642f14abd01c281a86581c74) passed [302 readiness checks](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/50504463032/job/155834789707) and [eight writer checks](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/50504463033/job/155834789891). The [SDK job](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/50504463036/job/155834789658) passed transaction replay, website booking to Android calendar and the Android token read.
+
+The disposable SQLite reader previously parsed and serialized each row before comparison. A repeated customer link could disappear and a fractional start minute could round to the expected value. The new regression reproduced a false match. The reader now checks the storage key and passes the original JSON through to the existing export validator. Both damaged targets remain occupied. No runtime restore implementation changed.
+
+All 26 local recovery checks passed, including writer exit before and after commit. Next verify the [stored field checks](phase78-5-recovery.md#check-appointment-duration-and-storage-identity-on-samsung) in Actions. Actual isolated restore, timing and approval evidence remain outstanding. G1–G7 OPEN. NO-GO.

@@ -33,14 +33,16 @@ function target(t){
  return file;
 }
 function read(db){
- const result={schemaVersion:1,businessId,customers:[],appointments:[]};
+ const result={customers:[],appointments:[]};
  for(const {kind,id,payload} of db.prepare('SELECT kind,id,payload FROM rows ORDER BY id DESC').all()){
   if(kind!=='customers'&&kind!=='appointments')throw Error('Unexpected collection');
   const record=JSON.parse(payload);
   if(record?.id!==id)throw Error('Stored identity mismatch');
-  result[kind].push(record);
+  // Use the parsed ID only for the key check. Preserve every original JSON token
+  // for the backup validator, including repeated keys and exact decimal values.
+  result[kind].push(payload);
  }
- return JSON.stringify(result);
+ return `{"schemaVersion":1,"businessId":${JSON.stringify(businessId)},"customers":[${result.customers.join(',')}],"appointments":[${result.appointments.join(',')}]}`;
 }
 function reopen(file){
  const db=new DatabaseSync(file,{readOnly:true});
@@ -159,4 +161,24 @@ test('reopening cannot hide an unexpected collection from the two-collection reh
  }finally{db.close()}
  assert.throws(()=>compare(reopen(file)),/Unexpected collection/);
  assert.throws(()=>attempt(file),/Target occupied/);
+});
+
+test('reopened SQLite rows preserve conflicting fields and fractional minutes for validation',t=>{
+ const original=JSON.stringify(appointments[0]);
+ for(const payload of [
+  original.replace('"customerId":','"customerId":"fictional-b","customerId":'),
+  original.replace('"startMinute":540','"startMinute":540.00000000000001')
+ ]){
+  // Parsing and re-serializing the row first would silently erase the discrepancy.
+  assert.notEqual(payload,original);
+  assert.deepEqual(JSON.parse(payload),appointments[0]);
+  const file=target(t);
+  attempt(file);
+  const db=new DatabaseSync(file);
+  try{
+   assert.equal(db.prepare("UPDATE rows SET payload=? WHERE kind='appointments' AND id='visit-0'").run(payload).changes,1);
+  }finally{db.close()}
+  assert.throws(()=>compare(reopen(file)),/Recovery export mismatch/);
+  assert.throws(()=>attempt(file),/Target occupied/);
+ }
 });
