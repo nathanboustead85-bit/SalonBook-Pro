@@ -514,3 +514,28 @@ test('ambiguous service or staff IDs block confirmation and recovery in either c
   a.equal(f.data.get('previewBusinesses/'+slug+'/appointments/'+result.body.appointmentId).end,'10:30');
  }
 });
+
+test('synthetic booking rejects the London spring gap even in a listed slot without writing',async()=>{
+ for(const date of ['2027-03-28','2028-03-26']){
+  for(const [start,durationMinutes] of [['01:00',5],['01:15',30],['00:45',30],['00:30',120],['01:55',10]]){
+   const f=fixture(),catalogue=f.data.get('previewBusinesses/'+slug);
+   catalogue.services[0].durationMinutes=durationMinutes;
+   catalogue.syntheticTestSlots=[{date,start,staffId:'staff',serviceId:'haircut'}];
+   const before=structuredClone([...f.data]);
+   a.deepEqual(await f.book({...req,body:{...req.body,date,start}}),{status:400});
+   a.deepEqual([...f.data],before);
+  }
+ }
+});
+
+test('synthetic booking preserves adjacent London slots and replay across seasonal changes',async()=>{
+ for(const [date,start] of [['2027-03-28','00:30'],['2027-03-28','02:00'],['2027-03-21','01:15'],['2027-07-11','01:15'],['2027-10-31','01:15']]){
+  const f=fixture(),catalogue=f.data.get('previewBusinesses/'+slug);
+  catalogue.syntheticTestSlots=[{date,start,staffId:'staff',serviceId:'haircut'}];
+  const request={...req,body:{...req.body,date,start}},result=await f.book(request);
+  a.equal(result.status,200);
+  const before=structuredClone([...f.data]);
+  a.deepEqual(await f.book(request),result);
+  a.deepEqual([...f.data],before);
+ }
+});

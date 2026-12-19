@@ -80,7 +80,8 @@ No repeat screenshot is needed for this observation. For a future release decisi
 
 1. Open the readiness job for the reviewed revision. In **offline**, search for both tests beginning with **London spring gap**. Record each result and the job link privately.
 2. Check the [synthetic times](../tests/phase78-booking-clock.test.cjs). A 01:15 appointment and a 00:45 appointment lasting 30 minutes must be rejected on 28 March 2027. A 30-minute appointment at 00:30 ends exactly at the jump and a 02:00 start is valid.
-3. These checks exercise the shared server availability calculation. Keep device display, repeated autumn hours and staging concurrency separate. Do not create appointments for this log review.
+3. In the same job find “synthetic booking rejects the London spring gap” and “synthetic booking preserves adjacent London slots”. The separate disabled writer must reject even a listed slot in the gap. In **Disabled staging backend package** check “real emulator transaction concurrency and replay”. The 00:45 rejection should leave zero visits, receipts and locks before ordinary bookings begin.
+4. Keep device display, repeated autumn hours and staging concurrency separate. Do not create appointments for this log review.
 
 #### Check recovery at both appointment boundaries
 

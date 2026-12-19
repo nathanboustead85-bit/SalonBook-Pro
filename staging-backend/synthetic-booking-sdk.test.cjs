@@ -15,6 +15,15 @@ test('real emulator transaction concurrency and replay',async()=>{
  const ref=db.collection('previewBusinesses').doc(slug);
  await ref.set({syntheticOwner:uid,syntheticBookingTest:true,business:{slug,acceptingBookings:false},services:[{id:'s',name:'Haircut',durationMinutes:30}],staff:[{id:'t',name:'Test staff'}],syntheticTestSlots:[{date:'2027-01-01',start:'10:00',staffId:'t',serviceId:'s'}]});
  const request=id=>({method:'POST',url:'/api/synthetic-booking',origin:'https://boustio-staging.web.app',authorization:'Bearer abc.def.ghi',body:{date:'2027-01-01',start:'10:00',serviceId:'s',staffId:'t',requestId:id}});
+ // A listed slot cannot authorise a visit crossing the missing London hour.
+ const spring=request('spring');
+ Object.assign(spring.body,{date:'2027-03-28',start:'00:45'});
+ const initialSlots=(await ref.get()).data().syntheticTestSlots;
+ await ref.update({syntheticTestSlots:[...initialSlots,{date:'2027-03-28',start:'00:45',staffId:'t',serviceId:'s'}]});
+ a.deepEqual(await book(spring),{status:400});
+ for(const name of ['appointments','bookingRequests','bookingLocks']){
+  a.equal((await ref.collection(name).limit(1).get()).empty,true);
+ }
  const {createSubmission}=require('../website/book/staging-submission.js');
  const submit=id=>createSubmission({approved:true,origin:'https://boustio-staging.web.app',makeId:()=>id,fetcher:async(url,options)=>{
  const result=await book({method:options.method,url,origin:'https://boustio-staging.web.app',authorization:options.headers.Authorization,body:JSON.parse(options.body)});

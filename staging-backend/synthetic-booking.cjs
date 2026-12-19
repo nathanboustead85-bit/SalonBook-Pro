@@ -6,6 +6,12 @@ const hash=s=>createHash('sha256').update(s).digest('hex');
 const slug='test-'+hash(OWNER).slice(0,32);
 const project='boustio-staging';
 const validId=s=>typeof s==='string'&&/^[A-Za-z0-9_-]{1,80}$/.test(s);
+// Match the shared UK availability rule for new slots in this standalone writer.
+const londonHour=new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/London',hour:'2-digit',hourCycle:'h23'});
+function overlapsSpringGap(date,start,end){
+ return start<120&&end>60&&londonHour.format(new Date(date+'T00:00:00Z'))==='00'&&
+  londonHour.format(new Date(date+'T01:00:00Z'))==='02';
+}
 function createSyntheticBooking({db,auth,clock,environment,verify=verifySession}){
  if(db?.databaseId!=='boustio-synthetic'||db?.projectId!==project||(verify===verifySession&&auth?.app?.options?.projectId!==project)||typeof verify!=='function'||typeof clock!=='function'||environment?.GCLOUD_PROJECT!==project||environment.FIRESTORE_EMULATOR_HOST||environment.FIREBASE_AUTH_EMULATOR_HOST)throw Error('Wrong project');
  return async req=>{
@@ -76,6 +82,7 @@ function createSyntheticBooking({db,auth,clock,environment,verify=verifySession}
     if(!slot)return {status:409};
     const [h,m]=b.start.split(':').map(Number),start=h*60+m,end=start+service.durationMinutes;
     if(end>1440||start%5||end%5||end===1440)return {status:400};
+    if(overlapsSpringGap(b.date,start,end))return {status:400};
     const locks=[];
     for(let t=start;t<end;t+=5)locks.push(business.collection('bookingLocks').doc(hash(b.date+':'+b.staffId+':'+t)));
     for(const lock of locks)if((await read(lock)).exists)return {status:409};
