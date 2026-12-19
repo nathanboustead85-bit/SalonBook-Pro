@@ -210,3 +210,26 @@ test('backup integrity rejects malformed Unicode before UTF-8 replacement loses 
   a.equal(validateBackup(raw,hash(raw),id).customerCount,1);
  }
 });
+
+test('matching recovery exports cannot confirm a visit with a contradictory booked duration',()=>{
+ const {compareRecoveredExport}=require('../sync/migration-recovery.cjs');
+ const businessId='demo-boustio',identity={verified:true,uid:businessId};
+ const visit={id:'reserved',businessId,status:'confirmed',staffId:'staff',
+  date:'2027-01-08',startMinute:540,endMinute:570,durationMinutes:30};
+ function compare(row){
+  const source=JSON.stringify({schemaVersion:1,businessId,customers:[],appointments:[row]});
+  const target=JSON.stringify(JSON.parse(source),null,2);
+  const digest=hash(source);
+  return compareRecoveredExport(identity,businessId,source,
+   {businessId,digest,sourceRevision:4,appointmentCount:1,customerCount:0},
+   {revision:4,digest},target,hash(target));
+ }
+ for(const change of [{endMinute:555},{endMinute:585},{durationMinutes:'30'},{durationMinutes:null}]){
+  a.throws(()=>compare({...visit,...change}),/Invalid stored duration/);
+ }
+ const legacy={...visit};
+ delete legacy.durationMinutes;
+ for(const row of [visit,legacy,{...visit,endMinute:557,durationMinutes:17}]){
+  a.deepEqual(compare(row),{state:'export-matched',migrationAllowed:false,restoreAllowed:false,writes:0});
+ }
+});

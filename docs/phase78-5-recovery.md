@@ -6,6 +6,8 @@ Real recovery gate: independently approve isolated staging, select backup storag
 
 Use `compareRecoveredExport` in `sync/migration-recovery.cjs` with the existing rehearsal inputs followed by the normalized export string and its independently retained SHA-256 digest. Keep both source and target digests separate from the files. The check first runs the source rehearsal, then compares all customer and appointment fields by ID within each collection. Record order may differ. Missing, duplicated or changed records fail the comparison, including a visit reassigned to another existing customer.
 
+In the readiness job, find “matching recovery exports cannot confirm a visit with a contradictory booked duration”. The synthetic source and target both describe the same shortened visit. The rehearsal must reject it because the confirmed appointment's recorded duration disagrees with its interval. A valid 17-minute appointment still reserves the final partial slot. Older records without a duration retain their interval checks. Their original duration cannot be established from the interval alone.
+
 The result covers only the two normalized collections. It cannot verify how an export was created, database isolation, restoration time, rollback or service health. It returns no records and authorizes no writes.
 
 ## Reopen a disposable local recovery target

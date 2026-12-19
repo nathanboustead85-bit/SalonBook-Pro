@@ -2985,3 +2985,11 @@ Next compare both hosted client rules suites and [record the batch result](phase
 The [Samsung guide](BOUSTIO-OWNER-REVIEW.md) now distinguishes separate job revisions and links to the corresponding gate checks. The owner summary requires eight additional results across G2, G4, G5, G6 and G7. Using the names, plan and totals from [277 hosted checks](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/50491405900/job/155794629891), replacing an expiry result with an unrelated pass previously produced a summary. The updated reader rejected each of eight individual substitutions while retaining the complete results. All 16 local handover and provider checks passed, including the new guide link check.
 
 Next verify the generated summary in Actions. Owner observations, independent requirements and release approval remain separate. G1–G7 OPEN. NO-GO.
+
+### G7 · Reconcile the booked duration before accepting a recovered export
+
+[99f2f75](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/99f2f7557f13df2102736801d76c39de1acf5715) passed [278 readiness tests](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/50493034290/job/155799706749). Reconstructing the summary from the hosted results linked 49 checks across seven gates.
+
+A synthetic source and target both showed a 15-minute interval for a confirmed 30-minute visit. The recovery rehearsal accepted them even though a later owner edit would fail. Use the booking lock helper to reject a contradictory recorded duration before reporting a match. The [offline export check](phase78-5-recovery.md#compare-normalized-synthetic-exports-offline) preserves valid partial slots and legacy visits without a duration. No appointment or backup is rewritten.
+
+The new regression failed before the fix. All 26 local recovery and rollback checks and 16 handover and provider checks passed afterwards. Require the duration result in the owner summary and verify the hosted run next. A witnessed restore, service health and approved recovery objectives remain outstanding. G1–G7 OPEN. NO-GO.

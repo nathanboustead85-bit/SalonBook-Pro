@@ -47,6 +47,7 @@ const checks=[
   'recovery objectives require a distinct advance plan for the same synthetic exercise',
   'writer exit before commit leaves no synthetic records and permits one recovery',
   'writer exit immediately after commit preserves the complete export and blocks replacement',
+  'matching recovery exports cannot confirm a visit with a contradictory booked duration',
   'interrupted synthetic recovery exposes no partial records and retries into an empty database',
   'a matching rollback inventory permits review only, including an unchanged backend',
   'post-burst booking adds exactly one complete visit without disturbing earlier wins',

@@ -1,6 +1,6 @@
 "use strict";
 const {validateRecords}=require("./migration-records.cjs");
-const {locks}=require("../backend/booking-lock-contract.cjs");
+const {existingLocks}=require("../backend/booking-lock-contract.cjs");
 // Normalized dry-run records only. No database writes.
 function detectConflicts(raw,digest,businessId){
  const summary=validateRecords(raw,digest,businessId),data=JSON.parse(raw),occupied=new Map(),conflicts=new Set();
@@ -16,7 +16,7 @@ function detectConflicts(raw,digest,businessId){
     throw Error("Invalid historical appointment");
   continue;
  }
- for(const key of locks(r.staffId,r.date,r.startMinute,r.endMinute)){
+ for(const key of existingLocks(r)){
  if(occupied.has(key)){conflicts.add(occupied.get(key));conflicts.add(r.id);}
  else occupied.set(key,r.id);
  }
