@@ -33,10 +33,14 @@ function target(t){
  return file;
 }
 function read(db){
- const rows=db.prepare('SELECT payload FROM rows WHERE kind=? ORDER BY id DESC');
- const collection=kind=>rows.all(kind).map(row=>JSON.parse(row.payload));
- return JSON.stringify({schemaVersion:1,businessId,customers:collection('customers'),
-  appointments:collection('appointments')});
+ const result={schemaVersion:1,businessId,customers:[],appointments:[]};
+ for(const {kind,id,payload} of db.prepare('SELECT kind,id,payload FROM rows ORDER BY id DESC').all()){
+  if(kind!=='customers'&&kind!=='appointments')throw Error('Unexpected collection');
+  const record=JSON.parse(payload);
+  if(record?.id!==id)throw Error('Stored identity mismatch');
+  result[kind].push(record);
+ }
+ return JSON.stringify(result);
 }
 function reopen(file){
  const db=new DatabaseSync(file,{readOnly:true});
@@ -133,4 +137,26 @@ test('writer exit immediately after commit preserves the complete export and blo
  assert.deepEqual(compare(saved),{state:'export-matched',migrationAllowed:false,restoreAllowed:false,writes:0});
  assert.throws(()=>attempt(file),/Target occupied/);
  assert.equal(reopen(file),saved);
+});
+
+test('reopening catches a misplaced appointment key even when the payload matches',t=>{
+ const file=target(t);
+ attempt(file);
+ const db=new DatabaseSync(file);
+ try{
+  db.prepare("UPDATE rows SET id=? WHERE kind='appointments' AND id=?").run('wrong-key','visit-0');
+ }finally{db.close()}
+ assert.throws(()=>compare(reopen(file)),/Stored identity mismatch/);
+ assert.throws(()=>attempt(file),/Target occupied/);
+});
+
+test('reopening cannot hide an unexpected collection from the two-collection rehearsal',t=>{
+ const file=target(t);
+ attempt(file);
+ const db=new DatabaseSync(file);
+ try{
+  db.prepare('INSERT INTO rows VALUES (?,?,?)').run('unexpected','extra','{}');
+ }finally{db.close()}
+ assert.throws(()=>compare(reopen(file)),/Unexpected collection/);
+ assert.throws(()=>attempt(file),/Target occupied/);
 });

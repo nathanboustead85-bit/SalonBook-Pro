@@ -233,3 +233,26 @@ test('matching recovery exports cannot confirm a visit with a contradictory book
   a.deepEqual(compare(row),{state:'export-matched',migrationAllowed:false,restoreAllowed:false,writes:0});
  }
 });
+
+test('matched historical exports reject a contradictory booked duration without requiring a grid',()=>{
+ const {compareRecoveredExport}=require('../sync/migration-recovery.cjs');
+ const businessId='demo-history',identity={verified:true,uid:businessId};
+ const date='2027-01-08',staffId='fictional';
+ const active={businessId,id:'active',status:'confirmed',date,staffId,startMinute:540,endMinute:570};
+ function compare(history){
+  const source=JSON.stringify({schemaVersion:1,businessId,customers:[],appointments:[active,history]});
+  const target=JSON.stringify(JSON.parse(source),null,2),digest=hash(source);
+  return compareRecoveredExport(identity,businessId,source,
+   {businessId,digest,sourceRevision:1,appointmentCount:2,customerCount:0},
+   {revision:1,digest},target,hash(target));
+ }
+ for(const status of ['completed','cancelled']){
+  const history={...active,id:'past',status,startMinute:543,endMinute:560};
+  for(const durationMinutes of [16,18,0,-1,17.5,'17',null]){
+   a.throws(()=>compare({...history,durationMinutes}),/Invalid stored duration/);
+  }
+  for(const row of [history,{...history,durationMinutes:17}]){
+   a.deepEqual(compare(row),{state:'export-matched',migrationAllowed:false,restoreAllowed:false,writes:0});
+  }
+ }
+});

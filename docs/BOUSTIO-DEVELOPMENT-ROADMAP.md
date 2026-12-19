@@ -3053,3 +3053,11 @@ All 41 local booking and inventory tests and one local Firestore SDK transaction
 A business retry previously returned success after the same conversation was assigned to a different customer. Both the in-memory test and two-client Firestore emulator reproduced it. The disabled backend now [checks the original recipient](../security/phase59-6-message-backend.md#business-replies-after-a-conversation-changes-customers). Missing recipient evidence on an older business reply also returns a conflict. Existing records remain untouched. All 22 offline checks and nine local emulator checks passed.
 
 Next check [the hosted recipient and quota results](phase78-8-review-handover.md#g6-owner-check-on-samsung). Media, live delivery, retention and approval remain outstanding. G1–G7 OPEN. NO-GO.
+
+### G7 · Verify historical intervals and reopened recovery records
+
+[08105ee](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/08105ee79a57467044399a9a46fa485b88e8eaac) passed [288 readiness checks](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/50498318753/job/155815778227), [17 messaging checks](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/50498318720/job/155815778111) and [nine local-emulator checks in Actions](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/50498318743/job/155815778293), including recipient reassignment without a second debit.
+
+Matching exports could carry contradictory completed or cancelled visit durations. The dry run now checks supplied booked durations against the normalized interval while preserving older records without that field. The disposable SQLite reader also missed misplaced keys and extra collections. It now reads every row and checks the storage key against the payload ID. All three new regressions failed before their fixes. All 25 local recovery checks passed afterwards, including child process interruption and occupied target protection.
+
+Next verify [the three hosted results](phase78-5-recovery.md#check-appointment-duration-and-storage-identity-on-samsung). Isolated staging recovery, approved objectives and witnessed rollback remain outstanding. No restore authority. G1–G7 OPEN. NO-GO.

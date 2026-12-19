@@ -14,6 +14,9 @@ function detectConflicts(raw,digest,businessId){
      !Number.isInteger(startMinute)||!Number.isInteger(endMinute)||
      startMinute<0||endMinute>1440||startMinute>=endMinute)
     throw Error("Invalid historical appointment");
+  // Historical visits keep their booked interval even though they need no locks.
+  if(Object.hasOwn(r,"durationMinutes")&&r.durationMinutes!==endMinute-startMinute)
+    throw Error("Invalid stored duration");
   continue;
  }
  for(const key of existingLocks(r)){
