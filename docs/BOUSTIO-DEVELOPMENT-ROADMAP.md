@@ -2683,3 +2683,9 @@ Use the [Samsung owner review](BOUSTIO-OWNER-REVIEW.md) without engaging a revie
 ### 19 December 2026 · Owner-led evidence review
 
 [Gate-by-gate findings](BOUSTIO-OWNER-EVIDENCE-9bf4ce8.md) for [9bf4ce8](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/9bf4ce824e164ac08e6aa4231350d2351c23b8cc). Verified [189 hosted passes](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/50389484205/job/155463276830), including all 17 named owner checks, plus successful [backend and SDK](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/50389483988) and [writer preparation](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/50389484059) runs. Next record private owner observations and separate disposable-device recovery evidence. Independent requirements remain outstanding. G1–G7 OPEN. NO-GO.
+
+### G5 · Booking edits during sign-in refresh
+
+Reproduced an unconfirmed time change reaching the synthetic transport. The isolated form now compares all four selections after token refresh and requires another submit if any changed. The regression failed before the fix and all 12 submission checks passed locally afterwards. Offline Chromium at 360, 390, 768 and 1440 pixels sent zero requests for an edited time and called the synthetic handler once after explicit resubmission.
+
+The [recovery](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/50360712407/job/155361741380), [emulator](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/50360712407/job/155361741491), [signed](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/50360712407/job/155369239078) and [disposable](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/50360712366/job/155361738827) logs contain the expected Phase 78.8 markers for ba046a3 only. Physical Samsung recovery and staged contention remain outstanding. G1–G7 OPEN. NO-GO.

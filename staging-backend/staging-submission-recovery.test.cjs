@@ -102,3 +102,26 @@ test('wrong website origin cannot send booking request',async()=>{
  const submit=createSubmission({approved:true,origin:'https://example.invalid',fetcher:async()=>a.fail('Unexpected transport'),makeId:()=> 'request-1'});
  await a.rejects(submit(selection,token),/Staging unavailable/);
 });
+
+test('edits during token refresh require a fresh submit before any booking request',async()=>{
+ for(const [field,value] of Object.entries({start:'11:00',service:'cut',staff:'other',date:'2027-01-02'})){
+  const f=formFixture(),requests=[];
+  const submit=client(async(url,options)=>{
+   requests.push(JSON.parse(options.body));
+   return confirmation();
+  });
+  bindForm({...f,approved:true,submit});
+  const first=f.run();
+  f.elements[field].value=value;
+  await first;
+  a.equal(requests.length,0,field);
+  a.match(f.elements.status.textContent,/Selection changed/);
+  a.equal(f.elements.submit.disabled,false);
+  a.ok(!f.elements[field].disabled);
+  await f.run();
+  a.equal(requests.length,1);
+  const key=({service:'serviceId',staff:'staffId'})[field]||field;
+  a.deepEqual(requests[0],{...selection,[key]:value,requestId:'request-1'});
+  a.equal(f.elements.submit.disabled,true);
+ }
+});

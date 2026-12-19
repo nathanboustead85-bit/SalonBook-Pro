@@ -13,9 +13,14 @@ function bindForm({document,approved,identity,submit}){
   try{
    const user=identity.currentUser;
    if(!user||user.uid!==OWNER||user.emailVerified!==true)throw Error("identity");
+   const selection=fields.map(f=>f.value);
    const token=await user.getIdToken(true);
    if(identity.currentUser!==user||user.uid!==OWNER||user.emailVerified!==true)throw Error("identity changed");
-   const [serviceId,staffId,date,start]=fields.map(f=>f.value);
+   if(fields.some((field,i)=>field.value!==selection[i])){
+    status.textContent="Selection changed. Review the details and submit again.";
+    return;
+   }
+   const [serviceId,staffId,date,start]=selection;
    pending=true;fields.forEach(f=>f.disabled=true);
    const id=await submit({serviceId,staffId,date,start},token);
    confirmed=true;pending=false;
