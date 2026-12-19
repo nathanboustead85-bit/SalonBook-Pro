@@ -2,8 +2,9 @@
 const fs=require('node:fs');
 // Public labels only. Never echo raw test output into a rendered review.
 const checks=[
- ['G1','Project isolation','wrong project and scope rejected before reads'],
- ['G2','Session expiry and revocation','revocation during read clears result',
+ ['G1','Project checks before reads and SDK startup','wrong project and scope rejected before reads',
+  'all three runtime loaders reject wrong project and emulator environments before SDK initialization'],
+ ['G2','Session boundaries and interrupted account changes','revocation during read clears result',
   'session loss during token refresh prevents booking submission',
   'verification withdrawal during token refresh prevents submission',
   'session change during successful booking hides reference and prevents repeat',
@@ -11,14 +12,27 @@ const checks=[
   'invalid website inputs never reach booking transport',
   'malformed confirmation preserves request identity for recovery',
   'unapproved account and unverified account cannot submit form',
-  'wrong website origin cannot send booking request'],
- ['G3','Owner scope','foreign business prevents appointment reads'],
- ['G4','App Check enforcement flag stays off','No live activation or Android appointment mutation'],
- ['G5','Same booking after renewed sign-in','reauthentication after committed response expiry retains one booking',
-  'overlap and changed replay rejected without writes'],
- ['G6','Media blocked and payments disabled','media cannot be sent without verified upload backend',
-  'release gates remain open; no live Firebase integration'],
- ['G7','Stop evidence validation','emergency stop needs every worker exit and a subsequent idle observation']
+  'wrong website origin cannot send booking request',
+  'lost account action replies advise sign-in and never resubmit automatically',
+  'customer preview retains valid edits but clears private content on rejected access'],
+ ['G3','Owner and database scope','foreign business prevents appointment reads',
+  'post-read identity changes discard both empty and populated calendar outcomes',
+  'calendar entry rejects default, missing and other database IDs before Firestore access'],
+ ['G4','App Check register and dependency report parser','No live activation or Android appointment mutation',
+  'Android inventory distinguishes Play Integrity from the debug provider'],
+ ['G5','Booking recovery, receipts and locks','reauthentication after committed response expiry retains one booking',
+  'overlap and changed replay rejected without writes',
+  'rescheduling requires a coherent date and time range before returning a calendar',
+  'equal receipt counts cannot hide wrong request scope, revision or client acknowledgement',
+  'equal lock counts cannot hide wrong slot owners, foreign locks or missing intervals'],
+ ['G6','Messaging limits and disabled payment flag','media cannot be sent without verified upload backend',
+  'release gates remain open; no live Firebase integration',
+  'quota recovers at one minute and a replay never consumes a slot',
+  'image and voice limits are checked while all media remain unavailable'],
+ ['G7','Stop, restore, rollback and recovery checks','emergency stop needs every worker exit and a subsequent idle observation',
+  'interrupted synthetic recovery exposes no partial records and retries into an empty database',
+  'a matching rollback inventory permits review only, including an unchanged backend',
+  'post-burst booking adds exactly one complete visit without disturbing earlier wins']
 ];
 function summarize(tap,sha){
  if(!/^[a-f0-9]{40}$/.test(sha))throw Error('Missing revision');
@@ -32,11 +46,16 @@ function summarize(tap,sha){
  const passed=lines.filter(line=>/^ok \d+ - /.test(line)).map(line=>line.replace(/^ok \d+ - /,''));
  if(counts.tests!==counts.pass||counts.pass!==passed.length||counts.fail||counts.cancelled||
     counts.skipped||counts.todo||lines.some(line=>/^not ok |^Bail out!/.test(line)))throw Error('Incomplete offline run');
+ const plans=lines.filter(line=>line.startsWith('1..'));
+ if(plans.length>1||plans.some(line=>line!=='1..'+counts.tests)||
+    lines.filter(line=>/^ok /.test(line)).some((line,i)=>!line.startsWith('ok '+(i+1)+' - ')||/\s#\s*(skip|todo)\b/i.test(line)))
+  throw Error('Incomplete or ambiguous test numbering');
  const result=['## Boustio owner review','',sha,'',
   counts.pass+' isolated tests passed. All seven launch gates remain OPEN.',''];
  for(const [id,label,...names] of checks){
   if(names.some(name=>passed.filter(value=>value===name).length!==1))throw Error(id+' missing or duplicate result');
-  result.push('- **'+id+'** '+label+' — offline check passed');
+  const numbers=names.map(name=>passed.indexOf(name)+1).sort((a,b)=>a-b);
+  result.push('- **'+id+'** '+label+' — offline check passed. Find '+numbers.map(n=>'`ok '+n+' -`').join(', ')+'.');
  }
  result.push('','[Samsung checklist](https://github.com/nathanboustead85-bit/SalonBook-Pro/blob/'+sha+'/docs/BOUSTIO-OWNER-REVIEW.md)',
   '','No staging verification, independent sign-off or launch approval.','');

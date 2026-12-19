@@ -29,3 +29,15 @@ test('owner summary rejects partial, skipped or contradictory offline results',(
   a.throws(()=>summarize(bad,sha),/Incomplete/);
  a.throws(()=>summarize(tap,'main'),/revision/);
 });
+
+test('owner review refuses duplicate numbers, missing results and contradictory TAP plans',()=>{
+ const {summarize}=require('../security/owner-review-summary.cjs');
+ const totals='\n1..2\n# tests 2\n# pass 2\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0';
+ const report='ok 1 - first\nok 2 - second'+totals;
+ const check=tap=>summarize(tap,'f'.repeat(40));
+ a.throws(()=>check(report),/G1 missing/);
+ for(const bad of [report.replace('ok 2','ok 1'),report.replace('ok 2','ok 3'),
+  report.replace('1..2','1..3'),report+'\n1..2',report.replace('first','first # SKIP')]){
+  a.throws(()=>check(bad),/numbering/);
+ }
+});
