@@ -48,6 +48,7 @@ jobs:
           const assert=require('node:assert/strict');
           const {chromium,firefox,webkit}=require('playwright');
           const origin='http://127.0.0.1:5000';
+          const clearedPreviews=[];
           (async()=>{
             for(const engine of [chromium,firefox,webkit]){
               const browser=await engine.launch();
@@ -280,6 +281,29 @@ jobs:
                 await page.waitForFunction(()=>document.querySelectorAll('#history article').length===1);
                 await page.getByRole('button',{name:'Renew session'}).click();
                 await page.waitForFunction(()=>document.querySelectorAll('#history article').length===1);
+                // The scheduled preview poll must notice revocation without a manual refresh.
+                assert.equal(process.env.FIREBASE_AUTH_EMULATOR_HOST,'127.0.0.1:9099');
+                assert.equal(process.env.GCLOUD_PROJECT,'demo-boustio-backend');
+                const previewAuth=localRequire('firebase-admin/auth').getAuth();
+                assert.equal(previewAuth.app.options.projectId,'demo-boustio-backend');
+                await page.getByRole('button',{name:'Cancel preview'}).click();
+                await page.locator('#preview').waitFor({state:'visible'});
+                // Auth compares sign-in and revocation times at whole-second resolution.
+                await new Promise(resolve=>setTimeout(resolve,2100));
+                const rejectedHistory=page.waitForResponse(r=>r.url().startsWith(origin+'/api/customer-history?')&&r.status()===401,{timeout:20000});
+                await previewAuth.revokeRefreshTokens(account.localId);
+                await rejectedHistory;
+                await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('Session expired'));
+                assert.equal(await page.locator('#history').evaluate(node=>node.childElementCount),0);
+                assert.equal(await page.locator('#preview').evaluate(node=>node.hidden&&node.childElementCount===0),true);
+                for(const id of ['renew','refresh','signout'])assert.equal(await page.locator('#'+id).isDisabled(),true);
+                assert.equal(await page.evaluate(()=>localStorage.length+sessionStorage.length),0);
+                await credentials();
+                await page.getByRole('button',{name:'Sign in',exact:true}).click();
+                await page.waitForFunction(()=>document.querySelectorAll('#history article').length===1);
+                assert.equal(await page.locator('#preview').isHidden(),true);
+                clearedPreviews.push(engine.name());
+                console.log(engine.name()+': revoked session cleared the open preview and history before fresh sign-in');
                 await credentials(password,engine.name()+'-other@example.test');
                 await page.getByRole('button',{name:'Register test account'}).click();
                 await page.waitForFunction(()=>document.querySelector('#status').textContent==='No appointments');
@@ -462,6 +486,11 @@ jobs:
                 console.log(engine.name()+': backend preview passed');
               }finally{await browser.close();}
             }
+            assert.deepEqual(clearedPreviews,['chromium','firefox','webkit']);
+            require('node:fs').writeFileSync('preview-revocation.json',JSON.stringify(clearedPreviews),{flag:'wx'});
           })().catch(e=>{console.error(e);process.exitCode=1;});
           JS
           npx firebase emulators:exec --config firebase.backend-emulator.json --only hosting,functions,firestore,auth --project demo-boustio-backend "node hosting-backend-emulator/seed.cjs && node backend-check.cjs"
+      - name: Verify preview clearance after revocation in Chromium, Firefox and WebKit
+        run: |
+          node -e "require('node:assert/strict').deepEqual(require('./preview-revocation.json'), ['chromium','firefox','webkit'])"
