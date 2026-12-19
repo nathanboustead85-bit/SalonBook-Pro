@@ -8,10 +8,13 @@ function scenario(owners,alter=rows=>rows,options){
  const saved=process.env.FIRESTORE_EMULATOR_HOST;
  process.env.FIRESTORE_EMULATOR_HOST='127.0.0.1:8080';
 
- const reads=[],writes=[];
- const snapshot=ref=>({ref,exists:owners.has(ref.id),data:()=>owners.get(ref.id)});
+ const reads=[],writes=[],singleReads=[];
+ const snapshot=ref=>{
+  const value=owners.get(ref.id);
+  return {ref,exists:owners.has(ref.id),data:()=>value};
+ };
  const tx={
-  get:async ref=>snapshot(ref),
+  get:async ref=>{singleReads.push(ref.path);return snapshot(ref);},
   getAll:async(...refs)=>{
    reads.push(refs.map(ref=>ref.path));
    return alter(refs.map(snapshot));
@@ -29,7 +32,7 @@ function scenario(owners,alter=rows=>rows,options){
  const run=()=>executeBooking({store,businessId:'shop',actorId:'owner',key:'move',fingerprint:'a'.repeat(64),
   prepare:async()=>({authorized:true,available:true,revisionValid:true,appointmentId:'visit',
    oldLocks:['first','shared'],newLocks:['shared','last'],record:{revision:2}})});
- return {reads,writes,run,store};
+ return {reads,writes,run,store,singleReads};
 }
 const owned={businessId:'shop',appointmentId:'visit'};
 const locks=()=>new Map([['first',owned],['shared',owned]]);
@@ -84,5 +87,45 @@ test('incomplete or reordered customer context aborts before preparation',async(
   const {store,writes}=scenario(new Map(),alter,{customerCreation:true});
   await assert.rejects(store.runTransaction(tx=>tx.readRequest('shop','new')),/Unexpected customer booking context/);
   assert.deepEqual(writes,[]);
+ }
+});
+
+test('customer appointment and lock reads share a snapshot only for the current transaction and business',async()=>{
+ const rows=new Map([['first',owned]]);
+ const {store,reads,singleReads}=scenario(rows,undefined,{customerCreation:true});
+ await store.runTransaction(async tx=>{
+  assert.equal(await tx.readAppointment('shop','new',['first','last']),null);
+  rows.clear();
+  assert.deepEqual(await tx.readLocks('shop',['first','last']),['visit',null]);
+  assert.equal(await tx.readLock('shop','first'),'visit');
+  assert.equal(await tx.readLock('other','first'),null);
+ });
+ assert.deepEqual(reads,[['businesses/shop/appointments/new','businesses/shop/bookingLocks/first','businesses/shop/bookingLocks/last']]);
+ assert.deepEqual(singleReads,['businesses/other/bookingLocks/first']);
+ await store.runTransaction(async tx=>{
+  assert.deepEqual(await tx.readLocks('shop',['first','last']),[null,null]);
+ });
+ assert.equal(reads.length,2);
+});
+
+test('missing, reordered or foreign appointment lock snapshots cannot grant a free slot',async()=>{
+ for(const alter of [xs=>xs.slice(0,1),xs=>xs.reverse(),xs=>[xs[0],xs[0]]]){
+  const {store}=scenario(new Map(),alter,{customerCreation:true});
+  await assert.rejects(store.runTransaction(tx=>tx.readAppointment('shop','new',['first'])),/Unexpected appointment and lock context/);
+ }
+ const {store}=scenario(new Map([['first',{...owned,businessId:'other'}]]),undefined,{customerCreation:true});
+ await store.runTransaction(async tx=>{
+  await tx.readAppointment('shop','new',['first']);
+  await assert.rejects(tx.readLock('shop','first'),/Invalid lock record/);
+ });
+});
+
+test('existing appointments remain visible and owner reads stay separate',async()=>{
+ for(const customerCreation of [true,false]){
+  const {store,reads}=scenario(new Map([['existing',{revision:3}]]),undefined,{customerCreation});
+  await store.runTransaction(async tx=>{
+   assert.deepEqual(await tx.readAppointment('shop','existing',['first']),{revision:3});
+  });
+  assert.equal(reads.length,customerCreation?1:0);
  }
 });

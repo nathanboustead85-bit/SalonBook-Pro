@@ -10,6 +10,7 @@ on:
       - 'sync/migration-*.cjs'
       - 'backend/booking-lock-contract.cjs'
       - 'backend/booking-transaction.cjs'
+      - 'backend/trusted-customer-create.cjs'
       - 'backend/firestore-booking-store.cjs'
       - 'backend/integration-booking-handler.cjs'
       - 'backend/isolated-slot-queue.cjs'

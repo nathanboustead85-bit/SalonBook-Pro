@@ -119,3 +119,15 @@ On 19 December 2026, compare [b2763f3](https://github.com/nathanboustead85-bit/S
 | 6 | Together | 91 | 930.44 | 1176.49 | 1207.18 |
 
 All six runs peaked at 100 client requests, accepted 50 bookings and returned 50 slot conflicts each. No unexpected responses or transaction retries occurred. Receipt and appointment assertions passed. Median p95 fell 8.7% in this sample. Bridge concurrency varied and the first pair's p50 increased. All p95 values exceeded the proposed 1000 ms limit. Keep larger loads on hold. This measures a local emulator only.
+
+### Read the appointment and its slot locks together
+
+Following the previous three paired-read measurements on [312c7f8](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/312c7f8c20d64e19c94a810601418457ebd8def0), repeat the same fresh 100-client emulator fixture three times. For customer creation the handler now determines the lock keys from the trusted catalogue after authorization, then reads the appointment and those locks in a second batch. The adapter checks every result path and limits snapshot reuse to one transaction attempt. Replays return before these reads.
+
+| Run | Bridge peak | Full receipt p50 ms | p95 ms | p99 ms | Accepted p95 ms | Conflict p95 ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | 50 | 821.93 | 1048.17 | 1063.74 | 827.77 | 1061.26 |
+| 2 | 37 | 974.53 | 1300.19 | 1318.22 | 931.96 | 1317.42 |
+| 3 | 79 | 789.38 | 999.21 | 1026.76 | 793.94 | 1004.71 |
+
+Each run returned 50 accepted and 50 occupied with zero unexpected responses or transaction retries. Client peak was 100. Receipt and appointment assertions passed. The preceding three runs had accepted p95 values of 972.32, 907.23 and 912.63 ms and conflict p95 values of 1225.39, 1263.11 and 1203.95 ms. The overall median p95 changed from 1220.21 to 1048.17 ms. These consecutive samples were not interleaved and bridge concurrency differed. Two overall runs and all conflict groups still exceeded the proposed one-second threshold. Keep higher loads on hold.
