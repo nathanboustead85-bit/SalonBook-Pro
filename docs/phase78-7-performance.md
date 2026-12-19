@@ -279,3 +279,22 @@ Each burst produced 50 confirmed visits, 50 expected conflicts, zero unexpected 
 A separate first-burst diagnostic used a temporary first-in, first-out queue before authentication, with 12 handlers executing at once. All 100 requests retained their identity and transaction checks. Of them, 88 waited. Full receipt p50, p95 and p99 were 1140.42, 1623.03 and 1629.59 ms. Integrity and recovery passed. This single observation gives no reason to adopt the limit. The queue was discarded.
 
 Keep 500 and 1,000 clients on hold. For the next diagnostic, separate the wait for a socket to be accepted from the wait between acceptance and the HTTP request callback on the same request. Keep first and subsequent bursts separate and retain the full receipt endpoint. No cloud traffic, spending or capacity approval.
+
+### Match connections to the slowest booking receipts
+
+The [timing observer](../tests/booking-burst-metrics.cjs) matches each first request to its socket's server-side connection event. It records only aggregate timings. If any of the slowest five percent used a previously handled socket, had no observed connection or connected before dispatch, `matched.slowestConnections` is null. A connection timestamp after its request invalidates the measurement. The observer detaches before recovery traffic.
+
+The two local groups below used the [same A, B and C sequence](#compare-first-and-subsequent-100-client-bursts). Times are milliseconds. Receipt p95 covers all 100 requests. The remaining columns are means for the same five slowest parsed receipts and sum to the tail mean before rounding. Dispatch starts at the client. Connection is the Node server event, request is the HTTP callback, and finish is the response finish event. These timestamps include scheduling on the shared event loop.
+
+| Run | Receipt p95 | Dispatch to connection | Connection to request | Request to finish | Finish to receipt | Tail mean |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 A | 1314.42 | 358.78 | 11.61 | 934.25 | 49.66 | 1354.31 |
+| 1 B | 1117.64 | 1000.42 | 16.76 | 100.05 | 4.53 | 1121.76 |
+| 1 C | 956.91 | 890.66 | 23.18 | 89.53 | 2.48 | 1005.85 |
+| 2 A | 1505.50 | 1368.72 | 4.37 | 154.75 | 7.15 | 1534.99 |
+| 2 B | 1052.55 | 884.18 | 14.86 | 144.57 | 24.30 | 1067.90 |
+| 2 C | 927.91 | 865.03 | 2.62 | 58.47 | 2.70 | 928.82 |
+
+All six bursts reached 100 client requests in flight and reconciled 50 visits, 50 receipts and 100 locks with 50 expected slot conflicts, zero unexpected outcomes and successful recovery. All 30 tail receipts had matched connections.
+
+The connection-to-request interval averaged at most 23.18 ms in any group. Five bursts spent most of the tail interval before the connection event. In 1 A, request processing dominated instead. These observations cannot distinguish kernel connection timing from Node scheduling. Both first bursts and both subsequent fresh Node processes exceeded the proposed one-second p95. The two reused processes were below it. Keep larger stages on hold. A client-side connection event on the same clock would distinguish delay before connection establishment from delayed server observation.

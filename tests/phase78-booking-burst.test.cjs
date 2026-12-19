@@ -15,6 +15,7 @@ test('loopback burst reports receipt timings and excludes later recovery traffic
  });
  await new Promise((resolve,reject)=>server.once('error',reject).listen(0,'127.0.0.1',resolve));
  t.after(()=>server.close());
+ const priorListeners=server.listenerCount('connection');
  const finish=observeBurst(server);
  async function send(path,i){
   const start=performance.now();
@@ -28,6 +29,10 @@ test('loopback burst reports receipt timings and excludes later recovery traffic
  assert.ok(Math.abs(utilization-activeMs/(activeMs+idleMs))<1e-6);
  const tail=report.matched.slowestFivePercent;
  assert.equal(tail.count,1);
+ assert.equal(server.listenerCount('connection'),priorListeners);
+ const timing=report.matched.slowestConnections;
+ assert.equal(timing.count,1);
+ assert.ok(Math.abs(timing.meanDispatchToConnectionMs+timing.meanConnectionToRequestMs-tail.meanDispatchToBridgeMs)<1e-6);
  assert.ok(Math.abs(tail.meanDispatchToBridgeMs+tail.meanBridgeMs+tail.meanFinishToReceiptMs-tail.meanTotalMs)<1e-6);
  assert.ok(report.peakBridgeRequests>=1 && report.peakBridgeRequests<=2);
  assert.equal(report.bridgeToFinish.count,2);
@@ -167,4 +172,29 @@ test('verification report requires one initial result per synthetic user',async(
  const once=profileVerification(auth,['A']);
  await once.profiled.verifyIdToken('A',true);
  assert.equal(once.finish().recheckMs,null);
+});
+
+test('connection timings follow the slow receipts and exclude reused or earlier sockets',()=>{
+ function measure(second,accepted){
+  const server=new EventEmitter(),socket={},times=[1,2,3,accepted,6,7];
+  const finish=observeBurst(server,()=>times.shift());
+  function send(i,s){
+   const res=new EventEmitter();
+   server.emit('request',{socket:s,headers:{'x-burst-index':String(i)}},res);
+   res.emit('finish');
+  }
+  server.emit('connection',socket);
+  send(0,socket);
+  const next=second==='fresh'?{}:socket;
+  if(second==='fresh')server.emit('connection',next);
+  else times.shift();
+  send(1,next);
+  return finish([{i:1,start:4,end:14,ms:9,receiptMs:1,totalMs:10,status:200},
+   {i:0,start:0,end:4,ms:3,receiptMs:1,totalMs:4,status:400,receipt:{category:'slot-conflict'}}],2).matched;
+ }
+ assert.deepEqual(measure('fresh',5).slowestConnections,
+  {count:1,meanDispatchToConnectionMs:1,meanConnectionToRequestMs:1});
+ assert.equal(measure('reused').slowestConnections,null);
+ assert.equal(measure('fresh',3.5).slowestConnections,null);
+ assert.throws(()=>measure('fresh',7),/connection timing/);
 });

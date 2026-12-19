@@ -3183,3 +3183,11 @@ All 18 local backend checks and 10 local emulator checks passed. The two-client 
 [7b13ab7](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/7b13ab7c1a12d6e1c41d6a0aa16a80d079c78f3a) passed [306 readiness checks](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/50507503796/job/155844223897), [18 message backend checks](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/50507503769/job/155844223805), [six chat foundation checks](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/50507503790/job/155844223679) and [ten emulator checks](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/50507503768/job/155844223728). The damaged quota case passed across both clients.
 
 [Three local groups](phase78-7-performance.md#compare-first-and-subsequent-100-client-bursts) showed full receipt p95 over the proposed 1,000 ms in three of three first bursts and two of six subsequent bursts. A separate 12-handler diagnostic took 1,623.03 ms p95 and was discarded. All ten 100-client bursts passed integrity, retry and fresh booking checks. No application change. Next isolate socket acceptance and HTTP dispatch on matched requests. No larger load or staging action. G1–G7 OPEN. NO-GO.
+
+### G7 · Match socket and HTTP timing to slow booking receipts
+
+[0a3dbf9](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/0a3dbf9ead914aac359f4ffd08ef0637f7113a26) recorded the previous diagnostic. No push workflow was observed for that documentation revision.
+
+Eight focused observer tests passed locally. [Six isolated 100-client bursts](phase78-7-performance.md#match-connections-to-the-slowest-booking-receipts) matched all 30 tail receipts. Four bursts missed the proposed one-second p95. The server connection event to HTTP callback averaged 2.62–23.18 ms across the six tail groups. Five groups spent most of the time before the connection event and one in request processing. Integrity, replay and fresh booking recovery passed in every burst.
+
+Next verify the observer in Actions and distinguish client connection timing from server scheduling. No runtime change or larger load. G1–G7 OPEN. NO-GO.

@@ -31,12 +31,22 @@ function matchedTiming(rows,bridge){
   const before=span.start-start,inside=span.end-span.start,after=end-span.end;
   assert.ok([before,inside,after].every(x=>Number.isFinite(x)&&x>=0) &&
     Math.abs(end-start-totalMs)<1e-6,'Inconsistent burst timing');
-  return {before,inside,after,totalMs};
+  const at=span.connectedAt;
+  if(at!==undefined)assert.ok(Number.isFinite(at)&&at<=span.start,'Inconsistent connection timing');
+  const connection=at!==undefined&&at>=start?{dispatch:at-start,request:span.start-at}:null;
+  return {before,inside,after,totalMs,connection};
  });
  samples.sort((a,b)=>b.totalMs-a.totalMs);
  const tail=samples.slice(0,Math.ceil(samples.length*.05));
+ // Keep the same slowest receipt group. Partial coverage would bias its averages.
+ const slowestConnections=tail.every(r=>r.connection)?{
+  count:tail.length,
+  meanDispatchToConnectionMs:tail.reduce((sum,r)=>sum+r.connection.dispatch,0)/tail.length,
+  meanConnectionToRequestMs:tail.reduce((sum,r)=>sum+r.connection.request,0)/tail.length
+ }:null;
  const mean=key=>tail.reduce((sum,r)=>sum+r[key],0)/tail.length;
  return {
+  slowestConnections,
   dispatchToBridge:distribution(samples.map(r=>r.before)),
   finishToReceipt:distribution(samples.map(r=>r.after)),
   slowestFivePercent:{count:tail.length,meanDispatchToBridgeMs:mean('before'),
@@ -47,11 +57,16 @@ function matchedTiming(rows,bridge){
 function observeBurst(server,now=()=>performance.now()){
  let active=0,peak=0;
  const bridge=[];
+ const connections=new WeakMap();
+ function connected(socket){connections.set(socket,now());}
+ server.on('connection',connected);
  function observe(req,res){
   const start=now(),index=req.headers['x-burst-index'];
+  const connectedAt=connections.get(req.socket);
+  connections.delete(req.socket); // Only the first request owns this observation.
   peak=Math.max(peak,++active);
   res.once('finish',()=>{
-   bridge.push({index,start,end:now()});
+   bridge.push({index,connectedAt,start,end:now()});
    active--;
   });
  }
@@ -61,6 +76,7 @@ function observeBurst(server,now=()=>performance.now()){
  return (rows,count)=>{
   const loop=performance.eventLoopUtilization(initial);
   server.removeListener('request',observe);
+  server.removeListener('connection',connected);
   assert.equal(active,0,'Bridge responses still outstanding');
   assert.equal(bridge.length,count,'Incomplete bridge timings');
   assert.equal(rows.length,count,'Incomplete client timings');
