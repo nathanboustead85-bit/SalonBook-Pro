@@ -164,7 +164,7 @@ function reviewRecoveryObjectives(report,plan){
  const scoped=doc=>read(doc,'environment')==='staging'&&read(doc,'projectId')==='boustio-staging'&&
   read(doc,'syntheticOnly')===true;
  const run=read(report,'runId');
- if(!scoped(report)||!scoped(plan)||typeof run!=='string'||!run.trim()||run!==read(plan,'runId'))
+ if(!scoped(report)||!scoped(plan)||!identifier(run)||run!==read(plan,'runId'))
   failures.push('scope');
  const reference=read(plan,'reference');
  if(!hasDocumentation(report)||typeof reference!=='string'||!reference.trim()||

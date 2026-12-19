@@ -3239,3 +3239,11 @@ All 12 local emulator checks passed with zero skips. Next check the transaction 
 A [new synthetic recovery check](phase78-5-recovery.md#check-a-reschedule-in-the-sqlite-write-ahead-log-on-samsung) showed that a main-file copy could pass database integrity with matching counts and still omit a committed reschedule. Full comparison rejected the stale time. A second connection captured the committed change while a cancellation was pending. It excluded the uncommitted cancellation and matched the source after rollback.
 
 All 29 local Node 22 recovery checks passed without skips. Next verify the readiness job. No installed app or real backup was accessed. Approved recovery limits, an isolated witnessed service restore and rollback remain outstanding. G1–G7 OPEN. NO-GO.
+
+### G7 · Match recovery plans and reports by a visible exercise identifier
+
+[971641f](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/971641f1a2ddc6d16994feaee63bba3bebb54829) passed [310 readiness checks](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/50510757142/job/155854304481) with zero skips, including the SQLite write-ahead log snapshot.
+
+A synthetic plan and report containing the same zero-width run ID reached review. Recovery now uses the same identifier check as stop and rollback evidence. Matching identifiers containing whitespace, controls or formatting characters leave the scope incomplete. No release decision or authorisation changed.
+
+All 27 local recovery objective, stop deadline, rollback inventory and handover checks passed. Next verify readiness and the [owner check](phase78-5-recovery.md#compare-recovery-time-and-recovery-point-on-samsung) on this revision. Approved exercise limits and a witnessed service rehearsal remain outstanding. G1–G7 OPEN. NO-GO.

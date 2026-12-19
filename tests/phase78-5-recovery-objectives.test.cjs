@@ -48,3 +48,13 @@ test('invalid chronology, incomplete health and missing reconciliation cannot pa
  assert.equal(review(computed,plan).status,'incomplete');
  assert.equal(review(null,plan).status,'incomplete');
 });
+
+test('recovery evidence requires a visible run ID even when plan and report agree',()=>{
+ for(const runId of ['\u200B','demo\u200Brun','demo\nrun','demo run',' demo','demo\u0000']){
+  const result=review({...report,runId},{...plan,runId});
+  assert.equal(result.status,'incomplete');
+  assert.deepEqual(result.failures,['scope']);
+  assert.equal(result.restoreAuthorized,false);
+  assert.equal(result.deploymentAuthorized,false);
+ }
+});
