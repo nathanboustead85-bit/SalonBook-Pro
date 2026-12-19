@@ -34,8 +34,8 @@ function inventory(records={}){
 
 // Date.parse truncates sub-millisecond precision. Compare the remaining
 // decimal digits only when both instants fall in the same UTC millisecond.
-function earlier(left,right){
- const delta=Date.parse(left)-Date.parse(right);
+function earlier(left,right,addToLeftMs=0){
+ const delta=Date.parse(left)-Date.parse(right)+addToLeftMs;
  if(delta!==0)return delta<0;
  const remainder=value=>(/\.(\d+)/.exec(value)?.[1]??'').slice(3);
  const a=remainder(left),b=remainder(right),width=Math.max(a.length,b.length);
@@ -105,4 +105,17 @@ function reviewStop(record){
  return Object.freeze({status:failures.length?'incomplete':'awaiting-independent-verification',
   failures:Object.freeze(failures),cloudAuthorized:false});
 }
-module.exports={inventory,reviewRollback,reviewStop};
+// Use an independently supplied limit. Worker exits alone cannot establish
+// when the independent observer confirmed zero requests in flight.
+function reviewStopDeadline(record,maxConfirmationMs){
+ const review=reviewStop(record);
+ const failures=[...review.failures];
+ if(!Number.isSafeInteger(maxConfirmationMs)||maxConfirmationMs<=0){
+  failures.push('limit');
+ }else if(!failures.length&&earlier(field(record,'stopRequestedAt'),field(record,'observedAt'),maxConfirmationMs)){
+  failures.push('late-confirmation');
+ }
+ return Object.freeze({status:failures.length?'incomplete':review.status,
+  failures:Object.freeze(failures),cloudAuthorized:false});
+}
+module.exports={inventory,reviewRollback,reviewStop,reviewStopDeadline};
