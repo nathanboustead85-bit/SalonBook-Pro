@@ -87,12 +87,13 @@ await t.test('overlapping starts on separate handlers retain only the winner and
  a.equal((await root.collection('bookingRequests').get()).size,7);
  a.equal((await root.collection('bookingLocks').get()).size,12);
 });
-await t.test('queued verification interruption leaves no partial booking and a verified retry commits once',{timeout:15000},async()=>{
  const collections=['appointments','bookingRequests','bookingLocks'];
  const inventory=()=>Promise.all(collections.map(async name=>{
   const rows=await root.collection(name).get();
   return Object.fromEntries(rows.docs.map(doc=>[doc.id,doc.data()]));
  }));
+
+await t.test('queued verification interruption leaves no partial booking and a verified retry commits once',{timeout:15000},async()=>{
  const before=await inventory();
  const waiting={...draft,actorId:customer.uid,startTime:'16:00',appointmentId:'retry-visit',requestId:'retry-request'};
  let enter,release,queued;
@@ -138,6 +139,24 @@ await t.test('queued verification interruption leaves no partial booking and a v
  a.deepEqual(await attempt(customer.header,waiting),receipt);
  a.equal(checks,5);
  a.deepEqual(await inventory(),after);
+});
+
+await t.test('owner edits stop before revision precision is lost and the final valid move replays',async()=>{
+ const last=Number.MAX_SAFE_INTEGER;
+ const visit=root.collection('appointments').doc(draft.appointmentId);
+ await visit.update({revision:last-1});
+ const finalMove={...available,startTime:'09:00',requestId:'last-move',expectedRevision:last-1};
+ const result=await handle(owner.header,finalMove);
+ a.equal(result.revision,last);
+ a.equal((await visit.get()).data().revision,last);
+ const snapshot=await inventory();
+ for(const action of ['reschedule','cancel']){
+  const edit={...available,action,requestId:'overflow-'+action,expectedRevision:last};
+  await a.rejects(handle(owner.header,edit),/Invalid revision/);
+  a.deepEqual(await inventory(),snapshot);
+ }
+ a.deepEqual(await handle(owner.header,finalMove),result);
+ a.deepEqual(await inventory(),snapshot);
 });
 });
 
