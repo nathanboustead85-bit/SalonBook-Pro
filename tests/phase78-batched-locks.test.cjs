@@ -1,0 +1,57 @@
+'use strict';
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const {createStore}=require('../backend/firestore-booking-store.cjs');
+const {executeBooking}=require('../backend/booking-transaction.cjs');
+
+function scenario(owners,alter=rows=>rows){
+ const saved=process.env.FIRESTORE_EMULATOR_HOST;
+ process.env.FIRESTORE_EMULATOR_HOST='127.0.0.1:8080';
+
+ const reads=[],writes=[];
+ const snapshot=ref=>({ref,exists:owners.has(ref.id),data:()=>owners.get(ref.id)});
+ const tx={
+  get:async ref=>snapshot(ref),
+  getAll:async(...refs)=>{
+   reads.push(refs.map(ref=>ref.path));
+   return alter(refs.map(snapshot));
+  },
+  create:ref=>writes.push(['create',ref.path]),
+  set:ref=>writes.push(['set',ref.path]),
+  delete:ref=>writes.push(['delete',ref.path])
+ };
+ const node=(path,id)=>({path,id,collection:k=>node(path+'/'+k,k),doc:k=>node(path+'/'+k,k)});
+ let store;
+ try{store=createStore({projectId:'demo-boustio',collection:k=>node(k,k),runTransaction:fn=>fn(tx)},()=>0);}finally{
+  if(saved===undefined)delete process.env.FIRESTORE_EMULATOR_HOST;
+  else process.env.FIRESTORE_EMULATOR_HOST=saved;
+ }
+ const run=()=>executeBooking({store,businessId:'shop',actorId:'owner',key:'move',fingerprint:'a'.repeat(64),
+  prepare:async()=>({authorized:true,available:true,revisionValid:true,appointmentId:'visit',
+   oldLocks:['first','shared'],newLocks:['shared','last'],record:{revision:2}})});
+ return {reads,writes,run};
+}
+const owned={businessId:'shop',appointmentId:'visit'};
+const locks=()=>new Map([['first',owned],['shared',owned]]);
+
+test('a move reads overlapping locks once before releasing and acquiring only changed slots',async()=>{
+ const s=scenario(locks());
+ await s.run();
+ assert.deepEqual(s.reads,[['first','shared','last'].map(k=>'businesses/shop/bookingLocks/'+k)]);
+ assert.deepEqual(s.writes.slice(0,2),[['delete','businesses/shop/bookingLocks/first'],['create','businesses/shop/bookingLocks/last']]);
+ assert.equal(s.writes.length,4);
+});
+
+test('missing, misordered, foreign and occupied lock results prevent every write',async()=>{
+ for(const [rows,alter,reason] of [
+  [locks(),xs=>xs.slice(1),/Incomplete lock read/],
+  [locks(),xs=>xs.reverse(),/Unexpected lock path/],
+  [locks().set('shared',{...owned,businessId:'other'}),undefined,/Invalid lock record/],
+  [locks().set('last',{...owned,appointmentId:'other'}),undefined,/Occupied/],
+  [new Map(),undefined,/Existing lock mismatch/]
+ ]){
+  const s=scenario(rows,alter);
+  await assert.rejects(s.run(),reason);
+  assert.deepEqual(s.writes,[]);
+ }
+});

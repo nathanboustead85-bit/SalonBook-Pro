@@ -32,3 +32,22 @@ Five of six p95 readings exceeded the proposed 1,000 ms limit. The 1,000-user jo
 The revised tests require explicit slot conflicts at all sizes. The original header measurements remain available. The additional `bookingBurst` summary measures peak active requests at the local HTTP bridge, request event to response finish, headers to parsed receipt, and full receipt latency grouped by accepted and conflict outcomes. It detaches before recovery traffic. It records no identities or receipt contents. Response finish measures handoff to the operating system. It does not measure delivery to the client.
 
 Compare these distributions on the same revision. Do not subtract independently ranked percentiles or infer the cause of queueing from these logs. The bridge includes authentication and transaction work. Profiling transaction attempts separately would help distinguish retry delays. The old workflow files pin earlier branches. Do not dispatch them to verify the integration branch. The two offline regression tests exercise the metrics with loopback and simulated events only. No fresh Firebase burst or cloud test is claimed.
+
+## Local comparison of booking lock reads
+
+On 19 December 2026, three pairs of isolated runs compared [678bd78](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/678bd78c5e986fec0793d114cf0747854b743c38) with the batched adapter and transaction code in this revision. Node 24.22.3, Firebase Admin 13.10.0, Firebase Tools 14.27.0 and the Firestore emulator 1.19.8 ran locally. Each run started fresh loopback Auth and Firestore emulators with project `demo-boustio`. Each used the same [100-client fixture](../tests/phase76-12-load-100.test.cjs) with two contenders per slot. Every run accepted 50, explicitly rejected 50 occupied slots, reported zero unexpected outcomes and passed the appointment and receipt checks.
+
+Rows follow execution order. All timings are milliseconds. Client peak was 100 in every run. Bridge peak is simultaneous HTTP requests being handled. Full receipt includes JSON parsing.
+
+| Pair | Lock reads | Bridge peak | Bridge p95 | Full p50 | Full p95 | Full p99 |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| 1 | Individual | 57 | 661.67 | 971.14 | 1365.61 | 1373.29 |
+| 1 | Batched | 86 | 825.03 | 995.78 | 1212.32 | 1229.67 |
+| 2 | Batched | 72 | 858.21 | 989.73 | 1252.58 | 2764.55 |
+| 2 | Individual | 100 | 919.57 | 1260.08 | 1370.89 | 1373.05 |
+| 3 | Individual | 84 | 1024.43 | 1305.10 | 1482.70 | 1490.41 |
+| 3 | Batched | 65 | 650.95 | 845.33 | 1209.06 | 1213.34 |
+
+Median full-receipt p95 fell from 1370.89 to 1212.32 ms (11.6%). Every p95 still exceeded the proposed 1000 ms target. Pair 2 shows a high batched p99. Bridge peaks varied, and these observations cannot establish causality, sustained capacity or production latency. Larger bursts were held back. Next measure transaction attempt counts and durations for slow requests before changing retry behaviour.
+
+The adapter reads distinct locks together inside the existing transaction and checks the returned paths and business ownership before writes. Separate local emulator tests passed for receipt replay, cancellation, cross-owner denial, occupied moves, successful moves and stale revisions. The two offline tests cover overlapping lock sets and rejected results. All seven gates remain open.

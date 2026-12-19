@@ -12,8 +12,15 @@ async function executeBooking({store,businessId,actorId,key,fingerprint,prepare,
  if(previous){if(receiptVersion===1&&previous.result?.receiptVersion!==1)throw Error("Legacy receipt unavailable");if(previous.fingerprint!==fingerprint)throw Error("Request key reused");return previous.result;}
  if(command.available!==true||command.revisionValid!==true)throw Error("Unavailable or stale");
  const {appointmentId,oldLocks,newLocks,record}=command;
+ const locks=[...new Set([...oldLocks,...newLocks])];
  const occupancy=new Map();
- for(const lock of new Set([...oldLocks,...newLocks]))occupancy.set(lock,await tx.readLock(businessId,lock));
+ if(locks.length>1 && typeof tx.readLocks==="function"){
+  const values=await tx.readLocks(businessId,locks);
+  if(!Array.isArray(values)||values.length!==locks.length)throw Error("Incomplete lock read");
+  locks.forEach((lock,i)=>occupancy.set(lock,values[i]));
+ }else{
+  for(const lock of locks)occupancy.set(lock,await tx.readLock(businessId,lock));
+ }
  const changes=plan({appointmentId,oldLocks,newLocks,occupancy});
  for(const lock of changes.release)tx.releaseLock(businessId,lock);
  for(const lock of changes.acquire)tx.acquireLock(businessId,lock,appointmentId);
