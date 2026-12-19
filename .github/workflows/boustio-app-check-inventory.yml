@@ -7,6 +7,7 @@ on:
       - 'tests/phase78-app-check.test.cjs'
       - '.github/workflows/boustio-app-check-inventory.yml'
       - 'app/build.gradle.kts'
+      - 'staging-android/build.gradle.kts'
       - 'build.gradle.kts'
       - 'settings.gradle.kts'
 permissions:
@@ -39,4 +40,5 @@ jobs:
           for name in isolatedDebugRuntimeClasspath stagingAuthDebugRuntimeClasspath standardReleaseRuntimeClasspath; do
             gradle --console=plain :app:dependencies --configuration "$name" > "$RUNNER_TEMP/$name.txt"
           done
+          gradle --console=plain -PstagingSdkPreparation :staging-android:dependencies --configuration debugRuntimeClasspath > "$RUNNER_TEMP/debugRuntimeClasspath.txt"
           node security/app-check-inventory.cjs "$RUNNER_TEMP"

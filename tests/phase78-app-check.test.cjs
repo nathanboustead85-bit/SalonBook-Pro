@@ -38,3 +38,30 @@ test('missing, failed and mismatched dependency reports cannot imply provider ab
   assert.throws(()=>inventory(release,bad));
  }
 });
+
+const staging = 'debugRuntimeClasspath';
+const stagingReport = edge => [
+ "Project ':staging-android'",
+ '------------------------------------------------------------',
+ '', staging+' - Runtime classpath',
+ '+--- com.google.firebase:firebase-auth:23.2.1',
+ edge,
+ '', 'BUILD SUCCESSFUL in 1s'
+].join('\n');
+
+test('staging Android preparation checks Auth without requiring a Firestore client',()=>{
+ const interop = '\\--- com.google.firebase:firebase-appcheck-interop:17.0.0';
+ assert.deepEqual(inventory(staging,stagingReport(interop)),{debug:false,integrity:false});
+ const play = '\\--- com.google.firebase:firebase-appcheck-playintegrity:19.0.0';
+ assert.deepEqual(inventory(staging,stagingReport(play)),{debug:false,integrity:true});
+ assert.deepEqual(inventory(staging,stagingReport(debug)),{debug:true,integrity:false});
+});
+
+test('staging Android inventory rejects an unrelated debug graph or a missing Auth SDK',()=>{
+ const valid = stagingReport(sdk);
+ for(const bad of [valid.replace(':staging-android',':app'),valid.replace('firebase-auth','other'),
+  valid.replace(staging,isolated),valid.replace('BUILD SUCCESSFUL','BUILD FAILED')]){
+  assert.throws(()=>inventory(staging,bad));
+ }
+ assert.throws(()=>inventory(isolated,valid.replace(staging,isolated)),/Firestore/);
+});
