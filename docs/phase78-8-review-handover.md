@@ -225,6 +225,18 @@ For each job, expand the test step and use **Find on page**. Record the commit, 
 
 ### Check one Android revision on Samsung
 
+#### G5 Samsung build evidence
+
+Open [e38610f](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/e38610fcba5117678946332d1b64a6d865d8c1e0) in the phone browser. All four checks below use that revision. No installation, download or account change is needed. Keep the existing DEV app and its data intact.
+
+1. Open the [signed offline build](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/50501136462/job/155827672443). Expand “Verify isolated package and signature”. Check the green result and “Verified isolated package without INTERNET or ACCESS_NETWORK_STATE”. This is **Boustio TEST** (`com.salonbook.pro.isolated`). It cannot demonstrate online booking or reconnect.
+2. Open the [Android read check](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/50501136462/job/155824526642). Find “Concurrent backend booking and Android read verification passed”. **Boustio Emulator ONLY** (`com.salonbook.pro.networkemulator`) talks to the isolated test backend. Leave it off your phone.
+3. Open the [recovery log](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/50501136462/job/155824526541). Find “Website cancellation during Android response loss and single replacement verified” and “Lost Android create receipt reconciled after website move and slot reuse”. These are synthetic transaction results.
+4. Open the [lifecycle log](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/50501136365/job/155824526707). Find “Platform lifecycle checks passed: background, resume, close and reopen.” This used the separate `uk.co.boustio.staging` application on an emulator.
+5. Record the revision, job link and Observed, Failed or Unavailable privately for each check. A missing log is Unavailable. Physical Samsung restart, sign-in and reconnect still need separate evidence. Leave G5 open.
+
+#### Earlier Android evidence
+
 Open [ba046a3](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/ba046a3982d0ed64ac87bab07f384e833d7cc9ac) in your phone browser. All links below use this revision. No APK download, installation or payment is needed.
 
 1. Open the [booking recovery log](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/50360712407/job/155361741380). Find “Website cancellation during Android response loss and single replacement verified” and “Lost Android create receipt reconciled after website move and slot reuse”. These are two different synthetic recovery scenarios.
