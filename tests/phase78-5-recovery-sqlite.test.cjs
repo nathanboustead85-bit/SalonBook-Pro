@@ -3,9 +3,10 @@
 const test=require('node:test');
 const assert=require('node:assert/strict');
 const {DatabaseSync}=require('node:sqlite');
-const {mkdtempSync,rmSync}=require('node:fs');
+const {mkdtempSync,rmSync,existsSync}=require('node:fs');
 const {tmpdir}=require('node:os');
-const {join}=require('node:path');
+const {join,dirname}=require('node:path');
+const {spawnSync}=require('node:child_process');
 const {createHash}=require('node:crypto');
 const {rehearseRecovery,compareRecoveredExport}=require('../sync/migration-recovery.cjs');
 
@@ -89,4 +90,47 @@ test('reassigned visit aborts the synthetic recovery transaction despite matchin
  const file=target(t);
  assert.throws(()=>attempt(file,{reassign:true}),/Recovery export mismatch/);
  assertEmpty(file);
+});
+
+// Run in the temporary directory prepared by target(). The child only opens
+// empty.db and exits without calling close or any JavaScript cleanup handler.
+function exitWriter(file,commit){
+ assert.equal(rehearseRecovery(...inputs).restoreAllowed,false);
+ const child=spawnSync(process.execPath,['-e',`
+  const {DatabaseSync}=require('node:sqlite');
+  const db=new DatabaseSync('empty.db');
+  const data=JSON.parse(process.argv[1]);
+  db.exec('PRAGMA journal_mode=DELETE');
+  db.exec('BEGIN IMMEDIATE');
+  const insert=db.prepare('INSERT INTO rows VALUES (?,?,?)');
+  for(const kind of ['customers','appointments']){
+   for(const row of data[kind])insert.run(kind,row.id,JSON.stringify(row));
+  }
+  if(db.prepare('SELECT COUNT(*) AS n FROM rows').get().n!==4)throw Error('Incomplete rehearsal');
+  if(process.argv[2]==='before')process.exit(73);
+  db.exec('COMMIT');
+  process.exit(74);
+ `,source,commit?'after':'before'],{cwd:dirname(file),timeout:10000});
+ assert.ifError(child.error);
+ assert.equal(child.signal,null);
+ assert.equal(child.status,commit?74:73);
+ assert.equal(existsSync(file+'-journal'),!commit);
+}
+
+test('writer exit before commit leaves no synthetic records and permits one recovery',t=>{
+ const file=target(t);
+ exitWriter(file,false);
+ assertEmpty(file);
+ attempt(file);
+ assert.equal(compare(reopen(file)).state,'export-matched');
+ assert.throws(()=>attempt(file),/Target occupied/);
+});
+
+test('writer exit immediately after commit preserves the complete export and blocks replacement',t=>{
+ const file=target(t);
+ exitWriter(file,true);
+ const saved=reopen(file);
+ assert.deepEqual(compare(saved),{state:'export-matched',migrationAllowed:false,restoreAllowed:false,writes:0});
+ assert.throws(()=>attempt(file),/Target occupied/);
+ assert.equal(reopen(file),saved);
 });

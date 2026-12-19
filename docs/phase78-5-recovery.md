@@ -15,3 +15,10 @@ The [SQLite rehearsal](../tests/phase78-5-recovery-sqlite.test.cjs) creates a fr
 1. In the readiness job, find “interrupted synthetic recovery”. A second connection sees no data while two fictional customers and one visit are uncommitted. Closing the writer before commit leaves the database empty. A retry restores both customers and both visits. A fresh reader reconciles the reordered export and an occupied target refuses a repeat.
 2. Find “reassigned visit”. Changing the link to another valid customer leaves the counts intact. The comparator rejects the change before commit. Reopening confirms neither collection was retained.
 3. Record the revision and both outcomes separately from any staging result. This exercises SQLite transaction boundaries on orderly connection close. It cannot establish process crash recovery, cloud restore behaviour, backup retention, recovery time or data loss targets.
+
+## Check writer exit before and after commit on Samsung
+
+1. Open the **Boustio integration readiness** run for the revision being reviewed. Select **offline** and expand the offline safeguards step.
+2. Find “writer exit before commit”. The child inserts all four fictional rows inside one transaction and exits before COMMIT without closing the database. The test checks that a rollback journal exists. Reopening shows zero saved records. One retry succeeds and a second attempt refuses to overwrite it.
+3. Find “writer exit immediately after commit”. The child commits and exits without returning a receipt. The journal is gone. On reopening, the normalized export must match both customers, both visits and their relationships. Another attempt must refuse replacement and leave the saved export identical.
+4. Record the revision, job link and each outcome separately. Both tests use disposable SQLite files. Neither test simulates power loss, proves cloud recovery or grants restoration authority.
