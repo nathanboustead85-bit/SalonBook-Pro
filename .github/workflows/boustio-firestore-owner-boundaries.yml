@@ -1,0 +1,35 @@
+name: Boustio Firestore owner boundaries
+on:
+  push:
+    branches: [boustio-release-integration]
+    paths:
+      - 'firestore.rules'
+      - 'firebase.phase73.json'
+      - 'tests/firestore-owner-boundaries.test.cjs'
+      - '.github/workflows/boustio-firestore-owner-boundaries.yml'
+permissions:
+  contents: read
+jobs:
+  client-rules:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      FIREBASE_CLI_DISABLE_USAGE: 'true'
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Install isolated test dependencies
+        run: npm install --ignore-scripts --no-save --package-lock=false --no-audit --no-fund firebase-tools@14.27.0 @firebase/rules-unit-testing@5.0.0 firebase@12.6.0
+      - name: Verify client rules on the local demo database
+        run: |
+          sha256sum firestore.rules
+          node_modules/.bin/firebase emulators:exec --config firebase.phase73.json --only firestore --project demo-boustio-g3 \
+            "node --test --test-reporter=tap tests/firestore-owner-boundaries.test.cjs"
