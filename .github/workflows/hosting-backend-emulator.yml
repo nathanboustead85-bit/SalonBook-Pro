@@ -49,6 +49,7 @@ jobs:
           const {chromium,firefox,webkit}=require('playwright');
           const origin='http://127.0.0.1:5000';
           const clearedPreviews=[];
+          const reviewResults={race:[],history:[],revocation:clearedPreviews,directory:[]};
           (async()=>{
             for(const engine of [chromium,firefox,webkit]){
               const browser=await engine.launch();
@@ -183,6 +184,7 @@ jobs:
                 // Remove only the test fixture after checking the persisted outcome.
                 await raceRef.delete();
                 assert.deepEqual((await target.get()).data(),original);
+                reviewResults.race.push(engine.name());
                 console.log(engine.name()+': atomic cancellation/rescheduling race passed');
 
                 assert.equal((await manage(request,false)).status,403);
@@ -239,6 +241,7 @@ jobs:
                 assert.equal(await page.locator('#history article').count(),0);
                 await page.unroute(historyPattern);
                 await page.waitForFunction(()=>document.querySelectorAll('#history article').length===1);
+                reviewResults.history.push(engine.name());
                 console.log(engine.name()+': automatic customer history recovery passed');
                 await page.getByRole('button',{name:'Cancel preview'}).click();
                 await page.getByRole('button',{name:'Go back'}).click();
@@ -473,6 +476,7 @@ jobs:
                 await membership.update({active:true,role:'OWNER'});
                 await page.getByRole('button',{name:'Refresh calendar'}).click();
                 await page.waitForFunction(()=>document.querySelector('#status').textContent==='Calendar updated');
+                reviewResults.directory.push(engine.name());
                 console.log(engine.name()+': employee read withdrawal and stale directory clearing passed');
                 await page.getByLabel('Business',{exact:true}).selectOption('demo-boustio');
                 await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('Calendar unavailable'));
@@ -487,6 +491,7 @@ jobs:
               }finally{await browser.close();}
             }
             assert.deepEqual(clearedPreviews,['chromium','firefox','webkit']);
+            require('node:fs').writeFileSync('browser-review.json',JSON.stringify({sha:process.env.GITHUB_SHA,results:reviewResults}),{flag:'wx'});
             require('node:fs').writeFileSync('preview-revocation.json',JSON.stringify(clearedPreviews),{flag:'wx'});
           })().catch(e=>{console.error(e);process.exitCode=1;});
           JS
@@ -494,3 +499,7 @@ jobs:
       - name: Verify preview clearance after revocation in Chromium, Firefox and WebKit
         run: |
           node -e "require('node:assert/strict').deepEqual(require('./preview-revocation.json'), ['chromium','firefox','webkit'])"
+      - name: Verify four browser checks in Chromium, Firefox and WebKit for this revision
+        run: |
+          node --test hosting-backend-emulator/browser-review.test.cjs
+          node hosting-backend-emulator/browser-review.cjs
