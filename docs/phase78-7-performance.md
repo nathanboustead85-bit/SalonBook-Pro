@@ -51,3 +51,17 @@ Rows follow execution order. All timings are milliseconds. Client peak was 100 i
 Median full-receipt p95 fell from 1370.89 to 1212.32 ms (11.6%). Every p95 still exceeded the proposed 1000 ms target. Pair 2 shows a high batched p99. Bridge peaks varied, and these observations cannot establish causality, sustained capacity or production latency. Larger bursts were held back. Next measure transaction attempt counts and durations for slow requests before changing retry behaviour.
 
 The adapter reads distinct locks together inside the existing transaction and checks the returned paths and business ownership before writes. Separate local emulator tests passed for receipt replay, cancellation, cross-owner denial, occupied moves, successful moves and stale revisions. The two offline tests cover overlapping lock sets and rejected results. All seven gates remain open.
+
+## Transaction attempt profile
+
+Three further 100-client bursts on the same local setup instrumented the [batched transaction code](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/264dfb5f59cada600f20aa6ef8d2b5f9f45b9083). Each burst returned 50 accepted bookings and 50 expected slot conflicts with zero unexpected outcomes. Each had 100 SDK transaction callbacks across 100 transactions. No callback was retried. The earlier 2764.55 ms full-receipt p99 did not recur in these samples. Its cause remains unknown.
+
+| Run | Full receipt p95 | Full receipt p99 | Transaction p95 | Inside callbacks p95 | Outside callbacks p95 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 1 | 1165.49 | 1170.50 | 894.49 | 771.18 | 212.66 |
+| 2 | 1231.06 | 1235.53 | 550.07 | 446.79 | 172.51 |
+| 3 | 1227.64 | 1229.14 | 724.59 | 640.25 | 232.18 |
+
+All values are milliseconds. The test wrapper measures the SDK call and sums callback time within each transaction. The remaining time for that transaction can include commit, rollback and SDK scheduling. It is calculated before ranking samples. Each column has its own ranking. No transaction parameters changed. Recovery calls after the burst are excluded.
+
+The one-second p95 target was missed even without retries. Next correlate client dispatch and receipt timing with server arrival and completion per request. Preserve aggregate-only reporting and keep the larger bursts on hold until the initial stage meets the proposed limit.

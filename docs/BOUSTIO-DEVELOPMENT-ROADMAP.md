@@ -2709,3 +2709,7 @@ Two new isolated regressions exposed inconsistent percentile ordering and droppe
 ### G5 and G7 · Read related booking locks in one transaction call
 
 [678bd78](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/678bd78c5e986fec0793d114cf0747854b743c38) passed [196 readiness checks](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/50465516764/job/155714683617). The emulator adapter now batches reads for multi-slot bookings. Two offline regressions and two emulator lifecycle tests passed locally. [Six controlled 100-client bursts](phase78-7-performance.md#local-comparison-of-booking-lock-reads) preserved all expected results. Median full-receipt p95 improved 11.6% but still exceeded one second. Investigate slow transaction attempts and the pair 2 p99 before increasing load. G1–G7 OPEN. NO-GO.
+
+### G7 · Measure transaction attempts before changing retries
+
+[264dfb5](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/264dfb5f59cada600f20aa6ef8d2b5f9f45b9083) passed [198 readiness tests](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/50466069812) and [Android emulator verification](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/50466069828/job/155716395575). Four profiler tests passed locally. [Three 100-client bursts](phase78-7-performance.md#transaction-attempt-profile) recorded 300 transactions with zero callback retries. All missed the proposed full-receipt p95 limit. Keep retry behaviour unchanged. Next measure per-request timing across the HTTP boundary. G1–G7 OPEN.

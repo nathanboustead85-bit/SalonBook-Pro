@@ -4,7 +4,7 @@ const assert=require('node:assert/strict');
 const {EventEmitter}=require('node:events');
 const {createServer}=require('node:http');
 const {performance}=require('node:perf_hooks');
-const {observeBurst,readReceipt}=require('./booking-burst-metrics.cjs');
+const {observeBurst,readReceipt,profileTransactions}=require('./booking-burst-metrics.cjs');
 
 test('loopback burst reports receipt timings and excludes later recovery traffic',async t=>{
  const server=createServer((req,res)=>{
@@ -53,4 +53,39 @@ test('burst metrics distinguish overlap and reject missing responses and unrelat
  assert.throws(()=>measure([ok]),/Incomplete bridge/);
  assert.throws(()=>measure([ok,{...conflict,receipt:{category:'other-rejection'}}]),/Unexpected booking/);
  assert.throws(()=>measure([ok,{...conflict,totalMs:NaN}]),/invalid timing/);
+});
+
+test('transaction profile preserves SDK retry decisions, errors and recovery boundaries',async()=>{
+ const conflict=Error('Occupied');
+ const options={maxAttempts:2};
+ const db={projectId:'demo-boustio',collection(){return this.projectId;},
+  async runTransaction(fn,config){
+   assert.equal(config,options);
+   if(this.retry)await fn(1);
+   return fn(2);
+  }};
+ const {profiled,finish}=profileTransactions(db);
+ assert.equal(profiled.collection(),'demo-boustio');
+ db.retry=true;
+ const seen=[];
+ assert.equal(await profiled.runTransaction(n=>{seen.push(n);return n;},options),2);
+ assert.deepEqual(seen,[1,2]);
+ db.retry=false;
+ await assert.rejects(profiled.runTransaction(()=>{throw conflict;},options),err=>err===conflict);
+ const report=finish(2);
+ assert.equal(report.attempts,3);
+ assert.equal(report.maxAttempts,2);
+ assert.equal(report.retried,1);
+ assert.equal(report.transactionMs.count,2);
+ assert.equal(report.slowestFivePercent.count,1);
+ assert.ok(!JSON.stringify(report).includes('Occupied'));
+ await profiled.runTransaction(()=>true,options);
+ assert.deepEqual(finish(2),report);
+});
+
+test('transaction profile rejects incomplete observations',async()=>{
+ const {profiled,finish}=profileTransactions({collection(){},runTransaction:async()=>null});
+ await profiled.runTransaction(()=>true);
+ assert.throws(()=>finish(2),/Missing transaction observations/);
+ assert.throws(()=>finish(1),/Missing transaction callback/);
 });

@@ -46,4 +46,46 @@ function observeBurst(server){
   };
  };
 }
-module.exports={observeBurst,readReceipt};
+// Test-only wrapper. The Firestore SDK still owns all retries and commit behaviour.
+function profileTransactions(db){
+ const samples=[];
+ let recording=true;
+ const profiled={
+  projectId:db.projectId,
+  collection:db.collection.bind(db),
+  async runTransaction(fn,...options){
+   if(!recording)return db.runTransaction(fn,...options);
+   const start=performance.now();
+   let attempts=0,callbacksMs=0;
+   try{
+    return await db.runTransaction(async tx=>{
+     attempts++;
+     const begin=performance.now();
+     try{return await fn(tx);}
+     finally{callbacksMs+=performance.now()-begin;}
+    },...options);
+   }finally{
+    samples.push({attempts,callbacksMs,totalMs:performance.now()-start});
+   }
+  }
+ };
+ function finish(count){
+  recording=false;
+  assert.equal(samples.length,count,'Missing transaction observations');
+  assert.ok(samples.every(row=>row.attempts>0),'Missing transaction callback');
+  const slowest=[...samples].sort((a,b)=>b.totalMs-a.totalMs).slice(0,Math.ceil(count*.05));
+  const retried=samples.filter(row=>row.attempts>1);
+  return {
+   attempts:samples.reduce((sum,row)=>sum+row.attempts,0),
+   retried:retried.length,
+   maxAttempts:Math.max(...samples.map(row=>row.attempts)),
+   transactionMs:distribution(samples.map(row=>row.totalMs)),
+   callbacksMs:distribution(samples.map(row=>row.callbacksMs)),
+   outsideCallbacksMs:distribution(samples.map(row=>row.totalMs-row.callbacksMs)),
+   slowestFivePercent:{count:slowest.length,retried:slowest.filter(row=>row.attempts>1).length,
+    maxMs:slowest[0].totalMs,maxSampleAttempts:slowest[0].attempts}
+  };
+ }
+ return {profiled,finish};
+}
+module.exports={observeBurst,readReceipt,profileTransactions};
