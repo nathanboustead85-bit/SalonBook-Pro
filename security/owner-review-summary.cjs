@@ -41,7 +41,12 @@ const checks=[
   'stored duration protects partial slots while legacy visits retain their interval checks',
   'recovery rejects a visit holding either adjacent lock without touching the inventory',
   'London spring gap rejects missing starts and intervals spanning skipped minutes',
-  'London spring gap leaves adjacent half-open slots and ordinary Sundays available'],
+  'London spring gap leaves adjacent half-open slots and ordinary Sundays available',
+  'confirmation requires service and staff labels the Android calendar can display',
+  'lost confirmation waits for a readable catalogue and preserves the original receipt',
+  'ambiguous service or staff IDs block confirmation and recovery in either catalogue order',
+  'synthetic booking rejects the London spring gap even in a listed slot without writing',
+  'synthetic booking preserves adjacent London slots and replay across seasonal changes'],
  ['G6','Messaging limits and disabled payment flag','media cannot be sent without verified upload backend',
   'release gates remain open; no live Firebase integration',
   'quota recovers at one minute and a replay never consumes a slot',
@@ -63,7 +68,13 @@ const checks=[
   'reopening cannot hide an unexpected collection from the two-collection rehearsal',
   'matched historical exports reject a contradictory booked duration without requiring a grid',
   'rollback evidence from different runs cannot be combined even for identical releases',
-  'a rollback inventory recorded after the observed start cannot establish the intended targets']
+  'a rollback inventory recorded after the observed start cannot establish the intended targets',
+  'a stop report cannot select its own confirmation limit',
+  'reopened SQLite rows preserve conflicting fields and fractional minutes for validation',
+  'a separate SQLite restore detects a booking committed after the backup',
+  'backup preview distinguishes missing local data from a verified empty list',
+  'one stop report cannot verify two different load stages',
+  'backup preview rejects malformed JSON and non-array payloads in each field']
 ];
 function summarize(tap,sha){
  if(!/^[a-f0-9]{40}$/.test(sha))throw Error('Missing revision');

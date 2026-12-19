@@ -82,6 +82,10 @@ test('Samsung account and recovery links resolve to the correct evidence section
    .map(line=>line.replace(/^#+ /,'').toLowerCase().replaceAll(' ','-'));
   const anchors=section.split(']('+file+'#').slice(1).map(part=>part.split(')')[0]);
   a.ok(anchors.includes(required),gate);
+  if(gate==='G7'){
+   a.ok(anchors.includes('check-separate-sqlite-backups-on-samsung'));
+   a.ok(anchors.includes('check-backup-preview-counts-on-samsung'));
+  }
   for(const anchor of anchors)a.equal(headings.filter(value=>value===anchor).length,1,anchor);
  }
 });
