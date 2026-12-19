@@ -12,8 +12,15 @@ const transactions=profileTransactions(db);
 const server=await listenBridge({db:transactions.profiled,auth:verification.profiled,serverTimestamp:FieldValue.serverTimestamp,classifyLoadConflicts:true});let active=0,peak=0;
 const finishBurst=observeBurst(server);
 try{const results=await Promise.allSettled(users.map(async(u,i)=>{const root=roots[i%10],id='load-'+i,slot=Math.floor(i/10)%5,startTime='0'+(9+Math.floor(slot/2))+':'+(slot%2?'30':'00');const time=startTime.length===6?startTime.slice(1):startTime;const body=prepareCustomerRequest({verified:true,uid:u.uid},root.id,{action:'create',appointmentId:id,expectedRevision:0,serviceId:'cut',staffId:'staff',date,startTime:time},id);if(active>=count||active>=1000)throw Error('Concurrency limit');active++;peak=Math.max(peak,active);const t=performance.now();try{const r=await fetch('http://127.0.0.1:'+server.address().port+'/booking',{method:'POST',headers:{'X-Burst-Index':String(i),'Content-Type':'application/json',Authorization:'Bearer '+u.token},body:JSON.stringify(body),signal:AbortSignal.timeout(60000)});return await readReceipt(i,r,t);}finally{active--;}}));
-const fulfilled=results.filter(r=>r.status==='fulfilled').map(r=>r.value),ok=fulfilled.filter(r=>r.status===200),rejected=fulfilled.filter(r=>r.status===400&&r.receipt.category==='slot-conflict'),times=fulfilled.map(r=>r.ms).sort((x,y)=>x-y);console.log(JSON.stringify({simulatedUsers:count,peakClientInFlight:peak,accepted:ok.length,rejected:rejected.length,unexpected:count-ok.length-rejected.length,p50Ms:times[Math.ceil(times.length*.5)-1],p95Ms:times[Math.ceil(times.length*.95)-1],p99Ms:times[Math.ceil(times.length*.99)-1]}));a.equal(peak,count);a.equal(ok.length,50);a.equal(rejected.length,50);
-console.log(JSON.stringify({bookingBurst:finishBurst(fulfilled,count),transactions:transactions.finish(count),verification:verification.finish()}));
+const fulfilled=results.filter(r=>r.status==='fulfilled').map(r=>r.value),ok=fulfilled.filter(r=>r.status===200),rejected=fulfilled.filter(r=>r.status===400&&r.receipt.category==='slot-conflict');
+a.equal(peak,count);a.equal(ok.length,50);a.equal(rejected.length,50);
+const bookingBurst=finishBurst(fulfilled,count);
+const {p50Ms,p95Ms,p99Ms}=bookingBurst.responseHeaders;
+// Keep the historical header percentiles comparable and identify their endpoint.
+console.log(JSON.stringify({simulatedUsers:count,peakClientInFlight:peak,accepted:ok.length,
+ rejected:rejected.length,unexpected:count-ok.length-rejected.length,
+ p50Ms,p95Ms,p99Ms,timingEnd:'responseHeaders',fullReceipt:bookingBurst.fullReceipt}));
+console.log(JSON.stringify({bookingBurst,transactions:transactions.finish(count),verification:verification.finish()}));
 const documents=[];
 for(const root of roots){const docs=(await root.collection('appointments').get()).docs;a.equal(docs.length,5);a.equal(new Set(docs.map(d=>d.data().startMinute)).size,5);const requests=await root.collection('bookingRequests').get();a.equal(requests.size,5);documents.push({appointments:docs,requests:requests.docs});for(const d of docs){const i=Number(d.id.slice(5));a.equal(roots[i%10].id,root.id);a.equal(d.data().customerUid,users[i].uid);a.ok(ok.some(r=>r.i===i&&r.receipt.appointmentId===d.id));}}
 await require('./booking-burst-integrity.cjs').reconcileBurst(roots,users,ok,date,documents);

@@ -32,6 +32,8 @@ test('loopback burst reports receipt timings and excludes later recovery traffic
  assert.ok(report.peakBridgeRequests>=1 && report.peakBridgeRequests<=2);
  assert.equal(report.bridgeToFinish.count,2);
  assert.equal(report.headersToReceipt.count,2);
+ assert.equal(report.responseHeaders.count,2);
+ assert.equal(report.responseHeaders.p95Ms,Math.max(...rows.map(r=>r.ms)));
  assert.equal(report.acceptedFullReceipt.p95Ms,rows[0].totalMs);
  assert.equal(report.conflictFullReceipt.p95Ms,rows[1].totalMs);
  assert.equal(report.fullReceipt.p99Ms,Math.max(...rows.map(r=>r.totalMs)));
@@ -65,6 +67,7 @@ test('burst metrics distinguish overlap and reject missing responses and unrelat
  assert.throws(()=>measure([{...ok,receiptMs:6},conflict]),/Inconsistent receipt timing/);
  assert.throws(()=>measure([ok,{...conflict,ms:undefined}]),/Inconsistent receipt timing/);
  assert.throws(()=>measure([ok,{...conflict,ms:-1,receiptMs:11}]),/Inconsistent receipt timing/);
+ assert.deepEqual(report.responseHeaders,{count:2,p50Ms:4,p95Ms:8,p99Ms:8});
  assert.equal(report.fullReceipt.p50Ms,5);
  assert.equal(report.fullReceipt.p95Ms,10);
  assert.throws(()=>measure([ok]),/Incomplete bridge/);

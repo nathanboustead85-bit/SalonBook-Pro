@@ -73,6 +73,7 @@ function observeBurst(server,now=()=>performance.now()){
    headersToReceipt:distribution(rows.map(r=>r.receiptMs)),
    fullReceipt:distribution(rows.map(r=>r.totalMs)),
    matched:matchedTiming(rows,bridge),
+   responseHeaders:distribution(rows.map(r=>r.ms)),
    acceptedFullReceipt:distribution(accepted.map(r=>r.totalMs)),
    conflictFullReceipt:distribution(conflicts.map(r=>r.totalMs))
   };

@@ -225,11 +225,27 @@ Four fresh local Auth and Firestore emulator runs used [e0fc0df](https://github.
 
 | JVM option in run order | Peak bridge requests | Throttled periods / periods | Wall ms | Group CPU ms | Receipt p50 ms | p95 ms | p99 ms |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Default | 33 | 11/12 | 1201.55 | 2399.57 | 788.73 | 1168.83 | 1186.66 |
-| One processor requested | 42 | 11/12 | 1189.63 | 2347.19 | 952.39 | 1169.23 | 1171.30 |
-| One processor requested | 50 | 10/11 | 1142.60 | 2271.52 | 894.16 | 1115.88 | 1123.42 |
-| Default | 99 | 11/12 | 1230.76 | 2447.87 | 1087.76 | 1187.60 | 1208.31 |
+| Default | 33 | 11/12 | 1201.55 | 2399.57 | 788.85 | 1168.92 | 1186.75 |
+| One processor requested | 42 | 11/12 | 1189.63 | 2347.19 | 952.49 | 1169.36 | 1171.39 |
+| One processor requested | 50 | 10/11 | 1142.60 | 2271.52 | 894.26 | 1115.97 | 1123.56 |
+| Default | 99 | 11/12 | 1230.76 | 2447.87 | 1087.81 | 1187.68 | 1208.50 |
 
 To reproduce the measurement, sample the local cgroup v2 `cpu.stat` before `observeBurst` and after the 100 client promises settle in the [fixture](../tests/phase76-12-load-100.test.cjs). Record elapsed monotonic time and the changes in `nr_throttled`, `nr_periods` and `usage_usec`. Divide the usage change by 1,000 for group CPU milliseconds. The local observer left the requests, transaction path, receipt checks and recovery assertions unchanged. Group usage includes other processes sharing the quota. The counters cannot attribute the delay to any one component.
 
 Every run reached 100 client requests in flight, accepted 50 bookings, returned 50 expected conflicts and had zero unexpected results. Reconciliation, replay and fresh booking recovery passed each time. The bridge handled fewer than 100 requests simultaneously in all four runs. All four p95 values exceeded the proposed 1,000 ms limit. Keep the default JVM settings. Profile client and handler CPU separately before attempting another scheduling change. Keep 500 and 1,000 on hold.
+
+The previous table used the historical header percentiles under receipt labels. The corrected values above come from the saved `bookingBurst.fullReceipt` objects. The 100-client fixture now identifies the historical fields with `timingEnd` and prints the parsed receipt distribution beside them. Verify both against `bookingBurst.responseHeaders` and `bookingBurst.fullReceipt` in the same run.
+
+### Separate client and server CPU
+
+On [4752ee2](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/4752ee2f91161ccd9dab775e4dad2c7e0b4bc5cb), a temporary child process issued the same 100 loopback requests. The parent ran the bridge and Admin SDK. Each measured user plus system CPU with `process.cpuUsage` over the burst. The parent interval includes dispatch and receipt of the child results. Group CPU includes the emulators and other work. These columns overlap.
+
+| Run | Peak bridge | Throttled periods | Client CPU ms | Parent CPU ms | Wall ms | Group CPU ms | Receipt p50 ms | p95 ms | p99 ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| split2 | 100 | 9/12 | 239.01 | 755.80 | 1180.65 | 2305.59 | 834.23 | 1125.06 | 1129.54 |
+| split3 | 92 | 12/14 | 348.72 | 823.28 | 1401.66 | 2783.94 | 1021.66 | 1315.91 | 1319.39 |
+| split4 | 78 | 9/13 | 341.93 | 831.00 | 1288.83 | 2545.99 | 956.61 | 1191.06 | 1196.96 |
+
+An earlier trial failed the single-process timing assertion and was excluded. For these three local diagnostics, match unique request indices and check header plus parsing time against total time on the client. Do not infer cross-process event ordering from response finish callbacks. No cross-process latency breakdown is claimed. The committed single-process fixture retains all timing assertions.
+
+All three comparisons passed 50 accepts, 50 slot conflicts, reconciliation, replay and fresh booking recovery. Parent CPU was more than twice client CPU each time. That does not identify which server operation dominates. Profile the parent before changing the booking path. In the standard single-process regression, p95 was 1194.86 ms at headers and 1195.60 ms after parsing. The proposed 1000 ms target remains unmet.
