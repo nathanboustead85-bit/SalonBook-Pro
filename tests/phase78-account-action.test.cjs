@@ -16,7 +16,7 @@ function page(mode='resetPassword'){
   history:{replaceState:()=>{location.search='';}},
   window:{addEventListener:(name,fn)=>{if(name==='pagehide')leave=fn;}},
   document:{getElementById:id=>fields[id]},
-  fetch:(url,options)=>new Promise(resolve=>requests.push({url,options,reply:ok=>resolve({ok,json:async()=>({})})}))
+  fetch:(url,options)=>new Promise((resolve,reject)=>requests.push({url,options,disconnect:()=>reject(Error('offline')),reply:(ok,status=ok?200:400,data=ok?{}:{error:{message:'EXPIRED_OOB_CODE'}})=>resolve({ok,status,json:async()=>data})}))
  });
  assert.equal(location.search,'');
  return {fields,requests,leave,submit:()=>fields.form.onsubmit({preventDefault(){}})};
@@ -92,4 +92,49 @@ test('only a validated reset form can submit once and an active page shows succe
  await pending;
  assert.match(p.fields.status.textContent,/Password updated/);
  assert.equal(p.fields.form.hidden,true);
+});
+
+test('lost account action replies advise sign-in and never resubmit automatically',async()=>{
+ for(const mode of ['resetPassword','verifyEmail']){
+  for(const fail of [r=>r.disconnect(),r=>r.reply(false,503),r=>r.reply(true,200,null),r=>r.reply(true,200,[]),r=>r.reply(false,400,{error:{message:'OTHER'}})]){
+   const p=page(mode);
+   if(mode==='resetPassword'){
+    p.requests[0].reply(true);await flush();
+    p.fields.password.value='synthetic-only';
+   }
+   const pending=p.submit();
+   const count=p.requests.length;
+   fail(p.requests.at(-1));
+   await pending;
+   assert.match(p.fields.status.textContent,/could not confirm/i);
+   assert.match(p.fields.status.textContent,/sign in/i);
+   assert.doesNotMatch(p.fields.status.textContent,/expired|updated|verified|synthetic-only/i);
+   assert.equal(p.fields.form.hidden,true);
+   assert.equal(p.fields.password.value,'');
+   await p.submit();
+   assert.equal(p.requests.length,count);
+  }
+ }
+});
+
+test('unavailable link checks stay closed and distinguish connection loss from expiry',async()=>{
+ for(const fail of [r=>r.disconnect(),r=>r.reply(false,429)]){
+  const p=page();
+  fail(p.requests[0]);await flush();
+  assert.match(p.fields.status.textContent,/could not check/i);
+  assert.equal(p.fields.form.hidden,true);
+  await p.submit();
+  assert.equal(p.requests.length,1);
+ }
+});
+
+test('explicit rejection of a used or expired account link keeps the original guidance',async()=>{
+ for(const message of ['INVALID_OOB_CODE','EXPIRED_OOB_CODE']){
+  const p=page('verifyEmail');
+  const pending=p.submit();
+  p.requests[0].reply(false,400,{error:{message}});
+  await pending;
+  assert.match(p.fields.status.textContent,/Invalid or expired/);
+  assert.equal(p.fields.form.hidden,true);
+ }
 });

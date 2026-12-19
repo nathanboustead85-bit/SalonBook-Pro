@@ -5,11 +5,27 @@ params.delete('oobCode');
 history.replaceState(null,'',location.pathname);
 const local=location.origin==='http://127.0.0.1:5000';
 function finish(message){if(closed)return;code='';$('password').value='';$('form').hidden=true;$('status').textContent=message;}
-async function call(action,body){const r=await fetch('http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/accounts:'+action+'?key=demo-key',{method:'POST',redirect:'error',credentials:'omit',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),cache:'no-store',signal:AbortSignal.timeout(10000)});if(!r.ok)throw Error();return r.json();}
+const rejectedLink=new Error('Link rejected');
+function explainFailure(error,submitted){
+ if(error===rejectedLink)return finish('Invalid or expired link. Request a new link.');
+ if(!submitted)return finish('We could not check this link. Check your connection and reopen the link from your email.');
+ finish(mode==='resetPassword'
+  ?'We could not confirm the password change. Try to sign in with your new password before requesting another link.'
+  :'We could not confirm your email verification. Sign in to check your account before requesting another link.');
+}
+async function call(action,body){const r=await fetch('http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/accounts:'+action+'?key=demo-key',{method:'POST',redirect:'error',credentials:'omit',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),cache:'no-store',signal:AbortSignal.timeout(10000)});
+ const result=await r.json();
+ if(!r.ok){
+  if(r.status===400&&['EXPIRED_OOB_CODE','INVALID_OOB_CODE'].includes(result?.error?.message))throw rejectedLink;
+  throw Error();
+ }
+ if(!result||typeof result!=='object'||Array.isArray(result)||result.error)throw Error();
+ return result;
+}
 if(!local||!code||code.length>2048||!['resetPassword','verifyEmail'].includes(mode))finish('Invalid or expired link. Request a new link.');
-else if(mode==='resetPassword'){$('heading').textContent='Reset your password';call('resetPassword',{oobCode:code}).then(()=>{if(closed)return;$('status').textContent='Choose a new password';$('passwordLabel').hidden=false;$('password').required=true;$('form').hidden=false;}).catch(()=>finish('Invalid or expired link. Request a new link.'));}
+else if(mode==='resetPassword'){$('heading').textContent='Reset your password';call('resetPassword',{oobCode:code}).then(()=>{if(closed)return;$('status').textContent='Choose a new password';$('passwordLabel').hidden=false;$('password').required=true;$('form').hidden=false;}).catch(error=>explainFailure(error,false));}
 else{$('heading').textContent='Verify your email';$('status').textContent='Confirm your email verification';$('form').hidden=false;}
-$('form').onsubmit=async e=>{e.preventDefault();if(closed||busy||!code||$('form').hidden)return;busy=true;$('confirm').disabled=true;const password=$('password').value;$('password').value='';try{await call(mode==='resetPassword'?'resetPassword':'update',mode==='resetPassword'?{oobCode:code,newPassword:password}:{oobCode:code});finish(mode==='resetPassword'?'Password updated. Sign in again.':'Email verified. Sign in again.');}catch{finish('Invalid or expired link. Request a new link.');}finally{busy=false;}};
+$('form').onsubmit=async e=>{e.preventDefault();if(closed||busy||!code||$('form').hidden)return;busy=true;$('confirm').disabled=true;const password=$('password').value;$('password').value='';try{await call(mode==='resetPassword'?'resetPassword':'update',mode==='resetPassword'?{oobCode:code,newPassword:password}:{oobCode:code});finish(mode==='resetPassword'?'Password updated. Sign in again.':'Email verified. Sign in again.');}catch(error){explainFailure(error,true);}finally{busy=false;}};
 window.addEventListener('pagehide',()=>{
  finish('This page is closed. Sign in to check your account or request a new link.');
  closed=true;

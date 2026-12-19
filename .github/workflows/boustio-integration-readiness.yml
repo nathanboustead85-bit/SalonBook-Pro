@@ -29,6 +29,7 @@ on:
       - 'hosting-backend-emulator/staging-calendar*.cjs'
       - 'hosting-backend-emulator/staging-*-adapter*.cjs'
       - 'website/book/staging-*.js'
+      - 'website/account-action/index.html'
       - 'app/build.gradle.kts'
 permissions:
   contents: read
