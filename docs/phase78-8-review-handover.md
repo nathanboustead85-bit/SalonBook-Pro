@@ -123,6 +123,12 @@ No repeat screenshot is needed for this observation. For a future release decisi
 - [ ] Witness [restore](phase78-5-recovery.md), [runtime independence](phase78-6-runtime-independence.md) and rollback with matched revisions, integrity counts and health checks. Agree limits before [100, 500 and 1,000 concurrent users](phase78-7-performance.md). Retain p50/p95/p99, errors, cost, duration and recovery. Historical 500-user emulator p95 of 3,755 ms remains unresolved against the proposed 1,000 ms target.
 - [ ] Owner defines [pilot](phase78-9-pilot-readiness.md) scope, consenting participants, support, privacy, acceptance, fallback and stop criteria. Record separate pilot and release decisions after qualified review.
 
+#### G7 stop deadline check on Samsung
+
+1. Open **Boustio integration readiness** for the revision under review. In **offline**, find “timed ramp stops at the first late or missing confirmation”.
+2. Check the [synthetic example](../tests/phase78-7-performance.test.cjs). The 500-user observation is one microsecond late. Only the 100-user stage should remain in the result.
+3. Record the job link as a test of the [deadline evaluator](phase78-7-performance.md#check-the-stop-deadline-at-each-stage). Actual load, confirmed shutdown, the agreed limit and spending approval require separate evidence. Do not start a cloud test.
+
 ### Private review record
 
 For each item keep the gate ID, candidate SHA, workflow URL or restricted evidence reference, environment and database, UTC time, expected and observed result, reviewer identity and independence, severity, corrective commit, retest, residual risk and signed decision. Record missing or expired evidence as unavailable. Keep owner observations, independent findings and explicit approvals separate. Record no secrets, personal data or appointment details. A passing check cannot change the register.

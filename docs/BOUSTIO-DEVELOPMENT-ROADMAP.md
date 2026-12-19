@@ -2945,3 +2945,11 @@ After supplying the existing workflow file to the isolated test directory, the n
 The isolated messaging workflow now runs a separate identity test alongside transaction checks. The local Auth emulator verifies synthetic users through the existing integration verifier. Missing authentication, unverified email and nonmembership leave storage unchanged. After one accepted message and an exact replay, disabling the synthetic account stops another replay before transaction entry. One message and one quota debit remain.
 
 All eight local emulator tests and 15 handover and inventory checks passed. Workflow syntax, branch filter and read-only repository permission checked. Next verify the [identity result](phase78-8-review-handover.md#g6-owner-check-on-samsung) in GitHub Actions. The test supplies its own local composition. The legacy Functions smoke check, delivery, media safety and staging evidence remain outstanding. G1–G7 OPEN. NO-GO.
+
+### G7 · Check confirmed shutdown throughout the capacity sequence
+
+[2dbe380](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/2dbe380c73857a3b3b3326688e171c74b7db2130) passed [eight Auth and transaction checks](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/50490751783/job/155792642826), [275 readiness checks](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/50490751800/job/155792643079) and [16 messaging checks](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/50490751789/job/155792642844).
+
+The [timed ramp review](phase78-7-performance.md#check-the-stop-deadline-at-each-stage) applies a separately supplied confirmation deadline to each stage. An ordinary summary can pass even when confirmation is late. The timed review preserves only earlier verified stages when a stop report is late, missing or mismatched. There is no default deadline. All 29 local performance and stop checks and 15 handover and inventory checks passed. No load was generated.
+
+Next verify [the hosted regression](phase78-8-review-handover.md#g7-stop-deadline-check-on-samsung). Measured latency, witnessed stop controls, budget and approvals remain unresolved. Keep larger stages on hold. G1–G7 OPEN. NO-GO.

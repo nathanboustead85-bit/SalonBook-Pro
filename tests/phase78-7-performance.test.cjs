@@ -1,5 +1,5 @@
 'use strict';
-const {test}=require('node:test'),a=require('node:assert/strict'),{evaluate,evaluateRamp}=require('../security/phase78-performance-evidence.cjs');
+const {test}=require('node:test'),a=require('node:assert/strict'),{evaluate,evaluateRamp,evaluateRampWithStopDeadline}=require('../security/phase78-performance-evidence.cjs');
 const fixture={environment:'isolated-staging',projectId:'boustio-staging',syntheticOnly:true,independentApproval:true,billingApproved:true,stopVerified:true,p95Ms:900,maxP95Ms:1000,errorRate:.001,maxErrorRate:.01,duplicateBookings:0,isolationFailures:0,concurrentUsers:500,recoveryVerified:true};
 test('synthetic evidence never authorizes cloud execution',()=>a.deepEqual(evaluate(fixture),{passed:true,failures:[],cloudAuthorized:false}));
 for(const patch of [{p95Ms:3755},{p95Ms:NaN},{duplicateBookings:1},{isolationFailures:1},{projectId:'salonbook-pro-ad5ff'},{billingApproved:false},{stopVerified:false},{recoveryVerified:false},{errorRate:.02},{concurrentUsers:2000}])test('reject '+JSON.stringify(patch),()=>a.equal(evaluate({...fixture,...patch}).passed,false));
@@ -213,4 +213,33 @@ test('latency reporting stays consistent across the measured ramp',()=>{
  const rows=measured();
  rows[1].p99Ms=100;
  a.deepEqual(evaluateRamp(rows),{passed:false,verifiedUsers:[100],failures:['latency'],cloudAuthorized:false});
+});
+
+test('timed ramp stops at the first late or missing confirmation without reading a higher stage',()=>{
+ const rows=ramp().map(stage=>{
+  const runId='demo-'+stage.concurrentUsers;
+  return {...stage,runId,stopEvidence:{
+   runId,environment:'staging',projectId:stage.projectId,syntheticOnly:true,
+   reference:'synthetic',reviewer:'fixture',workersAtStop:['worker'],
+   stopRequestedAt:'2026-12-17T08:00:00.123456Z',observedAt:'2026-12-17T08:00:01.123456Z',
+   activeWorkers:0,inFlightRequests:0,
+   exits:[{runId,workerId:'worker',state:'stopped',stoppedAt:'2026-12-17T08:00:01Z'}]
+  }};
+ });
+ a.deepEqual(evaluateRampWithStopDeadline(rows,1000),
+  {passed:true,verifiedUsers:[100,500,1000],failures:[],cloudAuthorized:false});
+ const late={...rows[1],stopEvidence:{...rows[1].stopEvidence,
+  observedAt:'2026-12-17T08:00:01.123457Z',maxConfirmationMs:60000}};
+ a.equal(evaluateRamp([rows[0],late,rows[2]]).passed,true);
+ for(const [middle,reason] of [[late,'late-confirmation'],[ramp()[1],'stop evidence'],
+    [{...rows[1],runId:'other'},'stop evidence'],[{...rows[1],p95Ms:3755},'latency']]){
+  const records=[rows[0],middle,rows[2]];
+  Object.defineProperty(records,2,{get(){throw Error('Read beyond stop')}});
+  a.deepEqual(evaluateRampWithStopDeadline(records,1000),
+   {passed:false,verifiedUsers:[100],failures:[reason],cloudAuthorized:false});
+ }
+ for(const limit of [undefined,null,0,-1,1.5,Infinity,'1000']){
+  a.deepEqual(evaluateRampWithStopDeadline(rows,limit),
+   {passed:false,verifiedUsers:[],failures:['limit'],cloudAuthorized:false});
+ }
 });

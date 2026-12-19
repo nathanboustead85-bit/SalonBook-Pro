@@ -84,6 +84,17 @@ function evaluate(e){
 
 // Review a complete sequence without starting a load test or approving a gate.
 function evaluateRamp(rows){
+ return reviewRamp(rows);
+}
+
+// Require an external limit for a timed review. Never infer it from the evidence.
+function evaluateRampWithStopDeadline(rows,maxConfirmationMs){
+ if(!Number.isSafeInteger(maxConfirmationMs)||maxConfirmationMs<=0)
+  return {passed:false,verifiedUsers:[],failures:['limit'],cloudAuthorized:false};
+ return reviewRamp(rows,maxConfirmationMs);
+}
+
+function reviewRamp(rows,maxConfirmationMs){
  const verifiedUsers=[];
  const result=failures=>({passed:failures.length===0,verifiedUsers,failures,cloudAuthorized:false});
  if(!Array.isArray(rows)||rows.length!==stages.length)return result(['coverage']);
@@ -97,8 +108,15 @@ function evaluateRamp(rows){
    'concurrencySamples' in row,'p50Ms' in row,'p99Ms' in row,...stopLimits.map(([,limit])=>row[limit])];
   if(!limits)limits=current;
   if(current.some((value,i)=>value!==limits[i]))return result(['limits']);
+  if(maxConfirmationMs!==undefined){
+   // evaluate() already checked the run ID, exit records and idle telemetry if supplied.
+   const report=Object.getOwnPropertyDescriptor(row,'stopEvidence')?.value;
+   if(!report)return result(['stop evidence']);
+   const review=require('./phase78-evidence.cjs').reviewStopDeadline(report,maxConfirmationMs);
+   if(review.failures.length)return result(review.failures);
+  }
   verifiedUsers.push(users);
  }
  return result([]);
 }
-module.exports={evaluate,evaluateRamp};
+module.exports={evaluate,evaluateRamp,evaluateRampWithStopDeadline};

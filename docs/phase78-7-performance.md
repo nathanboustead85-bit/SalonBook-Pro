@@ -8,6 +8,16 @@ Use `evaluate(record)` for one stage. Use `evaluateRamp(records)` from `security
 
 For three records, `verifiedUsers` lists the consecutive stages that met the supplied checks before the first failure. An unexpected record count returns an empty list. Review the underlying run IDs, environment, measured results and independent sign-off separately. Synthetic inputs only exercise the evaluator. Both functions always return `cloudAuthorized: false` and leave all seven gates open.
 
+## Check the stop deadline at each stage
+
+Use `evaluateRampWithStopDeadline(records, maxConfirmationMs)` for a review against a separately agreed [stop confirmation deadline](phase78-4-cloud-stop-verification.md#review-the-confirmation-deadline-offline). Pass a positive whole number of milliseconds from the plan. There is no default. A value in the submitted evidence cannot set or override the deadline.
+
+1. Supply the 100, 500 and 1,000 user records in order. Each needs its own matching run ID and stop report with worker exits and a zero-activity observation.
+2. Check the interval from the stop request to the observation of zero active workers and zero in-flight requests. Equality with the deadline is allowed. Earlier worker exits alone cannot establish when the last request finished.
+3. Read `verifiedUsers` as the consecutive stages that passed the supplied checks. For example, a late observation at 500 users leaves only 100 verified. The evaluator stops before examining 1,000 users. A missing report also stops the review.
+
+The original `evaluateRamp` can read historical summaries without a deadline. Its result cannot establish timely shutdown. Neither review starts a load test, grants spending permission or authorizes a release.
+
 ## Check reported latency percentiles
 
 Use milliseconds for the same request population and time window. When supplied, `p50Ms` and `p99Ms` must be finite recorded numbers with 0 ≤ p50 ≤ p95 ≤ p99. The p95 limit applies to p95 alone. Retain the same percentile fields at each stage. A missing measurement in a later stage stops verification at the preceding stage.
