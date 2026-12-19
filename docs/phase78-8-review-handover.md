@@ -50,6 +50,12 @@ Application revision [4d23fd6](https://github.com/nathanboustead85-bit/SalonBook
 2. Expand **Verify competing bookings and rescheduling on fresh local emulators**. Find “overlapping starts on separate handlers”. Verify the test passed and record the job link privately. If the step or result is missing, mark it unavailable.
 3. This [synthetic test](../tests/phase73-5-rescheduling.test.cjs) uses two separate customers, two handlers and one shared 15-minute slot. It checks that only the winner holds both required locks, replay leaves counts unchanged, and the other customer can book at the winner's end time. It cannot establish physical handset behaviour, reconnect recovery or staging isolation.
 
+#### G5 lost response check on Samsung
+
+1. In the same **sdk-emulator** job expand **Verify customer booking transaction to Android calendar**.
+2. Find “Browser recovered a lost booking response”. The test interrupts the reply after a synthetic booking commits, reloads the page and signs in again. It verifies the retry carries the same selection and request ID, clears the pending state and leaves exactly one customer booking alongside the original fixture.
+3. Check that “customer booking transaction to Android calendar over isolated HTTP” also passed. The browser line alone cannot confirm subsequent Android refreshes, rescheduling or cancellation. Keep physical handset and staging observations separate.
+
 ### G6 · Payments and messaging · OPEN
 
 - [ ] Confirm disabled states, tenant boundaries, replay behaviour, quotas, attachment and voice limits, media validation, retention and abuse handling. [Static chat checks](../security/phase59-3-messaging-security.json) disclose missing smoke prerequisites. Obtain executable evidence or record the remaining gap.

@@ -23,7 +23,7 @@ test('customer booking transaction to Android calendar over isolated HTTP', {tim
  await send(owner,draft);
  const {chromium}=require('playwright');
  const fs=require('node:fs');
- let browserReceipt;
+ let browserReceipt,firstSelection,submissions=0;
  web=http.createServer(async(req,res)=>{
  try{
  const u=new URL(req.url,'http://127.0.0.1:5000');
@@ -37,7 +37,18 @@ test('customer booking transaction to Android calendar over isolated HTTP', {tim
  const chunks=[];for await(const chunk of req)chunks.push(chunk);
  const selection=JSON.parse(Buffer.concat(chunks));a.equal(selection.slug,'demo-boustio');a.equal(selection.service,'cut');a.equal(selection.staff,'staff');a.equal(selection.date,date);a.equal(selection.start,'10:00');
  const command={...draft,appointmentId:'new-fixture',requestId:selection.key,startTime:selection.start};
- browserReceipt=await send(customer,command);a.deepEqual(await send(customer,command),browserReceipt);
+ submissions++;
+ if(submissions===1){
+  firstSelection=selection;
+  browserReceipt=await send(customer,command);
+  // Commit first, then interrupt the JSON body. Dropping a reused socket
+  // before headers can cause Chromium to transparently repeat the POST.
+  res.writeHead(200,{'Content-Type':'application/json'});
+  return res.write('{',()=>res.destroy());
+ }
+ a.equal(submissions,2);
+ a.deepEqual(selection,firstSelection);
+ a.deepEqual(await send(customer,command),browserReceipt);
  return reply(webReceipt(command,browserReceipt));
  }
  res.writeHead(404);res.end();
@@ -46,13 +57,28 @@ test('customer booking transaction to Android calendar over isolated HTTP', {tim
  await new Promise((resolve,reject)=>{web.once('error',reject);web.listen(5000,'127.0.0.1',resolve);});
  browser=await chromium.launch({headless:true});
  const page=await browser.newPage();
- const book=async()=>{
+ const signIn=async()=>{
  await page.goto('http://127.0.0.1:5000/book/');
  await page.selectOption('#service','cut');await page.selectOption('#staff','staff');await page.fill('#date',date);await page.selectOption('#time','10:00');
  await page.fill('#testEmail','web-android-customer@example.test');await page.fill('#testPassword','TestOnly123!');await page.click('#testLogin');
  await page.waitForFunction(()=>!document.querySelector('#testConfirm').disabled);
+ };
+ const book=async()=>{
+ await signIn();
+ await page.click('#testConfirm');
+ await page.waitForFunction(()=>document.querySelector('#testResult').textContent.includes('Booking outcome unknown'));
+ a.equal(submissions,1);
+ a.equal(browserReceipt.appointmentId,'new-fixture');
+ a.equal((await root.collection('appointments').get()).size,2);
+ a.equal((await root.collection('bookingRequests').get()).size,2);
+ await signIn();
+ a.match(await page.textContent('#testResult'),/Pending booking recovered/);
  await page.click('#testConfirm');await page.waitForFunction(()=>document.querySelector('#testResult').textContent.includes('Test appointment confirmed'));
  a.equal(browserReceipt.appointmentId,'new-fixture');
+ a.equal(submissions,2);
+ a.equal(await page.evaluate(()=>sessionStorage.getItem('boustio-emulator-pending:demo-boustio')),null);
+ a.equal((await root.collection('bookingRequests').get()).size,2);
+ console.log('Browser recovered a lost booking response with the same request and one committed visit');
  };
  let refresh=0, failure;
  const time=m=>String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0');
