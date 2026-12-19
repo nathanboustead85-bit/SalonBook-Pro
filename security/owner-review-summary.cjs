@@ -79,7 +79,8 @@ const checks=[
   'a separate SQLite restore detects a booking committed after the backup',
   'backup preview distinguishes missing local data from a verified empty list',
   'one stop report cannot verify two different load stages',
-  'backup preview rejects malformed JSON and non-array payloads in each field']
+  'backup preview rejects malformed JSON and non-array payloads in each field',
+  'pilot checklist cannot infer scope, stop criteria or fallback from general readiness']
 ];
 // Additional review links use the job revision and fixed public descriptions.
 // Test numbers are resolved from this run, never carried over from a prior run.

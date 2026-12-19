@@ -13,3 +13,22 @@ test('computed restore or rollback completion cannot satisfy the pilot checklist
  }
  a.equal(assess(Object.assign([],all)).checklistComplete,false);
 });
+
+test('pilot checklist cannot infer scope, stop criteria or fallback from general readiness',()=>{
+ const original={security:true,billing:true,monitoring:true,restore:true,rollback:true,
+  runtime:true,load:true,ownerConsent:true,businessConsent:true,support:true,
+  privacy:true,bookingAcceptance:true};
+ const outstanding=['pilotScope','stopCriteria','manualFallback'];
+ const before=assess(original);
+ a.equal(before.checklistComplete,false);
+ for(const key of outstanding){
+  a.ok(before.missing.includes(key));
+  const item={...all};
+  delete item[key];
+  a.deepEqual(assess(item).missing,[key]);
+  const derived=Object.defineProperty(item,key,{get(){throw Error('Computed decision');}});
+  a.deepEqual(assess(derived).missing,[key]);
+ }
+ a.equal(before.pilotAuthorized,false);
+ a.equal(before.productionAuthorized,false);
+});

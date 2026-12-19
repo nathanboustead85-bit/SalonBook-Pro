@@ -3303,3 +3303,11 @@ Next verify the new workflow step and the existing browser assertions in Actions
 The provider inventory omitted the network emulator and staging preview classpaths. The added test reproduced the missing configurations. The inventory now validates five app reports and the separate staging SDK preparation report before printing any provider results. All ten local parser tests passed. A synthetic CLI check matched six reports and printed no results when the last report was incomplete.
 
 Next verify the [six Gradle reports](phase78-8-review-handover.md#g4-owner-check-on-samsung) in Actions. No app, provider or Firebase settings changed. Registration, initialization, real attestation and device support decisions remain separate. G1–G7 OPEN. NO-GO.
+
+### G7 · Keep the pilot scope, stop criteria and fallback separate
+
+[168f347](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/168f3478be0d5d6dfe6ae5789f55ab3f8402c275) passed [319 readiness checks](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/50516658024/job/155872573204) and [10 inventory tests](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/50516657974/job/155872572289) without skips. None of the six Gradle reports included the debug or Play Integrity provider. Distribution and attestation decisions remain open.
+
+The offline pilot checklist could report completion without three decisions listed in the handover. A synthetic regression reproduced that gap. [Pilot scope, stop criteria and manual fallback](phase78-9-pilot-readiness.md#review-the-pilot-safeguards-on-samsung) now each require their own recorded flag. All 33 local pilot and handover tests passed. No flags were set for an actual pilot.
+
+Next verify the updated G7 summary in Actions. Consent, an agreed scope, fallback rehearsal and separate approvals remain outstanding. G1–G7 OPEN. NO-GO.
