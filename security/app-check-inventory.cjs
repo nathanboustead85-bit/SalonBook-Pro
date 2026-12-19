@@ -2,7 +2,8 @@
 
 // Read only Gradle's plain dependencies report. BOM constraints do not install SDKs.
 const preparation = 'debugRuntimeClasspath';
-const configurations = ['isolatedDebugRuntimeClasspath', 'stagingAuthDebugRuntimeClasspath',
+const configurations = ['isolatedDebugRuntimeClasspath', 'networkEmulatorDebugRuntimeClasspath',
+ 'stagingPreviewDebugRuntimeClasspath', 'stagingAuthDebugRuntimeClasspath',
  'standardReleaseRuntimeClasspath', preparation];
 
 function inventory(configuration, report) {
@@ -52,11 +53,13 @@ function inventory(configuration, report) {
 if (require.main === module) {
  const fs = require('node:fs');
  const path = require('node:path');
- for (const name of configurations) {
+ const summaries = configurations.map(name => {
   const result = inventory(name, fs.readFileSync(path.join(process.argv[2],name+'.txt'),'utf8'));
   const label = name === preparation ? ':staging-android stagingSdkPreparation '+name : ':app '+name;
-  console.log(label, 'debug provider', result.debug, 'Play Integrity provider', result.integrity);
- }
+  return [label, 'debug provider', result.debug, 'Play Integrity provider', result.integrity];
+ });
+ // Do not print a partial inventory when a later report fails validation.
+ for (const summary of summaries) console.log(...summary);
  console.log('G4 OPEN. Dependency inventory only. Registration, initialization and attestation unverified.');
 }
 module.exports = {inventory};

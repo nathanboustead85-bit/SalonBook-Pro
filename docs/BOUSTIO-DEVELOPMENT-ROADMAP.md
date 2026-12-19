@@ -3295,3 +3295,11 @@ All 24 local adapter, calendar and service checks passed. The local SDK rehearsa
 The [Samsung instructions](customer-account-launch-gates.md#review-automatic-clearance-after-emulator-revocation-on-samsung) now cover a compact browser summary. The workflow records engine names only after each existing assertion group succeeds. A new check requires all four outcomes in all three engines at the job revision before writing the summary. No raw test data is copied. Both offline renderer tests passed and the embedded browser script passed syntax validation.
 
 Next verify the new workflow step and the existing browser assertions in Actions. Staging expiry, physical handset evidence and qualified review remain outstanding. G1–G7 OPEN. NO-GO.
+
+### G4 · Include emulator and staging preview dependencies in Android review
+
+[f1ff036](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/f1ff03622767f5b34955deefdbafde2588091531) passed [318 readiness checks](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/50515104408), [shared staging verification](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/50515104437), [Android verification](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/50515104440) and [browser verification](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/50515104377/job/155867727970). GitHub reported success for the new four-check, three-browser summary step. The connector did not return the full browser log.
+
+The provider inventory omitted the network emulator and staging preview classpaths. The added test reproduced the missing configurations. The inventory now validates five app reports and the separate staging SDK preparation report before printing any provider results. All ten local parser tests passed. A synthetic CLI check matched six reports and printed no results when the last report was incomplete.
+
+Next verify the [six Gradle reports](phase78-8-review-handover.md#g4-owner-check-on-samsung) in Actions. No app, provider or Firebase settings changed. Registration, initialization, real attestation and device support decisions remain separate. G1–G7 OPEN. NO-GO.

@@ -96,3 +96,15 @@ test('a second configuration cannot supply ambiguous provider evidence',()=>{
  assert.deepEqual(inventory(release,app.replace('\n\nBUILD',legend).replaceAll('\n','\r\n')),
   {debug:false,integrity:false});
 });
+
+test('network emulator and staging preview each require their own Android dependency report',()=>{
+ const network='networkEmulatorDebugRuntimeClasspath',preview='stagingPreviewDebugRuntimeClasspath';
+ for(const [configuration,other] of [[network,preview],[preview,network]]){
+  const valid=report(configuration,sdk);
+  assert.deepEqual(inventory(configuration,valid),{debug:false,integrity:false});
+  assert.deepEqual(inventory(configuration,report(configuration,debug)),{debug:true,integrity:false});
+  assert.throws(()=>inventory(configuration,report(other,sdk)),/Incomplete/);
+  assert.throws(()=>inventory(configuration,valid.replace(':app',':staging-android')),/Incomplete/);
+  assert.throws(()=>inventory(configuration,valid.replace('firebase-firestore','other')),/Firestore/);
+ }
+});

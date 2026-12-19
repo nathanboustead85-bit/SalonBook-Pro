@@ -37,7 +37,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          for name in isolatedDebugRuntimeClasspath stagingAuthDebugRuntimeClasspath standardReleaseRuntimeClasspath; do
+          for name in isolatedDebugRuntimeClasspath networkEmulatorDebugRuntimeClasspath stagingPreviewDebugRuntimeClasspath stagingAuthDebugRuntimeClasspath standardReleaseRuntimeClasspath; do
             gradle --console=plain :app:dependencies --configuration "$name" > "$RUNNER_TEMP/$name.txt"
           done
           gradle --console=plain -PstagingSdkPreparation :staging-android:dependencies --configuration debugRuntimeClasspath > "$RUNNER_TEMP/debugRuntimeClasspath.txt"
