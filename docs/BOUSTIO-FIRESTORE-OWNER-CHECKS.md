@@ -28,3 +28,9 @@ The [website test](../tests/firestore-hosting-boundaries.test.cjs) runs in a fre
 The verified owner, another customer and a guest each received explicit permission denials for get, list, create, update and delete on five synthetic paths. These cover a preview business, a nested appointment, business setup, an owner appointment and a published directory entry. The latter two distinguish the website configuration from the root rules. Five documents matched the expected IDs, counts and contents before and after all 75 denied operations.
 
 The fixture contexts are local. This verifies direct client access restrictions only. Backend authorisation, cloud permissions and deployed rules still require separate evidence.
+
+## Backend calendar session checks
+
+The same owner must remain verified when a calendar read finishes, including when the store returns no snapshot. The service repeats identity verification and checks the current time before reporting absence. A valid owner receives 404 for a missing calendar. Expired, unverified or changed identities receive 401 without any appointment fields. The runtime response uses `Cache-Control: no-store`.
+
+The [service tests](../hosting-backend-emulator/staging-calendar-service.test.cjs) use synthetic claims and a fake store. The [runtime tests](../staging-backend/runtime-calendar.test.cjs) also advance the clock during the final verification. These checks do not establish live IAM, deployed database rules or actual revocation behaviour.

@@ -15,3 +15,24 @@ test('authenticated owner snapshot and lifecycle',async()=>{const f=fixture();as
 test('denied request never reads store',async()=>{const f=fixture();assert.equal((await run(f,request,'invalid')).status,401);assert.equal((await run(f,{...request,method:'POST'})).status,400);f.deps.store.projectId='salonbook-pro-ad5ff';assert.equal((await run(f)).status,503);assert.equal(f.reads(),0)});
 test('revocation during read clears result',async()=>{const f=fixture(),read=f.deps.store.readOwnerSnapshot;f.deps.store.readOwnerSnapshot=async(...args)=>{const result=await read(...args);f.deps.auth.verifyIdToken=async()=>{throw Error('revoked')};return result;};assert.deepEqual(await run(f),{status:401})});
 test('foreign data and unavailable store fail closed',async()=>{const f=fixture();f.snapshot.catalogue.syntheticOwner='other';assert.equal((await run(f)).status,404);f.deps.store.readOwnerSnapshot=async()=>{throw Error('unavailable')};assert.deepEqual(await run(f),{status:503});assert.equal(entry().status,503)});
+
+test('calendar absence is reported only to the same still-verified owner',async()=>{
+ const f=fixture();
+ f.deps.store.readOwnerSnapshot=async()=>null;
+ assert.deepEqual(await run(f),{status:404});
+ assert.equal(f.checks(),2);
+});
+
+test('post-read identity changes discard both empty and populated calendar outcomes',async()=>{
+ for(const empty of [true,false]){
+  for(const patch of [{uid:'other',sub:'other'},{email_verified:false},{exp:100}]){
+   const f=fixture(),verify=f.deps.auth.verifyIdToken;
+   f.deps.store.readOwnerSnapshot=async()=>{
+    f.deps.auth.verifyIdToken=async(...args)=>({...await verify(...args),...patch});
+    return empty?null:f.snapshot;
+   };
+   assert.deepEqual(await run(f),{status:401});
+   assert.equal(f.checks(),2);
+  }
+ }
+});

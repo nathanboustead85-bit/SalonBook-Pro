@@ -26,3 +26,20 @@ test('named database cannot override wrong runtime, Firebase app or database pro
   a.equal(f.reads(),0);
  }
 });
+
+test('absent calendar returns an uncached session error if access expires during final verification',async()=>{
+ const f=fixture(),verify=f.auth.verifyIdToken;
+ let time=100,checks=0;
+ f.clock=()=>time;
+ f.auth.verifyIdToken=async(...args)=>{
+  const claims=await verify(...args);
+  if(++checks===2)time=claims.exp;
+  return claims;
+ };
+ const result=await createRuntimeCalendar(f)(req);
+ a.equal(result.status,401);
+ a.equal(result.headers['Cache-Control'],'no-store');
+ a.deepEqual(result.body,{error:'Unavailable',acceptingBookings:false});
+ a.equal(f.reads(),1);
+ a.equal(checks,2);
+});
