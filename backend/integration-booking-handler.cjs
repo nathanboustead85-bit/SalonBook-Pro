@@ -12,6 +12,7 @@ function createHandler({db,auth,serverTimestamp,strictActor=false}){
  const {createStore}=require("./firestore-booking-store.cjs");
  if(!/^127\.0\.0\.1:\d+$/.test(process.env.FIREBASE_AUTH_EMULATOR_HOST||"")||auth?.app?.options?.projectId!=="demo-boustio")throw Error("Isolated auth emulator required");
  const store=createStore(db,serverTimestamp);
+ const customerStore=createStore(db,serverTimestamp,{customerCreation:true});
  const schedule=require("./isolated-slot-queue.cjs").createSlotQueue();
  return async(authorization,body)=>{
  const identity=await authenticate(authorization,auth.verifyIdToken.bind(auth));
@@ -28,7 +29,7 @@ function createHandler({db,auth,serverTimestamp,strictActor=false}){
    const current=await authenticate(authorization,auth.verifyIdToken.bind(auth));
    if(current.uid!==identity.uid)throw Error("Denied");
   }
-  return executeBooking({store,businessId:d.businessId,actorId:identity.uid,key:d.requestId,receiptVersion:1,fingerprint:createHash("sha256").update(JSON.stringify(d)).digest("hex"),prepare});
+  return executeBooking({store:d.action==="create"&&identity.uid!==d.businessId?customerStore:store,businessId:d.businessId,actorId:identity.uid,key:d.requestId,receiptVersion:1,fingerprint:createHash("sha256").update(JSON.stringify(d)).digest("hex"),prepare});
  });
  };
 }

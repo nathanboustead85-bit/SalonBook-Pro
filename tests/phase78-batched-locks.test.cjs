@@ -4,7 +4,7 @@ const assert=require('node:assert/strict');
 const {createStore}=require('../backend/firestore-booking-store.cjs');
 const {executeBooking}=require('../backend/booking-transaction.cjs');
 
-function scenario(owners,alter=rows=>rows){
+function scenario(owners,alter=rows=>rows,options){
  const saved=process.env.FIRESTORE_EMULATOR_HOST;
  process.env.FIRESTORE_EMULATOR_HOST='127.0.0.1:8080';
 
@@ -22,14 +22,14 @@ function scenario(owners,alter=rows=>rows){
  };
  const node=(path,id)=>({path,id,collection:k=>node(path+'/'+k,k),doc:k=>node(path+'/'+k,k)});
  let store;
- try{store=createStore({projectId:'demo-boustio',collection:k=>node(k,k),runTransaction:fn=>fn(tx)},()=>0);}finally{
+ try{store=createStore({projectId:'demo-boustio',collection:k=>node(k,k),runTransaction:fn=>fn(tx)},()=>0,options);}finally{
   if(saved===undefined)delete process.env.FIRESTORE_EMULATOR_HOST;
   else process.env.FIRESTORE_EMULATOR_HOST=saved;
  }
  const run=()=>executeBooking({store,businessId:'shop',actorId:'owner',key:'move',fingerprint:'a'.repeat(64),
   prepare:async()=>({authorized:true,available:true,revisionValid:true,appointmentId:'visit',
    oldLocks:['first','shared'],newLocks:['shared','last'],record:{revision:2}})});
- return {reads,writes,run};
+ return {reads,writes,run,store};
 }
 const owned={businessId:'shop',appointmentId:'visit'};
 const locks=()=>new Map([['first',owned],['shared',owned]]);
@@ -53,5 +53,36 @@ test('missing, misordered, foreign and occupied lock results prevent every write
   const s=scenario(rows,alter);
   await assert.rejects(s.run(),reason);
   assert.deepEqual(s.writes,[]);
+ }
+});
+
+test('customer creation pairs request and catalogue reads only in the same business and transaction',async()=>{
+ const rows=new Map([['request',{result:'receipt'}],['current',{revision:2}]]);
+ const {store,reads}=scenario(rows,undefined,{customerCreation:true});
+ await store.runTransaction(async tx=>{
+  assert.deepEqual(await tx.readRequest('shop','request'),{result:'receipt'});
+  rows.set('current',{revision:3});
+  assert.deepEqual(await tx.readCatalogue('shop'),{revision:2});
+  assert.deepEqual(await tx.readCatalogue('other'),{revision:3});
+ });
+ assert.deepEqual(reads,[['businesses/shop/bookingRequests/request','businesses/shop/catalogue/current']]);
+ await store.runTransaction(async tx=>{
+  assert.deepEqual(await tx.readCatalogue('shop'),{revision:3});
+  assert.equal(await tx.readRequest('shop','new'),null);
+  assert.deepEqual(await tx.readCatalogue('shop'),{revision:3});
+ });
+ rows.clear();
+ await store.runTransaction(async tx=>{
+  assert.equal(await tx.readRequest('shop','new'),null);
+  rows.set('current',{revision:4});
+  assert.equal(await tx.readCatalogue('shop'),null);
+ });
+});
+
+test('incomplete or reordered customer context aborts before preparation',async()=>{
+ for(const alter of [xs=>xs.slice(1),xs=>xs.reverse(),xs=>[xs[0],xs[0]]]){
+  const {store,writes}=scenario(new Map(),alter,{customerCreation:true});
+  await assert.rejects(store.runTransaction(tx=>tx.readRequest('shop','new')),/Unexpected customer booking context/);
+  assert.deepEqual(writes,[]);
  }
 });

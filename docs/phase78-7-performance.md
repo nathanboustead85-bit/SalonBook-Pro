@@ -104,3 +104,18 @@ The [emulator queue](../backend/isolated-slot-queue.cjs) briefly sequences creat
 ### Fresh connection control
 
 A local diagnostic repeated the same emulator setup, synthetic sign-ins and 100 simultaneous requests against an unhandled loopback path. All responses were expected 404s. The three p95 readings were 94.39, 85.95 and 135.43 ms. The control omits server-side authentication, transaction work and normal receipt generation. Fresh connections alone did not reproduce the booking delay. Treat the observed connection event time as including scheduling under load. Do not subtract these values from the booking measurements. No higher-load run or release approval followed.
+
+### Read the request and catalogue together
+
+On 19 December 2026, compare [b2763f3](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/b2763f3639dbebb1039413285bfb9e27526e419a) with the customer creation change using the same 100-client fixture on fresh local Auth and Firestore emulators for each run. The handler reads the request and current catalogue together within one transaction attempt. It still checks the customer against that catalogue before reading the appointment. No catalogue is shared across businesses or attempts. Owner commands retain their original path.
+
+| Run order | Request and catalogue | Bridge peak | Full receipt p50 ms | p95 ms | p99 ms |
+| --- | --- | ---: | ---: | ---: | ---: |
+| 1 | Separate | 69 | 892.95 | 1291.46 | 1296.91 |
+| 2 | Together | 98 | 973.15 | 1220.21 | 1225.99 |
+| 3 | Together | 57 | 907.23 | 1258.64 | 1263.11 |
+| 4 | Separate | 100 | 941.06 | 1335.81 | 1338.25 |
+| 5 | Separate | 72 | 1205.96 | 1601.09 | 1639.60 |
+| 6 | Together | 91 | 930.44 | 1176.49 | 1207.18 |
+
+All six runs peaked at 100 client requests, accepted 50 bookings and returned 50 slot conflicts each. No unexpected responses or transaction retries occurred. Receipt and appointment assertions passed. Median p95 fell 8.7% in this sample. Bridge concurrency varied and the first pair's p50 increased. All p95 values exceeded the proposed 1000 ms limit. Keep larger loads on hold. This measures a local emulator only.
