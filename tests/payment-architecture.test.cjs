@@ -2648,3 +2648,30 @@ test('Shop settlement survives an interrupted statement after two partial refund
   assert.deepEqual(app.report(owner,'connect'),posted);
   assert.deepEqual(recovered.report(owner,'billing'),billing);
 });
+
+test('sandbox checkout requires a valid business and the approved monthly plan',()=>{
+  const {sandboxCheckout,evaluateSandboxPayment}=require('../commercial/payment-foundation.cjs');
+  const intent=sandboxCheckout('A');
+  const event={businessId:'A',mode:'simulation',amountMinor:2499,currency:'GBP',status:'succeeded'};
+  for(const status of ['succeeded','failed','pending']){
+    assert.deepEqual(evaluateSandboxPayment({...intent},{...event,status}),
+      {status,simulationOnly:true,grantPaidAccess:false,chargeCustomer:false});
+  }
+  for(const businessId of [undefined,null,'',' ','A/B',42,'A'.repeat(129)]){
+    assert.throws(()=>evaluateSandboxPayment({...intent,businessId},{...event,businessId}),/Invalid business/);
+  }
+  for(const change of [{interval:'year'},{interval:undefined},{trialDays:31},{trialDays:undefined},
+                       {liveBillingEnabled:true},{amountMinor:2500},{currency:'USD'},{mode:'live'}]){
+    assert.throws(()=>evaluateSandboxPayment({...intent,...change},event),/Invalid intent/);
+  }
+});
+
+test('sandbox events cannot contradict the checkout terms',()=>{
+  const {sandboxCheckout,evaluateSandboxPayment}=require('../commercial/payment-foundation.cjs');
+  const intent=sandboxCheckout('A');
+  const event={...intent,status:'succeeded'};
+  assert.equal(evaluateSandboxPayment(intent,event).grantPaidAccess,false);
+  for(const change of [{interval:'week'},{trialDays:0},{liveBillingEnabled:true},{businessId:'B'}]){
+    assert.throws(()=>evaluateSandboxPayment(intent,{...event,...change}),/Invalid simulated event/);
+  }
+});
