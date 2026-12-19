@@ -27,6 +27,22 @@ test('real SDK read-only synthetic calendar and foreign owner rejection',async()
  a.equal(result.rows.length,1);
  a.equal(result.rows[0].id,'a');
  a.equal(result.rows[0].service,'Haircut');
+ // The 501st row is the overflow signal. Do not return a truncated calendar.
+ const visits=ref.collection('appointments');
+ const batch=db.batch();
+ for(let i=1;i<500;i++){
+  const date=new Date(Date.UTC(2027,0,i)).toISOString().slice(0,10);
+  batch.create(visits.doc('visit-'+i),{synthetic:true,date,start:'09:00',end:'09:30',
+   status:'confirmed',revision:1,serviceId:'s',staffId:'t'});
+ }
+ await batch.commit();
+ const full=await store.readOwnerSnapshot(uid,slug,501);
+ a.equal(full.rows.length,500);
+ a.equal(new Set(full.rows.map(row=>row.id)).size,500);
+ await visits.doc('overflow').create({synthetic:true,date:'2029-01-01',start:'09:00',end:'09:30',
+  status:'confirmed',revision:1,serviceId:'s',staffId:'t'});
+ await a.rejects(store.readOwnerSnapshot(uid,slug,501),/Calendar exceeds limit/);
+ a.equal((await visits.get()).size,501);
  await ref.update({syntheticOwner:'foreign'});
  a.equal(await store.readOwnerSnapshot(uid,slug,501),null);
  }finally{await deleteApp(app);}

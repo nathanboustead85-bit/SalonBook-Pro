@@ -130,6 +130,12 @@ No repeat screenshot is needed for this observation. For a future release decisi
 2. In [CalendarPayloadTest](../staging-android/src/test/java/uk/co/boustio/staging/CalendarPayloadTest.java) check `rawControlsCannotHideTrailingCalendarData`. The fixture rejects a literal zero byte separating two JSON objects and accepts ordinary JSON whitespace.
 3. In [CalendarTransportTest](../staging-android/src/test/java/uk/co/boustio/staging/CalendarTransportTest.java) check `interruptedJsonCannotDisplayTheFirstCalendar`. The stale visit clears, the malformed response stays off screen and a clean explicit refresh can render again. This is an offline renderer test. Physical device behaviour remains unverified.
 
+#### G5 calendar completeness on Samsung
+
+1. Open **Boustio integration readiness**, then **offline**. Find “reported calendar size” and “an incomplete appointment snapshot”. A simulated response with one reported appointment and zero documents must return unavailable. A complete, empty response still returns an empty calendar.
+2. At the same revision, open **Disabled staging backend package** and **sdk-emulator**. Find “real SDK read-only synthetic calendar and foreign owner rejection”. The [fixture](../staging-backend/sdk-emulator.test.cjs) reads 500 distinct synthetic visits, then checks that a 501st causes the read to fail with all 501 still present.
+3. Record the two job links separately. This checks the existing calendar limit and error handling. It does not measure concurrent users, verify a physical device or require changes to any database.
+
 #### G5 calendar labels on Samsung
 
 1. For the revision under review open **Boustio integration readiness**, then **offline**. Find “confirmation requires service and staff labels” and “lost confirmation waits for a readable catalogue”. A missing or unreadable name stops confirmation. An ordinary name change is allowed. Find “ambiguous service or staff IDs” for duplicate entries in either order. A second ID with the same display name remains valid.

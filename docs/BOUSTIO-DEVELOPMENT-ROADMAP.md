@@ -3279,3 +3279,11 @@ Five local queue tests and nine booking and identity checks passed. [Paired rece
 The [owner review](BOUSTIO-OWNER-REVIEW.md) now links six topics to the exact reviewed revision. Seven additional results cover both queue completion orders, message text, recovery IDs, SQLite rescheduling, worker inventories and paired dispatch. Replaying the 315 numbered outcomes and totals locally resolved all 82 required references. All 13 handover checks passed, including missing and duplicate results and revision-specific headings.
 
 Next verify the generated summary against its own Actions run. These results cannot substitute for owner observations, independent verification, physical device evidence or approved staging exercises. G1–G7 OPEN. NO-GO.
+
+### G5 · Reject incomplete calendar snapshots before Android delivery
+
+[ee08681](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/ee0868137791216d5d8e123ad14d7a56c32c3d9a) passed [316 readiness checks](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/50512986051/job/155861187284) with zero skips. Replaying the numbered outcomes and totals resolved 82 review references.
+
+An injected snapshot reporting one appointment but supplying no documents returned a successful empty calendar. Both isolated adapters now reject inconsistent counts and missing documents before projection. A genuine zero remains valid. The same limit and read-only scope apply. This fixture does not establish that Firestore has returned such a mismatch.
+
+All 24 local adapter, calendar and service checks passed. The local SDK rehearsal returned 500 distinct appointments and refused an incomplete view at 501, leaving all records in the disposable database intact. Next verify the [calendar checks](phase78-8-review-handover.md#g5-calendar-completeness-on-samsung) in Actions. Physical device and staging evidence remain outstanding. G1–G7 OPEN. NO-GO.

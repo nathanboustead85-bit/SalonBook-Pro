@@ -12,8 +12,12 @@ function createStore(db,app){
    const setup=(await tx.get(setupRef)).data(),c=(await tx.get(businessRef)).data();
    if(!setup?.details||c?.syntheticOwner!==uid||c.business?.slug!==slug||c.business?.acceptingBookings!==false)return null;
    const snapshot=await tx.get(businessRef.collection('appointments').limit(limit));
-   if(snapshot.size>500)throw Error('Calendar exceeds limit');
-   const rows=snapshot.docs.map(d=>{
+   const {size,docs}=snapshot;
+   if(size>500)throw Error('Calendar exceeds limit');
+   // A partial read must never replace the owner's calendar with an empty list.
+   if(!Array.isArray(docs)||size!==docs.length)throw Error('Incomplete calendar');
+   const rows=Array.from(docs,d=>{
+    if(typeof d?.data!=='function')throw Error('Incomplete calendar');
     const a=d.data();
     if(a.synthetic!==true)throw Error('Non-synthetic row');
     const service=catalogueEntry(c.services,a.serviceId)?.name;
