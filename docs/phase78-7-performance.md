@@ -100,3 +100,7 @@ Before scheduling, every one of the five slowest receipts in each reused-connect
 Median reused-connection p95 dropped 71.7%. Median fresh-connection p95 rose 3.2%. These small samples remain above the proposed one-second target. Do not extrapolate to larger loads.
 
 The [emulator queue](../backend/isolated-slot-queue.cjs) briefly sequences create attempts at the same business, staff member, date and start time within one handler. It stops waiting after one second and bypasses scheduling when 1000 calls are pending. Each waiting request verifies identity again. Firestore retains all transaction, overlap, ownership and replay checks. Separate handlers and different start times cannot rely on this queue. The emulator regression exercises both a shared handler and independent handlers, checks exact record counts and replays each winner.
+
+### Fresh connection control
+
+A local diagnostic repeated the same emulator setup, synthetic sign-ins and 100 simultaneous requests against an unhandled loopback path. All responses were expected 404s. The three p95 readings were 94.39, 85.95 and 135.43 ms. The control omits server-side authentication, transaction work and normal receipt generation. Fresh connections alone did not reproduce the booking delay. Treat the observed connection event time as including scheduling under load. Do not subtract these values from the booking measurements. No higher-load run or release approval followed.

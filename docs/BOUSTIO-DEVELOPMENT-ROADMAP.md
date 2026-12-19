@@ -2721,3 +2721,9 @@ Two new isolated regressions exposed inconsistent percentile ordering and droppe
 ### G5 and G7 · Reduce same-slot contention in the local booking handler
 
 [78f35d1](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/78f35d19fbacb42f2ba8281d1c38f83104208a86) passed [201 checks](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/50467004981/job/155719286605). Twelve local 100-client bursts preserved expected outcomes. [Reused connections](phase78-7-performance.md#contention-on-existing-connections) showed 112 retried transactions before scheduling and none afterwards. Fresh-connection median p95 rose 3.2%. Three scheduling checks and three emulator tests passed, including reauthentication after waiting and independent-handler contention. Next investigate fresh connection delays separately. Keep larger bursts on hold. G1–G7 OPEN.
+
+### G2 · Keep account actions closed after navigation
+
+[Previous revision](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/c2fbbc1d15e569629d2a281c7f37ff0f392bde68) passed [204 readiness checks](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/50467691779/job/155721438543) and [Android integration](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/50467691766/job/155721439173). A [fresh connection control](phase78-7-performance.md#fresh-connection-control) left G7 unresolved.
+
+Three recovery regressions reproduced stale form or status restoration. The isolated page now clears the form on navigation and discards late results. Five local tests passed. Chromium with synthetic page lifecycle events and intercepted network requests passed at 360, 390, 768 and 1440 pixels. These checks do not demonstrate native handset behaviour. Next verify [customer account requirements](customer-account-launch-gates.md) for history clearance. Actual time-based expiry and explicit staging revocation remain outstanding. G1–G7 OPEN.
