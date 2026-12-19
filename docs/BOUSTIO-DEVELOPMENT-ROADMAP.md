@@ -2713,3 +2713,7 @@ Two new isolated regressions exposed inconsistent percentile ordering and droppe
 ### G7 · Measure transaction attempts before changing retries
 
 [264dfb5](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/264dfb5f59cada600f20aa6ef8d2b5f9f45b9083) passed [198 readiness tests](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/50466069812) and [Android emulator verification](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/50466069828/job/155716395575). Four profiler tests passed locally. [Three 100-client bursts](phase78-7-performance.md#transaction-attempt-profile) recorded 300 transactions with zero callback retries. All missed the proposed full-receipt p95 limit. Keep retry behaviour unchanged. Next measure per-request timing across the HTTP boundary. G1–G7 OPEN.
+
+### G7 · Match booking receipt times to server work
+
+[4152984](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/41529846b7aab9f32d2d4d16b0896566d4296d28) passed [200 checks](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/50466725391/job/155718419631). Five timing regressions passed locally. [Matched HTTP timings](phase78-7-performance.md#matched-http-timings) show a substantial delay before server arrival across three 100-client emulator bursts. Each preserved all expected booking outcomes. Next compare separate client and server processes before attributing cause. No increase in load or gate closure.

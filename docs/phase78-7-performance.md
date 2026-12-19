@@ -65,3 +65,19 @@ Three further 100-client bursts on the same local setup instrumented the [batche
 All values are milliseconds. The test wrapper measures the SDK call and sums callback time within each transaction. The remaining time for that transaction can include commit, rollback and SDK scheduling. It is calculated before ranking samples. Each column has its own ranking. No transaction parameters changed. Recovery calls after the burst are excluded.
 
 The one-second p95 target was missed even without retries. Next correlate client dispatch and receipt timing with server arrival and completion per request. Preserve aggregate-only reporting and keep the larger bursts on hold until the initial stage meets the proposed limit.
+
+## Matched HTTP timings
+
+Three local 100-client bursts used the batched adapter and the same emulator setup. The fixture now sends a temporary numeric index to match the client and bridge using one monotonic clock. It rejects missing, duplicate or inconsistent matches. Only aggregates are reported. Each run produced 50 accepted bookings, 50 confirmed slot conflicts, zero unexpected outcomes and zero transaction retries.
+
+The five slowest full receipts in each burst are selected once. The last four columns are means for those same five requests in milliseconds. Dispatch starts immediately before fetch. Arrival is the local HTTP request event. Finish is the server response finish event. Receipt ends after JSON decoding.
+
+| Run | Peak bridge requests | Full p95 ms | Dispatch to arrival | Arrival to finish | Finish to receipt | Total |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | 62 | 1253.15 | 1155.69 | 103.72 | 2.11 | 1261.52 |
+| 2 | 93 | 1255.61 | 562.17 | 702.83 | 10.54 | 1275.54 |
+| 3 | 97 | 1204.55 | 879.25 | 328.71 | 1.49 | 1209.44 |
+
+A separate diagnostic sent 100 simultaneous synthetic POSTs to a standalone loopback echo server in a fresh Node process per run. Its three full-response p95 values were 124.53, 124.08 and 124.79 ms. The echo used a different payload and no Firebase operations. Its timings cannot be subtracted from booking results.
+
+The pre-arrival interval includes client scheduling, connection setup and server event dispatch. The local HTTP server shares the client event loop. The evidence cannot isolate those components. Test process separation next while retaining the same authentication, concurrency and receipt checks. All three runs missed the proposed one-second target. Larger bursts and any capacity claim remain on hold.

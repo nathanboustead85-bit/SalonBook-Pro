@@ -14,17 +14,41 @@ async function readReceipt(i,response,start){
  const headers=performance.now();
  const receipt=await response.json();
  const end=performance.now();
- return {i,status:response.status,receipt,ms:headers-start,receiptMs:end-headers,totalMs:end-start};
+ return {i,start,end,status:response.status,receipt,ms:headers-start,receiptMs:end-headers,totalMs:end-start};
 }
 
-function observeBurst(server){
+// Both endpoints share the same monotonic clock in the loopback fixture.
+function matchedTiming(rows,bridge){
+ const remaining=new Map(bridge.map(r=>[r.index,r]));
+ assert.equal(remaining.size,rows.length,'Duplicate bridge index');
+ const samples=rows.map(({i,start,end,totalMs})=>{
+  const span=remaining.get(String(i));
+  assert.ok(Number.isInteger(i)&&i>=0&&i<rows.length&&span,'Unmatched burst index');
+  remaining.delete(String(i));
+  const before=span.start-start,inside=span.end-span.start,after=end-span.end;
+  assert.ok([before,inside,after].every(x=>Number.isFinite(x)&&x>=0) &&
+    Math.abs(end-start-totalMs)<1e-6,'Inconsistent burst timing');
+  return {before,inside,after,totalMs};
+ });
+ samples.sort((a,b)=>b.totalMs-a.totalMs);
+ const tail=samples.slice(0,Math.ceil(samples.length*.05));
+ const mean=key=>tail.reduce((sum,r)=>sum+r[key],0)/tail.length;
+ return {
+  dispatchToBridge:distribution(samples.map(r=>r.before)),
+  finishToReceipt:distribution(samples.map(r=>r.after)),
+  slowestFivePercent:{count:tail.length,meanDispatchToBridgeMs:mean('before'),
+   meanBridgeMs:mean('inside'),meanFinishToReceiptMs:mean('after'),meanTotalMs:mean('totalMs')}
+ };
+}
+
+function observeBurst(server,now=()=>performance.now()){
  let active=0,peak=0;
  const bridge=[];
  function observe(req,res){
-  const start=performance.now();
+  const start=now(),index=req.headers['x-burst-index'];
   peak=Math.max(peak,++active);
   res.once('finish',()=>{
-   bridge.push(performance.now()-start);
+   bridge.push({index,start,end:now()});
    active--;
   });
  }
@@ -38,9 +62,10 @@ function observeBurst(server){
   const conflicts=rows.filter(r=>r.status===400 && r.receipt?.category==='slot-conflict');
   assert.equal(accepted.length+conflicts.length,count,'Unexpected booking outcome');
   return {
-   peakBridgeRequests:peak,bridgeToFinish:distribution(bridge),
+   peakBridgeRequests:peak,bridgeToFinish:distribution(bridge.map(r=>r.end-r.start)),
    headersToReceipt:distribution(rows.map(r=>r.receiptMs)),
    fullReceipt:distribution(rows.map(r=>r.totalMs)),
+   matched:matchedTiming(rows,bridge),
    acceptedFullReceipt:distribution(accepted.map(r=>r.totalMs)),
    conflictFullReceipt:distribution(conflicts.map(r=>r.totalMs))
   };

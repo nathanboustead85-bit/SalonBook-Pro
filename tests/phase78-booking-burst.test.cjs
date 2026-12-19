@@ -18,11 +18,14 @@ test('loopback burst reports receipt timings and excludes later recovery traffic
  const finish=observeBurst(server);
  async function send(path,i){
   const start=performance.now();
-  const response=await fetch('http://127.0.0.1:'+server.address().port+path,{redirect:'error'});
+  const response=await fetch('http://127.0.0.1:'+server.address().port+path,{redirect:'error',headers:{'X-Burst-Index':String(i)}});
   return readReceipt(i,response,start);
  }
  const rows=await Promise.all(['/ok','/conflict'].map(send));
- const report=finish(rows,2);
+ const report=finish([...rows].reverse(),2);
+ const tail=report.matched.slowestFivePercent;
+ assert.equal(tail.count,1);
+ assert.ok(Math.abs(tail.meanDispatchToBridgeMs+tail.meanBridgeMs+tail.meanFinishToReceiptMs-tail.meanTotalMs)<1e-6);
  assert.ok(report.peakBridgeRequests>=1 && report.peakBridgeRequests<=2);
  assert.equal(report.bridgeToFinish.count,2);
  assert.equal(report.headersToReceipt.count,2);
@@ -37,17 +40,24 @@ test('loopback burst reports receipt timings and excludes later recovery traffic
 });
 
 test('burst metrics distinguish overlap and reject missing responses and unrelated rejections',()=>{
- function measure(rows){
-  const server=new EventEmitter(),finish=observeBurst(server);
+ function measure(rows,indices=[0,1]){
+  const times=[1,2,3,4];
+  const server=new EventEmitter(),finish=observeBurst(server,()=>times.shift());
   const responses=rows.map(()=>new EventEmitter());
-  for(const res of responses)server.emit('request',{},res);
+  responses.forEach((res,i)=>server.emit('request',{headers:{'x-burst-index':String(indices[i])}},res));
   for(const res of responses)res.emit('finish');
   return finish(rows,2);
  }
- const ok={status:200,receiptMs:1,totalMs:5};
- const conflict={status:400,receipt:{category:'slot-conflict'},receiptMs:2,totalMs:10};
+ const ok={i:0,start:0,end:5,status:200,receiptMs:1,totalMs:5};
+ const conflict={i:1,start:1,end:11,status:400,receipt:{category:'slot-conflict'},receiptMs:2,totalMs:10};
  const report=measure([ok,conflict]);
  assert.equal(report.peakBridgeRequests,2);
+ assert.deepEqual(report.matched.slowestFivePercent,{count:1,meanDispatchToBridgeMs:1,
+  meanBridgeMs:2,meanFinishToReceiptMs:7,meanTotalMs:10});
+ assert.throws(()=>measure([ok,conflict],[0,0]),/Duplicate bridge/);
+ assert.throws(()=>measure([ok,conflict],[0,2]),/Unmatched burst/);
+ assert.throws(()=>measure([ok,{...conflict,i:0}]),/Unmatched burst/);
+ assert.throws(()=>measure([ok,{...conflict,start:3,end:13}]),/Inconsistent burst/);
  assert.equal(report.fullReceipt.p50Ms,5);
  assert.equal(report.fullReceipt.p95Ms,10);
  assert.throws(()=>measure([ok]),/Incomplete bridge/);
@@ -88,4 +98,24 @@ test('transaction profile rejects incomplete observations',async()=>{
  await profiled.runTransaction(()=>true);
  assert.throws(()=>finish(2),/Missing transaction observations/);
  assert.throws(()=>finish(1),/Missing transaction callback/);
+});
+
+test('slowest booking group uses matched stage averages for the same receipts',()=>{
+ const server=new EventEmitter();
+ let clock=0;
+ const finish=observeBurst(server,()=>clock);
+ const rows=[];
+ for(let i=0;i<40;i++){
+  const res=new EventEmitter(),start=clock;
+  clock+=i===0?90:1;
+  server.emit('request',{headers:{'x-burst-index':String(i)}},res);
+  clock+=i===1?80:2;
+  res.emit('finish');
+  clock+=i===1?10:1;
+  rows.push({i,start,end:clock,totalMs:clock-start,receiptMs:1,status:i?200:400,
+   receipt:i?{}:{category:'slot-conflict'}});
+ }
+ const report=finish(rows.reverse(),40);
+ assert.deepEqual(report.matched.slowestFivePercent,{count:2,meanDispatchToBridgeMs:45.5,
+  meanBridgeMs:41,meanFinishToReceiptMs:5.5,meanTotalMs:92});
 });
