@@ -1,0 +1,52 @@
+name: Boustio isolated booking lifecycle
+on:
+  push:
+    branches: [boustio-release-integration]
+    paths:
+      - '.github/workflows/boustio-isolated-lifecycle.yml'
+      - 'tests/phase76-[6789]-*.test.cjs'
+      - 'app/src/testIsolated/**/NativeBackendIntegrationTest.kt'
+      - 'app/src/isolated/**'
+      - 'backend/isolated-http-bridge.cjs'
+      - 'backend/booking-transaction.cjs'
+      - 'sync/business-web-connector.cjs'
+      - 'sync/customer-contract.cjs'
+      - 'security/integration-preflight.cjs'
+      - 'firebase.phase73.json'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  lifecycle:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@v4
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+          cache-read-only: true
+      - run: npm install --ignore-scripts --no-save --no-package-lock firebase-admin@13.10.0 firebase-tools@14.27.0
+      - run: gradle --no-daemon :app:compileIsolatedDebugUnitTestKotlin
+      - name: Verify native, business and customer booking against the demo project
+        env:
+          GCLOUD_PROJECT: demo-boustio
+          FIREBASE_CLI_DISABLE_USAGE: 'true'
+        run: |
+          set -euo pipefail
+          ./node_modules/.bin/firebase emulators:exec --config firebase.phase73.json \
+            --only auth,firestore --project demo-boustio \
+            'node --test --test-concurrency=1 --test-reporter=tap tests/phase76-6-unified-integration.test.cjs tests/phase76-7-shared-availability.test.cjs tests/phase76-8-sync-recovery.test.cjs tests/phase76-9-platform-consistency.test.cjs' \
+            | tee "$RUNNER_TEMP/lifecycle.log"
+          grep -Fx '# pass 4' "$RUNNER_TEMP/lifecycle.log"
+          grep -Fx '# skipped 0' "$RUNNER_TEMP/lifecycle.log"
