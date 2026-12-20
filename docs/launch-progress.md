@@ -20,7 +20,7 @@ The owner reported four Android activities during 15–17 December. DEV 11.13 do
 
 ## One checklist for the next available session
 
-- [ ] **Owner with cloud access** · Check the existing staging audit timestamp and any subsequent permission denials affecting the default App Engine account. Record redacted service, time, outcome and coverage. Preserve the backup privately. Do not repeat the removal.
+- [ ] **Owner with cloud access** · Use the [two read-only filters](#g1-post-change-log-review) to check the change time and subsequent permission denials. Record redacted service, time, outcome and coverage. Preserve the backup privately. Do not repeat the removal.
 - [ ] **Cloud reviewer** · Capture scoped IAM, federation, production denial, signing attribution, published rules and App Check evidence for one identified revision. Record missing visibility explicitly. No real customer reads.
 - [ ] **Samsung owner** · Only on an approved disposable test build with verified staging target, record version and redacted outcomes for account changes, session loss, offline calendar, reconnect and recovery. Leave DEV and its two appointments untouched. No credentials or debug tokens.
 - [ ] **Independent witnesses** · Coordinate one approved synthetic session for G2–G6 and G7 stop, restore, audit and alert evidence. Record date, revision, expected and observed outcomes, retests and reviewer decisions per gate. Keep any expenditure, connected changes, pilot and production approval separate.
@@ -55,3 +55,24 @@ Next reconcile a dated, redacted post-change G1 observation and the published G3
 [rules]: https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/50668449374
 [guard]: https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/50668889819
 [current]: https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/50669040367
+
+## G1 post-change log review
+
+Use [Logs Explorer for boustio-staging](https://console.cloud.google.com/logs/query?project=boustio-staging) with existing authorised visibility. Confirm the project and choose a time range covering the change. Use the query editor with the filters below. Leave permissions, logging configuration and the private backup untouched.
+
+**Find the change.** Look for a successful project policy update. Check the project resource and look for `REMOVE`, `roles/editor` and `serviceAccount:boustio-staging@appspot.gserviceaccount.com` in the **same** binding delta in the event. Repeated fields can match different deltas. If the event is ambiguous or the delta is unavailable, record the change time as unverified.
+
+```text
+log_id("cloudaudit.googleapis.com/activity")
+protoPayload.serviceName="cloudresourcemanager.googleapis.com"
+protoPayload.methodName:"SetIamPolicy"
+```
+
+**Check for subsequent denials.** Replace the first filter entirely. In the time selector set the start to the confirmed event timestamp in UTC and the end to the review time. This filter covers direct calls with the service account recorded as principal and standard permission-denied status. Review any matches alongside existing workload health evidence. Correlation alone cannot establish the cause.
+
+```text
+protoPayload.authenticationInfo.principalEmail="boustio-staging@appspot.gserviceaccount.com"
+protoPayload.status.code=7
+```
+
+Privately record the UTC interval, visible log scope, matched change or uncertainty, denial count, affected service and observed workload outcome. For no matches record **no visible denials in scope**. For missing access record **unverified**. Missing Data Access logs, delegated calls, redaction or idle workloads can leave gaps. Neither result establishes safe removal or closes G1. Keep raw logs, identity lists and credentials out of the repository. Refer unresolved impact to the [independent IAM review](staging-independent-iam-review.md). No rollback or new access is authorised here.
