@@ -3,6 +3,8 @@ const fs=require('node:fs');
 // Public labels only. Never echo raw test output into a rendered review.
 const checks=[
  ['G1','Project checks before reads and SDK startup',
+  'staging review trust requires every recorded condition independently',
+  'staging review subject and protected workflow match the approved reader revision',
   'staging needs an explicit protected inventory and separately recorded project evidence',
   'IAM review excludes conflicting project labels and invisible evidence references',
   'wrong project and scope rejected before reads',

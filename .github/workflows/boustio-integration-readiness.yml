@@ -7,6 +7,11 @@ on:
       - '.github/workflows/**'
       - 'docs/integration-readiness.md'
       - 'security/**'
+      - 'tools/reviewer_scope.py'
+      - 'tools/staging_reviewer.py'
+      - 'tools/connect_reviewer.py'
+      - 'tools/reviewer_trust_plan.json'
+      - 'tools/test_*reviewer*.py'
       - 'sync/migration-*.cjs'
       - 'backend/booking-lock-contract.cjs'
       - 'backend/booking-transaction.cjs'
@@ -44,6 +49,8 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: '22'
+      - name: Verify offline reviewer setup and approval controls
+        run: python3 -B -m unittest discover -s tools -p 'test_*reviewer*.py'
       - name: Inventory Android variant references in workflow sources
         run: |
           node <<'NODE'
