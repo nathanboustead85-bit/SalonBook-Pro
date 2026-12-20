@@ -31,3 +31,23 @@ test('candidate review rejects unknown projects and duplicate evidence sections'
  assert.throws(()=>checkRules('demo-boustio-g3-candidate',path=>path.endsWith('.md')
   ?readFileSync(path,'utf8')+'\n## Android backup candidate\n':readFileSync(path)),/ambiguous/);
 });
+
+test('G3 owner observations reproduce two specific source layouts without changing the reviewed rules',()=>{
+ const hash=bytes=>require('node:crypto').createHash('sha256').update(bytes).digest('hex');
+ const candidate=readFileSync('security/candidates/phase57-9-firestore.rules');
+ assert.equal(candidate.at(-1),10);
+ // Remove exactly the final LF. Do not normalise arbitrary rules or string literals.
+ assert.equal(hash(candidate.subarray(0,-1)),'9b654e3e19a3e582b5157e7786ba9c2e9c321f5394f0883006c29f4a34e86cad');
+ const named=`rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}`;
+ assert.equal(hash(named),'ecf30f940747dcc3c5ba4993093e9a11ac9fc5df7e14b2a1512d2446923d84eb');
+ // Bind the fixed deny-all example to the website fixture, including the quoted version.
+ assert.deepEqual(named.split(/\s+/),readFileSync('hosting-backend-emulator/firestore.rules','utf8').trim().split(/\s+/));
+});

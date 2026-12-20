@@ -83,3 +83,26 @@ after=$(revisions) && [ -n "$before" ] && [ "$before" = "$after" ] && echo STABL
 ```
 
 Record the UTC observation time and keep the IDs private. Compare the default digest to **both** root and candidate references above. Compare the named database separately to the website reference only as a byte comparison. No automatic mapping exists. A mismatch including formatting needs source review. Do not publish a reference file to resolve a mismatch. Matching bytes do not verify live permissions or grant approval.
+
+## Task 15 · Isolated staging verification plan
+
+**G3 OPEN. Preparation only.** The owner supplied two staging release rows and reported STABLE after the checksum check. Default was updated 2026-12-02T20:30:41.525748Z and boustio-synthetic 2026-12-07T21:52:16.400741Z. This establishes the same release references at both observations only. Refresh the comparison before any subsequent exercise.
+
+| Owner-observed database | Reconstructed SHA-256 | Local evidence |
+| --- | --- | --- |
+| Default | `9b654e3e19a3e582b5157e7786ba9c2e9c321f5394f0883006c29f4a34e86cad` | Android candidate with the last LF removed. Owner access and isolation exercised offline. |
+| boustio-synthetic | `ecf30f940747dcc3c5ba4993093e9a11ac9fc5df7e14b2a1512d2446923d84eb` | Fixed multiline deny-all example with the same tokens as the website fixture. All tested clients denied. |
+
+[Offline comparison](../tests/phase78-firestore-evidence.test.cjs) reconstructs the exact two digests from known fixtures. The root file differs. Never treat arbitrary whitespace changes as equivalent. No cloud rules were downloaded into the repository.
+
+Local rehearsal used [the baseline](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/de6b6f87ccec6eaa42d3701b5c657688efefa8d4) and separate temporary loopback configs pointing to the two reconstructed byte sequences. Run the [owner suite](../tests/firestore-owner-boundaries.test.cjs) on demo-boustio-g3-candidate and the [deny-all suite](../tests/firestore-hosting-boundaries.test.cjs) on demo-boustio-g3-hosting. Totals were 10/10 and 4/4 including parent checks, zero skips. The latter verified fixture IDs, contents and counts before and after the denials. These results use simulated identities. CI runs the reviewed repository files and checks the source comparison separately.
+
+### Owner checklist before a connected test
+
+1. Record the UTC interval, revision, project, exact database ID, rules digest, synthetic identity labels and expected outcomes privately. Keep all credentials and document contents private. No project or database fallback.
+2. **Hold connected testing.** The default database is excluded. The named database denies owner access too. A positive owner check requires a separately approved disposable target with the candidate policy, two synthetic client identities and an existing isolated fixture. No provision, policy change, deployment, paid activity or connected exercise is authorised here.
+3. Before a future run, establish the target is exclusively synthetic, confirm cost and stop controls, and agree how to observe fixture counts independently. Never enumerate customer records. Record a baseline of the allowed fixture IDs, values and counts. If unavailable, stop.
+4. On an approved candidate target, each owner should see their own fixture and save a permitted profile change. Each other owner and guest should receive explicit permission denials for private reads, lists and writes. Direct appointment changes should be denied even to the owner. A mixed batch must leave both profiles unchanged. On a deny-all target, even the owner should be denied. An authentication failure, timeout or missing document cannot establish a rules denial.
+5. Use client identities for the checks. Server IAM is a separate control. Stop on unexpected access, target mismatch, changed release or unrelated change. Reconcile exact fixture changes and confirm unrelated synthetic counts and values remain unchanged. Record cleanup and retest evidence under the separate exercise approval. Mark missing evidence unavailable.
+
+No staging client checks, gate certification or release approval are recorded here.
