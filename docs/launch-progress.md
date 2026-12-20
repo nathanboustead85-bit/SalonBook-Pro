@@ -20,11 +20,11 @@ Owner console observations reviewed on 20 December 2026 at revision `9abd59e`. C
 
 ### Separate staging reviewer setup
 
-The owner authorised a separate read-only identity and required the existing GitHub role to stay unchanged. [Cloud Shell setup](../tools/staging_reviewer.py) is prepared and tested with offline fixtures. **Provisioning unverified.** Owner preflight on 3606b1d passed. Apply stopped during role creation or readback before service account creation. The older script suppressed the exact error and requested an unlisted App Check permission. The corrected version drops that permission and checks project-specific support and conflicts before writes. Do not rerun the old file. [Google App Check permissions](https://docs.cloud.google.com/iam/docs/roles-permissions/firebaseappcheck). The existing cloud reviewer checklist item includes verifying this identity when provisioned.
+**20 December 2026 · Owner Cloud Shell evidence · Direct binding verified · No automated caller connected.** The first attempt on `3606b1d` stopped during role creation or readback. The corrected [setup script](https://github.com/nathanboustead85-bit/SalonBook-Pro/blob/1a88a8721673f0904c32ed9f473c9573bc87ead2/tools/staging_reviewer.py) passed checksum verification and found no matching account, role or binding before creation. The exact capture time in UTC is unknown.
 
-Use the owner's authenticated staging Cloud Shell. Run `python3 staging_reviewer.py` for preflight or `python3 staging_reviewer.py --apply` to include creation. The script pins project number 1035453677284 and creates a new service account, a dedicated six-permission role and one project binding. It refuses name reuse. After any interruption or STOP inspect the role, account and project binding privately before retrying. No automatic deletion or rollback.
+The owner ran the corrected script against `boustio-staging` (1035453677284). It verified the new `boustio-review-reader` service account and direct `BoustioReviewMetadata` binding, zero user-managed keys, no direct grants on the service account and unchanged other project bindings, including GitHub. Do not rerun provisioning.
 
-Scope covers project policy, Cloud Functions inventory, Firebase Rules and App Check service metadata. No raw log, customer data, secret or write permissions requested. No caller grant, key creation or federation change. Existing project-wide or inherited impersonation rights can affect a new service account. Verify effective access independently before use. Connecting a caller is a separate trust decision. Keep G1 open.
+The role lists functions, reads project IAM policy, reads Firebase Rules releases and rulesets and gets App Check service settings. It includes no raw logging, customer record or write permissions. The result covers configuration only. Effective inherited access and actual use remain unverified. Leave the GitHub identity unchanged. A new caller grant requires separate authorisation. G1 remains open.
 
 ### Scope corrections
 
@@ -33,7 +33,7 @@ The owner reported four Android activities during 15–17 December. DEV 11.13 do
 ## One checklist for the next available session
 
 - [ ] **Owner with cloud access** · Use the [two read-only filters](#g1-post-change-log-review) to check the change time and subsequent permission denials. Record redacted service, time, outcome and coverage. Preserve the backup privately. Do not repeat the removal.
-- [ ] **Cloud reviewer** · Capture scoped IAM, federation, production denial, signing attribution, published rules and App Check evidence for one identified revision. Record missing visibility explicitly. No real customer reads.
+- [ ] **Cloud reviewer** · Verify the new reader’s effective permissions and who can impersonate it, including project and inherited grants. Capture scoped IAM, federation, production denial, signing attribution, published rules and App Check evidence for one identified revision. Record missing visibility explicitly. No real customer reads.
 - [ ] **Samsung owner** · Only on an approved disposable test build with verified staging target, record version and redacted outcomes for account changes, session loss, offline calendar, reconnect and recovery. Leave DEV and its two appointments untouched. No credentials or debug tokens.
 - [ ] **Independent witnesses** · Coordinate one approved synthetic session for G2–G6 and G7 stop, restore, audit and alert evidence. Record date, revision, expected and observed outcomes, retests and reviewer decisions per gate. Keep any expenditure, connected changes, pilot and production approval separate.
 
