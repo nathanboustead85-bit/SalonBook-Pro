@@ -1,0 +1,2 @@
+20 December 2026 UTC · Initial Boustio Staging keyless metadata verification
+Installer revision 306a5be. Read-only metadata review under required environment approval.
