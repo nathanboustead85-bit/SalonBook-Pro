@@ -51,3 +51,11 @@ jobs:
           sha256sum security/candidates/phase57-9-firestore.rules
           node_modules/.bin/firebase emulators:exec --config firebase.g3-candidate.json --only firestore --project demo-boustio-g3-candidate \
             "node --test --test-reporter=tap tests/firestore-owner-boundaries.test.cjs"
+      - name: Rehearse the protected synthetic checksum on loopback
+        run: |
+          node_modules/.bin/firebase emulators:exec --config firebase.backend-emulator.json --only firestore --project demo-g3-synthetic \
+            "node --test --test-reporter=tap tests/firestore-hosting-boundaries.test.cjs"
+      - name: Rehearse the historical owner-observed default checksum on loopback
+        run: |
+          node_modules/.bin/firebase emulators:exec --config firebase.g3-candidate.json --only firestore --project demo-g3-default \
+            "node --test --test-reporter=tap tests/firestore-owner-boundaries.test.cjs"

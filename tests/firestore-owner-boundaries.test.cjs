@@ -3,12 +3,16 @@ const assert=require('node:assert/strict');
 const {test}=require('node:test');
 
 const projectId=process.env.GCLOUD_PROJECT;
-const candidate=projectId==='demo-boustio-g3-candidate';
+const observed=projectId==='demo-g3-default';
+const candidate=observed||projectId==='demo-boustio-g3-candidate';
 const host='127.0.0.1', port=8080;
 if((!candidate && projectId!=='demo-boustio-g3') || process.env.FIRESTORE_EMULATOR_HOST!==host+':'+port){
  throw Error('Dedicated local rules emulator required');
 }
-require('./firestore-rule-evidence.cjs').checkRules(projectId);
+const {checkRules,observedRules}=require('./firestore-rule-evidence.cjs');
+checkRules(observed?'demo-boustio-g3-candidate':projectId);
+const extra=observed?{rules:observedRules(projectId)}:{};
+if(observed)console.log(projectId,require('node:crypto').createHash('sha256').update(extra.rules).digest('hex'));
 const {initializeTestEnvironment}=require('@firebase/rules-unit-testing');
 const {collection,doc,getDocFromServer,getDocsFromServer,setDoc,updateDoc,deleteDoc,
  serverTimestamp,writeBatch,setLogLevel}=require('firebase/firestore');
@@ -42,7 +46,7 @@ async function snapshot(env,paths){
 }
 
 test('client rules isolate synthetic owners and preserve records after rejected operations',async t=>{
- const env=await initializeTestEnvironment({projectId,firestore:{host,port}});
+ const env=await initializeTestEnvironment({projectId,firestore:{host,port,...extra}});
  t.after(()=>env.cleanup());
  const verified=env.authenticatedContext(owner,{email_verified:true}).firestore();
  const foreign=env.authenticatedContext(other,{email_verified:true}).firestore();
@@ -163,7 +167,7 @@ test('client rules isolate synthetic owners and preserve records after rejected 
 });
 
 if(candidate)test('a queued legacy sync crossing migration leaves backup and bookings intact',async t=>{
- const env=await initializeTestEnvironment({projectId,firestore:{host,port}});
+ const env=await initializeTestEnvironment({projectId,firestore:{host,port,...extra}});
  t.after(()=>env.cleanup());
  const uid='fixture-migration';
  const db=env.authenticatedContext(uid,{email_verified:true}).firestore();

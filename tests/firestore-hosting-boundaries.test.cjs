@@ -1,11 +1,15 @@
 'use strict';
 const assert=require('node:assert/strict');
 const {test}=require('node:test');
-const projectId='demo-boustio-g3-hosting';
-if(process.env.GCLOUD_PROJECT!==projectId||process.env.FIRESTORE_EMULATOR_HOST!=='127.0.0.1:8080'){
+const projectId=process.env.GCLOUD_PROJECT;
+const observed=projectId==='demo-g3-synthetic';
+if((!observed&&projectId!=='demo-boustio-g3-hosting')||process.env.FIRESTORE_EMULATOR_HOST!=='127.0.0.1:8080'){
  throw Error('Dedicated hosting rules emulator required');
 }
-require('./firestore-rule-evidence.cjs').checkRules(projectId);
+const {checkRules,observedRules}=require('./firestore-rule-evidence.cjs');
+checkRules(observed?'demo-boustio-g3-hosting':projectId);
+const extra=observed?{rules:observedRules(projectId)}:{};
+if(observed)console.log(projectId,require('node:crypto').createHash('sha256').update(extra.rules).digest('hex'));
 const {initializeTestEnvironment}=require('@firebase/rules-unit-testing');
 const {collection,doc,getDocsFromServer,getDocFromServer,setDoc,updateDoc,deleteDoc,setLogLevel}=require('firebase/firestore');
 setLogLevel('silent');
@@ -18,7 +22,7 @@ const paths=[business,business+'/appointments/fixture','syntheticBusinessSetup/'
 const denied=promise=>assert.rejects(promise,err=>err.code==='permission-denied');
 
 test('hosting clients cannot access private records directly or use root rules permissions',async t=>{
- const env=await initializeTestEnvironment({projectId,firestore:{host:'127.0.0.1',port:8080}});
+ const env=await initializeTestEnvironment({projectId,firestore:{host:'127.0.0.1',port:8080,...extra}});
  t.after(()=>env.cleanup());
  const data={fixture:true,published:true,syntheticOwner:owner};
  await env.withSecurityRulesDisabled(async context=>{

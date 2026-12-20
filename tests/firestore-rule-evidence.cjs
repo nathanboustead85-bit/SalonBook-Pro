@@ -24,4 +24,28 @@ function checkRules(project,load=read){
  const actual=createHash('sha256').update(load(file)).digest('hex');
  if(digests?.length!==1||digests[0]!==actual)throw Error('Review the local rules checksum for '+file);
 }
-module.exports={checkRules};
+// Reconstruct local inputs from recorded checksums, never from customer data.
+function observedRules(project,load=read){
+ const named=`rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}`;
+ let source,expected;
+ if(project==='demo-g3-synthetic'){
+  source=named;
+  expected='ecf30f940747dcc3c5ba4993093e9a11ac9fc5df7e14b2a1512d2446923d84eb';
+ }else if(project==='demo-g3-default'){
+  const bytes=load('security/candidates/phase57-9-firestore.rules');
+  if(bytes.at(-1)!==10)throw Error('Expected one final LF');
+  source=bytes.subarray(0,-1).toString('utf8');
+  expected='9b654e3e19a3e582b5157e7786ba9c2e9c321f5394f0883006c29f4a34e86cad';
+ }else throw Error('Unexpected observation project');
+ if(createHash('sha256').update(source).digest('hex')!==expected)throw Error('Observation checksum mismatch');
+ return source;
+}
+module.exports={checkRules,observedRules};

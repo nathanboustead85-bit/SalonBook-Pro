@@ -108,3 +108,7 @@ Local rehearsal used [the baseline](https://github.com/nathanboustead85-bit/Salo
 5. Use client identities for the checks. Server IAM is a separate control. Stop on unexpected access, target mismatch, changed release or unrelated change. Reconcile exact fixture changes and confirm unrelated synthetic counts and values remain unchanged. Record cleanup and retest evidence under the separate exercise approval. Mark missing evidence unavailable.
 
 No staging client checks, gate certification or release approval are recorded here.
+
+### Repeat the two recorded checksums in CI
+
+[Protected staging read](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/50682787729/job/156391944927) confirmed the named database checksum on 20 December 2026. The default database value remains a historical owner observation. The last two steps of the client rules workflow use fresh demo emulators and explicitly load the corresponding reconstructed bytes through the rules testing SDK after checking SHA-256. The synthetic suite expects denials for every client. The historical default suite exercises ownership, mixed batches and migration recovery. No production or staging database is contacted by these tests. Recheck published revisions separately before relying on these results for a new release.
