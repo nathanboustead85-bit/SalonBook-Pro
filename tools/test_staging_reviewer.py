@@ -23,6 +23,14 @@ class ReviewerTest(unittest.TestCase):
                 if reads == 3 and issue == "drift":
                     bindings[0]["members"].append("other")
                 return dict(bindings=bindings, etag="changed" if reads>1 and issue=="etag" else "one")
+            if args[:2] == ("iam", "list-testable-permissions"):
+                self.assertEqual(args[2], "//cloudresourcemanager.googleapis.com/projects/boustio-staging")
+                rows = [dict(name=perm) for perm in r.PERMISSIONS]
+                if issue == "unsupported":
+                    rows[0]["customRolesSupportLevel"] = "NOT_SUPPORTED"
+                if issue == "disabled":
+                    rows[0]["apiDisabled"] = True
+                return rows[1:] if issue=="unlisted" else rows
             if "create" in args or "add-iam-policy-binding" in args:
                 self.writes.append(args)
                 return None
@@ -48,7 +56,7 @@ class ReviewerTest(unittest.TestCase):
         self.assertEqual(self.writes, [])
 
     def test_fail_closed(self):
-        for issue, writes in dict(project=0,role=0,account=0,extra=1,keys=2,caller=2,
+        for issue, writes in dict(unsupported=0,disabled=0,unlisted=0,project=0,role=0,account=0,extra=1,keys=2,caller=2,
                                   etag=2,drift=3,missing=3).items():
             with self.subTest(issue=issue):
                 with self.assertRaises(ValueError):
@@ -61,5 +69,7 @@ class ReviewerTest(unittest.TestCase):
         self.assertEqual(self.writes[-1], ("projects","add-iam-policy-binding","boustio-staging",
             "--member=serviceAccount:boustio-review-reader@boustio-staging.iam.gserviceaccount.com",
             "--role=projects/boustio-staging/roles/BoustioReviewMetadata","--condition=None"))
+        self.assertNotIn("firebaseappcheck.services.list", r.PERMISSIONS)
+        self.assertEqual(len(r.PERMISSIONS), 6)
         self.assertTrue(all(p.endswith((".get",".list",".getIamPolicy")) for p in r.PERMISSIONS))
         self.assertFalse(any("github" in str(step) for step in self.writes))

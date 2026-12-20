@@ -15,7 +15,6 @@ PERMISSIONS = sorted([
     "resourcemanager.projects.getIamPolicy", "cloudfunctions.functions.list",
     "firebaserules.releases.get", "firebaserules.releases.list",
     "firebaserules.rulesets.get", "firebaseappcheck.services.get",
-    "firebaseappcheck.services.list",
 ])
 
 
@@ -47,6 +46,14 @@ def review(apply=False, call=cloud, pause=time.sleep):
     roles = call("iam", "roles", "list", "--show-deleted")
     require(all(a["email"] != EMAIL for a in accounts)
             and all(r["name"] != ROLE for r in roles), "name already in use")
+    print("No matching account, role or project binding found.")
+    available = call("iam", "list-testable-permissions",
+                     "//cloudresourcemanager.googleapis.com/projects/" + PROJECT)
+    supported = {p["name"] for p in available
+                 if p.get("customRolesSupportLevel", "SUPPORTED") == "SUPPORTED"
+                 and not p.get("apiDisabled", False)}
+    missing = sorted(set(PERMISSIONS) - supported)
+    require(not missing, "unconfirmed custom role permissions " + ", ".join(missing))
     print("Target", PROJECT, NUMBER, EMAIL, ROLE, *PERMISSIONS, sep="\n")
     if not apply:
         print("Preflight only. No changes.")
@@ -99,4 +106,12 @@ if __name__ == "__main__":
         review(parser.parse_args().apply)
     except (ValueError, KeyError, TypeError, OSError, subprocess.CalledProcessError) as error:
         reason = str(error) if type(error) is ValueError else type(error).__name__
+        if isinstance(error, subprocess.CalledProcessError):
+            import re
+            codes = re.findall(r"\b(?:INVALID_ARGUMENT|PERMISSION_DENIED|ALREADY_EXISTS|NOT_FOUND|FAILED_PRECONDITION|UNAVAILABLE|RESOURCE_EXHAUSTED)\b", error.stderr or "")
+            step = " ".join(error.cmd[1:4])
+            reason = step + " failed " + (codes[0] if codes else "exit " + str(error.returncode))
+            for permission in PERMISSIONS:
+                if permission in (error.stderr or ""):
+                    reason += " " + permission
         raise SystemExit("STOP. Inspect any partial changes before retrying. " + reason)
