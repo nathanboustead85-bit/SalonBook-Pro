@@ -21,3 +21,14 @@ test('reported calendar size must match the documents before projecting appointm
   await assert.rejects(createStore(f.db,f.app).readOwnerSnapshot(uid,slug,501),/Incomplete calendar/);
  }
 });
+
+test('missing service or staff IDs cannot join an appointment to an unnamed catalogue key',async()=>{
+ for(const [field,list] of [['serviceId','services'],['staffId','staff']]){
+  for(const id of [undefined,null,'','   ',42]){
+   const f=fixture(),appointment=f.rows[0].data();
+   f.data['previewBusinesses/'+slug][list][0].id=id;
+   f.rows[0].data=()=>({...appointment,[field]:id});
+   await assert.rejects(createStore(f.db,f.app).readOwnerSnapshot(uid,slug,501),/catalogue ID/);
+  }
+ }
+});

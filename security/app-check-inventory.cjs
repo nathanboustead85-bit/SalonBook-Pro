@@ -21,20 +21,27 @@ function inventory(configuration, report) {
      lines.some(line => /\bFAILED\b|\(n\)\s*$/.test(line))) {
   throw Error('Incomplete dependency report for '+configuration);
  }
+ const graphStart = lines.indexOf(headers[0])+1;
+ const dependency = /(?:\+|\\)--- (.+)$/;
+ if (lines.slice(0,graphStart).some(line=>dependency.test(line))) {
+  throw Error('Ambiguous dependency report for '+configuration);
+ }
  const modules = new Set();
  // Gradle prints one graph followed by optional legends and build diagnostics.
  // A later edge means the requested graph was interrupted or mixed with another.
  let graphEnded = false;
- for (const line of lines.slice(lines.indexOf(headers[0])+1)) {
+ for (const line of lines.slice(graphStart)) {
   if (!line.trim()) { graphEnded = true; continue; }
-  const edge = line.match(/(?:\+|\\)--- (.+)$/);
+  const edge = line.match(dependency);
   if (graphEnded) {
    if (edge) throw Error('Ambiguous dependency report for '+configuration);
    continue;
   }
   if (/\(c\)\s*$/.test(line)) continue;
   if (!edge) throw Error('Unexpected dependency line for '+configuration);
-  const [requested, selected] = edge[1].split(' -> ');
+  const parts = edge[1].split(' -> ');
+  if (parts.length>2 || parts.some(part=>!part.trim())) throw Error('Ambiguous dependency report for '+configuration);
+  const [requested, selected] = parts;
   const coordinate = selected?.includes(':') ? selected : requested;
   if (coordinate.startsWith('com.google.firebase:')) modules.add(coordinate.split(':')[1]);
  }

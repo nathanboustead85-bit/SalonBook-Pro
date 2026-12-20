@@ -147,3 +147,16 @@ test('emergency stop needs every worker exit and a subsequent idle observation',
  sample.exits[999]=sample.exits[0];
  invalid(sample);
 });
+
+test('IAM review excludes conflicting project labels and invisible evidence references',()=>{
+ const record={environment:'staging',projectId:'boustio-staging',reviewer:'Cloud reviewer',
+  reference:'IAM review 1',observedAt:'2026-12-20'};
+ const status=input=>inventory({realStagingIAMReview:input}).supportingChecks
+  .find(check=>check.key==='realStagingIAMReview').status;
+ assert.equal(status(record),'awaiting-independent-verification');
+ for(const patch of [{projectId:'other'},{projectId:null},{reviewer:'\u200b'},{reference:'\u2060'},
+   {reference:'review\nother'},{reviewer:'\u202ereviewer'}]){
+  assert.equal(status({...record,...patch}),'missing-evidence');
+ }
+ assert.equal(status(Object.defineProperty({...record},'projectId',{get(){throw Error('computed')}})),'missing-evidence');
+});

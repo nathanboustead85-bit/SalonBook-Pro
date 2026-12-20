@@ -23,7 +23,7 @@ test('review handover tracks each consolidated gate once and keeps evidence sepa
 test('owner summary rejects partial, skipped or contradictory offline results',()=>{
  const {summarize}=require('../security/owner-review-summary.cjs');
  const sha='a'.repeat(40);
- const tap='ok 1 - unrelated\n# tests 1\n# pass 1\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0';
+ const tap='ok 1 - unrelated\n1..1\n# tests 1\n# pass 1\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0';
  a.throws(()=>summarize(tap,sha),/G1 missing/);
  for(const bad of [tap.replace('skipped 0','skipped 1'),tap.replace('pass 1','pass 2'),tap+'\nnot ok 2 - failure',tap+'\n# pass 1'])
   a.throws(()=>summarize(bad,sha),/Incomplete/);
@@ -154,4 +154,15 @@ test('owner topic links use the reviewed revision and unique result numbers from
   a.throws(()=>render(names.filter(value=>value!==name)),error);
   a.throws(()=>render([...names,name]),error);
  }
+});
+
+test('complete owner review requires a single matching TAP plan',()=>{
+ const {summarize,requiredResults}=require('../security/owner-review-summary.cjs');
+ const n=requiredResults.length;
+ const rows=requiredResults.map((name,i)=>'ok '+(i+1)+' - '+name);
+ const totals=['# tests '+n,'# pass '+n,'# fail 0','# cancelled 0','# skipped 0','# todo 0'];
+ const render=lines=>summarize(lines.join('\n'),'a'.repeat(40));
+ a.throws(()=>render([...rows,...totals]),/Incomplete/);
+ a.throws(()=>render([...rows,'1..'+n,...totals,'Bail out!']),/Incomplete/);
+ a.match(render([...rows,'1..'+n,...totals]),/seven launch gates remain OPEN/);
 });

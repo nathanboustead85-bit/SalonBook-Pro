@@ -9,6 +9,7 @@ function inspect(request,session,now){
 }
 // Never choose a label or duration by array order when an ID is ambiguous.
 function catalogueEntry(rows,id){
+ if(typeof id!=='string'||!id.trim())throw Error('Missing catalogue ID');
  let match;
  for(const row of rows??[]){
   if(row.id!==id)continue;
@@ -20,6 +21,7 @@ function catalogueEntry(rows,id){
 // Match CalendarPayload's UTF-16 limit, ISO controls and Java isBlank check.
 function validCalendarText(value){
  return typeof value==='string'&&value.length<=160&&
+  !/[\uD800-\uDFFF]/u.test(value)&&
   !/[\u0000-\u001f\u007f-\u009f]/.test(value)&&
   /[^\u0020\u1680\u2000-\u2006\u2008-\u200a\u2028\u2029\u205f\u3000]/.test(value);
 }

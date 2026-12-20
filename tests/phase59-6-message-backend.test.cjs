@@ -193,3 +193,22 @@ test('incomplete emoji are rejected before storage while complete pairs fit the 
  assert.equal((await send(full)).record.text,full);
  assert.equal(calls,1);
 });
+
+test('a fresh message acknowledgement must match the transaction timestamp',async()=>{
+ const store=fakeStore(),transact=store.transactMessage.bind(store);
+ let shifted=true;
+ store.transactMessage=async args=>{
+  const result=await transact(args);
+  if(!shifted)return result;
+  return {...result,record:{...result.record,createdAtMs:args.now-1}};
+ };
+ let now=2000;
+ const backend=createMessageBackend({store,enabled:true,clock:()=>now});
+ assert.deepEqual(await backend.send(request),{ok:false,code:'REQUEST_CONFLICT'});
+ shifted=false;
+ now++;
+ const retry=await backend.send(request);
+ assert.equal(retry.duplicate,true);
+ assert.equal(retry.record.createdAtMs,2000);
+ assert.equal(store.messages.size,1);
+});

@@ -29,3 +29,13 @@ test('calendar text accepted for delivery is readable by Android',()=>{
  const label='Cut & Colour · Zoë';
  assert.equal(read([{...row,service:label}]).body.appointments[0].service,label);
 });
+
+test('broken calendar characters never replace a valid appointment on Android',()=>{
+ for(const field of ['id','service','staff']){
+  for(const value of ['a\ud83d','\udcc5a']){
+   assert.deepEqual(read([row,{...row,id:'other',[field]:value}]),{status:503});
+  }
+ }
+ const service='a'.repeat(158)+'📅';
+ assert.equal(read([{...row,service}]).body.appointments[0].service,service);
+});

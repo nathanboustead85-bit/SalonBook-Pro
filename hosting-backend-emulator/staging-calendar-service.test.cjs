@@ -48,3 +48,20 @@ test('rescheduling requires a coherent date and time range before returning a ca
  assert.equal(result.body.appointments[0].end,'10:30');
  assert.equal(result.body.appointments[0].revision,1);
 });
+
+test('expiry while final verification is pending withholds populated and empty calendars',async()=>{
+ for(const empty of [true,false]){
+  const f=fixture(),verify=f.deps.auth.verifyIdToken;
+  let now=100;
+  f.deps.clock=()=>now;
+  if(empty)f.snapshot.rows=[];
+  f.deps.auth.verifyIdToken=async(...args)=>{
+   const claims=await verify(...args);
+   if(f.checks()===2)now=claims.exp;
+   return claims;
+  };
+  assert.deepEqual(await run(f),{status:401});
+  assert.equal(f.reads(),1);
+  assert.equal(f.checks(),2);
+ }
+});

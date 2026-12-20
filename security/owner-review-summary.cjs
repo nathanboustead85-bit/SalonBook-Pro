@@ -2,9 +2,13 @@
 const fs=require('node:fs');
 // Public labels only. Never echo raw test output into a rendered review.
 const checks=[
- ['G1','Project checks before reads and SDK startup','wrong project and scope rejected before reads',
+ ['G1','Project checks before reads and SDK startup',
+  'IAM review excludes conflicting project labels and invisible evidence references',
+  'wrong project and scope rejected before reads',
   'all three runtime loaders reject wrong project and emulator environments before SDK initialization'],
- ['G2','Session boundaries and interrupted account changes','revocation during read clears result',
+ ['G2','Session boundaries and interrupted account changes',
+  'expiry while final verification is pending withholds populated and empty calendars',
+  'revocation during read clears result',
   'session loss during token refresh prevents booking submission',
   'verification withdrawal during token refresh prevents submission',
   'session change during successful booking hides reference and prevents repeat',
@@ -19,17 +23,23 @@ const checks=[
   'automatic retry after expiry cannot restage a discarded reservation',
   'expiry after commit withholds the receipt until a verified retry',
   'incomplete account replies cannot unlock a reset or claim a successful change'],
- ['G3','Owner and database scope','foreign business prevents appointment reads',
+ ['G3','Owner and database scope',
+  'missing service or staff IDs cannot join an appointment to an unnamed catalogue key',
+  'foreign business prevents appointment reads',
   'each emulator rules file matches its own reviewed checksum and configuration',
   'post-read identity changes discard both empty and populated calendar outcomes',
   'calendar entry rejects default, missing and other database IDs before Firestore access'],
- ['G4','App Check register and dependency report parser','No live activation or Android appointment mutation',
+ ['G4','App Check register and dependency report parser',
+  'Android provider inventory rejects edges outside the requested report',
+  'No live activation or Android appointment mutation',
   'Android inventory distinguishes Play Integrity from the debug provider',
   'provider evidence belongs to one module and a completed Gradle invocation',
   'a blank line cannot hide later provider edges from the inventory',
   'a second configuration cannot supply ambiguous provider evidence',
   'network emulator and staging preview each require their own Android dependency report'],
- ['G5','Booking recovery, receipts and locks','reauthentication after committed response expiry retains one booking',
+ ['G5','Booking recovery, receipts and locks',
+  'broken calendar characters never replace a valid appointment on Android',
+  'reauthentication after committed response expiry retains one booking',
   'calendar text accepted for delivery is readable by Android',
   'fresh submission after a lost confirmation cannot duplicate the visit or claim the original receipt',
   'a shortened appointment cannot confirm the original longer reservation',
@@ -54,14 +64,18 @@ const checks=[
   'synthetic booking preserves adjacent London slots and replay across seasonal changes',
   'reported calendar size must match the documents before projecting appointments',
   'an incomplete appointment snapshot cannot be reported as an empty owner calendar'],
- ['G6','Messaging limits and disabled payment flag','media cannot be sent without verified upload backend',
+ ['G6','Messaging limits and disabled payment flag',
+  'a fresh message acknowledgement must match the transaction timestamp',
+  'media cannot be sent without verified upload backend',
   'release gates remain open; no live Firebase integration',
   'invalid quota timestamps cannot authorise a synthetic message through another adapter',
   'quota recovers at one minute and a replay never consumes a slot',
   'image and voice limits are checked while all media remain unavailable',
   'a replay needs a valid stored timestamp and keeps the original time',
   'business message replay requires the original customer on the same thread'],
- ['G7','Stop, restore, rollback and recovery checks','emergency stop needs every worker exit and a subsequent idle observation',
+ ['G7','Stop, restore, rollback and recovery checks',
+  'recovery evidence requires visible plan and reviewer details',
+  'emergency stop needs every worker exit and a subsequent idle observation',
   'recovery objectives accept equality across offsets without approving any action',
   'late health and stale recovery point are independent, even within one millisecond',
   'recovery objectives require a distinct advance plan for the same synthetic exercise',
@@ -116,7 +130,7 @@ function summarize(tap,sha){
  if(counts.tests!==counts.pass||counts.pass!==passed.length||counts.fail||counts.cancelled||
     counts.skipped||counts.todo||lines.some(line=>/^not ok |^Bail out!/.test(line)))throw Error('Incomplete offline run');
  const plans=lines.filter(line=>line.startsWith('1..'));
- if(plans.length>1||plans.some(line=>line!=='1..'+counts.tests)||
+ if(plans.length!==1||plans.some(line=>line!=='1..'+counts.tests)||
     lines.filter(line=>/^ok /.test(line)).some((line,i)=>!line.startsWith('ok '+(i+1)+' - ')||/\s#\s*(skip|todo)\b/i.test(line)))
   throw Error('Incomplete or ambiguous test numbering');
  const result=['## Boustio owner review','',sha,'',

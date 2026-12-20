@@ -108,3 +108,13 @@ test('network emulator and staging preview each require their own Android depend
   assert.throws(()=>inventory(configuration,valid.replace('firebase-firestore','other')),/Firestore/);
  }
 });
+
+test('Android provider inventory rejects edges outside the requested report',()=>{
+ const valid=report(release,sdk);
+ for(const bad of [
+  valid.replace(release,isolated+' - Runtime classpath\n'+debug+'\n\n'+release),
+  valid.replace(release,debug+'\n'+release),
+  valid.replace('\n\nBUILD','\n\nBUILD SUCCESSFUL\n'+debug+'\nBUILD'),
+  valid.replace(sdk,sdk+' -> 1.0 -> com.google.firebase:firebase-appcheck-debug:19.0.0')
+ ]) assert.throws(()=>inventory(release,bad),/report/);
+});

@@ -58,3 +58,10 @@ test('recovery evidence requires a visible run ID even when plan and report agre
   assert.equal(result.deploymentAuthorized,false);
  }
 });
+
+test('recovery evidence requires visible plan and reviewer details',()=>{
+ for(const invisible of ['\u200b','\u2060','\u202e']){
+  assert.equal(review({...report,reviewer:invisible},plan).status,'incomplete');
+  assert.equal(review(report,{...plan,reference:invisible}).status,'incomplete');
+ }
+});

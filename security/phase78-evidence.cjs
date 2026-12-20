@@ -19,13 +19,16 @@ function validObservation(value){
  const day=new Date(match[1]+'T00:00:00Z');
  return Number.isFinite(day.getTime())&&day.toISOString().slice(0,10)===match[1];
 }
+// Human labels can contain spaces, but must be visible single-line evidence.
+const label=value=>typeof value==='string'&&value.trim().length>0&&
+ !/[\p{Cc}\p{Cf}\u2028\u2029]/u.test(value);
 function hasDocumentation(record){
  if(!record||typeof record!=='object'||Array.isArray(record))return false;
  const reference=field(record,'reference'),reviewer=field(record,'reviewer');
  const observedAt=field(record,'observedAt');
  return field(record,'environment')==='staging'&&
-   typeof reference==='string'&&reference.trim().length>0&&
-   typeof reviewer==='string'&&reviewer.trim().length>0&&
+   (!('projectId' in record)||field(record,'projectId')==='boustio-staging')&&
+   label(reference)&&label(reviewer)&&
    validObservation(observedAt);
 }
 function inventory(records={}){
@@ -125,7 +128,7 @@ function reviewStopAgainstInventory(record,snapshot){
    if(field(snapshot,key)!==field(record,key))return false;
   }
   const reference=field(snapshot,'reference');
-  if(typeof reference!=='string'||!reference.trim()||reference.trim()===field(record,'reference').trim())return false;
+  if(!label(reference)||reference.trim()===field(record,'reference').trim())return false;
   const at=field(snapshot,'stopRequestedAt'),requested=field(record,'stopRequestedAt');
   if(!validObservation(at)||at.length<=10||earlier(at,requested)||earlier(requested,at))return false;
   const workers=field(snapshot,'workersAtStop'),reported=field(record,'workersAtStop');
@@ -159,7 +162,7 @@ function reviewRollbackAgainstInventory(record,plan){
  function matches(){
   if(!hasDocumentation(record)||!plan||typeof plan!=='object'||Array.isArray(plan))return false;
   const reference=field(plan,'reference');
-  if(typeof reference!=='string'||!reference.trim()||reference.trim()===field(record,'reference').trim())return false;
+  if(!label(reference)||reference.trim()===field(record,'reference').trim())return false;
   if(field(plan,'environment')!=='staging'||field(plan,'projectId')!=='boustio-staging'||
      field(plan,'syntheticOnly')!==true)return false;
   // A release pair may recur across rehearsals. Do not mix labelled runs.
@@ -191,7 +194,7 @@ function reviewRecoveryObjectives(report,plan){
  if(!scoped(report)||!scoped(plan)||!identifier(run)||run!==read(plan,'runId'))
   failures.push('scope');
  const reference=read(plan,'reference');
- if(!hasDocumentation(report)||typeof reference!=='string'||!reference.trim()||
+ if(!hasDocumentation(report)||!label(reference)||
     reference.trim()===read(report,'reference').trim())failures.push('documentation');
  if(read(report,'exportMatched')!==true||read(report,'serviceHealthy')!==true)
   failures.push('recovery');
