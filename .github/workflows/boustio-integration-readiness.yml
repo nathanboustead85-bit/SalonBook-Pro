@@ -11,6 +11,7 @@ on:
       - 'tools/staging_reviewer.py'
       - 'tools/connect_reviewer.py'
       - 'tools/reviewer_trust_plan.json'
+      - 'tests/firestore-rule-evidence.cjs'
       - 'tools/test_*reviewer*.py'
       - 'sync/migration-*.cjs'
       - 'backend/booking-lock-contract.cjs'
