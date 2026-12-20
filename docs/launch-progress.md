@@ -18,6 +18,14 @@
 
 Owner console observations reviewed on 20 December 2026 at revision `9abd59e`. Capture time in UTC unverified. The staging GitHub environment principal showed the custom Boustio Staging IAM Inspector role. The displayed role definition (`BoustioStagingIamInspector`, Alpha) contained only `cloudfunctions.functions.list` and `resourcemanager.projects.getIamPolicy`. This supports function inventory and direct project policy inspection. The role itself grants no log viewing or published Firebase rules access. Other grants and effective inherited access remain unverified. Keep the federation identity unchanged and follow the [independent review](staging-independent-iam-review.md). G1 remains open.
 
+### Separate staging reviewer setup
+
+The owner authorised a separate read-only identity and required the existing GitHub role to stay unchanged. [Cloud Shell setup](../tools/staging_reviewer.py) is prepared and tested with offline fixtures. **Provisioning unverified.** The shared browser reached Google sign-in. No cloud changes were made by Codex. The existing cloud reviewer checklist item includes verifying this identity when provisioned.
+
+Use the owner's authenticated staging Cloud Shell. Run `python3 staging_reviewer.py` for preflight or `python3 staging_reviewer.py --apply` to include creation. The script pins project number 1035453677284 and creates a new service account, a dedicated seven-permission role and one project binding. It refuses name reuse. After any interruption or STOP inspect the role, account and project binding privately before retrying. No automatic deletion or rollback.
+
+Scope covers project policy, Cloud Functions inventory, Firebase Rules and App Check service metadata. No raw log, customer data, secret or write permissions requested. No caller grant, key creation or federation change. Existing project-wide or inherited impersonation rights can affect a new service account. Verify effective access independently before use. Connecting a caller is a separate trust decision. Keep G1 open.
+
 ### Scope corrections
 
 The owner reported four Android activities during 15–17 December. DEV 11.13 does not establish the installed Firebase target. The staging preview showed a disabled connection and the hosted page was a static check. Exclude the Android observations from confirmed staging coverage. The [closed signing audit](firebase-case-10480510.md) found zero visible events. The historical Auth runs preceded that window. Neither missing activity metrics nor the empty pre-change log query proves that a permission is unused. The [IAM review](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49403484392) remained inconclusive despite twelve matching owner policy-context checks. No live rollback was tested.
