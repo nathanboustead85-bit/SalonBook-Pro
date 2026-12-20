@@ -19,9 +19,7 @@ function validObservation(value){
  const day=new Date(match[1]+'T00:00:00Z');
  return Number.isFinite(day.getTime())&&day.toISOString().slice(0,10)===match[1];
 }
-// Human labels can contain spaces, but must be visible single-line evidence.
-const label=value=>typeof value==='string'&&value.trim().length>0&&
- !/[\p{Cc}\p{Cf}\u2028\u2029]/u.test(value);
+const {evidenceLabel:label}=require('./evidence-label.cjs');
 function hasDocumentation(record){
  if(!record||typeof record!=='object'||Array.isArray(record))return false;
  const reference=field(record,'reference'),reviewer=field(record,'reviewer');

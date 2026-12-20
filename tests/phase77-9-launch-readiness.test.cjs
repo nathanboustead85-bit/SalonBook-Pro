@@ -60,6 +60,10 @@ test('load rehearsals require explicit approval, limits and telemetry',()=>{
   a.equal(stopReason(sample,{...plan,[field]:NaN}),'invalid load limits');
  }
  a.equal(stopReason({...sample,concurrentUsers:1001},plan),'load limit');
+ const inflated={...plan,maxConcurrentUsers:10000};
+ a.equal(stopReason(sample,inflated),'invalid load limits');
+ a.equal(stopReason({...sample,concurrentUsers:1001},inflated),'load limit');
+ a.equal(stopReason({...sample,concurrentUsers:501},{...plan,maxConcurrentUsers:500}),'load limit');
  a.equal(stopReason({...sample,estimatedCostGBP:10},plan),'budget');
  a.equal(stopReason({...sample,quotaPressure:0.8},plan),'quota pressure');
  a.equal(stopReason({...sample,duplicateBookings:1},plan),'data integrity');
@@ -92,5 +96,35 @@ test('fractional user counts cannot pass a rehearsal stop check',()=>{
  }
  for(const concurrentUsers of [0.5,99.5,500.25,999.99]){
   a.equal(stopReason({...sample,concurrentUsers},plan),'missing or invalid telemetry');
+ }
+});
+
+test('staging needs an explicit protected inventory and separately recorded project evidence',()=>{
+ const {verifyStaging}=require('../security/staging-isolation.cjs');
+ const good={credentialProjectId:plan.projectId,billingProjectId:plan.projectId,
+  resourceProjectId:plan.projectId,syntheticDatasetVerified:true,leastPrivilegeVerified:true,
+  productionAccessDenied:true,monitoringVerified:true,budgetAlertsVerified:true};
+ const ids=['boustio-dev','boustio-production'];
+ const computed=()=>{throw Error('Unexpected computed value')};
+ for(const key of Object.keys(good)){
+  const inherited=Object.assign(Object.create(good),good);
+  delete inherited[key];
+  const error=key.endsWith('ProjectId')?/Project mismatch/:/Missing evidence/;
+  a.throws(()=>verifyStaging(plan,inherited,ids),error);
+  a.throws(()=>verifyStaging(plan,Object.defineProperty({...good},key,{get:computed}),ids),error);
+ }
+ const sparse=new Array(2);
+ sparse[1]=ids[1];
+ for(const invalid of [sparse,[' '+plan.projectId],[plan.projectId+'\u200b'],
+  Object.defineProperty([...ids],1,{get:computed})]){
+  a.throws(()=>verifyStaging(plan,good,invalid),/inventory required/);
+ }
+ a.throws(()=>verifyStaging(plan,good,[...ids,plan.projectId]),/Protected project/);
+ a.equal(verifyStaging(plan,good,ids).cloudExecutionAuthorized,false);
+});
+
+test('an invisible reference cannot count as verified release evidence',()=>{
+ for(const evidence of ['\u200b','\u2060','one\nsecond','\u202eowner']){
+  a.throws(()=>buildLaunchReport(plan,env,{realStagingIAMReview:{status:'verified',evidence}}),/missing evidence/);
  }
 });

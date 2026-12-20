@@ -1,4 +1,5 @@
 'use strict';
+const {evidenceLabel}=require('./evidence-label.cjs');
 const {auditReadiness,required}=require('./phase77-final-audit.cjs');
 const statuses=Object.freeze(['verified','blocked','not-run']);
 function buildLaunchReport(plan,env,records={}){
@@ -11,7 +12,7 @@ function buildLaunchReport(plan,env,records={}){
   const status=Object.getOwnPropertyDescriptor(record,'status')?.value;
   const evidence=Object.getOwnPropertyDescriptor(record,'evidence')?.value;
   if(!statuses.includes(status))throw Error('Invalid gate record: '+key);
-  if(status==='verified'&&(!evidence||typeof evidence!=='string'||!evidence.trim()))throw Error('Verified gate missing evidence: '+key);
+  if(status==='verified'&&!evidenceLabel(evidence))throw Error('Verified gate missing evidence: '+key);
   if(evidence!==undefined&&evidence!==null&&(typeof evidence!=='string'||evidence.length>2048))throw Error('Invalid evidence reference');
   return Object.freeze({gate:key,status,evidence:evidence||null});
  });

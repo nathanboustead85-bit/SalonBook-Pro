@@ -33,11 +33,13 @@ function stopReason(m,p){
  if(!Number.isSafeInteger(m.concurrentUsers))return 'missing or invalid telemetry';
  if(m.duplicateBookings||m.isolationFailures)return 'data integrity';
  if(m.quotaPressure>=quotaStopThreshold)return 'quota pressure';
+ // A broken plan cannot raise the absolute ceiling or mask its stop reason.
+ if(m.concurrentUsers>stages.at(-1))return 'load limit';
  try{validateLimits(p);}catch{return 'invalid load limits';}
  try{validateScope(p);}catch{return 'invalid load plan';}
  if(m.estimatedCostGBP>=p.budgetGBP)return 'budget';
  if(m.p95Ms>p.maxP95Ms||m.errorRate>p.maxErrorRate)return 'performance';
- if(m.elapsedSeconds>=p.maxDurationSeconds||m.concurrentUsers>Math.min(p.maxConcurrentUsers,1000))return 'load limit';
+ if(m.elapsedSeconds>=p.maxDurationSeconds||m.concurrentUsers>p.maxConcurrentUsers)return 'load limit';
  return null;
 }
 module.exports={stages,quotaStopThreshold,validateLoadPlan,stopReason};

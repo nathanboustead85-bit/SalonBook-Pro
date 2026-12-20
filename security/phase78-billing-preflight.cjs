@@ -1,4 +1,5 @@
 'use strict';
+const {evidenceLabel}=require('./evidence-label.cjs');
 // Local preflight only: never authorizes cloud spend.
 function billingPreflight(e) {
  const errors=[];
@@ -19,7 +20,7 @@ function billingPreflight(e) {
  }
  if(![0.5,0.9,1].every(t=>thresholds.has(t))) errors.push('Actual spend alerts missing');
  if(e.forecastAlert!==true) errors.push('Forecast alert missing');
- if(e.deliveryVerified!==true||typeof e.deliveryReference!=='string'||!e.deliveryReference.trim()) errors.push('Alert delivery evidence missing');
+ if(e.deliveryVerified!==true||!evidenceLabel(e.deliveryReference)) errors.push('Alert delivery evidence missing');
  if(e.independentStopVerified!==true) errors.push('Independent stop not verified');
  return {ready:errors.length===0,errors,paidStagingAuthorized:false};
 }

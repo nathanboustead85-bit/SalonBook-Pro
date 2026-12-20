@@ -3,6 +3,7 @@ const fs=require('node:fs');
 // Public labels only. Never echo raw test output into a rendered review.
 const checks=[
  ['G1','Project checks before reads and SDK startup',
+  'staging needs an explicit protected inventory and separately recorded project evidence',
   'IAM review excludes conflicting project labels and invisible evidence references',
   'wrong project and scope rejected before reads',
   'all three runtime loaders reject wrong project and emulator environments before SDK initialization'],
@@ -74,6 +75,8 @@ const checks=[
   'a replay needs a valid stored timestamp and keeps the original time',
   'business message replay requires the original customer on the same thread'],
  ['G7','Stop, restore, rollback and recovery checks',
+  'an invisible reference cannot count as verified release evidence',
+  'delivery verification needs a visible single-line alert reference',
   'recovery evidence requires visible plan and reviewer details',
   'emergency stop needs every worker exit and a subsequent idle observation',
   'recovery objectives accept equality across offsets without approving any action',

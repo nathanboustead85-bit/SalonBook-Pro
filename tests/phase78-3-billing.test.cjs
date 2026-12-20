@@ -31,3 +31,12 @@ test('each spend threshold must be present in the recorded array',()=>{
  }
  assert.equal(f({...good,actualThresholds:[1,.5,.75,.9]}).ready,true);
 });
+
+test('delivery verification needs a visible single-line alert reference',()=>{
+ for(const deliveryReference of ['\u200b','\u2060','alert\nsecond','\u202ealert']){
+  const result=f({...good,deliveryReference});
+  assert.equal(result.ready,false);
+  assert.equal(result.paidStagingAuthorized,false);
+  assert.deepEqual(result.errors,['Alert delivery evidence missing']);
+ }
+});
