@@ -113,6 +113,22 @@ test('client rules isolate synthetic owners and preserve records after rejected 
    }
   }
  });
+ await t.test('a profile edit cannot partially commit with a trusted appointment or message edit',async()=>{
+  for(const [db,own,records] of [[verified,profile,privatePaths],[foreign,secondProfile,otherPrivatePaths]]){
+   for(const path of records){
+    for(const targets of [[own,path],[path,own]]){
+     const batch=writeBatch(db);
+     for(const target of targets){
+      batch.update(doc(db,target),target===own
+       ?{notes:'Synthetic batch update',updatedAt:serverTimestamp()}
+       :{fixture:false});
+     }
+     await denied(batch.commit());
+     assert.deepEqual(await snapshot(env,paths),before);
+    }
+   }
+  }
+ });
  await t.test('public directory permits published document reads only',async()=>{
   assert.equal((await read(guest,published)).data().published,true);
   await denied(read(guest,draft));

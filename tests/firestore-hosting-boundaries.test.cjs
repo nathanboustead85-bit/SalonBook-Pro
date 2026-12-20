@@ -38,6 +38,7 @@ test('hosting clients cannot access private records directly or use root rules p
  await verifyFixtures();
  const clients=[
   ['verified owner',env.authenticatedContext(owner,{email_verified:true})],
+  ['unverified owner',env.authenticatedContext(owner,{email_verified:false})],
   ['other customer',env.authenticatedContext('fixture-other',{email_verified:true})],
   ['guest',env.unauthenticatedContext()]
  ];
