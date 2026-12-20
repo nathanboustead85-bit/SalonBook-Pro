@@ -9,9 +9,13 @@ class ConnectionTest(unittest.TestCase):
     def simulate(self, issue='', apply=True):
         calls=self.calls=[]
         owner='private@example.test'
-        roles={'roles/owner':'user:'+owner,
+        roles={c.FIREBASE_ROLE:c.FIREBASE_MEMBER,'roles/owner':'user:'+owner,
                'roles/cloudfunctions.serviceAgent':'serviceAccount:'+c.AGENT,
                'roles/iam.serviceAccountTokenCreator':'serviceAccount:'+c.ADMIN}
+        if issue=='firebase-member':
+            roles[c.FIREBASE_ROLE]='serviceAccount:service-999@gcp-sa-firebase.iam.gserviceaccount.com'
+        if issue=='firebase-missing':
+            del roles[c.FIREBASE_ROLE]
         if issue=='caller':
             roles['roles/iam.serviceAccountTokenCreator']='serviceAccount:other'
         if issue=='other':
@@ -35,6 +39,11 @@ class ConnectionTest(unittest.TestCase):
             if args[:3]==('iam','roles','describe'):
                 if args[3]==s.ROLE_ID:
                     return dict(name=s.ROLE,stage='GA',includedPermissions=s.EXPECTED)
+                if args[3]==c.FIREBASE_ROLE:
+                    perms=[c.POLICY_EDIT]
+                    if issue=='firebase-use':
+                        perms.append('iam.serviceAccounts.getAccessToken')
+                    return dict(name=args[3],includedPermissions=perms)
                 return dict(name=args[3],includedPermissions=['iam.serviceAccounts.actAs'])
             if args[:2]==('auth','list'):
                 return [dict(account=owner,status='ACTIVE')]
@@ -71,7 +80,7 @@ class ConnectionTest(unittest.TestCase):
             self.assertEqual(len(self.calls),count)
 
     def test_additional_policy_editor_reported_without_disclosure(self):
-        roles={'roles/owner':'user:private@example.test',
+        roles={c.FIREBASE_ROLE:c.FIREBASE_MEMBER,'roles/owner':'user:private@example.test',
                'roles/cloudfunctions.standardServiceAgent':'serviceAccount:'+c.AGENT,
                'roles/iam.serviceAccountTokenCreator':'serviceAccount:'+c.ADMIN}
         for name in ('roles/example.agent','projects/private/roles/internal'):
@@ -79,6 +88,7 @@ class ConnectionTest(unittest.TestCase):
                            condition={'expression':'private'})]
             bindings.extend(dict(role=k,members=[v]) for k,v in roles.items())
             permissions={k:{'iam.serviceAccounts.actAs'} for k in roles}
+            permissions[c.FIREBASE_ROLE]={c.POLICY_EDIT}
             permissions[name]={'resourcemanager.projects.setIamPolicy'}
             out=io.StringIO()
             with contextlib.redirect_stdout(out),self.assertRaisesRegex(SystemExit,'additional project authority'):
@@ -89,6 +99,23 @@ class ConnectionTest(unittest.TestCase):
             self.assertIn('Matched project authority creator',report)
             self.assertNotIn('private',report)
             self.assertNotIn('@',report)
+
+    def test_firebase_changes_stop_before_creation(self):
+        for issue in ('firebase-member','firebase-missing','firebase-use'):
+            with self.subTest(issue=issue):
+                with self.assertRaises(SystemExit):
+                    self.simulate(issue)
+                self.assertEqual(self.calls,[])
+
+    def test_firebase_single_unconditional_member_only(self):
+        role='roles/firebase.managementServiceAgent'
+        member='serviceAccount:service-1035453677284@gcp-sa-firebase.iam.gserviceaccount.com'
+        self.assertEqual(c.FIREBASE_MEMBER,member)
+        for change in [dict(members=[member,'user:other']),dict(condition={})]:
+            binding=dict(role=role,members=[member])
+            binding.update(change)
+            with self.assertRaisesRegex(SystemExit,'unexpected project authority firebase'):
+                c.authorities(dict(bindings=[binding]),{role:{c.POLICY_EDIT}},'owner')
 
     def test_only_new_reader_bound(self):
         self.assertIn('VERIFIED',self.simulate())

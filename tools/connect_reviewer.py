@@ -47,21 +47,30 @@ def github(get=public):
               for row in get(path+'/deployment-branch-policies')['branch_policies']),'branch control')
     print('Required staging reviewers and integration branch rule verified')
 
+FIREBASE_ROLE='roles/firebase.managementServiceAgent'
+FIREBASE_MEMBER='serviceAccount:service-'+s.NUMBER+'@gcp-sa-firebase.iam.gserviceaccount.com'
+POLICY_EDIT='resourcemanager.projects.setIamPolicy'
+
 def authorities(policy, roles, owner):
-    remaining={'owner','creator','functions'}
+    remaining={'owner','creator','functions','firebase'}
     unexpected=False
     known={
         'user:'+owner:'active-user',
         'serviceAccount:'+ADMIN:'staging-admin-sdk',
         'serviceAccount:'+AGENT:'functions-agent',
-        'serviceAccount:service-'+s.NUMBER+'@gcp-sa-firebase.iam.gserviceaccount.com':'firebase-agent',
+        FIREBASE_MEMBER:'firebase-agent',
         'serviceAccount:service-'+s.NUMBER+'@firebase-rules.iam.gserviceaccount.com':'rules-agent',
     }
     for b in policy['bindings']:
         name=b['role']
         if name==s.ROLE or not (roles[name] & (s.USE | {'resourcemanager.projects.setIamPolicy'})):
             continue
-        if name=='roles/owner':
+        if name==FIREBASE_ROLE:
+            # Existing project agent only. No account-use authority in the observed role.
+            check(roles[name] & (s.USE | {POLICY_EDIT}) == {POLICY_EDIT},
+                  'Firebase agent authority changed')
+            kind,expected='firebase',FIREBASE_MEMBER
+        elif name=='roles/owner':
             kind,expected='owner','user:'+owner
         elif name=='roles/iam.serviceAccountTokenCreator':
             kind,expected='creator','serviceAccount:'+ADMIN
@@ -161,5 +170,9 @@ if __name__=='__main__':
     parser.add_argument('--apply',action='store_true')
     try:
         connect(parser.parse_args().apply)
+    except subprocess.CalledProcessError as e:
+        import re
+        reason=re.search(rb'\b(PERMISSION_DENIED|INVALID_ARGUMENT|NOT_FOUND|ALREADY_EXISTS|FAILED_PRECONDITION|UNAVAILABLE)\b',e.stderr or b'')
+        sys.exit('STOP '+ ' '.join(e.cmd[1:4])+' '+(reason.group().decode() if reason else 'exit '+str(e.returncode))+' inspect state before retrying')
     except (OSError,subprocess.SubprocessError,KeyError,TypeError,ValueError,AttributeError) as e:
         sys.exit('STOP '+type(e).__name__+' inspect state before retrying')
