@@ -8,9 +8,23 @@ class ScopeTest(unittest.TestCase):
     def simulate(self, issue=''):
         def fake(*a):
             if a[1]=='describe':
-                return dict(projectId=r.PROJECT,projectNumber=r.NUMBER,lifecycleState='ACTIVE')
+                project = dict(projectId=r.PROJECT,projectNumber=r.NUMBER,lifecycleState='ACTIVE')
+                if issue=='hidden':
+                    project['parent'] = {'type':'folder','id':'private-parent'}
+                return project
             if a[1]=='get-ancestors':
-                return [dict(type='project',id=r.NUMBER)] + ([{}] if issue=='parent' else [])
+                node = dict(type='project',id=r.NUMBER)
+                if issue=='slug':
+                    return [dict(type='project',id=r.PROJECT)]
+                if issue=='wrapped':
+                    return {'ancestor':[{'resourceId':node}]}
+                if issue=='wrong':
+                    return [dict(type='project',id='other')]
+                if issue=='ambiguous':
+                    return [dict(type='folder',resourceId=node)]
+                if issue=='empty':
+                    return []
+                return [node] + ([dict(type='organization',id='private-parent')] if issue=='parent' else [])
             if a[1]=='service-accounts':
                 if a[2]=='describe':
                     return dict(projectId=r.PROJECT,email=r.EMAIL,uniqueId='123')
@@ -39,7 +53,11 @@ class ScopeTest(unittest.TestCase):
         self.assertNotIn('@',result)
         self.assertIn('No grants made',result)
 
+    def test_project_formats(self):
+        for issue in ('slug','wrapped'):
+            self.assertIn('READ ONLY complete', self.simulate(issue))
+
     def test_uncertainty_blocks(self):
-        for issue in ('parent','key','caller','role','public','group','drift'):
+        for issue in ('wrong','hidden','ambiguous','empty','parent','key','caller','role','public','group','drift'):
             with self.subTest(issue=issue),self.assertRaises(SystemExit):
                 self.simulate(issue)

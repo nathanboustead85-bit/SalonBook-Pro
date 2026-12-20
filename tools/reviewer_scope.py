@@ -37,9 +37,29 @@ def inspect(call=read):
     project = call('projects','describe',PROJECT)
     check(project['projectId']==PROJECT and str(project['projectNumber'])==NUMBER
           and project['lifecycleState']=='ACTIVE','project mismatch')
+    # The project ID and number were independently checked above. Both
+    # identify this one project. Never accept an unknown ancestor as absent.
     chain = call('projects','get-ancestors',PROJECT)
-    check(len(chain)==1 and chain[0]['type']=='project' and str(chain[0]['id'])==NUMBER
-          and not project.get('parent'), 'parent or incomplete ancestry requires separate review')
+    if isinstance(chain,dict):
+        chain = chain.get('ancestor')
+    check(isinstance(chain,list) and chain, 'ancestry unavailable')
+    nodes = []
+    for item in chain:
+        check(isinstance(item,dict), 'invalid ancestor record')
+        node = item.get('resourceId',item)
+        check(isinstance(node,dict) and (node is item or not ('type' in item or 'id' in item)),
+              'ambiguous ancestor record')
+        nodes.append(node)
+    kinds = [n.get('type') if n.get('type') in ('project','folder','organization')
+             else 'unknown' for n in nodes]
+    print('Hierarchy types:', ', '.join(kinds))
+    print('Parent field:', 'present' if project.get('parent') else 'absent')
+    check(kinds.count('project')==1, 'missing or ambiguous project')
+    identifier = str(nodes[kinds.index('project')].get('id'))
+    check(identifier in (PROJECT,NUMBER),'unrecognised project identifier')
+    print('Project matched by', 'ID' if identifier==PROJECT else 'number')
+    check(kinds==['project'] and not project.get('parent'),
+          'parent or unknown scope requires separate review')
     print('Hierarchy: standalone staging project')
     account = call('iam','service-accounts','describe',EMAIL)
     check(account['email']==EMAIL and account['projectId']==PROJECT and not account.get('disabled')
