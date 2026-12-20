@@ -1,0 +1,16 @@
+{
+  "pool": "projects/1035453677284/locations/global/workloadIdentityPools/boustio-review-v1",
+  "provider": "github-review",
+  "issuer": "https://token.actions.githubusercontent.com",
+  "attributeMapping": {
+    "google.subject": "assertion.repository_id + '-metadata-review'"
+  },
+  "attributeCondition": "assertion.repository_id == '1438383994' && assertion.repository_owner_id == '346351662' && assertion.repository == 'nathanboustead85-bit/SalonBook-Pro' && assertion.ref == 'refs/heads/boustio-release-integration' && assertion.event_name == 'push' && assertion.environment == 'boustio-staging' && assertion.workflow_ref == 'nathanboustead85-bit/SalonBook-Pro/.github/workflows/staging-metadata-request.yml@refs/heads/boustio-release-integration' && assertion.job_workflow_ref == 'nathanboustead85-bit/SalonBook-Pro/.github/workflows/staging-metadata-reader.yml@0c9dcf4888cced0a644911a0312e2d44df6896a9' && assertion.job_workflow_sha == '0c9dcf4888cced0a644911a0312e2d44df6896a9' && assertion.runner_environment == 'github-hosted'",
+  "serviceAccount": "boustio-review-reader@boustio-staging.iam.gserviceaccount.com",
+  "binding": {
+    "role": "roles/iam.workloadIdentityUser",
+    "members": [
+      "principal://iam.googleapis.com/projects/1035453677284/locations/global/workloadIdentityPools/boustio-review-v1/subject/1438383994-metadata-review"
+    ]
+  }
+}

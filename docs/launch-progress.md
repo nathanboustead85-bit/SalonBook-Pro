@@ -24,7 +24,15 @@ Owner console observations reviewed on 20 December 2026 at revision `9abd59e`. C
 
 The owner ran the corrected script against `boustio-staging` (1035453677284). It verified the new `boustio-review-reader` service account and direct `BoustioReviewMetadata` binding, zero user-managed keys, no direct grants on the service account and unchanged other project bindings, including GitHub. Do not rerun provisioning.
 
-The role lists functions, reads project IAM policy, reads Firebase Rules releases and rulesets and gets App Check service settings. It includes no raw logging, customer record or write permissions. The result covers configuration only. Effective inherited access and actual use remain unverified. Leave the GitHub identity unchanged. A new caller grant requires separate authorisation. G1 remains open.
+The role lists functions, reads project IAM policy, reads Firebase Rules releases and rulesets and gets App Check service settings. It includes no raw logging, customer record or write permissions. The result covers configuration only. Effective inherited access and actual use remain unverified. Leave the GitHub identity unchanged. The owner subsequently authorised a separate keyless review connection. Live verification remains pending. G1 remains open.
+
+### Keyless review preflight
+
+20 December 2026 · Prepared, no cloud trust activated. The GitHub environment API reported required reviewers, no administrator bypass and an explicit integration branch rule. The branch itself was unprotected. Reconfirm these protections before connecting. The [request workflow](../.github/workflows/staging-metadata-request.yml) calls a [fixed reader revision](https://github.com/nathanboustead85-bit/SalonBook-Pro/blob/0c9dcf4888cced0a644911a0312e2d44df6896a9/.github/workflows/staging-metadata-reader.yml) with no checkout or caller inputs. Its only trigger is a push changing `docs/staging-metadata-request.txt` on the integration branch. Do not trigger yet.
+
+Run [reviewer_scope.py](../tools/reviewer_scope.py) in authenticated owner Cloud Shell. A STOP or unresolved policy requires review. Successful inventory alone cannot approve inherited rights. Review all reported account authorities and conditions, including project-wide Token Creator. An organisation or folder requires parent policy evidence. Check resource grants, external access, group membership and deny policies separately where applicable. No raw IAM exports in chat or git.
+
+The [proposed trust](../tools/reviewer_trust_plan.json) uses a dedicated single-provider pool with Google’s default provider audience restriction, exact GitHub issuer, repository and owner IDs, branch, environment, event, caller path and immutable reusable workflow. Only the exact pool subject would receive Workload Identity User on the reader. No existing pool, GitHub role or project grant changes. Do not reuse an existing pool or add a second provider. After effective access review, verify pool and provider configuration before binding, then require the protected job’s approval. Review only the published synthetic database checksum, function inventory count, direct binding and App Check settings. No automated result closes a launch gate.
 
 ### Scope corrections
 

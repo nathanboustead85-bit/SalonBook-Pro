@@ -1,0 +1,11 @@
+name: Request protected staging metadata review
+on:
+  push:
+    branches: [boustio-release-integration]
+    paths: ['docs/staging-metadata-request.txt']
+permissions: {}
+jobs:
+  review:
+    permissions:
+      id-token: write
+    uses: nathanboustead85-bit/SalonBook-Pro/.github/workflows/staging-metadata-reader.yml@0c9dcf4888cced0a644911a0312e2d44df6896a9
