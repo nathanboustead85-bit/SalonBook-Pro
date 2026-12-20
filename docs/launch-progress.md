@@ -14,6 +14,10 @@
 | G6 · Payments and messaging | Offline checks cover disabled routes, quotas, replay and media limits. Static hosting reports services disabled. | Verify tenant separation, retention, abuse handling and disabled deployment state. Review [payment boundaries](BOUSTIO-PAYMENT-ARCHITECTURE.md) before any separate activation decision. |
 | G7 · Operations | Offline stop, SQLite restore, release rollback and performance evidence checks passed. | Independently verify release controls, key retirement, audit delivery, budget alerts, recovery objectives, worker exits, restore and rollback. Pilot consent and release approval remain outstanding. |
 
+### G1 GitHub staging role
+
+Owner console observations reviewed on 20 December 2026 at revision `9abd59e`. Capture time in UTC unverified. The staging GitHub environment principal showed the custom Boustio Staging IAM Inspector role. The displayed role definition (`BoustioStagingIamInspector`, Alpha) contained only `cloudfunctions.functions.list` and `resourcemanager.projects.getIamPolicy`. This supports function inventory and direct project policy inspection. The role itself grants no log viewing or published Firebase rules access. Other grants and effective inherited access remain unverified. Keep the federation identity unchanged and follow the [independent review](staging-independent-iam-review.md). G1 remains open.
+
 ### Scope corrections
 
 The owner reported four Android activities during 15–17 December. DEV 11.13 does not establish the installed Firebase target. The staging preview showed a disabled connection and the hosted page was a static check. Exclude the Android observations from confirmed staging coverage. The [closed signing audit](firebase-case-10480510.md) found zero visible events. The historical Auth runs preceded that window. Neither missing activity metrics nor the empty pre-change log query proves that a permission is unused. The [IAM review](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49403484392) remained inconclusive despite twelve matching owner policy-context checks. No live rollback was tested.
