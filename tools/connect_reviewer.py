@@ -49,6 +49,14 @@ def github(get=public):
 
 def authorities(policy, roles, owner):
     remaining={'owner','creator','functions'}
+    unexpected=False
+    known={
+        'user:'+owner:'active-user',
+        'serviceAccount:'+ADMIN:'staging-admin-sdk',
+        'serviceAccount:'+AGENT:'functions-agent',
+        'serviceAccount:service-'+s.NUMBER+'@gcp-sa-firebase.iam.gserviceaccount.com':'firebase-agent',
+        'serviceAccount:service-'+s.NUMBER+'@firebase-rules.iam.gserviceaccount.com':'rules-agent',
+    }
     for b in policy['bindings']:
         name=b['role']
         if name==s.ROLE or not (roles[name] & (s.USE | {'resourcemanager.projects.setIamPolicy'})):
@@ -60,12 +68,26 @@ def authorities(policy, roles, owner):
         elif name in ('roles/cloudfunctions.serviceAgent','roles/cloudfunctions.standardServiceAgent'):
             kind,expected='functions','serviceAccount:'+AGENT
         else:
-            sys.exit('STOP additional project authority')
+            # Include project policy editors even when they have no account rights.
+            # Classification is for diagnosis only and cannot authorize a new grant.
+            unexpected=True
+            category=name if name.startswith('roles/') else 'custom'
+            impact=[]
+            if 'resourcemanager.projects.setIamPolicy' in roles[name]:
+                impact.append('project-policy')
+            if roles[name] & s.USE:
+                impact.append('service-account')
+            labels=sorted({known.get(m,'other-'+m.split(':',1)[0]) for m in b['members']})
+            print('REVIEW',category,','.join(impact))
+            print('Members',len(b['members']),','.join(labels),
+                  'conditional' if 'condition' in b else 'unconditional')
+            continue
         check(kind in remaining and b.get('members')==[expected] and 'condition' not in b,
               'unexpected project authority '+kind)
         remaining.remove(kind)
         print('Matched project authority',kind)
     check(not remaining,'unresolved project authority')
+    check(not unexpected,'additional project authority requires review')
 
 def preflight(read):
     snapshots=[]

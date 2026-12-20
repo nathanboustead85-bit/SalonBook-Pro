@@ -70,6 +70,26 @@ class ConnectionTest(unittest.TestCase):
                 self.simulate(issue)
             self.assertEqual(len(self.calls),count)
 
+    def test_additional_policy_editor_reported_without_disclosure(self):
+        roles={'roles/owner':'user:private@example.test',
+               'roles/cloudfunctions.standardServiceAgent':'serviceAccount:'+c.AGENT,
+               'roles/iam.serviceAccountTokenCreator':'serviceAccount:'+c.ADMIN}
+        for name in ('roles/example.agent','projects/private/roles/internal'):
+            bindings=[dict(role=name,members=['serviceAccount:private@example.test'],
+                           condition={'expression':'private'})]
+            bindings.extend(dict(role=k,members=[v]) for k,v in roles.items())
+            permissions={k:{'iam.serviceAccounts.actAs'} for k in roles}
+            permissions[name]={'resourcemanager.projects.setIamPolicy'}
+            out=io.StringIO()
+            with contextlib.redirect_stdout(out),self.assertRaisesRegex(SystemExit,'additional project authority'):
+                c.authorities(dict(bindings=bindings),permissions,'private@example.test')
+            report=out.getvalue()
+            self.assertIn('project-policy', report)
+            self.assertIn('Members 1 other-serviceAccount conditional',report)
+            self.assertIn('Matched project authority creator',report)
+            self.assertNotIn('private',report)
+            self.assertNotIn('@',report)
+
     def test_only_new_reader_bound(self):
         self.assertIn('VERIFIED',self.simulate())
         self.assertEqual(len(self.calls),3)
