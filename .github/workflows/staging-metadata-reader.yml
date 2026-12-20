@@ -1,0 +1,92 @@
+name: Immutable staging metadata reader
+on: workflow_call
+permissions: {}
+jobs:
+  read:
+    if: >-
+      github.repository_id == '1438383994' &&
+      github.repository_owner_id == '346351662' &&
+      github.event_name == 'push' &&
+      github.ref == 'refs/heads/boustio-release-integration'
+    environment: boustio-staging
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      id-token: write
+    steps:
+      # No checkout, caller inputs, inherited secrets, caches or artifacts.
+      - id: auth
+        uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed
+        with:
+          project_id: boustio-staging
+          workload_identity_provider: projects/1035453677284/locations/global/workloadIdentityPools/boustio-review-v1/providers/github-review
+          service_account: boustio-review-reader@boustio-staging.iam.gserviceaccount.com
+          token_format: access_token
+          access_token_lifetime: 300s
+          create_credentials_file: false
+          export_environment_variables: false
+      - name: Check configured metadata without publishing raw responses
+        env:
+          REVIEW_ACCESS: ${{ steps.auth.outputs.access_token }}
+        run: |
+          python3 - <<'PY'
+          import json, os, sys, hashlib, http.client
+          from urllib.parse import urlencode
+          token = os.environ.pop('REVIEW_ACCESS')
+          project = 'projects/boustio-staging'
+          def require(ok):
+              if not ok:
+                  sys.exit('Incomplete or unexpected staging evidence')
+          def get(host, path, body=None):
+              conn = http.client.HTTPSConnection(host, timeout=15)
+              try:
+                  conn.request('GET' if body is None else 'POST', path,
+                               None if body is None else json.dumps(body),
+                               {'Authorization':'Bearer '+token,'Content-Type':'application/json'})
+                  response = conn.getresponse()
+                  require(response.status == 200)
+                  return json.loads(response.read())
+              except Exception:
+                  sys.exit('Staging metadata unavailable')
+              finally:
+                  conn.close()
+          def rows(host,path,key):
+              seen=set()
+              data=get(host,path)
+              while True:
+                  require(not data.get("unreachable") and not data.get("unreachableLocations"))
+                  yield from data.get(key,[])
+                  page=data.get('nextPageToken')
+                  if not page:
+                      break
+                  require(page not in seen and len(seen)<100)
+                  seen.add(page)
+                  data=get(host,path+'?'+urlencode({'pageToken':page}))
+          require(token)
+          policy=get('cloudresourcemanager.googleapis.com','/v1/'+project+':getIamPolicy',
+                     {'options':{'requestedPolicyVersion':3}})
+          account='serviceAccount:boustio-review-reader@boustio-staging.iam.gserviceaccount.com'
+          direct=[b for b in policy['bindings'] if account in b['members']]
+          require(direct == [{'role':project+'/roles/BoustioReviewMetadata','members':[account]}])
+          print('Direct reviewer binding matches. Inherited access requires separate review.')
+          count=sum(1 for _ in rows('cloudfunctions.googleapis.com','/v2/'+project+'/locations/-/functions','functions'))
+          print('Functions returned:',count)
+          for service in ('firestore.googleapis.com','identitytoolkit.googleapis.com'):
+              row=get('firebaseappcheck.googleapis.com','/v1/projects/1035453677284/services/'+service)
+              require(row['name']=='projects/1035453677284/services/'+service)
+              require(row.get('enforcementMode')=='UNENFORCED')
+              print(service,'unenforced')
+          host='firebaserules.googleapis.com'
+          releases=[r for r in rows(host,'/v1/'+project+'/releases','releases')
+                    if r['name']==project+'/releases/cloud.firestore/boustio-synthetic']
+          require(len(releases)==1)
+          name=releases[0]['rulesetName']
+          require(name.startswith(project+'/rulesets/') and name.split('/')[-1].replace('-','').isalnum()
+                  and len(name.split('/'))==4)
+          rules=get(host,'/v1/'+name)
+          require(rules['name']==name)
+          files=rules['source']['files']
+          require(len(files)==1 and files[0]['content'])
+          print('boustio-synthetic published rules SHA256',hashlib.sha256(files[0]['content'].encode()).hexdigest())
+          print('Metadata observation only. All launch decisions remain independent.')
+          PY
