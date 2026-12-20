@@ -26,6 +26,27 @@ function validConcurrency(e){
 }
 // Keep p95-only summaries readable. Additional measurements must describe
 // the same ordered latency distribution, without applying the p95 cap to p99.
+function validReceipt(e){
+ const read=(obj,key)=>Object.getOwnPropertyDescriptor(obj,key)?.value;
+ const end=read(e,'timingEnd');
+ if('timingEnd' in e&&end!=='responseHeaders'&&end!=='fullReceipt')return false;
+ if(!('fullReceipt' in e))return end!=='responseHeaders';
+ // Legacy burst summaries put header percentiles at the top level.
+ // Compare the same percentile across the same completed client cohort.
+ const receipt=read(e,'fullReceipt');
+ if(!receipt||typeof receipt!=='object'||Array.isArray(receipt))return false;
+ const count=read(receipt,'count');
+ if(!Number.isSafeInteger(count)||!Number.isSafeInteger(e.concurrentUsers)||count<e.concurrentUsers)return false;
+ let previous=0;
+ for(const key of ['p50Ms','p95Ms','p99Ms']){
+  const value=read(receipt,key);
+  if(!Number.isFinite(value)||value<previous)return false;
+  if(key==='p95Ms'&&value>e.maxP95Ms)return false;
+  if(key in e&&(end==='fullReceipt'?value!==read(e,key):value<read(e,key)))return false;
+  previous=value;
+ }
+ return true;
+}
 function validLatency(e){
  if(!Number.isFinite(e.p95Ms)||e.p95Ms<0||!Number.isFinite(e.maxP95Ms)||
     e.maxP95Ms<=0||e.p95Ms>e.maxP95Ms)return false;
@@ -79,7 +100,7 @@ function evaluate(e){
   else if(review.failures.length)failures.push(review.failures.includes('worker inventory')?'worker inventory':'stop evidence');
  }else if('workerInventory' in e)failures.push('worker inventory');
  for(const k of ['p95Ms','maxP95Ms','errorRate','maxErrorRate','duplicateBookings','isolationFailures'])if(!Number.isFinite(e[k])||e[k]<0)failures.push(k);
- if(!validLatency(e))failures.push('latency');
+ if(!validLatency(e)||!validReceipt(e))failures.push('latency');
  if(!Number.isFinite(e.errorRate)||!Number.isFinite(e.maxErrorRate)||!(e.maxErrorRate>0&&e.maxErrorRate<=1)||!(e.errorRate<=e.maxErrorRate))failures.push('errors');
  if(e.duplicateBookings!==0||e.isolationFailures!==0)failures.push('integrity');
  if(!validConcurrency(e)||e.recoveryVerified!==true)failures.push('coverage');
@@ -112,7 +133,7 @@ function reviewRamp(rows,maxConfirmationMs){
   if(index===0)hasInventory='workerInventory' in row;
   else if(('workerInventory' in row)!==hasInventory)return result(['worker inventory']);
   const current=[row.maxP95Ms,row.maxErrorRate,row.maxConcurrentUsers,
-   'concurrencySamples' in row,'p50Ms' in row,'p99Ms' in row,...stopLimits.map(([,limit])=>row[limit])];
+   row.timingEnd,'fullReceipt' in row,'concurrencySamples' in row,'p50Ms' in row,'p99Ms' in row,...stopLimits.map(([,limit])=>row[limit])];
   if(!limits)limits=current;
   if(current.some((value,i)=>value!==limits[i]))return result(['limits']);
   // Each reported shutdown belongs to one stage, even if the report was copied.

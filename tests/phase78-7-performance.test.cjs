@@ -299,3 +299,39 @@ test('a stop report cannot omit a worker from the separate inventory at the same
  }
  a.equal(evaluate({...fixture,workerInventory:rows[1].workerInventory}).passed,false);
 });
+
+test('early headers cannot conceal a late or incomplete receipt distribution',()=>{
+ const row={...fixture,timingEnd:'responseHeaders',p50Ms:600,p99Ms:1100};
+ const fullReceipt={count:row.concurrentUsers,p50Ms:610,p95Ms:1000,p99Ms:1300};
+ const record={...row,fullReceipt};
+ a.deepEqual(evaluate(record),{passed:true,failures:[],cloudAuthorized:false});
+ const reject=value=>a.deepEqual(evaluate(value),{passed:false,failures:['latency'],cloudAuthorized:false});
+ reject(row);
+ for(const patch of [{count:row.concurrentUsers-1},{count:Infinity},{p95Ms:1001},
+  {p50Ms:599},{p95Ms:899},{p99Ms:1099},{p99Ms:NaN},{p50Ms:1001}]){
+  reject({...record,fullReceipt:{...fullReceipt,...patch}});
+ }
+ for(const timingEnd of [null,'headers','',undefined,'fullReceipt'])reject({...record,timingEnd});
+ reject({...row,fullReceipt:null});
+ reject({...row,fullReceipt:Object.create(fullReceipt)});
+ for(const [obj,key] of [[record,'timingEnd'],[record,'fullReceipt'],[fullReceipt,'count'],[fullReceipt,'p95Ms']]){
+  const computed=Object.defineProperty({...obj},key,{get(){throw Error('computed metric')}});
+  reject(obj===record?computed:{...record,fullReceipt:computed});
+ }
+ const completed={...record,...fullReceipt,timingEnd:'fullReceipt'};
+ a.equal(evaluate(completed).passed,true);
+ a.equal(evaluate({...row,timingEnd:'fullReceipt'}).passed,true);
+});
+
+test('a measured ramp stops at the first missing or over-limit receipt',()=>{
+ const rows=ramp().map(row=>({...row,timingEnd:'responseHeaders',
+  fullReceipt:{count:row.concurrentUsers,p50Ms:500,p95Ms:990,p99Ms:1250}}));
+ a.equal(evaluateRamp(rows).passed,true);
+ Object.defineProperty(rows,2,{get(){throw Error('Read past stop')}});
+ rows[1].fullReceipt.p95Ms=1001;
+ a.deepEqual(evaluateRamp(rows),{passed:false,verifiedUsers:[100],failures:['latency'],cloudAuthorized:false});
+ delete rows[1].fullReceipt;
+ a.equal(evaluateRamp(rows).passed,false);
+ rows[1]={...fixture,concurrentUsers:500};
+ a.deepEqual(evaluateRamp(rows),{passed:false,verifiedUsers:[100],failures:['limits'],cloudAuthorized:false});
+});
