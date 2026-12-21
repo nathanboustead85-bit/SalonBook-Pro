@@ -8,6 +8,21 @@
 
 **HOLD · deployment approval deferred, notification trial retired before creation.** [Technical details, scoped permissions, checks and rollback](s1-private-run.md) · [Ten G1 findings](G1-STAGING-VERIFICATION-PROPOSAL.md#what-still-needs-proof). Only the exact completed [approval record](#final-approval-record) can authorise the [A–D selections](#deployment-decision-form). No production, public services, real records, existing DEV appointments, UI changes, paid reviewers or load work.
 
+### First operation decision
+
+**21 December 2026 UTC · NO-GO for paid startup.** The [adopted step 1](#gate-1-critical-path) requires working independent expenditure measurement, acknowledged alarm and external stop before the earliest possible charge. This is the owner's internal sequencing rule. The technical need is uninterrupted protection. A control image cannot protect its own upload, and a running meter cannot protect its own launch retrospectively. Check incidental charges before even a setup action. No approval to change this rule is assumed.
+
+| Route | Exposure and decisive limit |
+|---|---|
+| Existing [GitHub observer](../.github/workflows/s1-drill-observer.yml) | £0 Google spend for existing offline evidence. Three minutes, read-only Actions access, no Google identity or alarm independent of Actions. Peer failure or phone loss cannot cancel accepted work. Secondary observation only. |
+| [Native expiry](s1-private-run.md#samsung-only-supervision) | Keep one task, zero retries, absolute expiry and provider timeout. Meter and observer model USD 0.18468 combined compute before other costs. Neither covers registry commitments, queue delays, independent readback or a 30-second exit guarantee. |
+| Owner-bounded control trial | Only a candidate with prior protection. [Full-session sensitivity](launch-staging-budget-approval.md#independent-observer-scenario) gives £3.58 including cleanup at five scans, £5.14 at ten. Neither prices the first operation alone. Unknown scan count, partial retention, tariff, transfer, audit or pending spend blocks approval. A finite upload can still finish or trigger a scan after disconnect. A waiver alone leaves an uncovered interval. |
+| Existing authenticated read-only access | £0 for existing records. A separately cleared, demonstrably non-chargeable metadata check could establish current scope and ownership. A Samsung or Cloud Shell session cannot guarantee continuous protection after disconnect. No proof of live cancellation follows. |
+
+**Proposed resolution for owner consideration only.** Allow a separate, zero-charge connection exercise on existing hosting before image transfer, with no job, build, registry write, data access or application dispatch. Limit it to authenticated owner presence, a test alarm independent of Actions, fresh independent zero-usage observations and non-mutating permission checks. Verify any identity setup, audit costs and effective trust separately before use. No keys or grants under this proposal. If existing paths cannot supply those signals, stop here. Do not approve an unattended upload on a financial reservation alone.
+
+For a later, separately approved first transfer, only an already connected independent observer could cover the interval. Require a one-use reviewed destination, byte and time bounds, no retries, automatic sender stop on stale authority, independent accounting for the full committed envelope from the first byte and independent readback. Keep the supervisor active through first meter launch and [overlapping transfer](s1-private-run.md#temporary-startup-and-transfer). Verify cancellation scope before launch. Reserve actual cancellation, submitter loss, expiry, drain and recovery evidence for isolated controlled execution. Any ambiguous outcome freezes progression and reserves exposure through reconciliation. The original deadline applies. No first target is proven inert. Keep all ten findings and final release approval.
+
 ### Who can approve
 
 | Source | Effect |
