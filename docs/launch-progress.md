@@ -61,6 +61,8 @@ The owner reported four Android activities during 15–17 December. DEV 11.13 do
 
 ## Verification log and next work
 
+**21 December 2026 · G1 open.** Owner deny policy check returned an unexpected JSON type, count unknown. Replaced the array-only command with a [direct staging IAM v2 read](owner-verification.md#project-deny-policy-inventory) at `5a48114`. Checked the path and response fields against Google's public discovery schema. All 64 offline tool tests passed. Owner read pending.
+
 **21 December 2026 · G1 and G3 open.** Owner Cloud Shell at 07:13:05 UTC confirmed both [published release checksums and timestamps](owner-verification.md#published-staging-firestore-releases) with stable readback on `ad49145`. At `92dd092` isolated local client tests against matching bytes passed 11/11 default and 5/5 synthetic with no skips. Connected runtime and effective access remain unverified. No service activation or live client calls.
 
 **21 December 2026 · G1 and G3 open.** Prepared the [owner release comparison](owner-verification.md#published-staging-firestore-releases) at `ad49145`. All 60 Python tool tests passed including both reconstructed sources, source drift, wrong project, incomplete or duplicate releases and mid-read change. Live comparison pending.

@@ -291,14 +291,15 @@ python3 -I "$f"
 
 Count policies attached directly to the known staging project number. This is a read-only owner check. Stop on errors or an API enablement request. Record only the count and UTC time. A nonzero count requires private scope review. Zero does not establish access or denial. Resource policies, principal access boundaries and actual runtime checks remain separate.
 
+**21 December 2026 · Inconclusive.** The original CLI filter expected an array and stopped on a different JSON type before the UTC timestamp. No count was established. Use the [direct IAM v2 read](../tools/g1_deny_inventory.py) below. It uses existing owner authentication and one fixed staging metadata GET. Only a successful JSON ListPolicies response can establish a count. IAM may omit an empty repeated field. Errors, unexpected fields and pagination leave the total unverified.
+
 ```bash
 (
-set -eo pipefail
-gcloud iam policies list \
-  --attachment-point=cloudresourcemanager.googleapis.com/projects/1035453677284 \
-  --kind=denypolicies --project=boustio-staging \
-  --quiet --format=json |
-jq -er 'if type=="array" then "Staging project deny policies: \(length)" else error("Incomplete result") end'
-date -u
+set -e
+f=$(mktemp)
+trap 'rm -f "$f"' EXIT
+curl -fsSL https://raw.githubusercontent.com/nathanboustead85-bit/SalonBook-Pro/5a48114fb7e08a0870d036d99c6100375c7947f0/tools/g1_deny_inventory.py -o "$f"
+echo "10f15a14c834d5ad83d5aac909cbf64035a182a06e26312f896854fceecb6d66  $f" | sha256sum -c -
+python3 -I "$f"
 )
 ```
