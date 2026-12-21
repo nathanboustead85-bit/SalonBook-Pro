@@ -6,13 +6,15 @@
 
 ## Current closure decisions
 
+**21 December 2026 · [R1 adopted](owner-verification.md#r1-governance-review--21-december-2026).** [Current decisions](r1-decisions.json). Owner reports no known external reviewer mandate. Historical entries below reflect their original review dates. The internal second-person requirement is superseded prospectively. Technical requirements and actual gate approvals remain outstanding.
+
 **Latest S1 update · [operator plan](s1-private-run.md) · [verification evidence](#verification-log-and-next-work).** Offline network and job review passed. G1 and G7 still lack effective access, live routing, verified delivery, supervised shutdown and cleanup evidence. All seven remain open. No physical, cloud or performance run authorised by preparation.
 
 21 December 2026 UTC · Reviewed [S1 source](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/083885634461e87d6796b23cc46c78e95cbc0352). [Budget and exposure ledger](launch-staging-budget-approval.md). All seven formal entries remain OPEN. The earlier offline results remain valid within their scope. No launch, activation or billing decision follows from them.
 
 | Gate | Earliest useful verification | What prevents closure |
 |---|---|---|
-| G1 | Reconcile effective IAM, signing, platform callers and protected projects against existing private evidence. Disabled review archive prepared. Verify private routing and bind the reviewed activation diff before considering execution. | Ten findings require decision references. Runtime and denial evidence, independent review and the private caller path are incomplete. |
+| G1 | Reconcile effective IAM, signing, platform callers and protected projects against existing private evidence. Disabled review archive prepared. Verify private routing and bind the reviewed activation diff before considering execution. | Ten findings require decision references. Runtime and denial evidence, owner assessment and the private caller path are incomplete. |
 | G2 | Prepare synthetic A/B and expiry observations for the single phone session. | No matched device and staging evidence for session boundaries, recovery and rate controls. |
 | G3 | Review current rules and isolated fixture eligibility alongside G1. | Synthetic deny-all cannot demonstrate owner-positive access. Separate isolated allow and cross-owner denial evidence is required. Never weaken the published rules. |
 | G4 | Review key restrictions, registrations and enforcement settings in parallel with G1. | Missing signed connected build, provider and actual device outcomes, unsupported-device evidence and rollback review. Keep enforcement off. |
@@ -79,6 +81,8 @@ The owner reported four Android activities during 15–17 December. DEV 11.13 do
 - [ ] **Owner · all gates** · [Review S1 and provide the short billing and operator summary](staging-approval.md#owner-decision-in-one-place). No installation or change now. Use [one Samsung session](staging-approval.md#one-samsung-session) only after clearance.
 
 ## Verification log and next work
+
+**21 December 2026 · [718b7db](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/718b7dbf39854c6326923667f0d5cbb140cd6444) · [R1 workflow](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/50793155335).** 27 Python and 9 Node checks passed. Admission rejects missing evidence, incorrect governance, independent-approval claims, absent risk acceptance and required or uncertain external review. Disabled ZIP verified. No live test, spend, deployment or gate closure.
 
 **21 December 2026 · 11:38:53 UTC · owner Cloud Shell observation** using [38843fd collector](https://github.com/nathanboustead85-bit/SalonBook-Pro/blob/38843fd623e7eeda8dae99dfdfab31e3624c3de1/verification/s1/owner_snapshot.py). Checksum OK. Active staging project matched, parent absent. Stable project allow policy with 19 bindings, zero public member occurrences and zero explicit audit configurations. Calendar, booking writer and Auth verifier enabled with direct/conditional counts of 2/1, 1/1 and 1/0. Caller and builder unlisted with zero direct bindings each. Paid London synthetic database matched. Zero targeted London v2 function name collisions. Local comparison to the rendered templates confirmed the three runtime identities, two separate additional identities and session secret dependency. [Revised cloud delta](staging-approval.md#consolidated-s1-control-decision). Direct counts do not establish effective permissions, service-level exposure, runtime isolation or log delivery. No gate or approval changed.
 

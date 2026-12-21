@@ -6,7 +6,7 @@
 
 ## Owner decision in one place
 
-**HOLD · one decision, no authorisation requested yet.** [Technical details, scoped permissions, checks and rollback](s1-private-run.md) · [Ten G1 findings](G1-STAGING-VERIFICATION-PROPOSAL.md#what-still-needs-proof). Only the exact completed [approval record](#final-approval-record) can authorise the [R1 and A–D selections](#deployment-decision-form). No production, public services, real records, existing DEV appointments, UI changes, paid reviewers or load work.
+**HOLD · one decision, no authorisation requested yet.** [Technical details, scoped permissions, checks and rollback](s1-private-run.md) · [Ten G1 findings](G1-STAGING-VERIFICATION-PROPOSAL.md#what-still-needs-proof). Only the exact completed [approval record](#final-approval-record) can authorise the [A–D selections](#deployment-decision-form). No production, public services, real records, existing DEV appointments, UI changes, paid reviewers or load work.
 
 ### Who can approve
 
@@ -14,7 +14,7 @@
 |---|---|
 | [Owner verification](owner-verification.md) and [handover](phase78-8-review-handover.md) | Owner can collect and assess evidence, witness technical outcomes, accept cost and decide readiness. Older generic reviewer instructions do not mandate hiring anyone. Automated checks can substantiate individual observations. |
 | GitHub API readback, 21 Dec 2026, repository environments and effective integration branch rules | Function deployment, hosting release, read-only verification, staging and staging auth each list the owner as sole required reviewer, prevent_self_review false and administrator bypass disabled. Owner may review eligible jobs. Branch rules returned deletion and non_fast_forward. No second person imposed by those settings. Preserve branch restrictions, environment approval and all other controls. |
-| [Phase 51 checklist](security/phase-51-consolidated-verification.md), [G1 register](../security/phase51-consolidated-gates.json), [Phase 78.2 findings](phase78-2-security-review-findings.md) and [repository limits](../AGENTS.md) | Internal release policy requires an independent reviewer decision separate from owner approval. Phase 78.2 expressly prohibits self-approval. This remains binding for formal closure. No qualifying independent decision is available. No legal, contractual or provider mandate for hiring an outside reviewer was identified in the materials reviewed. |
+| [Phase 51 checklist](security/phase-51-consolidated-verification.md), [G1 register](../security/phase51-consolidated-gates.json), [Phase 78.2 findings](phase78-2-security-review-findings.md) and [repository limits](../AGENTS.md) | R1 prospectively replaces the internal human sign-off only. Keep the original technical criteria. No external mandatory reviewer known to the owner. Required or uncertain external review blocks this path. |
 | [S1 admission code](../verification/s1/window.cjs) and [entry point](../verification/s1/index.cjs) | This particular package is disabled. Its local guard requires distinct decision references before admission. Reference strings cannot authenticate a reviewer. No fabricated approvals. An external supervisor can be operated by the owner if independent of the job. No separate human shutdown operator requirement was found. |
 
 Generic cloud alert delivery and cancellation safeguards apply to this chargeable trial. They are separate from the ten IAM findings. The existing [watchdog](../verification/s1/watchdog.py) requires verified delivery. Do not generate charges to test it.
@@ -23,7 +23,7 @@ Generic cloud alert delivery and cancellation safeguards apply to this chargeabl
 
 **Completed 21 December 2026 at 11:38:53 UTC.** The owner supplied the checksum-verified [collector](../verification/s1/owner_snapshot.py) result. No repeat command or screenshot needed. [Prior collection instructions](https://github.com/nathanboustead85-bit/SalonBook-Pro/blob/51c600e218753e1e1bbf8c9441933dbcd450b52a/docs/staging-approval.md#samsung-actions-now).
 
-**Outstanding owner response** — R1 adopt or retain, and outside sign-off obligation yes, none known or unsure. These answers do not authorise any cloud action.
+**Owner response recorded** — [R1 adopted](owner-verification.md#r1-governance-review--21-december-2026), no known external requirement. No repeat response or cloud action needed now.
 
 **Consolidated private evidence list.** For existing records below supply only an opaque reference and outcome if available. Missing records can be marked unknown together. Never post private evidence to public GitHub or change permissions to collect it.
 
@@ -55,7 +55,6 @@ Propose one fresh custom VPC, one non-overlapping /26 subnet with Private Google
 
 The operator must fill the [final approval record](#final-approval-record) first. Then use one dated decision with the exact activation revision, UTC window and evidence references. Each selection is independent.
 
-- **R1 · Governance** — adopt the [prospective owner decision policy](owner-verification.md#r1-governance-review--21-december-2026) solely for eligible internal human decisions, or retain the existing rule. No technical waiver.
 - **A · Private deployment** — approve or hold one 900-second job with Direct VPC egress, the named three functions in this request and the bounded read checks. No replacement of an existing service.
 - **B · Control changes** — default none. Explicitly approve or decline each attached IAM, API, networking, budget or monitoring change. If existing rights or connectivity are insufficient, stop.
 - **C · Synthetic fixture** — approve or decline only the manifest-bound creation, booking replay and conflict checks. Even a calendar read requires two newly created synthetic fixture documents. Without authorised seeding, hold the run. Booking writes require an explicit opt-in within C. Never use an existing customer or DEV record.
@@ -69,13 +68,9 @@ No approval applies to a different revision or a public service. If a response i
 
 ## Review package
 
-[Source 0838856](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/083885634461e87d6796b23cc46c78e95cbc0352) · **Disabled** · source tar SHA-256 `a34acdb2dbef5220f8d2ad0c938358cfc61fccec2b7716c75db80eb55d4964fe`.
+[R1 package](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/718b7dbf39854c6326923667f0d5cbb140cd6444) · Disabled. [GitHub checks](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/50793155335) confirmed the reviewed Functions ZIP digest and preserved activation blocks. [Original package record](https://github.com/nathanboustead85-bit/SalonBook-Pro/blob/304d6b4/docs/staging-approval.md#review-package).
 
-The [assembler](../verification/s1/prepare.py) verifies the baseline manifest and all 21 file checksums, keeps 19 unchanged files including the lock, and packages only the separate [diagnostic entry](../verification/s1/index.cjs) and [window guard](../verification/s1/window.cjs) in place of the original entry and disabled composition. The original backend is unchanged. Reproduce the disabled archive using `python3 verification/s1/prepare.py NEW_ARCHIVE.tar`. No upload occurs. No permit is present. This digest identifies the review source only.
-
-**New evidence, 21 December 2026.** Using Node 22.24.0 and the cached locked SDK, the [package checks](../verification/s1/check.cjs) verified missing and incomplete decisions, database scope, separate synthetic write consent, expiry, required 15-second tail margin, private invokers, internal-only ingress, service accounts, resource settings and three 503 refusals. These are local SDK observations. A 503 is expected here and gives no effective access proof.
-
-**Required activation diff.** A separate approval-bound release must include the exact immutable window, owner and independent decisions, current IAM and billing checks, fixture and cleanup references. Review and bind its final hash before execution. No request header or budget setting can turn on this package. The guard limits admission only. Verify the shared attempt counter, independent stop and deadline outside the functions. No reliance on process-local counts or automatic timeout cleanup. Verify internal reachability for both the caller and writer-to-verifier hop, including exact audience and header handling. Internal ingress may require approved VPC routing. No connector, paid network, external ingress or gateway is authorised. If either path is absent, hold and price the missing dependency.
+**Required activation diff.** A separate approval-bound release must include the exact immutable window, R1 governance and release-specific owner decisions, residual risk acceptance, external applicability review, current IAM and billing checks, fixture and cleanup references. Review and bind its final hash before execution. No request header or budget setting can turn on this package. The guard limits admission only. Verify the shared attempt counter, independent stop and deadline outside the functions. No reliance on process-local counts or automatic timeout cleanup. Verify internal reachability for both the caller and writer-to-verifier hop, including exact audience and header handling. Internal ingress may require approved VPC routing. No connector, paid network, external ingress or gateway is authorised. If either path is absent, hold and price the missing dependency.
 
 ## Exact S1 scope and missing release facts
 

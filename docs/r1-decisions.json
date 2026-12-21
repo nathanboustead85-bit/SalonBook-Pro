@@ -1,0 +1,69 @@
+{
+  "governance": "R1",
+  "adoptedUTC": "2026-12-21",
+  "authority": "sole owner",
+  "externalReviewer": "none-known",
+  "scope": "internal human sign-off only",
+  "candidate": "718b7dbf39854c6326923667f0d5cbb140cd6444",
+  "workflow": 50793155335,
+  "deploymentApproved": false,
+  "launchApproved": false,
+  "gates": {
+    "G1": {
+      "status": "OPEN",
+      "ownerDecision": null,
+      "independentApproval": false,
+      "releaseRevision": null,
+      "evidence": null,
+      "residualRiskAcceptance": null
+    },
+    "G2": {
+      "status": "OPEN",
+      "ownerDecision": null,
+      "independentApproval": false,
+      "releaseRevision": null,
+      "evidence": null,
+      "residualRiskAcceptance": null
+    },
+    "G3": {
+      "status": "OPEN",
+      "ownerDecision": null,
+      "independentApproval": false,
+      "releaseRevision": null,
+      "evidence": null,
+      "residualRiskAcceptance": null
+    },
+    "G4": {
+      "status": "OPEN",
+      "ownerDecision": null,
+      "independentApproval": false,
+      "releaseRevision": null,
+      "evidence": null,
+      "residualRiskAcceptance": null
+    },
+    "G5": {
+      "status": "OPEN",
+      "ownerDecision": null,
+      "independentApproval": false,
+      "releaseRevision": null,
+      "evidence": null,
+      "residualRiskAcceptance": null
+    },
+    "G6": {
+      "status": "OPEN",
+      "ownerDecision": null,
+      "independentApproval": false,
+      "releaseRevision": null,
+      "evidence": null,
+      "residualRiskAcceptance": null
+    },
+    "G7": {
+      "status": "OPEN",
+      "ownerDecision": null,
+      "independentApproval": false,
+      "releaseRevision": null,
+      "evidence": null,
+      "residualRiskAcceptance": null
+    }
+  }
+}

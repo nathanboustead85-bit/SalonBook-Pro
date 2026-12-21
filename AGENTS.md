@@ -4,7 +4,7 @@ The owner authorises continuous, non-destructive technical work on launch gates 
 
 ## Zero-cost owner verification · 21 December 2026
 
-Apply the [owner decision](docs/owner-verification.md) to G1–G7. The owner verifies each gate and records the decision. Use existing no-cost access and offline checks. Do not require a paid reviewer or incur charges. Preserve all security checks and mandatory approvals. Record owner evidence separately from independent controls and final launch approval.
+R1 was adopted on 21 December 2026 for internal human sign-off only. Use [R1 decisions](docs/r1-decisions.json) alongside the preserved Phase 51 register. Hold owner-only decisions for any required or uncertain external review. Keep all technical controls. Apply the [owner decision](docs/owner-verification.md) to G1–G7. The owner verifies each gate and records the decision. Use existing no-cost access and offline checks. Do not require a paid reviewer or incur charges. Preserve all security checks and mandatory approvals. Record owner evidence separately from independent controls and final launch approval.
 
 ## Working loop
 
