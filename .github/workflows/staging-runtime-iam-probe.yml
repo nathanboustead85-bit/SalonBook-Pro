@@ -5,7 +5,12 @@ on:
 permissions: {}
 jobs:
   probe:
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/boustio-release-integration' && github.repository_id == '1438383994'
+    if: >-
+      github.event_name == 'workflow_dispatch' &&
+      github.repository == 'nathanboustead85-bit/SalonBook-Pro' &&
+      github.repository_id == '1438383994' &&
+      github.repository_owner_id == '346351662' &&
+      github.ref == 'refs/heads/boustio-release-integration'
     environment: boustio-staging
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -34,7 +39,7 @@ jobs:
           workload_identity_provider: projects/1035453677284/locations/global/workloadIdentityPools/boustio-github-staging/providers/github-actions
           project_id: boustio-staging
           create_credentials_file: true
-      - uses: google-github-actions/setup-gcloud@v2
+      - uses: google-github-actions/setup-gcloud@e427ad8a34f8676edf47cf7d7925499adf3eb74f # v2.2.1
       - name: Inspect proposed runtime identity without modifying IAM
         run: |
           set -euo pipefail
