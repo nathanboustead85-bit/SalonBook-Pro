@@ -10,6 +10,8 @@
 | 21 Dec 2026 09:48 review | Owner dashboard observation for 1–21 Dec 2026 | None initiated | Unverified, displayed estimate £0.00 GBP | Unknown | View detailed charges filtered to boustio-staging and confirm alerts | HOLD |
 | 21 Dec 2026 09:50 review | Detailed billing report for 1–21 Dec 2026 | None initiated | Report displays £0.00 total and £0.00 savings, staging share unverified | Unknown | Confirm Projects filter and budget alert coverage | HOLD |
 
+**21 December 2026 · 09:51 UTC review.** The owner saw multiple billing accounts and one linked to the selected project. The project ID was outside the screenshot. Use the linked account and confirm boustio-staging in project scope before attributing costs or alerts. Account details withheld.
+
 The detailed report corroborates the dashboard at displayed precision. Neither view shows the active project filter. Do not infer zero usage or exclude delayed charges from the displayed total.
 
 The Samsung dashboard screenshot shows a billing estimate and no project selector or report filter. Capture timezone is unknown. No amount was entered as posted spend. The Cloud Run dashboard shortcut does not establish API availability or a deployed service.
