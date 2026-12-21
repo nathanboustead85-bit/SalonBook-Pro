@@ -22,6 +22,8 @@ No live billing feed is connected. Never report a zero balance from a lack of ac
 
 **21 December 2026 · 09:54 UTC review.** The owner’s Edit Budget view appears consistent with the earlier £10 monthly observation, All projects (1), all services and two enabled email recipient groups. Monitoring email channels and Pub/Sub appear unchecked. The small image does not establish the selected project ID or which triggers use actual versus forecast spend. Confirm both privately. Delivery and independent stop remain unverified. Preserve the existing budget. Raising it to £20 would double a 50% trigger from £5 to £10. The cumulative testing allocation is separate.
 
+**21 December 2026 · 09:57 UTC owner evidence review.** Close-ups confirm a specified £10 target and Alerts only selected. Spend cap enforcement is inactive. The visible rules are 50% (£5 actual), 80% (£8 forecasted) and 90% (£9 actual). The earlier list showed 100%, but its trigger type is outside these close-ups. Confirm that row and project membership without editing. Email delivery and an independent stop are still unverified. Keep the £10 monthly alert target separate from the £20 cumulative programme allowance. The £5 alert may arrive too late for S1. Preserve the pre-dispatch review and £4 routine planning limit.
+
 ## Operating rule
 
 1. Before starting, verify billing account scope, project, currency, starting balance, existing usage and remaining credits. Separate unrelated activity by project and time. If attribution is uncertain include it conservatively or hold. Track gross charges including tax and delayed usage without assuming credits. Carry forward prior months.
