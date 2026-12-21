@@ -14,17 +14,11 @@
 
 ### Samsung actions now
 
-1. **Now on Samsung**, open [Cloud Console](https://console.cloud.google.com/home/dashboard?project=boustio-staging). Confirm **boustio-staging** and project number **1035453677284**. In the browser menu choose Desktop site if needed. Use read-only screens. Do not press Enable, Upgrade, Link or Save.
-2. **Recorded** — £0 reported and no budget email received. No repeat inbox check needed. The first actual trigger is £5 and the £8 forecast is separate. No threshold crossing is evidenced. Leave delivery unverified. Never generate spend to trigger a message. At preflight the operator should verify the linked project's fresh GBP figures, delayed exposure and any existing redacted delivery evidence. A separate notification-channel test alone cannot prove budget delivery.
-3. Identify an already authorised, unpaid person for any mandatory separate review and an operator able to stop the test independently of the caller. The owner can perform the owner checks. Do not add users or grant access. If either function is unavailable, leave it pending.
-4. The previous filter covered the original service inventory. For the new session secret and build review, an authorised operator should check Secret Manager, IAM, Resource Manager, Service Usage and scanning status read-only. Owner confirmed no manually configured private route. No further network history is needed. No additional service-list capture is needed. Do not create a service, enable an API or send a test request. If the screen asks for a change, record unknown. Leave installed apps alone.
+**Owner response complete. No Samsung action now.** The owner is the only available person. No separate reviewer or backup operator is available. No new access, paid review or self-approval of protected steps. Preserve [owner verification](owner-verification.md) and the [formal decision requirements](security/phase-51-consolidated-verification.md).
 
-Send one short response. Omit all credentials, account identifiers, billing numbers and customer details. No APK or terminal commands are needed.
-
-```text
-Unpaid separate reviewer available — yes / no / unknown
-Independent stop operator available — yes / no / unknown
-```
+- Owner reports £0 and no alert. The first actual trigger is £5 and the forecast trigger is £8. No threshold crossing is evidenced. Leave delivery unverified and never spend to generate a message.
+- Before any later approval, verify boustio-staging (1035453677284), fresh project-scoped GBP figures, pending exposure and actual delivery evidence. Check Secret Manager, IAM, Resource Manager, Service Usage and scanning status read-only.
+- A supervisor outside the caller could provide technical independence under owner control. See the [loss-of-contact plan](s1-private-run.md#sole-owner-and-loss-of-contact). No independent human decision follows from automation. Keep deployment on hold.
 
 ### API and routing decision
 

@@ -35,6 +35,19 @@ Candidate operation permissions below are scoped to the new resources wherever s
 | Resource custodians | storage.buckets.create/get/delete, scoped storage.objects.create/get/list/delete, artifactregistry.repositories.create/get/delete, secretmanager.secrets.create/get and secretmanager.versions.add for fixture custodian. Restrict cleanup to created inventory. Separate conditional synthetic record cleanup principal only if approved. |
 | Change owner | serviceusage.services.list/get and separate serviceusage.services.enable if approved. Review resource-specific getIamPolicy/setIamPolicy and any account creation separately. No project-wide grant inferred. |
 
+## Sole owner and loss of contact
+
+One owner is available. There is no second operator or separate reviewer. The existing shutdown design requires independence from the caller. A candidate owner-operated controller would need its own authenticated process outside the job, durable state, independent telemetry and a verified cancellation path. Never rely on a Samsung browser tab remaining open. No such controller is connected. Preserve any separate-person requirement.
+
+| Loss scenario | Required observation before reliance |
+|---|---|
+| Owner phone disconnects | Independent observer withdraws consent when owner presence expires. Demonstrate cancellation and no further dispatch. The current observe callback has no live presence feed. |
+| Controller dies | Observe lease expiry and no new requests. The job timeout limits task lifetime. Neither mechanism deletes resources. Reconcile remaining infrastructure before any restart. |
+| Storage channel fails | Verify cancellation via the Run control plane and confirm the execution drained. |
+| Both channels unavailable | Treat status and spend as unknown. Freeze new work, restore authorised access, reconcile inventory, billing and cleanup receipts. |
+
+Do not start with a single point of control. Existing simulated tests cover stale observations and channel loss only within their fixtures. A reviewer service account, automation or the owner's second session cannot supply a separate human decision.
+
 ## Independent stop and retirement
 
 [Watch](../verification/s1/watchdog.py) needs a separate authenticated client, durable single-use latch, verified receipt and independent observation callback. Poll every five seconds. Fail closed on stale observations, unverified alert delivery, resource drift, expenditure hold or manual stop. Caller rechecks lease before dispatch, rejects age ≥10 s or last 20 s. In-flight work can finish. Operator loss stops new compliant requests after lease expiry. It cannot guarantee remote deletion.
