@@ -35,7 +35,11 @@ def target(record):
     key='s1-meter-'+sid
     expected=support_profiles(sid,record['imageDigest'])[key]
     if record.get('drill') is True:
-        expected['template']['template']['timeout']='60s'
+        task=expected['template']['template']
+        task['timeout']='15s'
+        task['volumes']=[dict(name='alarm',secret=dict(secret='s1-ilert-'+sid,
+            items=[dict(version='1',path='key')]))]
+        task['containers'][0]['volumeMounts']=[dict(name='alarm',mountPath='/var/run/s1-alarm')]
     name=ROOT+'/jobs/'+key
     require(record['name']==name and record['jobUid'] and record['creator'])
     return name,expected
@@ -52,7 +56,11 @@ def match_job(record,row):
     task=template['template']
     desired=spec['template']['template']
     require(task['serviceAccount']==desired['serviceAccount'] and task['timeout']==desired['timeout']
-            and task.get('maxRetries')==0 and not task.get('volumes') and not task.get('vpcAccess'))
+            and task.get('maxRetries')==0 and not task.get('vpcAccess'))
+    if record.get('drill') is True:
+        require(template==spec['template'])
+    else:
+        require(not task.get('volumes'))
     container,=task['containers']
     require(container['image']==desired['containers'][0]['image'])
     return name

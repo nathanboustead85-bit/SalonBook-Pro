@@ -6,13 +6,15 @@ These functions cannot certify those sources, receipt, or provider termination.
 import json
 import os
 import re
+import time
+from infra import account
 
 import activation
 import alarm
 import startup
 import supervisor
 from expenditure import MICRO, number, pence
-from temporary_host import METER, OBSERVER, IDENTITY
+from temporary_host import METER
 from watchdog import GCS, P, milliseconds, require
 
 REFS = ('ownerDecision','iamReference','costReference','startupProtectionReference',
@@ -37,7 +39,8 @@ def decision(raw, stop):
     require(target['session'] == d['session'] and target['emptyBeforeSubmission'] is True)
     for email in (d['stopEmail'], d['recoveryEmail']):
         supervisor.controller_identity(email)
-    require(len({METER, OBSERVER, IDENTITY, d['stopEmail'], d['recoveryEmail']}) == 5)
+    require(d['stopEmail'] == account('s1-stop') and d['recoveryEmail'] == account('s1-rescue'))
+    require(target['creator'] == account('s1-submit'))
     return d
 
 
@@ -72,20 +75,34 @@ def measure(d, sample, owner_ms, now):
     require(sample['session'] == d['session'] and sample['observerReference'] == d['observerReference']
             and sample['inventoryMatched'] is True and
             d['startMs'] <= number(sample['measuredMs']) <= now and now-sample['measuredMs'] < 10000)
+    return reservation(d, sample['totals'])
+
+
+def reservation(d, totals):
     plan = d['plan']
     limits = plan['limits']
     require(all(limits[k] == 0 for k in ('databaseReads','databaseWrites','databaseDeletes','buildMinutes')))
     require(plan['microPence']['otherPence'] == MICRO and limits['runCpuSeconds'] >= 60 and limits['runMemoryGiBSeconds'] >= 30 and
             limits['storageOperations'] > 0 and limits['monitorOperations'] > 0)
-    require(limits['imageScans'] > 0 or plan.get('noScanChargeVerified') is True)
+    require(limits['imageScans'] == 1 and limits['secretOperations'] >= 1
+            and limits['registryGiBHours'] >= 2 and limits['storageGiBHours'] >= 1
+            and all(limits[k] > 0 for k in ('networkMiB','logMiB','requests','otherPence')))
     reserved = pence(plan, limits)
     total = number(plan['priorPence']) + reserved
     require(0 < reserved <= 50 and total <= 400 and
             100 <= number(plan['cleanupPence']) <= 500-total)
-    return pence(plan, sample['totals'])
+    return pence(plan, totals)
 
 
-def signal(raw, stop, sample, owner_ms, read_key):
+def mounted_key():
+    # Cloud Run secret volume, one pinned version. No path or environment override.
+    with open('/var/run/s1-alarm/key','rb') as stream:
+        data = stream.read(129)
+    require(re.fullmatch(rb'[a-zA-Z0-9_-]{20,128}', data) is not None)
+    return data.decode('ascii')
+
+
+def signal(raw, stop, sample, owner_ms):
     """One stop drill from real usage, with no minimum spend or continuation."""
     d = decision(raw, stop)
     require(not os.getenv('SSLKEYLOGFILE') and all(os.getenv(k) == v for k,v in dict(
@@ -97,7 +114,7 @@ def signal(raw, stop, sample, owner_ms, read_key):
     generation = write_once(client, d, 'drill-used.json',
         dict(event=ref, measuredMs=sample['measuredMs'], usagePence=amount))
     measure(d, sample, owner_ms, milliseconds())
-    key = read_key()
+    key = mounted_key()
     require(isinstance(key,str) and re.fullmatch('[a-zA-Z0-9_-]{20,128}', key))
     measure(d, sample, owner_ms, milliseconds())
     try:
@@ -105,3 +122,44 @@ def signal(raw, stop, sample, owner_ms, read_key):
     except Exception:
         queued = False
     return dict(event=ref, generation=generation, triggerMs=sample['measuredMs'], queued=queued)
+
+
+def consume_attempt(raw, stop, *, read_guard, dispatch_once):
+    """One conditional claim before the trusted operator's non-retrying transport.
+
+    No submit transport installed. Caller must enforce exclusive IAM, request
+    bounds and independent STOP. A claimed, lost or expired attempt stays spent.
+    """
+    d = decision(raw, stop)
+    t = json.loads(stop)
+    start = number(d['startMs'])
+    end = number(d['endMs'])
+    require(0 < start < end <= start+120000)
+    reservation(d, dict.fromkeys(d['plan']['limits'],0))
+    base, anchor = milliseconds(), time.monotonic()
+    require(start <= base < end)
+    client = supervisor.attached(t['creator'])
+
+    def guard():
+        # Authenticated fresh STOP/owner and recovery state supplied by operator.
+        state = read_guard()
+        now = max(milliseconds(),base+(time.monotonic()-anchor)*1000)
+        require(state['session'] == d['session'] and state['stopAbsent'] is True
+                and state['recoveryReady'] is True and state['inventoryMatched'] is True
+                and state['reservationCurrent'] is True and state['cleanupReady'] is True)
+        require(start <= number(state['observedMs']) <= now < state['observedMs']+10000
+                and start <= number(state['ownerMs']) <= now < state['ownerMs']+30000)
+        # Retain task time and termination grace within the absolute window.
+        require(base <= now < end-25000)
+        return min(end-25000,state['observedMs']+10000,state['ownerMs']+30000)
+
+    guard()
+    write_once(client,d,'submit-used.json',dict(stopSha256=d['stopSha256']))
+    guard()
+    reply = client.request('GET',startup.RUN+t['name'],timeout=2,allow_redirects=False)
+    require(reply.status_code == 200)
+    row = reply.json()
+    startup.check_empty(t,row)
+    require(isinstance(row.get('etag'),str) and row['etag'])
+    deadline = guard()
+    return dispatch_once(t['name']+':run',dict(etag=row['etag']),deadline)
