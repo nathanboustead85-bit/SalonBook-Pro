@@ -142,3 +142,21 @@ echo "9e6d22fe2b66bcdb22ad9a2559c851fcffea404d1777a9d964cc9e35414347c6  $f" | sh
 python3 -I "$f"
 )
 ```
+
+### Inspector comparison
+
+The 21 December owner classification identified an unconditional Service Account Viewer binding on the calendar account. The [staging IAM workflow](../.github/workflows/staging-runtime-iam-probe.yml) describes that account through the shared staging pool. This is a plausible use for metadata access. The first classification only reported a principal category for this grant.
+
+The [comparison](../tools/g1_inspector_match.py) checks exact direct account policies, the shared inspector subject at project level, and a conservative metadata permission allowlist. It checks the three pools, provider inventories, issuer, subject mapping and six simple claim comparisons. The shared provider may serve other approved workflows. Complex expressions, alternate mappings and additional grants require review. A difference by itself does not establish misuse. Keep the policies unchanged.
+
+A match does not prove runtime identity, absence of indirect grants, GitHub environment protection, actual rejection of excluded claims or production isolation. Check each line separately. No raw policy output is required.
+
+```bash
+(
+set -e
+f=$(mktemp)
+curl -fsSL https://raw.githubusercontent.com/nathanboustead85-bit/SalonBook-Pro/03a434e4b0fc137e379d86ada65816c3fe855541/tools/g1_inspector_match.py -o "$f"
+echo "fd105866383b8677f3e8389e893e826655318227048f8e0bf0437869db6ea3df  $f" | sha256sum -c -
+python3 -I "$f"
+)
+```
