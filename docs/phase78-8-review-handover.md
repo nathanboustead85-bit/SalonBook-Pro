@@ -6,6 +6,10 @@
 
 **NO-GO · Target 24 January 2027.** The [Phase 51 register](../security/phase51-consolidated-gates.json) keeps G1–G7 OPEN. Use the [original criteria](security/phase-51-consolidated-verification.md) for decisions. The fourteen [audit checks](../security/phase77-final-audit.cjs) below provide supporting evidence across gates. They do not replace the seven decisions.
 
+### 21 December · controls evidence reuse
+
+[499c0fc offline checks](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/50916440215/job/157173957269) cover controls-only denial of worker authority, replay and expired forward signals with separate rescue. Preserve the existing [owner checklist](launch-progress.md#one-checklist-for-the-next-available-session). No application, client rules, provider or signing change. G2/G3 can reuse the same signed candidate and synthetic identity manifest for account-switch and owner-isolation evidence. Keep positive reads separate from the deny-all baseline. G4 still needs real device/provider evidence. G5 and G7 can share original trigger, last submitted request, commit outcome, independent readback and drain evidence for previously submitted writes. The inert drill permits zero such writes and cannot certify transaction recovery. Keep the load hold. G6 reuses the disabled-route evidence without payment or messaging activation. G7 can reuse redacted alarm, STOP and reconciliation receipts once available. Keep genuine billing delivery separate. No new device or cloud exercise was performed.
+
 ### GitHub checks already reviewed on 20 December 2026
 
 Use the [single owner checklist](launch-progress.md#one-checklist-for-the-next-available-session). The Samsung sections below include instructions for reading logs from a phone. Those steps are reproducible references for reviewers. The owner can skip repeating the following GitHub checks for these revisions. Keep physical device observations and independent decisions separate.
