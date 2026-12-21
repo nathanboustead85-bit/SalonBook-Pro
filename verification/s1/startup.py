@@ -34,6 +34,8 @@ def target(record):
     sid=record['session']
     key='s1-meter-'+sid
     expected=support_profiles(sid,record['imageDigest'])[key]
+    if record.get('drill') is True:
+        expected['template']['template']['timeout']='60s'
     name=ROOT+'/jobs/'+key
     require(record['name']==name and record['jobUid'] and record['creator'])
     return name,expected

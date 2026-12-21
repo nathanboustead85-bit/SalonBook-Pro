@@ -15,8 +15,9 @@ from infra import render
 from watchdog import require
 
 APPROVED_RECORD_SHA256 = None
+APPROVED_CONTROLS_SHA256 = None
 HERE=Path(__file__).resolve().parent
-FILES=('activation.py','alarm.py','startup.py','session_source.py','expenditure.py','operations.py','billing_delivery.py','temporary_host.py','supervisor.py','operator-requirements.txt','policy_check.py','watchdog.py','controller.py','retire.py','spend.py','spend.json',
+FILES=('activation.py','control_drill.py','alarm.py','startup.py','session_source.py','expenditure.py','operations.py','billing_delivery.py','temporary_host.py','supervisor.py','operator-requirements.txt','policy_check.py','watchdog.py','controller.py','retire.py','spend.py','spend.json',
        'fixture.cjs','infra.py','owner_snapshot.py','job/caller.cjs','job/package.json',
        'job/package-lock.json','job/.dockerignore','job/Dockerfile')
 REFS=('ownerDecision','governanceReference','stopReference','fixtureReference',
