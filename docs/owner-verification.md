@@ -108,3 +108,21 @@ gcloud iam list-testable-permissions \
   --filter='name=firebaseauth.users.get' \
   --format='json(name,stage,customRolesSupportLevel,apiDisabled)'
 ```
+
+**Owner result · 21 December 2026 session.** The query returned one permission, `firebaseauth.users.get`, stage GA. Neither customRolesSupportLevel nor apiDisabled was printed. [Google’s IAM schema](https://github.com/googleapis/googleapis/blob/master/google/iam/admin/v1/iam.proto) defines SUPPORTED as the default custom role support value. This supports evaluating a narrower role. GA describes the permission’s launch stage. The result does not test a role assignment or access to any record.
+
+The [Google Auth library pinned at 9.15.1](https://registry.npmjs.org/google-auth-library/-/google-auth-library-9.15.1.tgz) checks GCLOUD_PROJECT first in getProductionProjectId. The adapter requires that variable to equal boustio-staging. This path alone does not justify the two Resource Manager permissions. Other consumers and deployed dependencies remain unverified. Retain the current grant pending an explicit IAM decision, rollback preparation and approved synthetic runtime testing. A lookup-only role still permits project-wide user lookup.
+
+### Direct caller counts
+
+[Read-only check](../tools/g1_direct_callers.sh) for the two service account policies. It counts unconditional Workload Identity User subject grants from the corresponding staging pool and groups every other direct grant, including conditional grants, under otherGrants. A match on the pool prefix does not verify the exact subject, provider conditions, GitHub protections or indirectly inherited rights. A nonzero other count needs classification before any conclusion. Keep raw identities and policies private.
+
+```bash
+(
+set -e
+f=$(mktemp)
+curl -fsSL https://raw.githubusercontent.com/nathanboustead85-bit/SalonBook-Pro/9fe6046d997aefbc0f12d420afe3fb61660f8477/tools/g1_direct_callers.sh -o "$f"
+echo "7c03bcb9f7519dd45110fd5d6bea0a0dbb31e02a98499755fedd8b011d5bd2fc  $f" | sha256sum -c -
+bash "$f"
+)
+```
