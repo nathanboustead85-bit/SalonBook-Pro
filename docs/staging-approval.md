@@ -50,6 +50,8 @@ For the outstanding spend figure use Firebase Payment → Reports → current mo
 
 **Candidate [473f2e6](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/473f2e6d0eef4562dbdcb5ff4a466fd24a963c45) · HOLD.** [Meter contract and preconditions](s1-private-run.md#independent-expenditure-monitor) · [cost calculation](launch-staging-budget-approval.md#independent-observer-scenario) · [offline run](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/50831378405). The release digest is unset. This is a review build. Neither a passing workflow nor a support answer constitutes runtime verification.
 
+**[Workflows assessment complete](s1-private-run.md#workflows-suitability-decision).** Keep both APIs disabled. First-action coverage and timely drain are unverified. No activation-only approval requested.
+
 **[Startup and transfer](s1-private-run.md#temporary-startup-and-transfer).** The separate GitHub observer passed a synthetic drill. Use it for secondary evidence only. No hardware, server or subscription required for preparation. Keep live controls on hold pending the independent hosted drill and verified cost bounds.
 
 **Owner handoff.** The owner will provide current expenditure separately. No duplicate billing request, IAM inventory, credentials or screenshots required. Use the [GitHub evidence review](launch-progress.md#github-identity-and-signing-review) before seeking any missing release-specific evidence. Fresh financial data is required at execution. The final deployment decision remains with the owner.

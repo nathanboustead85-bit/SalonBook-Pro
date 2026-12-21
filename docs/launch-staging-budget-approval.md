@@ -4,9 +4,11 @@
 
 ## Workflow startup cost
 
-**Conditional option only.** [Google pricing](https://cloud.google.com/workflows/pricing) counts successful, failed and retried steps. Requests to Google APIs under *.googleapis.com are internal. Waiting for a callback is external. Monthly free allowances are shared across the account. The empty staging service list provides no credit evidence.
+**Not selected as sole startup protection.** [Google pricing](https://cloud.google.com/workflows/pricing) counts successful, failed and retried steps. Requests to Google APIs under *.googleapis.com are internal. Waiting for a callback is external. Monthly free allowances are shared across the account. The empty staging service list provides no credit evidence.
 
 [Model](../tools/s1_cost_scenarios.py) each category separately in increments of 1,000. With no free allowance assumed, 1,000 internal steps alone cost USD 0.01, or 2p rounded up using the existing illustrative exchange rate and tax. Adding one external callback makes USD 0.035, or 5p total. At 5,000 internal and 2,000 external steps the comparison is USD 0.10, or 12p. These are examples only. Actual step bounds need the reviewed definition including failures and retries. Reserve logging, downstream operations, transfers, cleanup and tax separately.
+
+[Workflows limits](https://cloud.google.com/workflows/quotas) allow 100,000 steps in one execution and a duration of up to one year. Those limits are too large for this trial. For one execution entirely in one billing month, with no free credits and standard rates, 100,000 internal steps would model £1.20. Across all integer splits of those steps the two-category maximum is USD 2.51 (for example, 999 internal and 99,001 external), or £3.02 rounded up. Adding this sensitivity to the existing £3.58 five-scan scenario gives £6.60, above £5. This is a stress case, not a forecast. Multiple executions, downstream charges, nonstandard terms or month boundaries require separate accounting. Even a zero-step-charge scenario leaves the downstream costs.
 
 This option would replace startup supervision only. The figures do not establish a free or protected first action. Hold if any first cost lacks independent coverage. Preserve the £4 routine ceiling and at least £1 cleanup inside £5, £20 overall and £3 protected contingency.
 
