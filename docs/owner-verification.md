@@ -215,3 +215,20 @@ The [environment](https://api.github.com/repos/nathanboustead85-bit/SalonBook-Pr
 **Decision pending.** Preserve existing controls. Before the next protected run, compare the exact queued revision, workflow and executed dependencies against reviewed source. Hold unexpected changes. Assess protection for workflow changes on integration and whether both routes still need the shared principal. Do not disable self-review with only one eligible owner without first resolving the approval path. No settings change, additional trust, deployment or paid engagement is authorised. Effective runtime access, excluded contexts, signing dependencies and DEV/production isolation still require separate evidence.
 
 **21 December follow-up.** See the [integration history ruleset and verification](github/integration-protection.md). The inspector workflow safeguards were published. After owner import, the GitHub API confirmed ruleset 30097511 active at 06:43 UTC. History protection is verified. Review the actual revision before approving protected workflows because normal pushes are still allowed.
+
+### Staging project role contents
+
+Run once in owner Cloud Shell. This compares three identities against the previously observed direct grants and reads four role definitions. It lists selected permissions and counts public, collective and unclassified member occurrences across the whole project policy. Counts include repeated memberships. A collective entry may be unrelated to these accounts. Review any findings privately before drawing conclusions about access. Share only the redacted summary.
+
+```bash
+(
+set -e
+f=$(mktemp)
+trap 'rm -f "$f"' EXIT
+curl -fsSL https://raw.githubusercontent.com/nathanboustead85-bit/SalonBook-Pro/48aef82d910501ae5ee9f9fc9f10363421f7ad22/tools/g1_project_scope.py -o "$f"
+echo "8ac106d1a7d7e1e33c3d0b127e2710dcbe62dc6d44a0fea6413c2f40a5223e08  $f" | sha256sum -c -
+python3 -I "$f"
+)
+```
+
+The project policy etag is checked twice. Role definitions are separate reads. Synthetic condition means the expression matched literally. The check does not evaluate that condition, group membership, resource policies, deny rules, delegated access or actual workload behaviour. Missing permissions in this subset cannot prove effective denial. Keep G1 open.
