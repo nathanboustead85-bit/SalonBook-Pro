@@ -14,6 +14,8 @@ This option would replace startup supervision only. The figures do not establish
 
 ## Independent observer scenario
 
+Use the [consolidated cost decision](gate-1-owner-decision.md#cost-decision) for the updated secret and inert-task illustration. The original figures below are its baseline. Do not add the two totals.
+
 [Reproduce locally](../tools/s1_cost_scenarios.py) with `python3 -B tools/s1_cost_scenarios.py`. The model retains USD 0.089 of earlier non-build quantities including the 1,200-second controller. Replace the fifth build with a trusted externally prepared image. Assume four serial ten-minute [builds](https://cloud.google.com/build/pricing) USD 0.24 plus 0.03 margin. Two additional [Run jobs](https://cloud.google.com/run/pricing) at 1 vCPU and 0.5 GiB for 3,600 and 4,500 seconds model USD 0.08208 and 0.10260 at USD 0.0000228/s. No retries. Budget USD 0.005 for 10,000 [time series returned](https://cloud.google.com/stackdriver/pricing), 0.125 for 0.25 GiB single-copy logs, 0.12 for 1 GiB [transfer](https://cloud.google.com/vpc/network-pricing) and 0.055 for additional storage and operations. No Pub/Sub trial, VM, connector, external address, NAT or paid reviewer.
 
 Subtotal USD 0.84868 plus USD 0.26 per [standard scan](https://cloud.google.com/artifact-analysis/pricing). Illustrative £1 per USD and 20% tax with total rounded up to pence, assuming no prior exposure or free tier.

@@ -2,9 +2,11 @@
 
 **21 December 2026 UTC · 0 of 7 closed · NO-GO.** [Decision register](../security/phase51-consolidated-gates.json) · [criteria](security/phase-51-consolidated-verification.md) · [technical handover](phase78-8-review-handover.md). The fourteen supporting checks feed these seven decisions. [Owner verification](owner-verification.md) applies to all seven gates. No paid reviewer. **£20 approved in total, £5 initial allocation, £3 protected. S1 deployment pending.**
 
-[One owner decision and Samsung plan](staging-approval.md) · [Source manifest](staging-review-source.sha256) · [G1 evidence map](G1-STAGING-VERIFICATION-PROPOSAL.md#what-still-needs-proof)
+[One owner decision and Samsung plan](gate-1-owner-decision.md) · [Source manifest](staging-review-source.sha256) · [G1 evidence map](G1-STAGING-VERIFICATION-PROPOSAL.md#what-still-needs-proof)
 
 ## Current closure decisions
+
+**21 December 2026 UTC · [Consolidated owner proposal](gate-1-owner-decision.md) · HOLD.** Reviewed d1690e6 against the operator code and evidence. B/D currently depend on a validator requiring later A/C evidence. Separate the controls-only scope without bypassing admission or adding another owner decision. No independent first-charge supervisor is proven. Updated illustrative five-scan total £3.59 including £1 cleanup, one additional secret and one minimum inert task. The full cost ceiling remains unknown. No prior tests repeated, controls activated or gate statuses changed.
 
 **21 December 2026 · G1/G7 · [Owner billing overview recorded](launch-staging-budget-approval.md#current-ledger).** Account cost and forecast both displayed £0.00. Staging appeared as the top project at £0. Project-only pence and pending exposure remain unknown. No change to executable limits, operational approval or gate status.
 
