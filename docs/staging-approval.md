@@ -21,22 +21,11 @@ Generic cloud alert delivery and cancellation safeguards apply to this chargeabl
 
 ### Samsung actions now
 
-**One read-only collection.** Open [Cloud Shell](https://shell.cloud.google.com/) in Samsung Internet, select Desktop site and landscape if needed. Use the existing authorised account. Paste this entire block once. If asked to enable an API, grant a role, link billing or change settings, cancel. Send only the summary starting S1. No screenshots, IDs, policies, credentials or raw errors. The file is downloaded at the exact reviewed revision, checksum verified and removed after use.
+**Completed 21 December 2026 at 11:38:53 UTC.** The owner supplied the checksum-verified [collector](../verification/s1/owner_snapshot.py) result. No repeat command or screenshot needed. [Prior collection instructions](https://github.com/nathanboustead85-bit/SalonBook-Pro/blob/51c600e218753e1e1bbf8c9441933dbcd450b52a/docs/staging-approval.md#samsung-actions-now).
 
-```bash
-(
-set -eu
-f=$(mktemp)
-trap 'rm -f "$f"' EXIT
-curl -fsSL https://raw.githubusercontent.com/nathanboustead85-bit/SalonBook-Pro/38843fd623e7eeda8dae99dfdfab31e3624c3de1/verification/s1/owner_snapshot.py -o "$f"
-echo "7e39e3328c45664503b81e95d576d84102a60e48a75e12bfe72a2ad7460ed097  $f" | sha256sum -c -
-python3 -I "$f"
-)
-```
+**Outstanding owner response** — R1 adopt or retain, and outside sign-off obligation yes, none known or unsure. These answers do not authorise any cloud action.
 
-The collector reads project identity, enabled services, direct allow-policy revision and counts, relevant service account state, synthetic database metadata and London function collisions. Its policy fingerprint supports comparison only. It cannot show effective denials. It does not read business documents.
-
-**Consolidated private evidence list.** In the same reply note whether any binding agreement, regulator or insurer requires an outside reviewer (yes, no known requirement, or unknown). For existing records below supply only an opaque reference and outcome if available. Missing records can be marked unknown together. Never post private evidence to public GitHub or change permissions to collect it.
+**Consolidated private evidence list.** For existing records below supply only an opaque reference and outcome if available. Missing records can be marked unknown together. Never post private evidence to public GitHub or change permissions to collect it.
 
 | Existing private record | Decision it supports |
 |---|---|
@@ -52,7 +41,11 @@ The collector reads project identity, enabled services, direct allow-policy revi
 
 #### Consolidated S1 control decision
 
-Project boustio-staging (1035453677284), London europe-west2, boustio-synthetic only. Compare the [operator permission table](s1-private-run.md#permission-review) with actual policies before approval. Current candidate API additions are Compute, Run, Cloud Build and Artifact Registry, plus Secret Manager only if absent. Check [service agents](https://cloud.google.com/iam/docs/service-agents), default network/account side effects and scanning first. No blanket grants. No connector, VM, NAT, public invoker or production change.
+Project boustio-staging (1035453677284), London europe-west2, boustio-synthetic only. Compare the [operator permission table](s1-private-run.md#permission-review) with actual policies before approval. The five requested APIs absent from the enabled list are compute.googleapis.com, run.googleapis.com, cloudbuild.googleapis.com, artifactregistry.googleapis.com and secretmanager.googleapis.com. No other activation requested. Container Analysis and Container Scanning were absent too. Check automatic dependencies and pricing before execution.
+
+The current templates reference two unlisted accounts, boustio-staging-s1-caller and boustio-staging-s1-builder. Confirm absence and any prior ownership before proposing creation. Keep them keyless and separate. No runtime account recreation, default account substitution or broad role grants. Limit caller invocation to calendar and writer, read access to the exact lease object and session secret. Restrict builder to source read, private artifact build and log output. Retire only session-created identities after all dependent resources are gone. Require before and after policy comparison. Zero explicit project audit configurations leaves Data Access log coverage unresolved. Confirm existing evidence coverage before proposing any log configuration or charges.
+
+Check [service agents](https://cloud.google.com/iam/docs/service-agents), default network/account side effects and scanning first. No blanket grants. No connector, VM, NAT, public invoker or production change.
 
 ### Private route amendment
 
