@@ -26,7 +26,25 @@ def read(*args):
     return json.loads(result.stdout)
 
 
-def inspect(call=read):
+def binding_summary(binding, owner, permissions):
+    """Report additive grants without exposing principals or condition text."""
+    if not WATCH.intersection(permissions):
+        return []
+    role = binding['role']
+    label = role if role.startswith('roles/') else 'custom'
+    condition = 'conditional (unevaluated)' if 'condition' in binding else 'unconditional'
+    flags = ','.join(sorted(p.removeprefix('pubsub.') for p in WATCH & permissions))
+    identities = {
+        owner: 'active user',
+        'serviceAccount:service-'+N+'@gcf-admin-robot.iam.gserviceaccount.com': 'Functions agent pattern',
+        'serviceAccount:service-'+N+'@firebase-rules.iam.gserviceaccount.com': 'Rules agent pattern',
+        'serviceAccount:firebase-rules@system.gserviceaccount.com': 'Rules system pattern',
+    }
+    return [label+' '+identities.get(member,'unclassified')+' '+condition+' '+flags
+            for member in binding['members']]
+
+
+def inspect(call=read, bindings_only=False):
     project = call('projects','describe',P)
     if (project['projectId'] != P or str(project['projectNumber']) != N or
             project['lifecycleState'] != 'ACTIVE' or project.get('parent')):
@@ -39,10 +57,11 @@ def inspect(call=read):
     enabled = {s['config']['name'] for s in call('services','list','--enabled')}
     if not {'pubsub.googleapis.com','iam.googleapis.com','cloudresourcemanager.googleapis.com'} <= enabled:
         raise ValueError()
-    for kind, name in [('topics', T), ('subscriptions', T+'-pull')]:
-        rows = call('pubsub',kind,'list')
-        if not isinstance(rows,list) or any(r['name'].split('/')[-1] == name for r in rows):
-            raise ValueError()
+    if not bindings_only:
+        for kind, name in [('topics', T), ('subscriptions', T+'-pull')]:
+            rows = call('pubsub',kind,'list')
+            if not isinstance(rows,list) or any(r['name'].split('/')[-1] == name for r in rows):
+                raise ValueError()
     policy = call('projects','get-iam-policy',P)
     if not policy.get('etag') or not policy['bindings']:
         raise ValueError()
@@ -68,6 +87,9 @@ def inspect(call=read):
             raise ValueError()
         if owner in members and 'condition' not in b:
             grants.update(perms)
+        if bindings_only:
+            review.extend(binding_summary(b, owner, perms))
+            continue
         others = [m for m in members if m != owner]
         if others and WATCH & perms:
             label = role if role.startswith('roles/') else 'custom'
@@ -75,6 +97,9 @@ def inspect(call=read):
                           ','.join(sorted(p.split('.')[-1] for p in WATCH & perms)))
     if call('projects','get-iam-policy',P)['etag'] != policy['etag']:
         raise ValueError()
+    if bindings_only:
+        return ['Project grants '+datetime.now(timezone.utc).isoformat(timespec='seconds'),
+                *review, 'HOLD. No effective-access or delivery finding. No changes.']
     return ['Staging names unused '+datetime.now(timezone.utc).isoformat(timespec='seconds'),
             'Active user direct Pub/Sub prerequisites missing '+str(len(NEED-grants)),
             'Other relevant project bindings '+str(len(review)), *review,
@@ -83,6 +108,8 @@ def inspect(call=read):
 
 if __name__ == '__main__':
     try:
-        print(*inspect(), sep='\n')
+        if sys.argv[1:] not in ([], ['--bindings-only']):
+            raise ValueError()
+        print(*inspect(bindings_only=bool(sys.argv[1:])), sep='\n')
     except Exception:
         sys.exit('STOP. Project, services, names or access unresolved. No changes.')

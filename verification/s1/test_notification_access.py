@@ -40,3 +40,24 @@ class Access(unittest.TestCase):
         self.parent = dict(type='folder')
         with self.assertRaises(ValueError):
             a.inspect(self.read)
+
+    def test_binding_review(self):
+        self.rows = None  # no topic or subscription lists in this mode
+        self.policy['bindings'].append(dict(role='roles/firebaserules.system',
+            members=['serviceAccount:firebase-rules@system.gserviceaccount.com',
+                     'user:private@example.org'], condition={'expression':'private'}))
+        result = '\n'.join(a.inspect(self.read,bindings_only=True))
+        for flag in ('active user unconditional','Rules system pattern conditional',
+                     'unclassified conditional','topics.publish','subscriptions.setIamPolicy','HOLD'):
+            self.assertIn(flag,result)
+        for secret in ('@','private','names unused'):
+            self.assertNotIn(secret,result)
+
+    def test_changed_policy(self):
+        def drift(*args):
+            result = self.read(*args)
+            if args[0]=='iam':
+                self.policy = dict(self.policy,etag='changed')
+            return result
+        with self.assertRaises(ValueError):
+            a.inspect(drift,bindings_only=True)

@@ -4,6 +4,8 @@
 
 ## Current ledger
 
+**21 December 2026 · 13:17:23 UTC.** Read-only preflight completed. No trial names in staging. IAM review pending. No trial resources created, no cleanup clock started and no new billing reading.
+
 **21 December 2026 · expanded Applies to evidence.** Monthly specified-amount Firebase Project boustio-staging explicitly applies to Project “Boustio Staging”. Owner screenshot confirms saved single-project scope. Previous £0.00 report remains unfiltered. No creation time, delivery, cleanup or final cost recorded yet.
 
 **21 December 2026 · owner console readback, device times.** At 12:58 two projects showed the same billing display name. This does not establish account identity or shared remaining allowances. At 13:01 the 1–21 December report displayed £0.00 with no visible project filter or freshness timestamp. At 13:03 the budget editor showed both role email options checked and Monitoring email and Pub/Sub unchecked. No receipt established. Keep the alerts budget intact. Reconcile a staging-only baseline before execution.
