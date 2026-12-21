@@ -30,6 +30,12 @@ No live billing feed is connected. Never report a zero balance from a lack of ac
 
 **21 December 2026 · 10:01 UTC review.** The monthly £10 target covers All projects (1) and All services (1781). Savings programs and Other savings are selected, so applied credits may reduce tracked costs. Email alerts are selected for billing admins and users and for project owners. The fourth row confirms 100% (£10). The project identity and Trigger on 4 value remain out of view. This budget resets monthly and can include future linked projects. Keep the cumulative ledger separate. No delivery or independent stop evidence yet.
 
+## Firestore location and quota
+
+21 December 2026 · 10:27 UTC review. Both staging databases are in London, matching the proposed functions. Keep S1 confined to boustio-synthetic. [Google’s database metadata](https://cloud.google.com/firestore/docs/reference/rest/v1/projects.databases#Database) defines freeTier as a read-only eligibility flag for at most one database per project. Do not infer the recipient from the name or alphabetical list. Treat the named database as chargeable until confirmed. Even true does not show remaining daily allowance.
+
+Read metadata only in Cloud Shell with `gcloud firestore databases describe --project=boustio-staging --database=boustio-synthetic --format='yaml(locationId,freeTier)' --quiet`. Record the returned flag, treating missing or failed output as unknown. Do not enable APIs or expand access.
+
 ## Operating rule
 
 1. Before starting, verify billing account scope, project, currency, starting balance, existing usage and remaining credits. Separate unrelated activity by project and time. If attribution is uncertain include it conservatively or hold. Track gross charges including tax and delayed usage without assuming credits. Carry forward prior months.

@@ -13,7 +13,7 @@
 ### Samsung actions now
 
 1. **Now on Samsung**, open [Cloud Console](https://console.cloud.google.com/home/dashboard?project=boustio-staging). Confirm **boustio-staging** and project number **1035453677284**. In the browser menu choose Desktop site if needed. Use read-only screens. Do not press Enable, Upgrade, Link or Save.
-2. From **Billing → Reports**, filter to this project and current month. Note the plan, currency, current spend and any shared billing usage. Budget settings already recorded. Check for an existing matching budget alert email and note its date and trigger if available. Never generate spend to test delivery. Check **Firestore → Databases** for the synthetic database location and free quota eligibility if displayed. Record unknowns. Share only the short summary below.
+2. From **Billing → Reports**, filter to this project and current month. Note the plan, currency, current spend and any shared billing usage. Budget settings already recorded. Check for an existing matching budget alert email and note its date and trigger if available. Never generate spend to test delivery. London location confirmed. Check [synthetic database eligibility](launch-staging-budget-approval.md#firestore-location-and-quota) using metadata only. Record unknowns. Share only the short summary below.
 3. Identify an already authorised, unpaid person for any mandatory separate review and an operator able to stop the test independently of the caller. The owner can perform the owner checks. Do not add users or grant access. If either function is unavailable, leave it pending.
 4. In Cloud Run and Cloud Functions, note only whether existing private internal execution and an approved operator are available. Do not create a service, enable an API or send a test request. If the screen asks for a change, record unknown. Leave installed apps alone.
 
@@ -22,7 +22,7 @@ Send one short response. Omit all credentials, account identifiers, billing numb
 ```text
 Staging plan, currency and current month spend —
 Existing budget alert received and approximate date, or unknown —
-Synthetic database location and free quota if shown —
+Synthetic database freeTier flag — true / false / unknown
 Existing private caller path and Cloud Run available — yes / no / unknown
 Unpaid separate reviewer and independent stop operator available — yes / no / unknown
 ```
