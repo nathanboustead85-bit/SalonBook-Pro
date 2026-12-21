@@ -6,6 +6,8 @@
 
 ## Current closure decisions
 
+**[Operational blockers, permissions, costs and Samsung action](staging-approval.md#delivery-decision-and-owner-action).** The deny route is retired. No further shell inventory. The first real budget threshold is an internal S1 prerequisite. No launch or deployment safeguard was changed. A free billing enquiry is drafted, unsent. All gates remain open.
+
 **21 December 2026 · [R1 adopted](owner-verification.md#r1-governance-review--21-december-2026).** [Current decisions](r1-decisions.json). Owner reports no known external reviewer mandate. Historical entries below reflect their original review dates. The internal second-person requirement is superseded prospectively. Technical requirements and actual gate approvals remain outstanding.
 
 **Latest S1 update · [operator plan](s1-private-run.md) · [verification evidence](#verification-log-and-next-work).** Offline network and job review passed. G1 and G7 still lack effective access, live routing, verified delivery, supervised shutdown and cleanup evidence. All seven remain open. No physical, cloud or performance run authorised by preparation.
@@ -81,6 +83,14 @@ The owner reported four Android activities during 15–17 December. DEV 11.13 do
 - [ ] **Owner · all gates** · [Review S1 and provide the short billing and operator summary](staging-approval.md#owner-decision-in-one-place). No installation or change now. Use [one Samsung session](staging-approval.md#one-samsung-session) only after clearance.
 
 ## Verification log and next work
+
+**21 December 2026 · G2–G7 evidence comparison at 80d0f61.** [Offline results and limitations](G1-STAGING-VERIFICATION-PROPOSAL.md) remain scoped to their original runs. Compared with f3e9511 outside docs and verification, only AGENTS.md, the offline S1 workflow, tools/launch_gate_offline.sh, staging-backend/package-lock.json and tests/phase75-6-auth.test.cjs differ. Use the later 33564dc lock evidence and d41827c corrected authentication rehearsal for those two changes. The following comparison returned no differences. No additional app test runs, cloud identity, deployed configuration, installed build or device results inferred.
+
+```sh
+git diff --exit-code d41827c0754d6fa1159c5d4368a335cda497cbd5 80d0f61a398ac6456a49a7fd49c9b7d845a9cefa -- app backend chat commercial hosting-backend-emulator preview security staging-android staging-backend staging-hosting sync tests web website firestore.rules firebase.json
+```
+
+**G7 · [GitHub 50813717603](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/50813717603)** confirmed success on 80d0f61. Reviewed the added S1 workflow at that revision. Read-only contents, repository and branch checks, checkout credential persistence disabled, no cloud identity grant or deploy step. No shutdown code changes in this review.
 
 **21 December 2026 · 13:40:38 UTC · G1/G7.** [Deny-policy approach retired](staging-approval.md#samsung-actions-now). Owner checksum matched, direct tag bindings complete, zero direct deny policies, both project permission tests false. No trial or delivery. Separately, at 7a7eaec the build supervisor reconciles lost cancellation replies with identity-checked reads and no repeated cancellation. 16 local supervisor and operations tests passed including reply loss, transient read loss and unverified drain. Independent host, live cancellation and submission registration remain unverified.
 
