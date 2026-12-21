@@ -126,3 +126,19 @@ echo "7c03bcb9f7519dd45110fd5d6bea0a0dbb31e02a98499755fedd8b011d5bd2fc  $f" | sh
 bash "$f"
 )
 ```
+
+### Direct caller classification
+
+The 21 December count found one additional calendar grant. This could be a different role, a conditional binding or a different type of member. It need not represent another person or confer impersonation. These policies govern access to the service accounts. The project Auth Viewer grant discussed above concerns access held by the calendar account itself.
+
+Run the [read-only classifier](../tools/g1_caller_scope.py) with the same owner visibility. Compare the direct roles, caller categories and condition indicators to the intended workflow. A dedicated pool subject match checks the repository and environment string only. Confirm provider conditions, GitHub protections, effective grants and any other caller separately. Keep identities, policy exports and condition text private. No access changes.
+
+```bash
+(
+set -e
+f=$(mktemp)
+curl -fsSL https://raw.githubusercontent.com/nathanboustead85-bit/SalonBook-Pro/3ce851514cbf714733a8208828b0baec5ef4ce6f/tools/g1_caller_scope.py -o "$f"
+echo "9e6d22fe2b66bcdb22ad9a2559c851fcffea404d1777a9d964cc9e35414347c6  $f" | sha256sum -c -
+python3 -I "$f"
+)
+```
