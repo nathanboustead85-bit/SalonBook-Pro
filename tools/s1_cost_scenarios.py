@@ -28,9 +28,28 @@ def pence(scans):
     return int((sum(lines(scans).values())*120).to_integral_value(rounding=ROUND_CEILING))
 
 
+def workflow_steps(internal, external, *, internal_left=0, external_left=0):
+    """Upper planning increment for one month, excluding API effects.
+    Only use independently verified remaining account allowances. A missing
+    allocation receives no credit. A price of zero is never an admission.
+    """
+    amounts = internal, external, internal_left, external_left
+    if any(type(value) is not int or value < 0 for value in amounts):
+        raise ValueError('whole nonnegative step counts required')
+    if internal_left > 5000 or external_left > 2000:
+        raise ValueError('monthly free usage exceeded')
+    def blocks(steps, left):
+        return (max(0, steps-left)+999)//1000
+    usd = blocks(internal,internal_left)*D('0.01') + blocks(external,external_left)*D('0.025')
+    gross = int((usd*120).to_integral_value(rounding=ROUND_CEILING))
+    return dict(usd=usd, illustrativePence=gross)
+
+
 if __name__ == '__main__':
     for k,v in lines(5).items():
         print(k, 'USD', v)
     for n in (0,5,9,10):
         print(n,'scans, routine pence',pence(n),'with initial margin',pence(n)+100)
+    for internal, external in ((1000,0),(1000,1),(5000,2000)):
+        print('Steps only, no allowance assumed',internal,external,workflow_steps(internal,external))
     print('HOLD. Scenario only. No verified upper bound or deployment authority.')
