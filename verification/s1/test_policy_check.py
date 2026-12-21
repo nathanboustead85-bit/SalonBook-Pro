@@ -58,3 +58,44 @@ class Policy(TestCase):
     def test_selected(self):
         rows=[dict(role='roles/example',members=['serviceAccount:'+p.account(p.ROLES[2])])]
         self.assertIn('direct selected match',p.direct(self.call,rows)[2])
+
+    def test_scoped_no_replay(self):
+        result=' '.join(p.inspect(self.call,True))
+        self.assertEqual(self.calls,33)
+        self.assertIn('database match=18',result)
+        self.assertIn('database match=15',result)
+        self.assertNotIn('context only',result)
+
+    def test_unsupported_resource_separate_project_evidence(self):
+        def contextual(*args):
+            if args[0]!='policy-intelligence':
+                return self.call(*args)
+            if args[3].startswith('//firestore.'):
+                raise p.subprocess.CalledProcessError(1,'gcloud',stderr=b'INVALID_ARGUMENT private')
+            name=args[6].split('=',1)[1]
+            result=self.call(*args[:3],'//firestore.googleapis.com/'+name,*args[4:])
+            result['accessTuple'].update(fullResourceName=args[3],
+                conditionContext={'resource':dict(name=name,service='firestore.googleapis.com',
+                                                  type='firestore.googleapis.com/Database')})
+            return result
+        result=' '.join(p.inspect(contextual,True))
+        self.assertIn('invalid-argument=1, skipped=17',result)
+        self.assertIn('project context only match=18',result)
+        self.assertIn('project context only match=15',result)
+        self.assertNotIn('private',result)
+        self.assertNotIn('database match=',result)
+
+    def test_missing_context_never_counts(self):
+        self.mode='timeout'
+        def partial(*args):
+            if args[0]=='policy-intelligence' and args[3].startswith('//cloudresource'):
+                self.mode='normal'
+                data=self.call(*args[:3],'//firestore.googleapis.com/'+args[6].split('=',1)[1],*args[4:])
+                self.mode='timeout'
+                data['accessTuple']['fullResourceName']=args[3]
+                return data
+            return self.call(*args)
+        result=' '.join(p.inspect(partial,True))
+        self.assertIn('skipped=16, timeout=2',result)
+        self.assertIn('context only inconclusive=18',result)
+        self.assertNotIn('match=',result)
