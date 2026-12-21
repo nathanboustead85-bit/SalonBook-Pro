@@ -45,7 +45,7 @@ Scope is `boustio-staging`, database `boustio-synthetic`, region `europe-west2`.
 | calendarReader | Direct condition matched. Verify effective synthetic reads and write denial. |
 | bookingWriter | Direct condition and four permissions matched. Verify effective transaction permissions and forbidden deletes. |
 | defaultDatabase | Verify read, create, update and delete denial for the scoped runtimes. Do not access customer records. |
-| verifier | Review [direct access](#verifier-direct-access-review), then verify effective revocation lookup and restricted invocation. |
+| verifier | [Direct access](#verifier-direct-access-review) matched the lookup requirement. Verify effective revocation lookup and restricted invocation when runtime evidence exists. |
 | impersonation | Review key metadata, callers, account-use rights, signing targets and deployment scope. Preserve Token Creator. |
 | federation | Metadata provider configuration matched on 21 December. Check environment protections and separate negative cases for each restriction. One successful run and offline checks cover only part of this. |
 | protectedProjects | Verify effective DEV and production isolation using already authorised policy evidence. No live probes. |
@@ -389,13 +389,17 @@ date -u
 
 The [authentication adapter](../staging-backend/staging-auth-adapter.cjs) requests revocation checking. The verifier needs user lookup. Its [loader](../staging-backend/index.cjs) does not require Firestore access. Use the [read-only inventory](../tools/g1_verifier_scope.py) to check direct project bindings, selected permission categories, user-managed key count and direct account policy binding count. Share only the summary. Stop on errors or activation requests. Treat unexpected permissions, missing lookup, keys or account bindings as review items. A stable project policy does not certify effective access, account policy stability, inherited delegation or service invocation.
 
+**Owner result · 21 December 2026 at 08:13:32 UTC.** Cloud Shell verified the checksum for [767f4ce](https://github.com/nathanboustead85-bit/SalonBook-Pro/blob/767f4ce060299b608e5608c7bd9cd82a6a438c3c/tools/g1_verifier_scope.py). The verifier had one unconditional staging project grant through a custom role containing only `firebaseauth.users.get`. No other Auth user or datastore permissions appeared in that role. Zero user-managed keys and zero direct service account policy bindings were reported. The project policy etag stayed stable. This does not exclude project-level delegation or prove who can invoke a deployed service.
+
+**Future recheck only.** The command below uses the updated comparison at `6910b59`. It flags changes to this observed direct scope, without pinning a role name or checking service invoker policy. It was tested offline. No repeat is needed for the current observation.
+
 ```bash
 (
 set -e
 f=$(mktemp)
 trap 'rm -f "$f"' EXIT
-curl -fsSL https://raw.githubusercontent.com/nathanboustead85-bit/SalonBook-Pro/767f4ce060299b608e5608c7bd9cd82a6a438c3c/tools/g1_verifier_scope.py -o "$f"
-echo "536576b142e00bb11f411c54942b14208450304ce66cfe0363cfde017c76ddba  $f" | sha256sum -c -
+curl -fsSL https://raw.githubusercontent.com/nathanboustead85-bit/SalonBook-Pro/6910b592ec31952da0a3e2f1ac1f7539b712f200/tools/g1_verifier_scope.py -o "$f"
+echo "ce627411f277b58e28589e5aa9352092ac922c2b9a6e4faf0a8fda9cda5bbe73  $f" | sha256sum -c -
 python3 -I "$f"
 )
 ```
