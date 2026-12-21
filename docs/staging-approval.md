@@ -29,20 +29,9 @@ Generic cloud alert delivery and cancellation safeguards apply to this chargeabl
 
 Google documents [conditional project bindings for named Firestore databases](https://firebase.google.com/docs/firestore/manage-databases#manage_access_permissions). The [Firestore v1 database API](https://cloud.google.com/firestore/docs/reference/rest/v1/projects.databases) has no database testIamPermissions method. Do not retry the rejected target format or use document reads to fill that gap. Assess the complete applicable policy chain, actual database attributes, resource support, role contents, membership and independent denial evidence. A contextual match alone does not meet the effective isolation requirement.
 
-**One read-only Samsung session.** No existing controller host. No further Firestore commands. In [Cloud Shell](https://shell.cloud.google.com/) use landscape and paste once. Cancel any prompt to change permissions, enable APIs or link billing. No log content, records or private account identifiers are requested.
+**Cloud Shell step complete at 12:27:24 UTC.** [Account scope evidence](launch-staging-budget-approval.md#current-ledger) confirms the Pub/Sub service is enabled. The two proposed names were unlisted. A budget may already use a different topic. No command rerun or new resource needed for the remaining read-only check.
 
-```bash
-(
-set -eu
-f=$(mktemp)
-trap 'rm -f "$f"' EXIT
-curl -fsSL https://raw.githubusercontent.com/nathanboustead85-bit/SalonBook-Pro/0491ee7ff83455a6a2c202cffc20e13fdea47571/verification/s1/account_scope.py -o "$f"
-echo "f7cfae3a9640e9abba5bfba798d7b5c1b502bf6f1acd1dd35646cf1acb15c4f7  $f" | sha256sum -c -
-python3 -I "$f"
-)
-```
-
-In Billing → Reports select the linked account, this month, project boustio-staging only. Record displayed GBP total and update time if shown. Under Budgets & caps open the existing £10 budget. Look at the Pub/Sub connection without saving. Return only the S1 lines, amount, time and connected / unconnected / unavailable. Do not share topic, account, project numbers or raw policy details. Keep existing email and threshold settings.
+In Billing → Reports select the linked account, this month, project boustio-staging only. Record displayed GBP total and update time if shown. Under Budgets & caps open the existing £10 budget. Look at the Pub/Sub connection without saving. Return only the amount, time if shown and connected / unconnected / unavailable. Leave the page without saving. Do not share topic, account, project numbers or raw policy details. Keep existing email and threshold settings.
 
 **Consolidated private evidence list.** For existing records below supply only an opaque reference and outcome if available. Missing records can be marked unknown together. Never post private evidence to public GitHub or change permissions to collect it.
 
