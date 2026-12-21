@@ -6,11 +6,18 @@
 
 ## Owner decision in one place
 
-**[Current Direct VPC and Cloud Run job plan](s1-private-run.md) · preparation approved, execution on hold.** This operator sheet supersedes earlier route and pricing assumptions below. It includes the temporary network, job, session secret, lease and retirement controls. The operator must attach the exact change set, observed effective access, independent shutdown and alert evidence before requesting final A–D approval. No paid reviewer.
+**HOLD · one decision, no authorisation requested yet.** [Technical details, scoped permissions, checks and rollback](s1-private-run.md) · [Ten G1 findings](G1-STAGING-VERIFICATION-PROPOSAL.md#what-still-needs-proof). Only the exact completed [approval record](#final-approval-record) can authorise the [A–D selections](#deployment-decision-form). No production, public services, real records, existing DEV appointments, UI changes, paid reviewers or load work.
 
-**Original S1 scope.** One supervised private staging diagnostic in London. Three new internal-only functions, one build each, 15 minutes of invocation at most and 12 total attempts including internal hops. No public gateway, production traffic, paid reviewer, Samsung traffic, load test or shared data change. [Approved budget and ledger](launch-staging-budget-approval.md) cover £20 in total, £5 initially allocated and £3 reserved across the programme. No further budget confirmation is needed.
+### Who can approve
 
-**Recommendation today is HOLD.** The disabled package is ready for review. Effective rights, internal connectivity, the full price and independent stop remain unresolved. No new permission is requested without an exact before and after comparison. A general “approved” cannot authorise missing facts or a later code change.
+| Source | Effect |
+|---|---|
+| [Owner verification](owner-verification.md) and [handover](phase78-8-review-handover.md) | Owner can collect and assess evidence, witness technical outcomes, accept cost and decide readiness. Older generic reviewer instructions do not mandate hiring anyone. Automated checks can substantiate individual observations. |
+| GitHub API readback, 21 Dec 2026, repository environments and effective integration branch rules | Function deployment, hosting release, read-only verification, staging and staging auth each list the owner as sole required reviewer, prevent_self_review false and administrator bypass disabled. Owner may review eligible jobs. Branch rules returned deletion and non_fast_forward. No second person imposed by those settings. Preserve branch restrictions, environment approval and all other controls. |
+| [Phase 51 checklist](security/phase-51-consolidated-verification.md), [G1 register](../security/phase51-consolidated-gates.json), [Phase 78.2 findings](phase78-2-security-review-findings.md) and [repository limits](../AGENTS.md) | Internal release policy requires an independent reviewer decision separate from owner approval. Phase 78.2 expressly prohibits self-approval. This remains binding for formal closure. No qualifying independent decision is available. No legal, contractual or provider mandate for hiring an outside reviewer was identified in the materials reviewed. |
+| [S1 admission code](../verification/s1/window.cjs) and [entry point](../verification/s1/index.cjs) | This particular package is disabled. Its local guard requires distinct decision references before admission. Reference strings cannot authenticate a reviewer. No fabricated approvals. An external supervisor can be operated by the owner if independent of the job. No separate human shutdown operator requirement was found. |
+
+Generic cloud alert delivery and cancellation safeguards apply to this chargeable trial. They are separate from the ten IAM findings. The existing [watchdog](../verification/s1/watchdog.py) requires verified delivery. Do not generate charges to test it.
 
 ### Samsung actions now
 
@@ -22,48 +29,13 @@
 
 ### API and routing decision
 
-**21 December 2026 · 10:32 UTC review · S1 blocked.** The owner's enabled-services query for boustio-staging returned only cloudfunctions.googleapis.com among four requested APIs. Treat the three absent dependencies as unavailable for planning. This is a filtered inventory, not a complete project inventory. No activation has been performed.
-
-| Dependency | Observation | Proposed scope for decision B |
-|---|---|---|
-| cloudfunctions.googleapis.com | Listed | Preserve existing service |
-| run.googleapis.com | Absent | Gen 2 runtime management |
-| cloudbuild.googleapis.com | Absent | Source builds |
-| artifactregistry.googleapis.com | Absent | Container images |
-| logging.googleapis.com and monitoring.googleapis.com | Both listed | Preserve. Verify delivery and stop separately. |
-| firestore.googleapis.com and storage.googleapis.com | Both listed | Preserve. No data access granted by this observation. |
-| iamcredentials.googleapis.com and identitytoolkit.googleapis.com | Both listed | Preserve. Caller and runtime decisions remain open. |
-| compute.googleapis.com and vpcaccess.googleapis.com | Neither listed | Neither included in the proposed three-service scope. Resolve routing first. |
-
-**21 December 2026 · 10:34 UTC follow-up.** The owner supplied a second enabled-services inventory for the same project, covering eight additional APIs. Seven of the twelve queried services appeared across the two snapshots. No automatic change is authorised by either result.
-
 #### Consolidated S1 control decision
 
-**Hold execution.** The proposed API-only scope for boustio-staging (1035453677284) is Run, Cloud Build and Artifact Registry, only if still absent when required. No other project, network provisioning, IAM edits, builds, uploads or deployment. No additional budget allocation requested. Before activation, compare the private baseline with the [documented service agents](https://cloud.google.com/iam/docs/service-agents). Enabling or first using these services can introduce Google-managed identities with roles/run.serviceAgent, roles/cloudbuild.serviceAgent and roles/artifactregistry.serviceAgent respectively. These are possible effects, not verified current grants. Record and obtain explicit consent for expected changes before proceeding. Stop on any additional dependency or unapproved binding. Do not grant these roles to human users or the test accounts.
-
-**Routing is the unresolved design choice.** The reviewed entry point requires internal ingress and does not configure VPC egress. Check both the private operator to calendar/writer path and writer to verifier path. Cloud Shell access alone does not establish either path. [Google documents](https://cloud.google.com/run/docs/securing/private-networking) Direct VPC egress or a connector for a Cloud Run source, with traffic routed through the VPC. One option uses all-traffic routing and Private Google Access on the subnet. Check compatibility with the selected Gen 2 deployment method, the exact verifier URL and other required Google APIs. Do not assume that a connector is mandatory or that a shared network is absent. If no approved route exists, prepare a separately priced design before requesting any activation. Avoid persistent connector costs, new network resources or public ingress by default.
-
-[Google's setup guidance](https://cloud.google.com/functions/docs/console-quickstart) and [build process](https://cloud.google.com/functions/docs/building) identify the required services. Before requesting activation, confirm the exact enabled set, existing service agents and role bindings, and whether the designated private caller and writer can reach their internal destinations. [Cloud Run ingress](https://cloud.google.com/run/docs/securing/ingress) requires a qualifying internal route for the service-to-service hop. IAM alone cannot prove connectivity. An enabled networking API does not prove a route exists. Do not relax ingress or provision a connector to resolve uncertainty.
-
-Keep B on hold until service-agent creation, automatic grants, dependencies and potential networking charges have been assessed. If separately approved, capture before and after service and IAM inventories, stop on unexpected changes, and reconcile costs before any builds. An API approval would not authorise a deployment, new network, build, trial write or manual role grant. Never disable shared APIs as cleanup.
+Project boustio-staging (1035453677284), London europe-west2, boustio-synthetic only. Compare the [operator permission table](s1-private-run.md#permission-review) with actual policies before approval. Current candidate API additions are Compute, Run, Cloud Build and Artifact Registry, plus Secret Manager only if absent. Check [service agents](https://cloud.google.com/iam/docs/service-agents), default network/account side effects and scanning first. No blanket grants. No connector, VM, NAT, public invoker or production change.
 
 ### Private route amendment
 
-**Owner response reviewed 21 December 2026 at 10:46 UTC.** No owner-configured VPC or private server connection. This does not establish whether Google created a default network or another administrator configured resources. Do not rely on a default network. The existing S1 package alone cannot supply the caller.
-
-**Recommended design for review.** In boustio-staging only, use one temporary London Cloud Run Job as the keyless caller and [Direct VPC egress](https://cloud.google.com/run/docs/configuring/vpc-direct-vpc) for that job and the booking writer. Retain private IAM and internal-only ingress on all three functions. Proposed path is job → calendar or writer → verifier. No phone-to-function route. Keep the 12 total requests including internal calls. Do not create a continuously running connector, public endpoint, VPN, external address, NAT gateway, load balancer or VM.
-
-| Item | Proposed boundary and stop condition |
-|---|---|
-| APIs | The earlier Run, Build and Registry proposal remains on hold. Assess Compute Engine API separately for VPC management, including possible default network, firewall, service-account and automatic role creation. Check existing constraints and service agents first. Do not enable Serverless VPC Access for this option. |
-| Network | Prefer a dedicated temporary custom-mode network, one non-overlapping London subnet of /26 or larger, Private Google Access and no peering. Review all routes, DNS, private Google API access and least-privilege egress. No inbound allow rules. Stop if routing requires general internet access or shared infrastructure changes. |
-| Function compatibility | [Functions v2 can be managed via the Run Admin API](https://cloud.google.com/run/docs/functions/comparison). Verify Direct VPC egress support on the actual writer revision and preserve the exact cloudfunctions.net verifier audience. Never detach the function. Check [internal routing](https://cloud.google.com/run/docs/securing/private-networking) and [Google API destinations](https://cloud.google.com/vpc/docs/configure-private-google-access) for both hops. Do not infer success from IAM or switch to public ingress. |
-| Job and identities | One task, one execution, no retries, 1 CPU, 512 MiB, 900-second timeout maximum including startup margin. A dedicated caller may invoke only calendar and writer. No direct database, verifier or deployment rights. Operator executes only that job without overrides. Require independent cancellation, short-lived synthetic session delivery and a durable request counter. No tokens in job parameters, environment variables, logs or GitHub. |
-| Cleanup | Stop and verify task exit, revoke approved temporary access, delete only the session job and functions, then verify network attachments released before removing session-owned subnet, routes, rules and network. Reconcile image, log, storage and delayed billing. Never delete a default or shared network. |
-
-**Incremental example.** Using [Cloud Run base prices](https://cloud.google.com/run/pricing), 900 seconds × (US$0.000018 + 0.5 × US$0.000002) = US$0.01710. Allow one additional five-minute build at US$0.030 and 1 GiB of extra image storage for a day at US$0.00329. Adding these to US$0.098133 gives US$0.148523, approximately £0.18 with the same illustrative 1:1 assumption and 20% tax. This replaces the earlier £0.12 partial estimate for this option. Direct VPC egress avoids always-on connector capacity. Network transfer, actual region rates, build overruns, logs, independent monitoring, secure session delivery, cleanup delays and other unpriced usage remain outside this example. The initial £5 envelope and £3 programme reserve are unchanged.
-
-**Decision required before any mutation.** Hold the entire amended run until a reviewed job artifact, exact activation and network manifests, IAM and automatic agent changes, synthetic session mechanism, independent stop, delivered alerts and GBP exposure estimate are available. Include the fourth build, job, network and removal decisions explicitly in A–D. Neither a budget approval nor the owner's network history authorises creation. If the design cannot meet these constraints, stop and revise the proposal.
+Propose one fresh custom VPC, one non-overlapping /26 subnet with Private Google Access, three egress rules, one private repository, one protected bucket, one session secret, one job and three internal functions. Writer and job use Direct VPC all traffic. One task, no retry, 15 minutes maximum, six calendar requests and optionally three writer requests and three internal verifier calls. Verify identities, effective denials, routing, matching releases and cleanup separately. Published synthetic rules stay deny-all. Never assume the deployment covers every G1 finding. [Historical alternatives and prior estimates](https://github.com/nathanboustead85-bit/SalonBook-Pro/blob/bab2004/docs/staging-approval.md) are superseded.
 
 ### Deployment decision form
 
@@ -71,28 +43,14 @@ The operator must fill the [final approval record](#final-approval-record) first
 
 - **A · Private deployment** — approve or hold one 900-second job with Direct VPC egress, the named three functions in this request and the bounded read checks. No replacement of an existing service.
 - **B · Control changes** — default none. Explicitly approve or decline each attached IAM, API, networking, budget or monitoring change. If existing rights or connectivity are insufficient, stop.
-- **C · Synthetic fixture** — approve or decline only the manifest-bound creation, booking replay and conflict checks. Without this authorisation stop after approved reads. Never use an existing customer or DEV record.
+- **C · Synthetic fixture** — approve or decline only the manifest-bound creation, booking replay and conflict checks. Even a calendar read requires two newly created synthetic fixture documents. Without authorised seeding, hold the run. Booking writes require an explicit opt-in within C. Never use an existing customer or DEV record.
 - **D · Teardown** — authorise removal of only the listed new resources, session grants, fixtures and artifacts. Require this before creating anything. No permission to delete a pre-existing resource.
 
 No approval applies to a different revision or a public service. If a response is incomplete, continue only independent preparation.
 
 ## Expected exposure and limits
 
-**Historical baseline only. Use the [revised cost model](s1-private-run.md#one-session-cost-model) for the complete proposed session.**
-
-Use the [pricing sources and arithmetic](G1-STAGING-VERIFICATION-PROPOSAL.md#cost-decision) reviewed 21 December. This is one short diagnostic run. It excludes a new gateway, device traffic, load, other projects, paid sign-in and subsequent exercises. London Firestore rates checked. Remaining shared credits and other regional prices are unverified.
-
-| Meter | One-run model before free credits |
-|---|---|
-| Build | 3 builds × 5 minutes × US$0.006 ≈ $0.090 on the assumed eligible machine |
-| Invocations | 12 total attempts × 15 seconds, 1 CPU, 256 MiB ≈ $0.00444 at the example rates |
-| Registry | 1 GiB for 24 hours ≈ $0.00329 |
-| [London Firestore](launch-staging-budget-approval.md#firestore-location-and-quota) | 1,000 billable reads, 10 writes and 10 deletes ≈ US$0.000403 with no free quota |
-| Partial subtotal | US$0.098133. Illustrative £0.10 using a planning assumption of £1 per US$1, or £0.12 with a hypothetical 20% tax. Neither is a currency quote or total. |
-
-**What can exceed the model** includes build duration and machine type, cold starts and transient scaling, background or rejected requests, retries, Auth usage, Firestore reads, indexes, writes, backups and deletes, network transfer, source buckets, image scanning and retention, monitoring, logging sinks and delayed cleanup. Only one Firestore database per project gets the free allocation. Credits can be consumed elsewhere. Exchange rates, tax and late billing can move the final amount. No dependable all-in upper bound is established. A separate gateway, new paid service or retry requires a revised estimate. No production or cloud load testing.
-
-**Spend controls.** Use the [cumulative ledger](launch-staging-budget-approval.md) including £5, £10 and £15 reviews and the £3 reserve. S1 must fit the initial £5 including cleanup and tax. No more than £4 routine work in S1. Before any chargeable action verify actual and forecast delivery, the [billing preflight](../security/phase78-billing-preflight.cjs), estimated unposted charges and an independent stop. No reliable hard cap has been verified.
+[Worked model](s1-private-run.md#one-session-cost-model) about £0.36 for the priced quantities. Additional build, scanning, network, telemetry, tax and retention exposure remains unresolved. No hard cap. Require posted plus pending plus proposed routine exposure ≤£4, total with cleanup ≤£5 initially, reviews at £5/£10/£15, £3 protected out of £20. Stop on unknown exposure. No extra allocation requested.
 
 ## Review package
 
@@ -110,8 +68,8 @@ The [assembler](../verification/s1/prepare.py) verifies the baseline manifest an
 
 | Entry point | Account prefix at boustio-staging.iam.gserviceaccount.com | Invocation boundary |
 |---|---|---|
-| stagingCalendar | boustio-staging-calendar | Approved keyless test operator only, synthetic reads and reviewed revocation lookup |
-| stagingBookingWriter | boustio-staging-booking-writer | Same restricted operator, exact synthetic role, no delete or Auth admin |
+| stagingCalendar | boustio-staging-calendar | Dedicated S1 job caller only, synthetic reads and reviewed revocation lookup |
+| stagingBookingWriter | boustio-staging-booking-writer | Same job caller, exact synthetic role, no delete or Auth admin |
 | stagingBookingVerifier | boustio-staging-auth-verifier | Writer only, Auth user lookup, no database |
 
 [Runtime, builder, deployer and invoker permissions](G1-STAGING-VERIFICATION-PROPOSAL.md#permissions-proposed-for-review-only) must be reconciled with effective rights and time-limited changes. No IAM diff is approved. Preserve project-wide Token Creator, existing GitHub grants, disabled features and all preflight checks. Confirm platform and application authentication separately on both hops without logging credentials.
@@ -132,7 +90,7 @@ The operator completes these fields together before asking for one scoped execut
 
 ### Execution and cleanup if approved
 
-**Proposed stop agreement.** Before any paid operation, demonstrate an independent operator can cancel builds, block further dispatch and confirm exit from separate telemetry. Proposed limits are a heartbeat every 5 seconds, stop on 10 seconds without telemetry, no new dispatch after stop and every exit confirmed within 30 seconds of the trigger. Record request and exit times against a separately captured worker inventory. Missing confirmation is an incident. Keep the latch closed across restart. These are proposed limits pending agreement. A function timeout cannot guarantee termination. The [G7 stop protocol](phase78-4-cloud-stop-verification.md) remains mandatory.
+**Proposed stop agreement.** Before any paid operation, demonstrate a controller independent of the job can cancel builds, block further dispatch and confirm exit from separate telemetry. Proposed limits are a heartbeat every 5 seconds, stop on 10 seconds without telemetry, no new dispatch after stop and every exit confirmed within 30 seconds of the trigger. Record request and exit times against a separately captured worker inventory. Missing confirmation is an incident. Keep the latch closed across restart. These are proposed limits pending agreement. A function timeout cannot guarantee termination. The [G7 stop protocol](phase78-4-cloud-stop-verification.md) remains mandatory.
 
 1. Freeze baseline policies, services, revisions, invokers, billing, artifacts and rules. Abort on name collision, wrong project, uncertain isolation, unsupported ingress or missing stop control. One build per service. Verify private access, identities and telemetry before testing. Do not send credentials through GitHub.
 2. Start a **15-minute maximum** invocation window. Use one supervised caller, no automatic retries and a counter reserving internal hops before dispatch. Six calendar attempts maximum including valid, foreign, expired, revoked, disabled and missing session checks. Up to three writer attempts each reserving one verifier call for an approved synthetic create, identical replay and conflicting request. **12 total including failures.** Stop before any additional call. Record policy decisions separately. An end-user denial alone does not establish platform IAM denial. No device traffic in this allocation.
@@ -143,11 +101,11 @@ The operator completes these fields together before asking for one scoped execut
 
 ## One Samsung session
 
-**Schedule once after operator clearance.** Allow about 35 minutes. One prearranged operator handles backend observations, the second synthetic client and fixture cleanup. Combine tests only when the same protected candidate supports them. Connected device requests need an approved route, separate request count, cost allowance and physical-demo clearance before scheduling. Never share backend credentials with the phone. Device testing cannot replace control-plane or independent review.
+**Schedule once after operator clearance.** Allow about 35 minutes. Require working independent observation, a coordinated synthetic second client and verified cleanup before the sole owner starts. Combine tests only when the same protected candidate supports them. Connected device requests need an approved route, separate request count, cost allowance and physical-demo clearance before scheduling. Never share backend credentials with the phone. Device testing cannot replace control-plane or independent review.
 
 - [ ] **0–5 min · Safe start, G1/G4.** Operator supplies signed build, package, version, hash and staging target. Check against the handover and Settings → Apps. Stop if Android offers to update an existing app. Never clear, update or uninstall DEV. No installation of the disabled staging, offline-only or emulator package for connected proof. Record Samsung model, Android version, UTC, build and private session reference. Operator confirms provider registration, attestation result, restrictions and unchanged enforcement.
 - [ ] **5–12 min · Account privacy, G2/G3.** Use synthetic A. Check verification and intended calendar. Background and resume. Sign out, press Back, then sign in as synthetic B. Confirm no A appointments, history, cached previews or notifications. Operator verifies authorised isolated client allow and cross-owner denials separately. Keep synthetic deny-all rules intact.
-- [ ] **12–22 min · Booking, G3/G5.** Return to A. With the operator on an approved second client, request the same synthetic slot. Expect one winner. Interrupt connectivity only on the disposable test path, reopen and reconnect, then retry the same request. Expect the same receipt and one appointment. Check reschedule and cancellation only where approved and implemented. Record calendar and lock reconciliation privately.
+- [ ] **12–22 min · Booking, G3/G5.** Return to A. With the approved automated second client, request the same synthetic slot. Expect one winner. Interrupt connectivity only on the disposable test path, reopen and reconnect, then retry the same request. Expect the same receipt and one appointment. Check reschedule and cancellation only where approved and implemented. Record calendar and lock reconciliation privately.
 - [ ] **22–28 min · Recovery, G2/G6.** Use prepared expired recovery and revoked synthetic sessions. Confirm reauthentication, old link rejection and no session crossover. Operator checks rate-control evidence without a request burst. Verify payment and messaging actions stay unavailable. Where a local preview is supported, deny microphone access then switch chats during an empty recording. No personal media, message or charge.
 - [ ] **28–35 min · Exit, G5/G7.** Check offline calendar, reconnect and restart. Sign out and confirm no private history. Operator stops the session, confirms telemetry, no retries and exact cleanup. Remove only the disposable package if approved. Preserve both original DEV appointments, all existing customer records and Boustio Signature Design 1.0.
 
