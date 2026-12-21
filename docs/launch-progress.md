@@ -82,6 +82,8 @@ The owner reported four Android activities during 15–17 December. DEV 11.13 do
 
 ## Verification log and next work
 
+**21 December 2026 · 13:03 device time · G1/G7.** [Budget screen reviewed](launch-staging-budget-approval.md#current-ledger). Both email groups selected, no Pub/Sub link. £0.00 displayed for the period, staging-only attribution unconfirmed. [Notification-only proposal](staging-approval.md#samsung-actions-now) pending. No delivery, threshold, runtime or cleanup proof. Gates remain open.
+
 **21 December 2026 · 12:27:24 UTC · G1/G7 cost inventory completed.** Owner supplied [0491ee7 results](launch-staging-budget-approval.md#current-ledger). Pub/Sub is available, the proposed names were unlisted and the default global log bucket showed 30 days. [Remaining Samsung readback](staging-approval.md#samsung-actions-now) covers the project-filtered GBP report and connection status of the existing budget. No live delivery, new activation, deployment or gate decision.
 
 **21 December · [0491ee7](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/0491ee7ff83455a6a2c202cffc20e13fdea47571) · [GitHub 50799873587](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/50799873587)** passed 55 Python and nine Node checks including simulated build cancellation on feed loss, conditional publishing, release cost limits and zero-usage notification distinction. [One Samsung action](staging-approval.md#samsung-actions-now). No deployment, permission change, live connection, billing receipt or runtime evidence acquired. G1 and G7 remain open. G2–G6 retain their existing live and device dependencies.
