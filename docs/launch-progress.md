@@ -53,7 +53,7 @@ The owner reported four Android activities during 15–17 December. DEV 11.13 do
 
 ## One checklist for the next available session
 
-- [ ] **Owner with cloud access** · Use the [two read-only filters](#g1-post-change-log-review) to check the change time and subsequent permission denials. Record redacted service, time, outcome and coverage. Preserve the backup privately. Do not repeat the removal.
+- [ ] **Owner with cloud access** · The removal time is recorded. Check [subsequent permission denials](#g1-post-change-log-review) and workload health. Record redacted service, time, outcome and coverage. Preserve the backup privately. Do not repeat the removal.
 - [ ] **Cloud reviewer** · Verify the new reader’s effective permissions and who can impersonate it, including project and inherited grants. Capture scoped IAM, federation, production denial, signing attribution, published rules and App Check evidence for one identified revision. Record missing visibility explicitly. No real customer reads.
 - [ ] **Samsung owner** · Only on an approved disposable test build with verified staging target, record version and redacted outcomes for account changes, session loss, offline calendar, reconnect and recovery. Leave DEV and its two appointments untouched. No credentials or debug tokens.
 - [ ] **Independent witnesses** · Coordinate one approved synthetic session for G2–G6 and G7 stop, restore, audit and alert evidence. Record date, revision, expected and observed outcomes, retests and reviewer decisions per gate. Keep any expenditure, connected changes, pilot and production approval separate.
@@ -98,6 +98,8 @@ Next reconcile a dated, redacted post-change G1 observation and the published G3
 [current]: https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/50669040367
 
 ## G1 post-change log review
+
+**Owner observation · 20 December 2026 at 15:52:00.813288 UTC.** Cloud Shell returned a matching project policy update for `projects/boustio-staging`. The Activity log query required REMOVE, Editor and the App Engine default account in the same binding delta and excluded nonzero status codes. Use `2026-12-20T15:52:00.813288Z` as the start of the denial review. Subsequent denials, logging coverage and workload impact remain unverified. G1 stays open.
 
 Use [Logs Explorer for boustio-staging](https://console.cloud.google.com/logs/query?project=boustio-staging) with existing authorised visibility. Confirm the project and choose a time range covering the change. Use the query editor with the filters below. Leave permissions, logging configuration and the private backup untouched.
 
