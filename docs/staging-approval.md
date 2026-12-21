@@ -15,14 +15,14 @@
 1. **Now on Samsung**, open [Cloud Console](https://console.cloud.google.com/home/dashboard?project=boustio-staging). Confirm **boustio-staging** and project number **1035453677284**. In the browser menu choose Desktop site if needed. Use read-only screens. Do not press Enable, Upgrade, Link or Save.
 2. From **Billing → Reports**, filter to this project and current month. Note the plan, currency, current spend and any shared billing usage. Budget settings already recorded. Check for an existing matching budget alert email and note its date and trigger if available. Never generate spend to test delivery. London location confirmed. [Synthetic database eligibility](launch-staging-budget-approval.md#firestore-location-and-quota) confirmed false. Record unknowns. Share only the short summary below.
 3. Identify an already authorised, unpaid person for any mandatory separate review and an operator able to stop the test independently of the caller. The owner can perform the owner checks. Do not add users or grant access. If either function is unavailable, leave it pending.
-4. In Cloud Run and Cloud Functions, note only whether existing private internal execution and an approved operator are available. Do not create a service, enable an API or send a test request. If the screen asks for a change, record unknown. Leave installed apps alone.
+4. Service inventory complete. Note whether a pre-existing approved private caller and route are known. No additional service-list capture is needed. Do not create a service, enable an API or send a test request. If the screen asks for a change, record unknown. Leave installed apps alone.
 
 Send one short response. Omit all credentials, account identifiers, billing numbers and customer details. No APK or terminal commands are needed.
 
 ```text
 Staging plan, currency and current month spend —
 Existing budget alert received and approximate date, or unknown —
-Existing private caller path and Cloud Run available — yes / no / unknown
+Existing approved private caller and route known — yes / no / unknown
 Unpaid separate reviewer and independent stop operator available — yes / no / unknown
 ```
 
@@ -36,7 +36,18 @@ Unpaid separate reviewer and independent stop operator available — yes / no / 
 | run.googleapis.com | Absent | Gen 2 runtime management |
 | cloudbuild.googleapis.com | Absent | Source builds |
 | artifactregistry.googleapis.com | Absent | Container images |
-| logging.googleapis.com | Outside filter | Verify availability before proposing any change |
+| logging.googleapis.com and monitoring.googleapis.com | Both listed | Preserve. Verify delivery and stop separately. |
+| firestore.googleapis.com and storage.googleapis.com | Both listed | Preserve. No data access granted by this observation. |
+| iamcredentials.googleapis.com and identitytoolkit.googleapis.com | Both listed | Preserve. Caller and runtime decisions remain open. |
+| compute.googleapis.com and vpcaccess.googleapis.com | Neither listed | Neither included in the proposed three-service scope. Resolve routing first. |
+
+**21 December 2026 · 10:34 UTC follow-up.** The owner supplied a second enabled-services inventory for the same project, covering eight additional APIs. Seven of the twelve queried services appeared across the two snapshots. No automatic change is authorised by either result.
+
+#### Consolidated S1 control decision
+
+**Hold execution.** The proposed API-only scope for boustio-staging (1035453677284) is Run, Cloud Build and Artifact Registry, only if still absent when required. No other project, network provisioning, IAM edits, builds, uploads or deployment. No additional budget allocation requested. Before activation, compare the private baseline with the [documented service agents](https://cloud.google.com/iam/docs/service-agents). Enabling or first using these services can introduce Google-managed identities with roles/run.serviceAgent, roles/cloudbuild.serviceAgent and roles/artifactregistry.serviceAgent respectively. These are possible effects, not verified current grants. Record and obtain explicit consent for expected changes before proceeding. Stop on any additional dependency or unapproved binding. Do not grant these roles to human users or the test accounts.
+
+**Routing is the unresolved design choice.** The reviewed entry point requires internal ingress and does not configure VPC egress. Check both the private operator to calendar/writer path and writer to verifier path. Cloud Shell access alone does not establish either path. [Google documents](https://cloud.google.com/run/docs/securing/private-networking) Direct VPC egress or a connector for a Cloud Run source, with traffic routed through the VPC. One option uses all-traffic routing and Private Google Access on the subnet. Check compatibility with the selected Gen 2 deployment method, the exact verifier URL and other required Google APIs. Do not assume that a connector is mandatory or that a shared network is absent. If no approved route exists, prepare a separately priced design before requesting any activation. Avoid persistent connector costs, new network resources or public ingress by default.
 
 [Google's setup guidance](https://cloud.google.com/functions/docs/console-quickstart) and [build process](https://cloud.google.com/functions/docs/building) identify the required services. Before requesting activation, confirm the exact enabled set, existing service agents and role bindings, and whether the designated private caller and writer can reach their internal destinations. [Cloud Run ingress](https://cloud.google.com/run/docs/securing/ingress) requires a qualifying internal route for the service-to-service hop. IAM alone cannot prove connectivity. An enabled networking API does not prove a route exists. Do not relax ingress or provision a connector to resolve uncertainty.
 
