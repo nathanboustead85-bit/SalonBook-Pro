@@ -78,6 +78,8 @@ The owner reported four Android activities during 15–17 December. DEV 11.13 do
 
 ## Verification log and next work
 
+**21 December 2026 · 10:46 UTC review · G1/G7.** Owner reports no manually configured private connection. [Proposed temporary private caller and routing](staging-approval.md#private-route-amendment) costed separately. No assumption about default resources. Deployment, networking and API changes remain on hold. Existing owner history request retired.
+
 **21 December 2026 · 10:34 UTC · G1/G7.** [Second service inventory and consolidated control decision](staging-approval.md#consolidated-s1-control-decision). Logging, Monitoring, Firestore, Storage, IAM Credentials and Identity Toolkit appeared. Compute Engine and Serverless VPC Access did not appear. No further service-list checks requested. Internal routing, agent changes, delivery and independent shutdown remain unresolved. No activation or expenditure initiated.
 
 **21 December 2026 · 10:32 UTC review · G1/G7.** [S1 service inventory](staging-approval.md#api-and-routing-decision) shows Functions enabled. Run, Build and Artifact Registry were absent from the four-service query. Check Logging and internal routing before any change decision. No deployment, service activation or permission changes.

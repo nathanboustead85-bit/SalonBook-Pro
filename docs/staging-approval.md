@@ -6,7 +6,9 @@
 
 ## Owner decision in one place
 
-**Decision requested for S1 only.** One supervised private staging diagnostic in London. Three new internal-only functions, one build each, 15 minutes of invocation at most and 12 total attempts including internal hops. No public gateway, production traffic, paid reviewer, Samsung traffic, load test or shared data change. [Approved budget and ledger](launch-staging-budget-approval.md) cover £20 in total, £5 initially allocated and £3 reserved across the programme. No further budget confirmation is needed.
+**[Private route amendment](#private-route-amendment) proposed, pending review.** The earlier three-function estimate excludes the private test caller.
+
+**Original S1 scope.** One supervised private staging diagnostic in London. Three new internal-only functions, one build each, 15 minutes of invocation at most and 12 total attempts including internal hops. No public gateway, production traffic, paid reviewer, Samsung traffic, load test or shared data change. [Approved budget and ledger](launch-staging-budget-approval.md) cover £20 in total, £5 initially allocated and £3 reserved across the programme. No further budget confirmation is needed.
 
 **Recommendation today is HOLD.** The disabled package is ready for review. Effective rights, internal connectivity, the full price and independent stop remain unresolved. No new permission is requested without an exact before and after comparison. A general “approved” cannot authorise missing facts or a later code change.
 
@@ -15,14 +17,13 @@
 1. **Now on Samsung**, open [Cloud Console](https://console.cloud.google.com/home/dashboard?project=boustio-staging). Confirm **boustio-staging** and project number **1035453677284**. In the browser menu choose Desktop site if needed. Use read-only screens. Do not press Enable, Upgrade, Link or Save.
 2. From **Billing → Reports**, filter to this project and current month. Note the plan, currency, current spend and any shared billing usage. Budget settings already recorded. Check for an existing matching budget alert email and note its date and trigger if available. Never generate spend to test delivery. London location confirmed. [Synthetic database eligibility](launch-staging-budget-approval.md#firestore-location-and-quota) confirmed false. Record unknowns. Share only the short summary below.
 3. Identify an already authorised, unpaid person for any mandatory separate review and an operator able to stop the test independently of the caller. The owner can perform the owner checks. Do not add users or grant access. If either function is unavailable, leave it pending.
-4. Service inventory complete. Note whether a pre-existing approved private caller and route are known. No additional service-list capture is needed. Do not create a service, enable an API or send a test request. If the screen asks for a change, record unknown. Leave installed apps alone.
+4. Service inventory complete. Owner confirmed no manually configured private route. No further network history is needed. No additional service-list capture is needed. Do not create a service, enable an API or send a test request. If the screen asks for a change, record unknown. Leave installed apps alone.
 
 Send one short response. Omit all credentials, account identifiers, billing numbers and customer details. No APK or terminal commands are needed.
 
 ```text
 Staging plan, currency and current month spend —
 Existing budget alert received and approximate date, or unknown —
-Existing approved private caller and route known — yes / no / unknown
 Unpaid separate reviewer and independent stop operator available — yes / no / unknown
 ```
 
@@ -52,6 +53,24 @@ Unpaid separate reviewer and independent stop operator available — yes / no / 
 [Google's setup guidance](https://cloud.google.com/functions/docs/console-quickstart) and [build process](https://cloud.google.com/functions/docs/building) identify the required services. Before requesting activation, confirm the exact enabled set, existing service agents and role bindings, and whether the designated private caller and writer can reach their internal destinations. [Cloud Run ingress](https://cloud.google.com/run/docs/securing/ingress) requires a qualifying internal route for the service-to-service hop. IAM alone cannot prove connectivity. An enabled networking API does not prove a route exists. Do not relax ingress or provision a connector to resolve uncertainty.
 
 Keep B on hold until service-agent creation, automatic grants, dependencies and potential networking charges have been assessed. If separately approved, capture before and after service and IAM inventories, stop on unexpected changes, and reconcile costs before any builds. An API approval would not authorise a deployment, new network, build, trial write or manual role grant. Never disable shared APIs as cleanup.
+
+### Private route amendment
+
+**Owner response reviewed 21 December 2026 at 10:46 UTC.** No owner-configured VPC or private server connection. This does not establish whether Google created a default network or another administrator configured resources. Do not rely on a default network. The existing S1 package alone cannot supply the caller.
+
+**Recommended design for review.** In boustio-staging only, use one temporary London Cloud Run Job as the keyless caller and [Direct VPC egress](https://cloud.google.com/run/docs/configuring/vpc-direct-vpc) for that job and the booking writer. Retain private IAM and internal-only ingress on all three functions. Proposed path is job → calendar or writer → verifier. No phone-to-function route. Keep the 12 total requests including internal calls. Do not create a continuously running connector, public endpoint, VPN, external address, NAT gateway, load balancer or VM.
+
+| Item | Proposed boundary and stop condition |
+|---|---|
+| APIs | The earlier Run, Build and Registry proposal remains on hold. Assess Compute Engine API separately for VPC management, including possible default network, firewall, service-account and automatic role creation. Check existing constraints and service agents first. Do not enable Serverless VPC Access for this option. |
+| Network | Prefer a dedicated temporary custom-mode network, one non-overlapping London subnet of /26 or larger, Private Google Access and no peering. Review all routes, DNS, private Google API access and least-privilege egress. No inbound allow rules. Stop if routing requires general internet access or shared infrastructure changes. |
+| Function compatibility | [Functions v2 can be managed via the Run Admin API](https://cloud.google.com/run/docs/functions/comparison). Verify Direct VPC egress support on the actual writer revision and preserve the exact cloudfunctions.net verifier audience. Never detach the function. Check [internal routing](https://cloud.google.com/run/docs/securing/private-networking) and [Google API destinations](https://cloud.google.com/vpc/docs/configure-private-google-access) for both hops. Do not infer success from IAM or switch to public ingress. |
+| Job and identities | One task, one execution, no retries, 1 CPU, 512 MiB, 900-second timeout maximum including startup margin. A dedicated caller may invoke only calendar and writer. No direct database, verifier or deployment rights. Operator executes only that job without overrides. Require independent cancellation, short-lived synthetic session delivery and a durable request counter. No tokens in job parameters, environment variables, logs or GitHub. |
+| Cleanup | Stop and verify task exit, revoke approved temporary access, delete only the session job and functions, then verify network attachments released before removing session-owned subnet, routes, rules and network. Reconcile image, log, storage and delayed billing. Never delete a default or shared network. |
+
+**Incremental example.** Using [Cloud Run base prices](https://cloud.google.com/run/pricing), 900 seconds × (US$0.000018 + 0.5 × US$0.000002) = US$0.01710. Allow one additional five-minute build at US$0.030 and 1 GiB of extra image storage for a day at US$0.00329. Adding these to US$0.098133 gives US$0.148523, approximately £0.18 with the same illustrative 1:1 assumption and 20% tax. This replaces the earlier £0.12 partial estimate for this option. Direct VPC egress avoids always-on connector capacity. Network transfer, actual region rates, build overruns, logs, independent monitoring, secure session delivery, cleanup delays and other unpriced usage remain outside this example. The initial £5 envelope and £3 programme reserve are unchanged.
+
+**Decision required before any mutation.** Hold the entire amended run until a reviewed job artifact, exact activation and network manifests, IAM and automatic agent changes, synthetic session mechanism, independent stop, delivered alerts and GBP exposure estimate are available. Include the fourth build, job, network and removal decisions explicitly in A–D. Neither a budget approval nor the owner's network history authorises creation. If the design cannot meet these constraints, stop and revise the proposal.
 
 ### Deployment decision form
 
