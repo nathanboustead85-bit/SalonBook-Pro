@@ -22,6 +22,11 @@ class Supervisor(TestCase):
             self.posts+=1
             if self.drain:
                 self.state='CANCELLED'
+            if getattr(self,'lost_reply',False):
+                raise TimeoutError()
+        elif self.posts and getattr(self,'lost_reads',0):
+            self.lost_reads-=1
+            raise ConnectionError()
         return SimpleNamespace(status_code=200,json=lambda:dict(name=self.name,id=self.name.split('/')[-1],
             serviceAccount=self.builder,projectId=s.P,createTime=self.receipt['created'],status=self.state))
 
@@ -35,6 +40,25 @@ class Supervisor(TestCase):
         self.assertEqual(self.stop(),'CANCELLED')
         self.assertEqual(self.stop(),'CANCELLED')
         self.assertEqual(self.posts,1)
+
+    def test_lost_cancel_reply_then_readback(self):
+        self.lost_reply=True
+        self.lost_reads=1
+        self.assertEqual(self.stop(),'CANCELLED')
+        self.assertEqual((self.posts,self.now),(1,2))
+
+    def test_lost_reply_needs_terminal_evidence(self):
+        self.lost_reply=True
+        self.drain=False
+        with self.assertRaisesRegex(TimeoutError,'drain unverified'):
+            self.stop()
+        self.assertEqual((self.posts,self.now),(1,30))
+
+    def test_lost_reads_are_bounded(self):
+        self.lost_reads=100
+        with self.assertRaisesRegex(TimeoutError,'drain unverified'):
+            self.stop()
+        self.assertEqual((self.posts,self.now),(1,30))
 
     def test_never_cancel_wrong_identity(self):
         self.builder='other'

@@ -82,11 +82,22 @@ def cancel_build(client,receipt,clock=time.monotonic,sleep=time.sleep):
     if state in TERMINAL:
         return state
     require(state in {'PENDING','QUEUED','WORKING'})
-    response=client.request('POST',ENDPOINT+name+':cancel',json={},timeout=2,allow_redirects=False)
-    require(200<=response.status_code<300)
+    # A lost reply can follow a successful cancel. Never repeat the POST or
+    # infer success from a timeout. Read back only the same validated build.
+    try:
+        response=client.request('POST',ENDPOINT+name+':cancel',json={},timeout=2,allow_redirects=False)
+    except OSError:
+        pass
+    else:
+        require(200<=response.status_code<300)
     while clock()<deadline:
         sleep(1)
-        state=build_state(client,name,created)
+        if clock()>=deadline:
+            break
+        try:
+            state=build_state(client,name,created)
+        except OSError:
+            continue
         if state in TERMINAL and clock()<=deadline:
             return state
     raise TimeoutError('Build drain unverified')
