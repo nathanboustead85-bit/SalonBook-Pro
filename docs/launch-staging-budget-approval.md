@@ -2,6 +2,14 @@
 
 **Owner approved 21 December 2026 · GBP 20 total across G1–G7 · GBP 5 initial allocation.** Cumulative across sessions and billing months, including tax. No fixed gate shares. £3 must remain reserved for contingency and cleanup, leaving at most £17 for routine work. No deployment follows from this approval. [One deployment decision](staging-approval.md).
 
+## Workflow startup cost
+
+**Conditional option only.** [Google pricing](https://cloud.google.com/workflows/pricing) counts successful, failed and retried steps. Requests to Google APIs under *.googleapis.com are internal. Waiting for a callback is external. Monthly free allowances are shared across the account. The empty staging service list provides no credit evidence.
+
+[Model](../tools/s1_cost_scenarios.py) each category separately in increments of 1,000. With no free allowance assumed, 1,000 internal steps alone cost USD 0.01, or 2p rounded up using the existing illustrative exchange rate and tax. Adding one external callback makes USD 0.035, or 5p total. At 5,000 internal and 2,000 external steps the comparison is USD 0.10, or 12p. These are examples only. Actual step bounds need the reviewed definition including failures and retries. Reserve logging, downstream operations, transfers, cleanup and tax separately.
+
+This option would replace startup supervision only. The figures do not establish a free or protected first action. Hold if any first cost lacks independent coverage. Preserve the £4 routine ceiling and at least £1 cleanup inside £5, £20 overall and £3 protected contingency.
+
 ## Independent observer scenario
 
 [Reproduce locally](../tools/s1_cost_scenarios.py) with `python3 -B tools/s1_cost_scenarios.py`. The model retains USD 0.089 of earlier non-build quantities including the 1,200-second controller. Replace the fifth build with a trusted externally prepared image. Assume four serial ten-minute [builds](https://cloud.google.com/build/pricing) USD 0.24 plus 0.03 margin. Two additional [Run jobs](https://cloud.google.com/run/pricing) at 1 vCPU and 0.5 GiB for 3,600 and 4,500 seconds model USD 0.08208 and 0.10260 at USD 0.0000228/s. No retries. Budget USD 0.005 for 10,000 [time series returned](https://cloud.google.com/stackdriver/pricing), 0.125 for 0.25 GiB single-copy logs, 0.12 for 1 GiB [transfer](https://cloud.google.com/vpc/network-pricing) and 0.055 for additional storage and operations. No Pub/Sub trial, VM, connector, external address, NAT or paid reviewer.
