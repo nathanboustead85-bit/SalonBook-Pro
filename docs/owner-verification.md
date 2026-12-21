@@ -232,3 +232,29 @@ python3 -I "$f"
 ```
 
 The project policy etag is checked twice. Role definitions are separate reads. Synthetic condition means the expression matched literally. The check does not evaluate that condition, group membership, resource policies, deny rules, delegated access or actual workload behaviour. Missing permissions in this subset cannot prove effective denial. Keep G1 open.
+
+**Owner result · 21 December 2026 at 06:57:05 UTC.** Cloud Shell showed checksum OK for `48aef82` and completed the comparison. The project policy etag remained stable. The following permissions are the selected subset reported by that check.
+
+| Identity and scope | Selected permissions | Total in role |
+| --- | --- | --- |
+| Calendar, synthetic condition | Entity get and list, database get | 30 |
+| Calendar, unconditional | Auth users get | 7 |
+| Writer, synthetic condition | Entity get, create and update, database get | 4 |
+| Metadata reviewer, unconditional | None of the selected permissions | 6 |
+
+The project policy showed zero public, collective and unclassified member occurrences. This resolves the project group screen for this snapshot. The calendar Auth grant remains project-wide. The database condition does not restrict it. Keep the least-privilege decision and effective access review open.
+
+### Regional runtime inventory
+
+Use owner Cloud Shell to read enabled service names and inventory the planned London region. Share only the summary. The tool skips APIs missing from the enabled list. Unavailable results require review. Zero rows cannot establish that a proposed identity has ever served traffic. A matching identity still needs release, database and traffic attribution. This covers neither other regions nor Cloud Run jobs.
+
+```bash
+(
+set -e
+f=$(mktemp)
+trap 'rm -f "$f"' EXIT
+curl -fsSL https://raw.githubusercontent.com/nathanboustead85-bit/SalonBook-Pro/9a7e58d748ab3994838d15f5c0ed723c8146b62b/tools/g1_runtime_inventory.py -o "$f"
+echo "17eacd9c22702d5b4c51091e526889c5587afa75f4b1423c06836851b0d90690  $f" | sha256sum -c -
+python3 -I "$f"
+)
+```
