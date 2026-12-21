@@ -262,3 +262,18 @@ python3 -I "$f"
 **Owner result · 21 December 2026 at 07:00:48 UTC.** The checksum for `9a7e58d` passed. In `boustio-staging`, `europe-west2`, Functions v2 returned zero rows. The enabled API list omitted Cloud Run so both service and revision queries were skipped. Neither count is known. No reader, writer or separate verifier could be attributed to a running release. Keep runtimeIdentities open. Leave the API disabled. Revisit when authorised deployment evidence or a new inventory becomes available. The same query against the same configuration adds no evidence.
 
 **Offline follow-up · 7c08513.** Staging physical preflight now checks the London region, exact proposed calendar roles, exact writer permissions and preservation of the two expected writer denials. Plan comparison cannot confirm actual runtime access or approve a deployment.
+
+### Published staging Firestore releases
+
+Owner Cloud Shell can compare both current releases to the previously observed source bytes in one step. The [comparison](../tools/g1_rules_releases.py) uses the existing Google authentication library, sends only GET requests to the staging Rules API for the release list and rulesets, and checks the release list again. No Firestore documents are read. Keep the output private except for the result lines. Stop if access, library availability, API activation or billing is an issue. Do not enable anything. Missing, duplicated, paginated, changed or mismatched results require review. A match shows continuity with the [earlier observations](BOUSTIO-FIRESTORE-OWNER-CHECKS.md), without establishing effective IAM or client behaviour.
+
+```bash
+(
+set -e
+f=$(mktemp)
+trap 'rm -f "$f"' EXIT
+curl -fsSL https://raw.githubusercontent.com/nathanboustead85-bit/SalonBook-Pro/ad491455c8b6b28e3607e3b082995c0e962a68ef/tools/g1_rules_releases.py -o "$f"
+echo "e49e6a5e8377959da8936f650e7384e1fda0ca23a9f1c93b59d04fd841a0bb79  $f" | sha256sum -c -
+python3 -I "$f"
+)
+```
