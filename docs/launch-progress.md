@@ -82,6 +82,8 @@ The owner reported four Android activities during 15–17 December. DEV 11.13 do
 
 ## Verification log and next work
 
+**21 December 2026 · 13:26:23 UTC · G1/G7.** [Owner rollback inventory and checker correction](staging-approval.md#samsung-actions-now). Direct deny creation and deletion grants missing, policy count unknown. Invalid tag-use check withdrawn. Seven focused offline tests passed on the corrected reader. Setup remains blocked.
+
 **21 December 2026 · G1/G7.** Owner staging list outputs show 0 topics and 0 subscriptions. [Isolation hold and read-only rollback check](staging-approval.md#samsung-actions-now). Four offline tests passed for missing deletion rights, unavailable listing, conditional grants and policy drift. No runtime proof or gate change.
 
 **21 December 2026 · 13:20:07 UTC · G1/G7 notification blocked.** [Binding evidence](staging-approval.md#samsung-actions-now) confirms unconditional publisher grants for the active owner and Rules agent pattern plus potential Functions agent subscription access. Topic-only grant insufficient. No receipt, policy changes or trial resources. No rerun needed.
