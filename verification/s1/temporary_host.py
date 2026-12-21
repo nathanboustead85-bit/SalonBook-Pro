@@ -5,8 +5,11 @@ import tempfile
 
 from controller import operate
 from watchdog import GCS, P, require, milliseconds
+from infra import account
 
-IDENTITY=P+'-s1-controller@'+P+'.iam.gserviceaccount.com'
+IDENTITY=account('s1-controller')
+OBSERVER=account('s1-observer')
+METER=account('s1-meter')
 
 
 def job(session,image):
@@ -20,6 +23,20 @@ def job(session,image):
               containers=[dict(image=uri,resources={'limits':{'cpu':'1','memory':'512Mi'}},
                                env=[dict(name='S1_SESSION',value=session)])])
     return dict(labels=label,template=dict(labels=label,taskCount=1,parallelism=1,template=task))
+
+
+def support_profiles(session,image):
+    """Offline review only. No operator entry points or submission authority."""
+    result={}
+    for role,email,seconds in (('observer',OBSERVER,3600),('meter',METER,4500)):
+        spec=job(session,image)
+        for labels in (spec['labels'],spec['template']['labels']):
+            labels['purpose']=role
+        task=spec['template']['template']
+        task.update(serviceAccount=email,timeout=f'{seconds}s')
+        task['containers'][0]['env'].append(dict(name='S1_ROLE',value=role))
+        result['s1-'+role+'-'+session]=spec
+    return result
 
 
 class Feed:

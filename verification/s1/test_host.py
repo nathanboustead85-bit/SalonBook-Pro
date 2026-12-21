@@ -56,3 +56,19 @@ class Host(TestCase):
         self.assertFalse({'vpcAccess','volumes'} & c.keys())
         with self.assertRaises(ValueError):
             job(self.sid,'0'*64)
+
+    def test_separate_prebuilt_profiles(self):
+        from temporary_host import support_profiles, OBSERVER, METER
+        profiles=support_profiles(self.sid,'a'*64)
+        self.assertEqual(len({IDENTITY,OBSERVER,METER,account('s1-caller')}),4)
+        for role,email,limit in [('observer',OBSERVER,'3600s'),('meter',METER,'4500s')]:
+            spec=profiles['s1-'+role+'-'+self.sid]
+            task=spec['template']['template']
+            self.assertEqual(spec['labels']['purpose'],role)
+            self.assertEqual((task['serviceAccount'],task['timeout'],task['maxRetries']),(email,limit,0))
+            self.assertEqual((spec['template']['taskCount'],spec['template']['parallelism']),(1,1))
+            self.assertFalse({'vpcAccess','volumes'} & task.keys())
+            container,=task['containers']
+            self.assertEqual(container['image'],job(self.sid,'a'*64)['template']['template']['containers'][0]['image'])
+            self.assertEqual({e['name']:e['value'] for e in container['env']},
+                             {'S1_SESSION':self.sid,'S1_ROLE':role})

@@ -62,6 +62,13 @@ class Exposure(TestCase):
         with self.assertRaises(ValueError):
             activation.validate(dict(d,fixturePlanSha256='0'*64),self.now)
         self.assertNotIn('job',activation.validate(d,self.now))
+        from temporary_host import IDENTITY, OBSERVER, METER
+        hosted=dict(d,controllerHost='temporary-job',controllerEmail=IDENTITY,temporaryHostApproved=True,
+                    observerEmail=OBSERVER,meterEmail=METER)
+        activation.validate(hosted,self.now)
+        for swap in (dict(observerEmail=IDENTITY),dict(meterEmail=OBSERVER),dict(observerEmail=METER)):
+            with self.assertRaises(ValueError):
+                activation.validate(dict(hosted,**swap),self.now)
         for invalid in ('', 'S1-B2'):
             with self.assertRaises(ValueError):
                 activation.validate(dict(d,billingSequence=invalid),self.now)

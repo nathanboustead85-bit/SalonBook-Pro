@@ -118,7 +118,8 @@ def run(folder,stop_build=False,monitor_build=False):
         require(receipt['decisionSha256']==activation.digest(raw) and
                 receipt['session']==decision['session'] and receipt['cancelApproved'] is True)
         require(receipt['component'] in ('caller','controller','stagingCalendar','stagingBookingWriter','stagingBookingVerifier'))
-        client=attached(decision['controllerEmail'])
+        hosted=decision.get('billingSequence')=='S1-B1' and decision.get('controllerHost')=='temporary-job'
+        client=attached(decision['observerEmail' if hosted else 'controllerEmail'])
         if monitor_build:
             from operations import guard_build
             import os
@@ -130,7 +131,7 @@ def run(folder,stop_build=False,monitor_build=False):
             def pair():
                 feed=private_root(root/'feed')
                 require(not halt and not os.path.lexists(feed/'STOP'))
-                if decision.get('billingSequence')=='S1-B1' and decision.get('controllerHost')=='temporary-job':
+                if hosted:
                     from temporary_host import Feed
                     remote=Feed(client,dict(session=decision['session'],executionUid=receipt['name']))
                     result=remote.read('presence.json',build=True),remote.read('telemetry.json',build=True)
