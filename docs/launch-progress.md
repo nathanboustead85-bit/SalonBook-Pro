@@ -77,6 +77,8 @@ The owner reported four Android activities during 15–17 December. DEV 11.13 do
 
 ## Verification log and next work
 
+**21 December 2026 · 09:50 UTC review · G7.** The [detailed report](launch-staging-budget-approval.md#current-ledger) shows £0.00 for 1–21 December. Active project scope and pending charges remain unknown. Check the report filter and budget scope together. Deployment remains on hold.
+
 **21 December 2026 · 09:48 UTC review · G7.** The owner’s [billing dashboard estimate](launch-staging-budget-approval.md#current-ledger) showed GBP £0.00 for 1–21 December. Project attribution, pending usage, alert scope and delivery remain unverified. No deployment or gate decision changed.
 
 **21 December 2026 · 09:43 UTC · G1 and G7.** [S1 preparation](staging-approval.md#review-package) produced a reproducible 21-file source archive. The new Node 22 checks confirmed internal-only ingress, exact account settings, expiry and refusal by all three managed function exports in the local SDK. Three [exposure tests](../verification/s1/test_spend.py) passed for checkpoints, reserve protection and incomplete input. The unfilled billing snapshot returns HOLD. No cloud action, IAM change, deployment, paid review or repeated historical suite. G2–G6 share the [one device plan](staging-approval.md#one-samsung-session). No gate has new live closure evidence.
