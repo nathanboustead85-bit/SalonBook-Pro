@@ -23,7 +23,8 @@ def job(session,image):
 
 
 class Feed:
-    def __init__(self,client,receipt):
+    def __init__(self,client,receipt,decision=None):
+        self.decision=decision
         self.client=client
         self.session=receipt['session']
         self.uid=receipt['executionUid']
@@ -60,6 +61,9 @@ class Feed:
         sample=self.read('telemetry.json')
         owner=self.read('presence.json')
         self.read('STOP')
+        if self.decision is not None:
+            from operations import check_sample
+            check_sample(sample,self.decision,self.uid,milliseconds())
         stamp=owner['ownerAtMs']
         require(type(stamp) is int and stamp>=self.last)
         self.last=stamp
@@ -76,7 +80,7 @@ def supervise(decision,receipt,client):
             os.environ.get('CLOUD_RUN_TASK_COUNT')=='1' and
             os.environ.get('CLOUD_RUN_TASK_ATTEMPT')=='0')
     require(receipt['session']==session and decision['startMs']<=milliseconds()<decision['endMs'])
-    feed=Feed(client,receipt)
+    feed=Feed(client,receipt,decision)
     with tempfile.TemporaryDirectory() as root:
         feed.claim()
         return operate(receipt,client,root,None,observer=feed)

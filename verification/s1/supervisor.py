@@ -92,7 +92,7 @@ def cancel_build(client,receipt,clock=time.monotonic,sleep=time.sleep):
     raise TimeoutError('Build drain unverified')
 
 
-def run(folder,stop_build=False):
+def run(folder,stop_build=False,monitor_build=False):
     import activation
     root=private_root(folder)
     decision=read_record(root,'decision.json')
@@ -102,12 +102,31 @@ def run(folder,stop_build=False):
     # Assembler checked the pre-start constraint. Stop authority must
     # remain available after expiry.
     activation.validate(decision,decision['startMs'])
-    if stop_build:
+    if stop_build or monitor_build:
         receipt=read_record(root,'build.json')
         require(receipt['decisionSha256']==activation.digest(raw) and
                 receipt['session']==decision['session'] and receipt['cancelApproved'] is True)
-        require(receipt['component'] in ('caller','stagingCalendar','stagingBookingWriter','stagingBookingVerifier'))
-        return cancel_build(attached(decision['controllerEmail']),receipt)
+        require(receipt['component'] in ('caller','controller','stagingCalendar','stagingBookingWriter','stagingBookingVerifier'))
+        client=attached(decision['controllerEmail'])
+        if monitor_build:
+            from operations import guard_build
+            import os
+            import signal
+            halt=False
+            def interrupt(*_):
+                nonlocal halt
+                halt=True
+            def pair():
+                feed=private_root(root/'feed')
+                require(not halt and not os.path.lexists(feed/'STOP'))
+                return read_record(feed,'presence.json'),read_record(feed,'telemetry.json')
+            handlers={sig:signal.signal(sig,interrupt) for sig in (signal.SIGTERM,signal.SIGINT,signal.SIGHUP)}
+            try:
+                return guard_build(client,receipt,pair,decision,raw)
+            finally:
+                for sig,handler in handlers.items():
+                    signal.signal(sig,handler)
+        return cancel_build(client,receipt)
     receipt=read_record(root,'execution.json')
     for k in ('session','project','region','database','deploymentApproved','cleanupApproved'):
         require(receipt[k]==decision[k])
@@ -124,10 +143,14 @@ def run(folder,stop_build=False):
 if __name__=='__main__':
     parser=argparse.ArgumentParser()
     parser.add_argument('private_dir',type=Path)
-    parser.add_argument('--stop-build',action='store_true')
+    group=parser.add_mutually_exclusive_group()
+    group.add_argument('--stop-build',action='store_true')
+    group.add_argument('--monitor-build',action='store_true')
     args=parser.parse_args()
     try:
-        ok=run(args.private_dir,args.stop_build)
+        ok=run(args.private_dir,args.stop_build,args.monitor_build)
+        if args.monitor_build:
+            require(ok=="SUCCESS")
         if args.stop_build:
             print('Build terminal state',ok,'Do not resume. Reconcile costs and outputs.')
             raise SystemExit(0)
