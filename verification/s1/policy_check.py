@@ -1,6 +1,7 @@
 """Read-only staged policy evaluation. No application, document or token calls."""
 from datetime import datetime, timezone
 from collections import Counter
+import hashlib
 import json
 import os
 import subprocess
@@ -161,7 +162,36 @@ def database_review(call):
     return lines+['Project context never counts as database proof. No Auth checks repeated.']
 
 
-def inspect(call=read,firestore_only=False):
+def default_tail(call,policy):
+    # The 12:07:52 run completed positions 1..9 in the default context.
+    # Pin the missing cases explicitly, independent of future matrix order.
+    pending=[('booking-writer','datastore.entities.delete')]
+    pending.extend(('auth-verifier','datastore.entities.'+op)
+                   for op in ('get','list','create','update','delete'))
+    fingerprint=hashlib.sha256(json.dumps(policy,sort_keys=True,separators=(',',':')).encode()).hexdigest()[:16]
+    lines=['Default project context only. Policy '+fingerprint]
+    # A non-direct member could carry additional grants. Never infer
+    # effective access from the absence of a direct binding.
+    members=[m for row in policy['bindings'] for m in row['members']]
+    indirect=sum(not m.startswith(('user:','serviceAccount:','principal://')) for m in members)
+    lines.append('Collective, public or unclassified member occurrences '+str(indirect))
+    for i,(role,perm) in enumerate(pending):
+        label=role+' '+perm.split('.')[-1]
+        try:
+            answer=evaluate(call,role,'(default)',perm,True)
+        except Exception as exc:
+            lines.append(label+' UNKNOWN '+error_label(exc)+', remaining '+str(len(pending)-i-1))
+            break
+        if answer is True:
+            lines.append(label+' REVIEW unexpected grant')
+        elif answer is False:
+            lines.append(label+' expected denial')
+        else:
+            lines.append(label+' UNKNOWN incomplete evidence')
+    return lines+['No direct database or runtime conclusion.']
+
+
+def inspect(call=read,firestore_only=False,tail=False):
     project=call('projects','describe',P)
     if project.get('parent') or project['projectId']!=P or str(project['projectNumber'])!=NUMBER or project['lifecycleState']!='ACTIVE':
         raise ValueError()
@@ -173,11 +203,11 @@ def inspect(call=read,firestore_only=False):
     if policy.get('version')!=3 or not policy.get('etag') or not policy.get('bindings'):
         raise ValueError()
     lines=['S1 policy '+datetime.now(timezone.utc).isoformat(timespec='seconds')]
-    if firestore_only:
+    if firestore_only or tail:
         if 'policytroubleshooter.googleapis.com' not in enabled:
             return lines+['Policy service absent. HOLD.']
         print('S1 Firestore IAM only. No data access.',flush=True)
-        lines.extend(database_review(call))
+        lines.extend(default_tail(call,policy) if tail else database_review(call))
         if call(*args)!=policy:
             raise ValueError()
         return lines
@@ -218,8 +248,8 @@ def inspect(call=read,firestore_only=False):
 
 if __name__=='__main__':
     try:
-        if sys.argv[1:] not in ([],['--firestore-only']):
+        if sys.argv[1:] not in ([],['--firestore-only'],['--default-tail']):
             raise ValueError()
-        print(*inspect(firestore_only=bool(sys.argv[1:])),sep='\n')
+        print(*inspect(firestore_only='--firestore-only' in sys.argv,tail='--default-tail' in sys.argv),sep='\n')
     except Exception:
         sys.exit('S1 incomplete or changed. No enablement. Share only this status.')

@@ -99,3 +99,35 @@ class Policy(TestCase):
         self.assertIn('skipped=16, timeout=2',result)
         self.assertIn('context only inconclusive=18',result)
         self.assertNotIn('match=',result)
+
+    def test_tail_only_six_unresolved_project_cases(self):
+        calls=[]
+        def contextual(*args):
+            if args[0]!='policy-intelligence':
+                return self.call(*args)
+            self.assertEqual(args[3],'//cloudresourcemanager.googleapis.com/projects/'+p.P)
+            self.assertEqual(args[6],'--resource-name=projects/boustio-staging/databases/(default)')
+            calls.append((args[4],args[5]))
+            name=args[6].split('=',1)[1]
+            result=self.call(*args[:3],'//firestore.googleapis.com/'+name,*args[4:])
+            result['accessTuple'].update(fullResourceName=args[3],conditionContext={'resource':{
+                'name':name,'service':'firestore.googleapis.com','type':'firestore.googleapis.com/Database'}})
+            return result
+        expected=[('--principal-email='+p.account(role),'--permission='+perm)
+                  for role,db,perm,_ in p.matrix() if db=='(default)'][9:]
+        result=' '.join(p.inspect(contextual,tail=True))
+        self.assertEqual(calls,expected)
+        self.assertEqual(result.count('expected denial'),6)
+        self.mode='extra'
+        self.assertEqual(' '.join(p.inspect(contextual,tail=True)).count('unexpected grant'),6)
+
+    def test_tail_stops_at_quota_and_redacts(self):
+        def limited(*args):
+            if args[0]=='policy-intelligence':
+                self.calls+=1
+                raise p.subprocess.CalledProcessError(1,'gcloud',stderr=b'RESOURCE_EXHAUSTED private')
+            return self.call(*args)
+        result=' '.join(p.inspect(limited,tail=True))
+        self.assertEqual(self.calls,1)
+        self.assertIn('UNKNOWN quota, remaining 5',result)
+        self.assertNotIn('private',result)
