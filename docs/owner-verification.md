@@ -28,8 +28,8 @@ Scope is `boustio-staging`, database `boustio-synthetic`, region `europe-west2`.
 | --- | --- |
 | inheritedPolicy | Standalone ancestry matched on 21 December. Review group, conditional, resource and deny policies and the [empty post-change sample](launch-progress.md#g1-post-change-log-review). |
 | runtimeIdentities | Identify actual calendar reader, writer and separate verifier. Zero returned functions cannot identify deployed accounts. |
-| calendarReader | Verify synthetic reads and write denial. |
-| bookingWriter | Verify only required synthetic transaction permissions and forbidden deletes. |
+| calendarReader | Direct condition matched. Verify effective synthetic reads and write denial. |
+| bookingWriter | Direct condition and four permissions matched. Verify effective transaction permissions and forbidden deletes. |
 | defaultDatabase | Verify read, create, update and delete denial for the scoped runtimes. Do not access customer records. |
 | verifier | Verify revocation lookup and restricted invocation. |
 | impersonation | Review key metadata, callers, account-use rights, signing targets and deployment scope. Preserve Token Creator. |
@@ -59,6 +59,8 @@ python3 -I "$f"
 
 ### Direct database roles
 
+Owner check completed 21 December 2026 at 06:05 UTC. Both direct database conditions matched. The separate Auth Viewer grant needs review. Keep this command for future rechecks.
+
 Use the existing owner Cloud Shell session. This reads staging project IAM, service account metadata, key metadata and the writer role. It checks both exact synthetic conditions and reports the calendar Auth Viewer grant separately. Keep any unexpected result for review. Do not change a grant. A direct binding comparison cannot establish effective database permissions, runtime deployment or verifier behaviour.
 
 ```bash
@@ -69,4 +71,16 @@ curl -fsSL https://raw.githubusercontent.com/nathanboustead85-bit/SalonBook-Pro/
 echo "41c2e76c62653a1d6212c4e2dc49c26a8d9c0aaa13cfaca82a9172d18c0867e6  $f" | sha256sum -c -
 python3 -I "$f"
 )
+```
+
+### Calendar Auth Viewer scope
+
+The calendar has an unconditional project grant of `roles/firebaseauth.viewer`. Its Firestore database condition does not constrain this role. The [disabled staging entry](../staging-backend/index.cjs) passes Firebase Admin Auth to the calendar. The [calendar service](../staging-backend/staging-calendar-service.cjs) checks the session before and after reading. The [runtime](../staging-backend/runtime-calendar.cjs) requires revocation checking. In the [Firebase Admin 13.4.0 source](https://github.com/firebase/firebase-admin-node/blob/v13.4.0/src/auth/base-auth.ts), checking revocation calls getUser. This explains a need for user lookup in the proposed code. It does not justify every permission in the Viewer role or demonstrate current deployed usage.
+
+The [offline checks](../tools/g1-calendar-lookup.test.cjs) show that a lookup failure before reading prevents the read and a failure after reading withholds the result. Both return an uncached 401. Keep the role and revocation checks intact while evaluating the scope. Do not grant permissions or change a role during review.
+
+Inspect the predefined role metadata only in Cloud Shell. Compare its included permissions to the user lookup. Record the observation date, presence of firebaseauth.users.get and additional permissions that need justification. Never retrieve user records. Role metadata cannot establish effective access for the runtime identity.
+
+```bash
+gcloud iam roles describe roles/firebaseauth.viewer --format='yaml(name,stage,includedPermissions)'
 ```
