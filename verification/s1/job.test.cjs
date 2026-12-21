@@ -2,7 +2,7 @@
 const test=require('node:test'),a=require('node:assert/strict');
 const {verify,leaseValid}=require('./job/caller.cjs');
 const session='abcd1234abcd',ctx={session,execution:'s1-'+session+'-test',write:true};
-const active={...ctx,project:'boustio-staging',database:'boustio-synthetic',state:'running',start:1,end:900001,at:1000};
+const active={...ctx,project:'boustio-staging',database:'boustio-synthetic',state:'running',start:1,end:900001,at:1000,ownerAtMs:1000,observedMs:1000};
 const fixture={session,valid:'a.a.a',expired:'b.b.b',revoked:'c.c.c',disabled:'d.d.d',foreign:'e.e.e',
  booking:{requestId:'s1-'+session,start:'09:00',date:'2027-02-01',staffId:'test-a',serviceId:'test-b'}};
 function fake(){
@@ -53,4 +53,13 @@ test('unexpected response data stops the sequence without recording it',async()=
  const io=fake();
  io.send=async()=>Response.json({synthetic:true,acceptingBookings:false,appointments:[],extra:'unexpected'});
  await a.rejects(verify(ctx,io,fixture));a.deepEqual(io.events,[]);
+});
+
+test('last lease cannot extend phone consent or telemetry after controller loss',()=>{
+ const last={...active,at:26000,observedMs:26000};
+ a.equal(leaseValid(last,ctx,30999),true);
+ a.equal(leaseValid(last,ctx,31000),false);
+ a.equal(leaseValid({...last,observedMs:20000},ctx,30000),false);
+ for(const patch of [{ownerAtMs:undefined},{observedMs:undefined},{ownerAtMs:26001},{observedMs:26001}])
+  a.equal(leaseValid({...last,...patch},ctx,26001),false);
 });

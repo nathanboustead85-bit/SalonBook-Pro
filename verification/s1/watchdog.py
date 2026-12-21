@@ -60,9 +60,14 @@ class Watch:
         require(x['uid'] == self.r['executionUid'] and x['name'] == self.execution)
         return x
 
-    def publish(self, state):
+    def publish(self, state, sample=None):
         doc = {k:self.r[k] for k in ('session','execution','start','end','project','database','write')}
         doc.update(state=state, at=self.now())
+        if state == 'running':
+            # A controller failure must not let the last lease extend its inputs.
+            doc.update(ownerAtMs=sample['ownerAtMs'], observedMs=sample['observedMs'])
+            require(0 <= doc['at']-doc['ownerAtMs'] < 30000 and
+                    0 <= doc['at']-doc['observedMs'] < 10000)
         blob = self.call('POST', GCS+'upload/storage/v1/'+self.object,
             params=dict(uploadType='media', name='lease.json', ifGenerationMatch=self.generation),
             json=doc)
@@ -104,7 +109,7 @@ class Watch:
                 sample = observe()
                 self.check(sample)
                 require(0 <= self.now()-tick < 5000)
-                self.publish('running')
+                self.publish('running',sample)
                 self.sleep(max(0, (tick+5000-self.now())/1000))
         finally:
             self.stop()

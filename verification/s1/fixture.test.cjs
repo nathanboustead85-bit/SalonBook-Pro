@@ -65,7 +65,7 @@ test('real calendar boundary accepts planned empty fixture and denies other sess
  const ctx={session,execution:'s1-'+session+'-test',write:false};
  const fixture={session,valid:'valid.x.x',foreign:'foreign.x.x',expired:'expired.x.x',disabled:'disabled.x.x',revoked:'revoked.x.x'};
  const count=await verify(ctx,{clock:()=>1001,report:()=>{},identity:async()=> 'test.only.platform',
-  lease:async()=>({...ctx,project:projectId,database:db.databaseId,state:'running',start:1,end:900001,at:1000}),
+  lease:async()=>({...ctx,project:projectId,database:db.databaseId,state:'running',start:1,end:900001,at:1000,ownerAtMs:1000,observedMs:1000}),
   send:async(url,opts)=>{
    const result=await read({method:opts.method,originalUrl:url.slice(url.indexOf('/api/')),
     headers:{origin:opts.headers.Origin,authorization:opts.headers.Authorization}});

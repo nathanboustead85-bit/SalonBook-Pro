@@ -74,6 +74,17 @@ class Controls(TestCase):
         with self.assertRaises(FileExistsError):
             self.w.supervise(observe)
 
+    def test_running_lease_preserves_the_original_signals(self):
+        self.now+=25000
+        sample=dict(self.sample,observedMs=self.now-1000)
+        self.w.check(sample)
+        self.w.publish('running',sample)
+        self.assertEqual(self.lease['ownerAtMs'],NOW)
+        self.assertEqual(self.lease['observedMs'],NOW+24000)
+        self.now+=5000
+        with self.assertRaises(ValueError):
+            self.w.publish('running',sample)
+
     def test_phone_lost_with_healthy_telemetry(self):
         def observe():
             return dict(self.sample,observedMs=self.now)

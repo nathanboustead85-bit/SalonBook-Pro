@@ -1,0 +1,27 @@
+name: S1 offline hosted subject drill
+on:
+  push:
+    branches: [boustio-release-integration]
+    paths: ['verification/s1/hosted-drill.sh', '.github/workflows/s1-drill-*.yml']
+permissions:
+  actions: read
+  contents: read
+jobs:
+  subject:
+    if: github.repository_id == '1438383994' && github.repository_owner_id == '346351662' && github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Wait for independent observer
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash verification/s1/hosted-drill.sh subject
+      - name: Confirm simulated submitter loss
+        run: |
+          code=0
+          bash -c 'exit 42' || code=$?
+          test "$code" = 42
+          echo "Synthetic submitter exited 42. No cloud work."

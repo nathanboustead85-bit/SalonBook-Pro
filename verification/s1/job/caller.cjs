@@ -7,7 +7,9 @@ const jwt=v=>typeof v==='string'&&v.length<=16000&&/^[\w-]+\.[\w-]+\.[\w-]+$/.te
 function leaseValid(l,ctx,now){
  return !!l && l.session===ctx.session && l.execution===ctx.execution &&
    l.project==='boustio-staging' && l.database==='boustio-synthetic' &&
-   l.state==='running' && l.write===ctx.write && [l.start,l.end,l.at,now].every(Number.isSafeInteger) &&
+   l.state==='running' && l.write===ctx.write && [l.start,l.end,l.at,l.ownerAtMs,l.observedMs,now].every(Number.isSafeInteger) &&
+   l.start<=l.ownerAtMs && l.ownerAtMs<=l.at && now-l.ownerAtMs<30000 &&
+   l.observedMs<=l.at && now-l.observedMs<10000 &&
    l.end-l.start<=900000 && l.start<=l.at && l.at<=now && now-l.at<10000 && now+20000<l.end;
 }
 async function verify(ctx,{clock,lease,identity,send,report},fixture){
