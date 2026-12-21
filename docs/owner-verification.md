@@ -26,7 +26,7 @@ Scope is `boustio-staging`, database `boustio-synthetic`, region `europe-west2`.
 
 | Check | What remains |
 | --- | --- |
-| inheritedPolicy | Standalone ancestry matched on 21 December. Review group, conditional, resource and deny policies and the [empty post-change sample](launch-progress.md#g1-post-change-log-review). |
+| inheritedPolicy | Standalone ancestry matched on 21 December. Project member screen and [direct deny inventory](#project-deny-policy-inventory) recorded. Review resource policies, conditions, principal access boundaries and the [empty post-change sample](launch-progress.md#g1-post-change-log-review). |
 | runtimeIdentities | Identify actual calendar reader, writer and separate verifier. Zero returned functions cannot identify deployed accounts. |
 | calendarReader | Direct condition matched. Verify effective synthetic reads and write denial. |
 | bookingWriter | Direct condition and four permissions matched. Verify effective transaction permissions and forbidden deletes. |
@@ -303,3 +303,13 @@ echo "10f15a14c834d5ad83d5aac909cbf64035a182a06e26312f896854fceecb6d66  $f" | sh
 python3 -I "$f"
 )
 ```
+
+**Owner result · 21 December 2026 at 07:18:57 UTC.** Cloud Shell confirmed the checksum of `5a48114`. The fixed IAM v2 request for staging project 1035453677284 returned HTTP 200 with an empty JSON object. The list response omitted the repeated policies field and had no continuation token. **Zero directly attached deny policies** were reported. This resolves the earlier parser error. Standalone ancestry and the earlier project member screen are separate observations. Absence of a deny policy grants no permissions. Resource policies, effective conditions, principal access boundaries and runtime access remain open.
+
+### Historical read isolation review
+
+On 21 December, GitHub job status and the corresponding workflow source established the following scope. Separate PASS lines were unavailable in the retrieved logs. These are historical workflow checks, not a new runtime test.
+
+- [10 December calendar run](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/48482041860) passed the read verification step. Its [source](https://github.com/nathanboustead85-bit/SalonBook-Pro/blob/ed95effab005ddfe3223b05ab88360d20c2b5c17/.github/workflows/staging-calendar-reader-verification.yml) required a successful missing-document read and empty scoped query on the synthetic database and explicit permission denials for both on the default database.
+- [14 December writer run](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49370119252) passed the writer read verification step. Its [source](https://github.com/nathanboustead85-bit/SalonBook-Pro/blob/d90b34f4d9905dc7912329982f6da53a39d163b3/.github/workflows/staging-booking-writer-verification.yml) required an authorised synthetic missing-document read and a denied default read. The overall run failed the separate reviewer job.
+- [14 December IAM review](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49403484392) failed the effective calendar permission and completeness checks. Preserve the [case findings](firebase-case-10480510.md). The read checks predate Editor removal. They cannot establish current write denials, deployment identity or signing attribution.

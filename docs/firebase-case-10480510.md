@@ -126,3 +126,9 @@ The protected collector now requires a successful Admin SDK caller or delegate e
 A malformed delegation chain, conflicting target references, unexpected log source or a non-empty status without a numeric code leaves signing unverified. Empty status objects and omitted statuses follow the API's default success code. A request name can supply a target when resourceName is absent. When identifiers differ, resolve the service account identity separately before drawing conclusions. Never infer equivalent email and numeric IDs from these strings alone. Retain the existing project-wide permissions until a separate reviewed migration is approved.
 
 The offline collector applies the same rule to the caller and each delegate. If both principalEmail and principalSubject are present they must resolve to the same service account identifier. Missing mappings, malformed values and conflicting aliases remain UNVERIFIED. A matching serviceAccount prefix is accepted. This change does not establish delivery of any cloud audit events or authorise a Token Creator change.
+
+### GitHub coverage review · 21 December 2026
+
+GitHub Actions returned 840 of 840 repository runs created from 15 December 07:40:33 through 17 December 09:28:42 UTC, all push events. These included 13 successful staging booking writer verification workflows. A push success cannot be counted as a protected manual writer test. The [writer workflow](../.github/workflows/staging-booking-writer-verification.yml) gates the connected job on manual dispatch. The [historical calendar and writer checks](owner-verification.md#historical-read-isolation-review) predate this window.
+
+Creation times exclude earlier runs continuing into the window. Event counts cannot establish job-level cloud calls, external scheduler activity, workload coverage or logging delivery. Authentication, booking, calendar and scheduled signing attribution remain unknown. Keep restored logging and Token Creator unchanged.
