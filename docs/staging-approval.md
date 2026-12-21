@@ -25,20 +25,22 @@ Generic cloud alert delivery and cancellation safeguards apply to this chargeabl
 
 **Owner response recorded** — [R1 adopted](owner-verification.md#r1-governance-review--21-december-2026), no known external requirement. No repeat governance response needed.
 
-**Next authenticated step · Firestore policies only.** Open [Cloud Shell](https://shell.cloud.google.com/) on Samsung. Use landscape, paste once, and leave the tab open for up to several minutes. Cancel any API enablement, permission change or billing prompt. Return only the short S1 summary. No screenshots or raw output. No direct requests to Firestore, DEV, production or customer records.
+**Next authenticated step · six default-context decisions only.** Open [Cloud Shell](https://shell.cloud.google.com/) on Samsung. Use landscape, paste once, and leave the tab open for up to several minutes. Cancel any API enablement, permission change or billing prompt. Return only the short S1 summary. No screenshots or raw output. No direct requests to Firestore, DEV, production or customer records.
 
 ```bash
 (
 set -eu
 f=$(mktemp)
 trap 'rm -f "$f"' EXIT
-curl -fsSL https://raw.githubusercontent.com/nathanboustead85-bit/SalonBook-Pro/2c52068b0e4a120ae24a3085a2cb4df69b8ca61a/verification/s1/policy_check.py -o "$f"
-echo "0d4f7a908e1648e53c39873d109ddbc91bdbc07e4a8c4778618de6e4c78ff376  $f" | sha256sum -c -
-python3 -I "$f" --firestore-only
+curl -fsSL https://raw.githubusercontent.com/nathanboustead85-bit/SalonBook-Pro/42721fa95d8567077a21a39dafc3d679355dd3ba/verification/s1/policy_check.py -o "$f"
+echo "d3dc231fabbb20810222dfe9444cff4a3bc3e5295009e82cb0e459fe8c55e05b  $f" | sha256sum -c -
+python3 -I "$f" --default-tail
 )
 ```
 
-[Focused check](../verification/s1/policy_check.py) evaluates 18 synthetic and 15 default database permission cases with the existing [Policy Troubleshooter](https://docs.cloud.google.com/sdk/gcloud/reference/policy-intelligence/troubleshoot-policy/iam). It skips Auth and direct role expansion. On unresolved cases it may additionally evaluate project policy with the database condition context. Keep that evidence separate. Never add these figures to the original six because the original scope breakdown is unknown. Treat unsupported targets, skipped cases and incomplete answers as unresolved. No API or permission change requested.
+[Focused check](../verification/s1/policy_check.py) requests only the six project-policy evaluations left unresolved at 12:07 UTC, with the default database as condition context. A further quota error stops evaluation. Do not request a quota increase. No direct database target or successful contextual check is repeated. The previous run had no policy fingerprint in its output. Keep outcomes separately dated and verify policy stability before any release.
+
+Google documents [conditional project bindings for named Firestore databases](https://firebase.google.com/docs/firestore/manage-databases#manage_access_permissions). The [Firestore v1 database API](https://cloud.google.com/firestore/docs/reference/rest/v1/projects.databases) has no database testIamPermissions method. Do not retry the rejected target format or use document reads to fill that gap. Assess the complete applicable policy chain, actual database attributes, resource support, role contents, membership and independent denial evidence. A contextual match alone does not meet the effective isolation requirement.
 
 In the same reply, indicate whether an existing approved Google-hosted operator environment with a dedicated attached service account and independent feeds is available (yes, no, unknown). Do not set one up. If an actual qualifying billing notification has arrived since the last check, supply only its type, threshold and approximate UTC date. No new mailbox search or expenditure required.
 

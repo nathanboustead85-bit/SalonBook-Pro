@@ -81,6 +81,9 @@ The owner reported four Android activities during 15–17 December. DEV 11.13 do
 - [ ] **Owner · all gates** · [Review S1 and provide the short billing and operator summary](staging-approval.md#owner-decision-in-one-place). No installation or change now. Use [one Samsung session](staging-approval.md#one-samsung-session) only after clearance.
 
 ## Verification log and next work
+**[42721fa workflow](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/50797645753)** passed 43 Python and nine Node checks. The published script hash matched. Tests verified the six exact outstanding cases and stopping at quota.
+
+**21 December 2026 · 12:07:52 UTC · owner Cloud Shell evidence** at [2c52068](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/2c52068b0e4a120ae24a3085a2cb4df69b8ca61a). Checksum OK. Direct database evaluation returned INVALID_ARGUMENT once per target, then skipped 17 synthetic and 14 default. No direct decision obtained. Project-level IAM with database context matched 18/18 synthetic and 9/15 default. In the fixed order the writer delete check hit quota and all five verifier checks were skipped. No mismatch reported. Do not sum these figures with the earlier unscoped six. [Targeted remaining cases](staging-approval.md#samsung-actions-now). No release or access changes.
 
 **[2c52068 workflow](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/50796882265)** passed 41 Python and nine Node checks. Verified the published collector checksum and simulated unsupported targets, missing context and separate results. No live follow-up result yet.
 

@@ -4,7 +4,7 @@
 
 ## Operator entry points
 
-Use reviewed commit 2c52068b0e4a120ae24a3085a2cb4df69b8ca61a from the integration branch. From the repository root run `python3 -B verification/s1/activation.py s1-review.zip` on the operator machine. Reproducible review archive SHA-256 `9e0844bfcddca44e9339f3fc2fc6c956b566a93199df953085c35d38cfe60f7c`. Contains the disabled ZIP, controller, caller sources, checksum inventory and supporting files. Run the assembler from the checkout. No automatic provisioning.
+Use reviewed commit 42721fa95d8567077a21a39dafc3d679355dd3ba from the integration branch. From the repository root run `python3 -B verification/s1/activation.py s1-review.zip` on the operator machine. Reproducible review archive SHA-256 `2c68f998bb2c30f20a048dc940c6428c0ade1547a2bf8f4f8460364b1ea367e9`. Contains the disabled ZIP, controller, caller sources, checksum inventory and supporting files. Run the assembler from the checkout. No automatic provisioning.
 
 [Activation assembler](../verification/s1/activation.py) currently refuses any decision because no reviewed decision digest is pinned. It requires a release-specific owner decision and evidence under [R1](owner-verification.md#r1-governance-review--21-december-2026). After a legitimate decision the operator verifies its origin, evidence and exact release diff before pinning. A digest checks integrity only. The first local stage produces source and bootstrap bodies. The second binds independently checked upload generation, source hash, tooling, registry image digest, decision and session. Never use guessed build receipts. Neither stage performs a cloud write. The enabled path is untested against live services.
 
