@@ -1,6 +1,6 @@
 # Boustio launch work
 
-**20 December 2026 UTC · 0 of 7 closed · NO-GO.** [Decision register](../security/phase51-consolidated-gates.json) · [criteria](security/phase-51-consolidated-verification.md) · [technical handover](phase78-8-review-handover.md). The fourteen supporting checks feed these seven decisions. Keep independent review and launch authority separate.
+**21 December 2026 UTC · 0 of 7 closed · NO-GO.** [Decision register](../security/phase51-consolidated-gates.json) · [criteria](security/phase-51-consolidated-verification.md) · [technical handover](phase78-8-review-handover.md). The fourteen supporting checks feed these seven decisions. The [zero-cost owner verification decision](owner-verification.md) applies to all seven gates. No gate was signed off by this decision.
 
 ## Evidence and outstanding work
 
@@ -54,11 +54,13 @@ The owner reported four Android activities during 15–17 December. DEV 11.13 do
 ## One checklist for the next available session
 
 - [x] **Owner log collection** · Both [post-change queries and the App Engine lookup](#g1-post-change-log-review) are recorded. No visible calls, no visible denials and no application found. Workload impact remains unverified. Preserve the backup privately. Do not repeat the removal.
-- [ ] **Cloud reviewer** · Assess historical logging coverage and any other use of the App Engine default identity. Verify the new reader’s effective permissions and who can impersonate it, including project and inherited grants. Capture scoped IAM, federation, production denial, signing attribution, published rules and App Check evidence for one identified revision. Record missing visibility explicitly. No real customer reads.
+- [ ] **Owner · G1** · Start with the [installed connection check](owner-verification.md#first-owner-check-after-connection). Assess historical logging coverage and any other use of the App Engine default identity. Verify the new reader’s effective permissions and who can impersonate it, including project and inherited grants. Capture scoped IAM, federation, production denial, signing attribution, published rules and App Check evidence for one identified revision. Record missing visibility explicitly. No real customer reads.
 - [ ] **Samsung owner** · Only on an approved disposable test build with verified staging target, record version and redacted outcomes for account changes, session loss, offline calendar, reconnect and recovery. Leave DEV and its two appointments untouched. No credentials or debug tokens.
-- [ ] **Independent witnesses** · Coordinate one approved synthetic session for G2–G6 and G7 stop, restore, audit and alert evidence. Record date, revision, expected and observed outcomes, retests and reviewer decisions per gate. Keep any expenditure, connected changes, pilot and production approval separate.
+- [ ] **Owner · G2–G7** · Coordinate one approved synthetic session for G2–G6 and G7 stop, restore, audit and alert evidence. Record date, revision, expected and observed outcomes, retests and owner decisions per gate. Keep separately required witness evidence distinct. Keep any expenditure, connected changes, pilot and production approval separate.
 
 ## Verification log and next work
+
+- 21 December 2026 · Owner authorised zero-cost verification for G1–G7. [G1 checker and tests](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/41aacd20cadc77eb616d82aa81b6e8fe371b6d86) · 20 local Python tests passed including a matching fixture and ten mismatches. Local Node 22 integration passed 349 with no skips. No paid run, cloud changes or approval substitution. Owner Cloud Shell result pending.
 
 - 20 December · [69516d1](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/69516d11590aa368ee676797f3c210b87616a745) · Reproduced integration readiness locally with Node 22.24.0. All 329 tests passed and the owner summary generated. The first sandbox blocked loopback and subprocesses. The retry used the unchanged suite with those capabilities. Offline only.
 - 20 December · [fa25d65](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/fa25d65ebeb002551d4cb35f7b29ab3f7fef48ec) · Standing instructions and this record added on the integration branch. Default branch unchanged.

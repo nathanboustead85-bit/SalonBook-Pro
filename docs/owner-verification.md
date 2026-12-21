@@ -1,0 +1,56 @@
+# Zero-cost owner verification · G1–G7
+
+**Owner decision, 21 December 2026 UTC.** The owner verifies all seven gates and makes the owner-readiness decision for each. Codex prepares evidence, runs authorised checks, records gaps and retests fixes. No paid reviewer, paid workflow capacity, new billing, paid tests or activation is authorised. Use existing access and free capacity only. If cost or access is uncertain, use offline evidence where possible and leave the affected check pending.
+
+This changes who performs the owner review. In older handovers, the owner can perform the evidence collection, assessment and witnessing described for reviewers. Record those observations as owner-verified. No separate hire is required. Keep the original criteria and every technical check. Preserve protected environment approvals, separation of duties, applicable independent controls, security tests and the [release register](../security/phase51-consolidated-gates.json). Never use an owner observation to populate an independent approval field. Where a control requires a separate party, leave it pending unless independently satisfied at zero cost. Pilot, expenditure, production and launch each need separate authority.
+
+## Recording a decision
+
+Use the [single checklist and evidence log](launch-progress.md#one-checklist-for-the-next-available-session). For each check record the gate, UTC time, project, exact revision, method, expected and observed result, redacted reference, limitations, fixes and retest. Separate live observations from policy analysis, historical runs and simulations. Store sensitive evidence privately. Missing visibility, skipped tests, empty logs and unrelated revisions cannot establish success.
+
+The owner may record an explicit decision for one gate when all its technical requirements have supporting evidence. Until then keep it open. Link the decision to its reviewed revision and evidence. Reopen affected checks on changes. Owner verification alone cannot grant production authority or override an unmet release control.
+
+| Gate | Owner decision | Evidence to complete |
+| --- | --- | --- |
+| G1 | Open | Reconcile the ten IAM checks below, including DEV and production isolation. |
+| G2 | Open | Verify account boundaries, recovery, expiry, revocation, rate limits and device sessions. |
+| G3 | Open | Match published releases to tested rules and verify tenant and privileged access using approved synthetic data. |
+| G4 | Open | Verify registrations, restrictions, build behaviour, device support, monitoring and rollback. Leave enforcement unchanged. |
+| G5 | Open | Verify concurrency, retries, cancellation, recovery and latency. Retain the 500 and 1,000 client hold. |
+| G6 | Open | Verify disabled payment and messaging services, isolation, quotas, abuse controls and retention. |
+| G7 | Open | Check credentials, alerts, audit delivery, release controls, shutdown, restore, rollback and pilot prerequisites. |
+
+## G1 evidence map
+
+Scope is `boustio-staging`, database `boustio-synthetic`, region `europe-west2`. Keep the [ten preflight requirements](../staging-backend/physical-test-preflight.cjs) and [findings](phase78-2-security-review-findings.md). The metadata reader is separate from the calendar reader, writer and verifier.
+
+| Check | What remains |
+| --- | --- |
+| inheritedPolicy | Reconfirm standalone ancestry. Review group, conditional, resource and deny policies and the [empty post-change sample](launch-progress.md#g1-post-change-log-review). |
+| runtimeIdentities | Identify actual calendar reader, writer and separate verifier. Zero returned functions cannot identify deployed accounts. |
+| calendarReader | Verify synthetic reads and write denial. |
+| bookingWriter | Verify only required synthetic transaction permissions and forbidden deletes. |
+| defaultDatabase | Verify read, create, update and delete denial for the scoped runtimes. Do not access customer records. |
+| verifier | Verify revocation lookup and restricted invocation. |
+| impersonation | Review key metadata, callers, account-use rights, signing targets and deployment scope. Preserve Token Creator. |
+| federation | Compare installed configuration, environment protections and separate negative cases for each restriction. One successful run and offline checks cover only part of this. |
+| protectedProjects | Verify effective DEV and production isolation using already authorised policy evidence. No live probes. |
+| clientRules | Match active release metadata and client denials. Preserve the synthetic checksum and emulator evidence. |
+
+### First owner check after connection
+
+Run [the read-only checker](../tools/g1_owner_read.py) in the owner's Cloud Shell from a verified revision. It checks project identity and ancestry, user-managed key metadata, the dedicated role, direct bindings, absence of direct App Engine Editor and the installed pool, provider and caller. It prints a UTC time and summaries only. No installer, role modification, key creation, customer reads or test traffic. A mismatch or unavailable read requires review. Do not rerun provisioning or enable services. A match covers only the configuration sampled at that time.
+
+For local reproduction use `python3 -B -m unittest discover -s tools -p 'test_*.py'`. The fixture checks compare the installed configuration model to the reviewed trust plan without connecting to Google.
+
+Run in Cloud Shell using the existing authorised staging account. Stop if the checksum fails.
+
+```bash
+(
+set -e
+f=$(mktemp)
+curl -fsSL https://raw.githubusercontent.com/nathanboustead85-bit/SalonBook-Pro/41aacd20cadc77eb616d82aa81b6e8fe371b6d86/tools/g1_owner_read.py -o "$f"
+echo "1310e4c8dc8dc0d29fff8826fc527515321e0e75a11c10f02608d52722d68dd7  $f" | sha256sum -c -
+python3 -I "$f"
+)
+```

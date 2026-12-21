@@ -1,5 +1,7 @@
 # Independent staging IAM review
 
+**21 December 2026 · [Owner verification applies across G1–G7](owner-verification.md).** Use this scope for the zero-cost owner review. Keep any separately required independent decisions distinct. No paid engagement is required.
+
 Status: BLOCKED — independent evidence outstanding. This document is a review request, not approval or evidence of effective access.
 
 ## Observed evidence

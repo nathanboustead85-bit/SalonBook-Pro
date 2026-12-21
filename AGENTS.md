@@ -2,6 +2,10 @@
 
 The owner authorises continuous, non-destructive technical work on launch gates G1–G7 within the existing project boundaries. This standing directive applies across sessions until the owner changes or stops it. Prioritise verified closure over new features.
 
+## Zero-cost owner verification · 21 December 2026
+
+Apply the [owner decision](docs/owner-verification.md) to G1–G7. The owner verifies each gate and records the decision. Use existing no-cost access and offline checks. Do not require a paid reviewer or incur charges. Preserve all security checks and mandatory approvals. Record owner evidence separately from independent controls and final launch approval.
+
 ## Working loop
 
 1. Read [the progress record and single manual checklist](docs/launch-progress.md), the [seven decisions](security/phase51-consolidated-gates.json) and [review handover](docs/phase78-8-review-handover.md). Verify branch and revision. Keep existing edits and use the integration branch for gate work.

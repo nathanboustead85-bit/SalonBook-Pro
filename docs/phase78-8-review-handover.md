@@ -1,5 +1,7 @@
 # Phase 78.8 — independent review handover
 
+**21 December 2026 · [Owner verification applies across G1–G7](owner-verification.md).** Use this scope for the zero-cost owner review. Keep any separately required independent decisions distinct. No paid engagement is required.
+
 ## Seven launch gates
 
 **NO-GO · Target 24 January 2027.** The [Phase 51 register](../security/phase51-consolidated-gates.json) keeps G1–G7 OPEN. Use the [original criteria](security/phase-51-consolidated-verification.md) for decisions. The fourteen [audit checks](../security/phase77-final-audit.cjs) below provide supporting evidence across gates. They do not replace the seven decisions.
