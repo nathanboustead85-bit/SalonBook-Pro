@@ -1,8 +1,8 @@
 # Integration branch protection · G1
 
-**21 December 2026 UTC · Open.** The owner can complete this change in the public repository with existing administrative access. It requires no paid reviewer, paid runner, new credentials, production changes or cloud permission changes.
+**Verified active · 21 December 2026, 06:43 UTC.** The owner imported [ruleset 30097511](https://github.com/nathanboustead85-bit/SalonBook-Pro/rules/30097511). GitHub reported the branch protected at [6694e82](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/6694e82e176c05bf7456a9124c5826ad57fe76e4). The live read-only comparison matched the exact integration branch, active enforcement, blocked deletion and non-fast-forward updates, and an empty bypass list. Normal commits remain allowed. No import is needed.
 
-## Owner action
+## Original import procedure for reference
 
 1. [Download the verified ruleset JSON](https://github.com/nathanboustead85-bit/SalonBook-Pro/raw/028f48c51eb8b7c64575dc2d600788f8eb7134c9/docs/github/boustio-release-integration.json). If GitHub opens the file, use **Download raw file** on the [file page](https://github.com/nathanboustead85-bit/SalonBook-Pro/blob/028f48c51eb8b7c64575dc2d600788f8eb7134c9/docs/github/boustio-release-integration.json).
 2. In the browser open [Settings → Rules → Rulesets](https://github.com/nathanboustead85-bit/SalonBook-Pro/settings/rules). If this ruleset already exists, inspect it before adding another. Leave the production and staging identity rulesets unchanged.
@@ -17,8 +17,8 @@ From a reviewed checkout, run `python3 -B tools/g1_branch_check.py`. The [read-o
 
 ## Findings and scope
 
-GitHub reported the public integration branch unprotected with zero active rules. The two existing rulesets target only the identity branch and production respectively. The staging environment still restricts deployment to the two named branches, requires one reviewer, allows self-review and disables administrator bypass. GitHub returned HTTP 403 for the app's create-ruleset request. A live check at 06:36 UTC still returned OPEN. The JSON is a proposal until verified on GitHub.
+Before the owner import, GitHub reported the public integration branch unprotected with zero active rules. The two existing rulesets target only the identity branch and production respectively. The staging environment still restricts deployment to the two named branches, requires one reviewer, allows self-review and disables administrator bypass. GitHub returned HTTP 403 for the app's create-ruleset request. A live check at 06:36 UTC still returned OPEN. The owner import and subsequent live verification resolved that finding.
 
-The proposed rules preserve normal pushes and merges. They protect history only. Anyone with authorised write access can still change workflow code through a normal commit. No pull request requirement or required status check was added. Existing integration readiness runs on selected push paths and manual dispatch. Requiring it on every pull request without a corresponding PR trigger could leave merges waiting indefinitely. A mandatory second reviewer would also require a separate eligible person.
+The active rules preserve normal pushes and merges. They protect history only. Anyone with authorised write access can still change workflow code through a normal commit. No pull request requirement or required status check was added. Existing integration readiness runs on selected push paths and manual dispatch. Requiring it on every pull request without a corresponding PR trigger could leave merges waiting indefinitely. A mandatory second reviewer would also require a separate eligible person.
 
 The [inspector revision](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/028f48c51eb8b7c64575dc2d600788f8eb7134c9) pins setup-gcloud to the verified v2.2.1 commit that v2 resolved to at review time. Both inspector jobs require the expected repository, numeric repository and owner IDs, exact integration branch, manual dispatch and staging environment. Continue checking each queued revision and its dependencies before approval. A local test or a protected history does not certify cloud access or close G1.
