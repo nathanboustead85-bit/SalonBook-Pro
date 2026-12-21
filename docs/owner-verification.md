@@ -200,3 +200,16 @@ echo "77c362c4e5c0f8c6a6ab77ad69e8e6de5fb1b273cc7dab88ce5f54ee5899de74  $f" | sh
 python3 -I "$f"
 )
 ```
+
+### Shared route result and GitHub controls
+
+**21 December 2026 · Owner Cloud Shell at 06:29:42 UTC.** The full comparison matched the exact two branch and workflow pairs under the common repository, numeric ID, environment-bearing subject and manual dispatch checks. This resolves the two unknown labels in the earlier diagnostic. The condition binds paths and branches. File contents can change at those paths. This observation concerns the shared provider only.
+
+| Branch and observed revision | Workflow purpose | GitHub API observation at 06:30 UTC |
+| --- | --- | --- |
+| [boustio-staging-identity](https://github.com/nathanboustead85-bit/SalonBook-Pro/blob/cb5a763ad7f44139e765b89c8781a19d81eaab96/.github/workflows/boustio-staging-identity.yml) | Historical identity verification | Active [ruleset 28349867](https://github.com/nathanboustead85-bit/SalonBook-Pro/rules/28349867) covers this branch only, with no listed bypass actors. Creation, deletion and non-fast-forward updates are restricted. Pull requests require zero approving reviews. This supersedes the November observation of an update restriction. |
+| [boustio-release-integration](https://github.com/nathanboustead85-bit/SalonBook-Pro/blob/16be5c4d3e359206e48bdb5e36a3c01b5e36b806/.github/workflows/staging-runtime-iam-probe.yml) | Staging IAM inspection | GitHub returned protected=false and no active branch rules. The environment review controls job access, leaving direct branch changes outside that review. |
+
+The [environment](https://api.github.com/repos/nathanboustead85-bit/SalonBook-Pro/environments/boustio-staging) required one reviewer, the repository owner. Administrator bypass was disabled. The [branch list](https://api.github.com/repos/nathanboustead85-bit/SalonBook-Pro/environments/boustio-staging/deployment-branch-policies) contained exactly the two branches above. Self-review was permitted. This supports owner review only. No independent approval is inferred.
+
+**Decision pending.** Preserve existing controls. Before the next protected run, compare the exact queued revision, workflow and executed dependencies against reviewed source. Hold unexpected changes. Assess protection for workflow changes on integration and whether both routes still need the shared principal. Do not disable self-review with only one eligible owner without first resolving the approval path. No settings change, additional trust, deployment or paid engagement is authorised. Effective runtime access, excluded contexts, signing dependencies and DEV/production isolation still require separate evidence.
