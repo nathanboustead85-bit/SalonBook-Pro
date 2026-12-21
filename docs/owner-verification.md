@@ -20,6 +20,20 @@ The owner may record an explicit decision for one gate when all its technical re
 | G6 | Open | Verify disabled payment and messaging services, isolation, quotas, abuse controls and retention. |
 | G7 | Open | Check credentials, alerts, audit delivery, release controls, shutdown, restore, rollback and pilot prerequisites. |
 
+## Zero-cost G1 decision path
+
+**21 December 2026 · OPEN.** Start with existing records. The [launch decision](security/phase-51-consolidated-verification.md) concerns effective IAM and staging isolation. The [handover](phase78-8-review-handover.md#g1--iam-and-environment-isolation--open) specifies the cloud evidence and separate review. The [physical preflight](../staging-backend/physical-test-preflight.cjs) also requires actual runtime evidence and separate activation approval. Preserve all ten checks below. A successful preflight test can confirm that activation remains blocked.
+
+| Order | Review using existing authorised records | Decision if missing |
+| --- | --- | --- |
+| 1 | Establish whether a release record identifies the deployed staging calendar reader, booking writer and separate authentication verifier. Match project, region, database, revision, runtime identity and permitted invokers. The [London inventory](#regional-runtime-inventory) returned zero Functions v2 and skipped Cloud Run. | Record unknown or never deployed as applicable. Do not treat planned identities as deployed. Keep runtime verification open. |
+| 2 | Using private dated IAM reviews, reconcile human and service principals, resource policies, conditional grants, keys, impersonation and each federation restriction. Map expected and actual database access and verifier permissions to the [effective access criteria](staging-effective-iam-review.md). Include the need for unconditional Auth Viewer and any evidence of impact after Editor removal. | Preserve failures and unknown results. Do not infer denial from an empty deny policy list or approve a broad grant from its name. |
+| 3 | Match existing DEV and production policy assessments against the staging identities, groups, federation and delegated access paths. Require effective isolation on both protected projects. | No live protected-project access. A staging-only inventory cannot establish this result. |
+| 4 | Correlate existing workload records with signing evidence for caller, delegate and target. Match the reviewed release and time window. See [coverage limits](firebase-case-10480510.md#github-coverage-review--21-december-2026). | Keep Token Creator and restored logging unchanged. Missing calls do not resolve the dependency. |
+| 5 | Link dated redacted outcomes, revision, reviewer, exceptions and retests to the evidence map. Obtain any required independent decision through an already authorised, no-cost reviewer. Then record the owner's gate decision separately. | If any required evidence or independent decision is unavailable, keep G1 open. No deployment, trial write, new logging, paid review or release approval follows from this plan. |
+
+Keep raw evidence private. Record only an evidence reference, scope, UTC time and redacted finding. If no suitable records exist, identify the precise missing evidence before considering a separately authorised exercise. Free quota alone cannot guarantee zero spend.
+
 ## G1 evidence map
 
 Scope is `boustio-staging`, database `boustio-synthetic`, region `europe-west2`. Keep the [ten preflight requirements](../staging-backend/physical-test-preflight.cjs) and [findings](phase78-2-security-review-findings.md). The metadata reader is separate from the calendar reader, writer and verifier.
