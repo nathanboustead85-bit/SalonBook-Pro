@@ -48,7 +48,7 @@ class Observer:
         return sample
 
 
-def operate(receipt,client,state_dir,feed_dir,*,observer=None):
+def operate(receipt,client,state_dir,feed_dir,*,observer=None,validate_sample=None):
     state=private_root(state_dir)
     watch=Watch(receipt,client,state)
     stopping=False
@@ -60,6 +60,8 @@ def operate(receipt,client,state_dir,feed_dir,*,observer=None):
     def observe():
         require(not stopping)
         sample=feed()
+        if validate_sample is not None:
+            validate_sample(sample)
         require(not stopping)
         return sample
 

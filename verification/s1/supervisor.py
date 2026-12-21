@@ -148,7 +148,12 @@ def run(folder,stop_build=False,monitor_build=False):
         from temporary_host import supervise
         return supervise(decision,receipt,client)
     require('controllerHost' not in decision)
-    return operate(receipt,client,root/'state',root/'feed')
+    from expenditure import Stream
+    from operations import check_sample
+    meter=Stream()
+    def validate_local(sample):
+        check_sample(sample,decision,receipt['executionUid'],milliseconds(),meter)
+    return operate(receipt,client,root/'state',root/'feed',validate_sample=validate_local)
 
 
 if __name__=='__main__':

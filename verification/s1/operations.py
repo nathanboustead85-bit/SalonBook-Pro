@@ -8,6 +8,7 @@ import time
 
 import activation
 from spend import assess
+from expenditure import Stream
 from supervisor import build_state, cancel_build, notification, TERMINAL
 from watchdog import P, ROOT, GCS, milliseconds, require
 
@@ -20,12 +21,16 @@ def approved(raw, decision):
     activation.validate(decision,decision['startMs'])
 
 
-def check_sample(sample,decision,uid,now):
+def check_sample(sample,decision,uid,now,stream=None):
     require(sample['executionUid']==uid and sample['session']==decision['session'])
     require(sample['continue'] is True and sample['inventoryMatched'] is True and
             sample['alertDeliveryVerified'] is True)
     require(type(sample['observedMs']) is int and 0<=now-sample['observedMs']<10000)
     require(sample['notificationRef']==decision['notificationReference'])
+    if 'operationalProof' in decision:
+        require(isinstance(stream,Stream))
+        stream.check(decision,sample,now)
+        return
     notification(decision['notificationProof'])
     billing=sample['billing']
     require(billing['reviewedThroughPence']==0)
@@ -46,6 +51,7 @@ class Publisher:
         self.channel=channel
         self.bucket=P+'-s1-'+decision['session']
         self.generation='0'
+        self.meter=Stream()
         self.last=-1
 
     def send(self,signal):
@@ -65,7 +71,9 @@ class Publisher:
                 require(type(signal) is int and d['startMs']<=signal<=now and now-signal<10000)
                 body['ownerAtMs']=stamp=signal
             else:
-                check_sample(signal,d,self.uid,now)
+                check_sample(signal,d,self.uid,now,self.meter)
+                if 'operationalProof' in d:
+                    body['usage']=signal['usage']
                 stamp=signal['observedMs']
                 body.update({k:signal[k] for k in ('observedMs','alertDeliveryVerified','inventoryMatched','billing','notificationRef')})
             require(stamp>self.last)
@@ -93,6 +101,7 @@ def guard_build(client,receipt,read_pair,decision,raw,clock=time.monotonic,sleep
     require(created.tzinfo is not None)
     start=int(created.timestamp()*1000)
     end=min(start+600000,decision['startMs'])
+    meter=Stream()
     deadline=clock()+max(0,end-milliseconds())/1000
     try:
         while True:
@@ -104,7 +113,7 @@ def guard_build(client,receipt,read_pair,decision,raw,clock=time.monotonic,sleep
             require(state in ('PENDING','QUEUED','WORKING','SUCCESS'))
             owner,sample=read_pair()
             now=milliseconds()
-            check_sample(sample,decision,name,now)
+            check_sample(sample,decision,name,now,meter)
             require(owner['session']==decision['session'] and owner['executionUid']==name and
                     owner['continue'] is True and type(owner['ownerAtMs']) is int and
                     start<=owner['ownerAtMs']<=now<end and now-owner['ownerAtMs']<30000)
