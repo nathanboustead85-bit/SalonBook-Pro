@@ -118,6 +118,29 @@ class Controls(TestCase):
         self.assertFalse(self.live)
         self.assertFalse(any(m=='DELETE' for m,_ in self.calls))
 
+    def test_controller_missing_feed_stops_and_retires(self):
+        from controller import operate
+        with TemporaryDirectory() as root:
+            with self.assertRaises(FileNotFoundError):
+                operate(self.w.r,self,root,Path(root)/'missing')
+        self.assertFalse(self.live)
+        self.assertEqual(self.lease['state'],'stopped')
+        self.assertEqual(len(self.deleted),3)
+
+    def test_cancel_timeout_blocks_deletion(self):
+        original=self.request
+        def delayed(method,url,**kw):
+            reply=original(method,url,**kw)
+            if url.endswith(':cancel'):
+                self.live=True
+            return reply
+        self.request=delayed
+        with self.assertRaises(ValueError):
+            self.w.supervise_and_retire(lambda:dict(self.sample,**{'continue':False}))
+        self.assertTrue(self.live)
+        self.assertFalse(self.deleted)
+        self.assertEqual(self.lease['state'],'stopped')
+
     def test_no_alert_delivery(self):
         self.sample['alertDeliveryVerified']=False
         with self.assertRaises(ValueError):
