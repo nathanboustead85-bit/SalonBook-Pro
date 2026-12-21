@@ -15,6 +15,8 @@ Subtotal USD 0.84868 plus USD 0.26 per [standard scan](https://cloud.google.com/
 | 9 | £3.83 | £4.83 | Only £0.17 margin |
 | 10 | £4.14 | £5.14 | Hold |
 
+**Loss of build supervision sensitivity, 21 December.** [Hosted review](s1-private-run.md#samsung-only-supervision) identified an unverified ten-minute assumption. At the model rate, replacing one ten-minute build with 60 minutes adds 50 × USD 0.006 × 1.20 = £0.36. At five scans that gives £2.94 routine or £3.94 including cleanup. Stop all later submissions on the first failure. A separate conservative price comparison allowing 60 minutes for each of the three managed builds gives £4.66 including cleanup, leaving £0.34 before earlier charges or omitted costs. This comparison does not authorise extending any window. Actual managed defaults, machine, queue expiry, extra storage and independent recovery remain unverified. Keep scans enabled. Preserve the £3 contingency outside these figures.
+
 No approval estimate until actual London GBP rates, tax, billing tier, scanning count, automatic dependencies, prebuilt upload and operator startup, network routes, retained data, audit copies, stable measurement coverage and cleanup are bounded. This excludes later connected testing and does not predict total gate expenditure. A separate paid observer to protect bootstrap would need a revised calculation. Apply a lower stop threshold where cancellation or metering delay could exceed the margin.
 
 ## Current ledger
