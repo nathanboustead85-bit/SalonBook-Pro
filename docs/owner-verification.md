@@ -79,8 +79,32 @@ The calendar has an unconditional project grant of `roles/firebaseauth.viewer`. 
 
 The [offline checks](../tools/g1-calendar-lookup.test.cjs) show that a lookup failure before reading prevents the read and a failure after reading withholds the result. Both return an uncached 401. Keep the role and revocation checks intact while evaluating the scope. Do not grant permissions or change a role during review.
 
-Inspect the predefined role metadata only in Cloud Shell. Compare its included permissions to the user lookup. Record the observation date, presence of firebaseauth.users.get and additional permissions that need justification. Never retrieve user records. Role metadata cannot establish effective access for the runtime identity.
+**Owner observation · 21 December 2026 session, exact capture time unavailable.** Cloud Shell reported seven permissions in the GA role. The project binding was previously confirmed unconditional. No user records were requested. Predefined role contents can change. The following assessment covers the disabled calendar code at [d8b890b](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/d8b890b5ad64f6db4006f955614a16b924c421a6).
+
+| Permissions in the observed role | Calendar review |
+| --- | --- |
+| `firebaseauth.users.get` | Corresponds to the revocation lookup. Even a role limited to this permission would have project-wide user lookup scope. Application checks on the synthetic owner do not constrain the IAM grant. |
+| `firebaseauth.configs.get` | No direct Auth configuration read identified in the calendar flow. |
+| `firebase.clients.get`, `firebase.clients.list`, `firebase.projects.get` | No direct client inventory or Firebase project metadata request identified. |
+| `resourcemanager.projects.get`, `resourcemanager.projects.list` | The [identity adapter](../staging-backend/google-sdk-dependencies.cjs) resolves the project ID through GoogleAuth. Check runtime discovery dependencies before concluding either permission can be removed. |
+
+No user mutation permission appears in this role. Other grants and actual usage remain unverified. Retain the existing binding and both revocation checks. Before considering a separately authorised change, confirm custom role support, review dependencies and assess whether a dedicated verifier can isolate lookup access. Require a rollback plan and approved synthetic retests of valid, disabled and revoked sessions. No permission change is authorised here.
+
+Reproduce the role inventory only if the reviewed configuration changes.
 
 ```bash
 gcloud iam roles describe roles/firebaseauth.viewer --format='yaml(name,stage,includedPermissions)'
+```
+
+
+### Custom role support
+
+The following read-only metadata query checks whether the lookup permission appears in the staging project’s testable permissions. It makes no user lookup. Keep missing results or errors unresolved. A supported permission alone cannot establish sufficiency or approve an IAM change.
+
+```bash
+gcloud iam list-testable-permissions \
+  //cloudresourcemanager.googleapis.com/projects/boustio-staging \
+  --project=boustio-staging --quiet \
+  --filter='name=firebaseauth.users.get' \
+  --format='json(name,stage,customRolesSupportLevel,apiDisabled)'
 ```
