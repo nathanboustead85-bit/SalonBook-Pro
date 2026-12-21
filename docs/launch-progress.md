@@ -82,6 +82,8 @@ The owner reported four Android activities during 15–17 December. DEV 11.13 do
 
 ## Verification log and next work
 
+**21 December 2026 · 13:40:38 UTC · G1/G7.** [Deny-policy approach retired](staging-approval.md#samsung-actions-now). Owner checksum matched, direct tag bindings complete, zero direct deny policies, both project permission tests false. No trial or delivery. Separately, at 7a7eaec the build supervisor reconciles lost cancellation replies with identity-checked reads and no repeated cancellation. 16 local supervisor and operations tests passed including reply loss, transient read loss and unverified drain. Independent host, live cancellation and submission registration remain unverified.
+
 **21 December 2026 · 13:26:23 UTC · G1/G7.** [Owner rollback inventory and checker correction](staging-approval.md#samsung-actions-now). Direct deny creation and deletion grants missing, policy count unknown. Invalid tag-use check withdrawn. Seven focused offline tests passed on the corrected reader. Setup remains blocked.
 
 **21 December 2026 · G1/G7.** Owner staging list outputs show 0 topics and 0 subscriptions. [Isolation hold and read-only rollback check](staging-approval.md#samsung-actions-now). Four offline tests passed for missing deletion rights, unavailable listing, conditional grants and policy drift. No runtime proof or gate change.

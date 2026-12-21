@@ -4,6 +4,8 @@
 
 ## Current ledger
 
+**21 December 2026 · 13:40:38 UTC.** Original notification trial blocked before provisioning. No test resources, temporary grants, budget changes or cleanup obligations created. No trial expenditure initiated. No new billing readback. Preserve £0.01 inside £5 and £3 contingency inside £20. No Deny Admin request.
+
 **21 December 2026 · 13:26:23 UTC.** Read-only grant review only. No trial resources, permissions or notification link created. Cleanup clock has not started. No new expenditure evidence.
 
 **21 December 2026 · staging Pub/Sub baseline.** Owner Cloud Shell showed zero topics and zero subscriptions before setup. No temporary resources created. No timer started. Counts provide no new GBP reading.
