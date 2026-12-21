@@ -1,30 +1,42 @@
 # Boustio private staging approval request
 
-21 December 2026 UTC · Request S1 · **Pending review. Execution blocked.**
+21 December 2026 UTC · Request S1 · **Budget approved. Deployment decision pending. Hold execution.**
 
 [Live gate report](launch-progress.md) · [Samsung session](#one-samsung-session) · [Technical plan and ten G1 findings](G1-STAGING-VERIFICATION-PROPOSAL.md#what-still-needs-proof)
 
 ## Owner decision in one place
 
-**£5 proposed for one essential staging exercise, including cleanup and tax. £0 released.** No recurring allowance. No paid reviewers. Preparation may proceed. The older £10 record cannot authorise this session. A decision on the design cannot authorise an unidentified build, a new permission or an overrun.
+**Decision requested for S1 only.** One supervised private staging diagnostic in London. Three new internal-only functions, one build each, 15 minutes of invocation at most and 12 total attempts including internal hops. No public gateway, production traffic, paid reviewer, Samsung traffic, load test or shared data change. [Approved budget and ledger](launch-staging-budget-approval.md) cover £20 in total, £5 initially allocated and £3 reserved across the programme. No further budget confirmation is needed.
+
+**Recommendation today is HOLD.** The disabled package is ready for review. Effective rights, internal connectivity, the full price and independent stop remain unresolved. No new permission is requested without an exact before and after comparison. A general “approved” cannot authorise missing facts or a later code change.
+
+### Samsung actions now
 
 1. **Now on Samsung**, open [Cloud Console](https://console.cloud.google.com/home/dashboard?project=boustio-staging). Confirm **boustio-staging** and project number **1035453677284**. In the browser menu choose Desktop site if needed. Use read-only screens. Do not press Enable, Upgrade, Link or Save.
 2. From **Billing → Reports**, filter to this project and current month. Note the plan, currency, current spend and any shared billing usage. Under **Budgets & alerts**, check project scope, amount, actual thresholds, forecast and recipients. Note whether a notification was actually received. Check **Firestore → Databases** for the synthetic database location and free quota eligibility if displayed. Record unknowns. Share only the short summary below.
 3. Identify an already authorised, unpaid person for any mandatory separate review and an operator able to stop the test independently of the caller. The owner can perform the owner checks. Do not add users or grant access. If either function is unavailable, leave it pending.
-4. Review the risk choice below. **Do not install or run anything yet.** The release operator must first complete the missing facts in the final approval record. One decision on that completed record will cover only the items expressly selected.
+4. In Cloud Run and Cloud Functions, note only whether existing private internal execution and an approved operator are available. Do not create a service, enable an API or send a test request. If the screen asks for a change, record unknown. Leave installed apps alone.
 
-Copy this short reply. No screenshots containing account IDs, identities, billing details, keys, tokens or appointments.
+Send one short response. Omit all credentials, account identifiers, billing numbers and customer details. No APK or terminal commands are needed.
 
 ```text
-S1 planning — £5 must be a hard cap / I understand alerts can lag and want a final quote
-Plan and currency —
-Staging month-to-date and budget scope —
-Actual alert levels, forecast and delivery confirmed —
-Synthetic database region and free quota —
-Independent reviewer and stop operator available — yes / no / unknown
+Staging plan, currency and current month spend —
+Budget scope, actual thresholds, forecast and notification received —
+Synthetic database location and free quota if shown —
+Existing private caller path and Cloud Run available — yes / no / unknown
+Unpaid separate reviewer and independent stop operator available — yes / no / unknown
 ```
 
-If £5 must be an absolute cap, **hold metered deployment**. A willingness to review residual risk gives no permission to exceed £5. No new billing arrangement, spend, access, deployment or data changes follow from this reply.
+### Deployment decision form
+
+The operator must fill the [final approval record](#final-approval-record) first. Then use one dated decision with the exact activation revision, UTC window and evidence references. Each selection is independent.
+
+- **A · Private deployment** — approve or hold the named three functions in this request and the bounded read checks. No replacement of an existing service.
+- **B · Control changes** — default none. Explicitly approve or decline each attached IAM, API, networking, budget or monitoring change. If existing rights or connectivity are insufficient, stop.
+- **C · Synthetic fixture** — approve or decline only the manifest-bound creation, booking replay and conflict checks. Without this authorisation stop after approved reads. Never use an existing customer or DEV record.
+- **D · Teardown** — authorise removal of only the listed new resources, session grants, fixtures and artifacts. Require this before creating anything. No permission to delete a pre-existing resource.
+
+No approval applies to a different revision or a public service. If a response is incomplete, continue only independent preparation.
 
 ## Expected exposure and limits
 
@@ -39,7 +51,17 @@ Use the [pricing sources and arithmetic](G1-STAGING-VERIFICATION-PROPOSAL.md#cos
 
 **What can exceed the model** includes build duration and machine type, cold starts and transient scaling, background or rejected requests, retries, Auth usage, Firestore reads, indexes, writes, backups and deletes, network transfer, source buckets, image scanning and retention, monitoring, logging sinks and delayed cleanup. Only one Firestore database per project gets the free allocation. Credits can be consumed elsewhere. Exchange rates, tax and late billing can move the final amount. No dependable all-in upper bound is established. A separate gateway, new paid service or retry requires a revised estimate. No production or cloud load testing.
 
-**Proposed spend controls.** Reserve £1 of £5 for cleanup and delayed charges. Require a current all-in estimate for planned work of at most £4 before approval. This is a planning margin, not a cap. Budget monitoring must isolate staging. Confirm a monthly £5 budget, actual alerts at £2.50, £4.50 and £5, forecast alert and verified delivery to the independent operator. Account for month-to-date spend and other traffic before starting. Do not replace shared alerts or generate spend to test delivery. Seek explicit approval for any budget change. Stop new requests at the first warning, unexplained usage, loss of monitoring or exhausted allowance. [Billing alerts can arrive late](https://cloud.google.com/billing/docs/how-to/budgets). The [billing preflight](../security/phase78-billing-preflight.cjs) cannot approve spending.
+**Spend controls.** Use the [cumulative ledger](launch-staging-budget-approval.md) including £5, £10 and £15 reviews and the £3 reserve. S1 must fit the initial £5 including cleanup and tax. No more than £4 routine work in S1. Before any chargeable action verify actual and forecast delivery, the [billing preflight](../security/phase78-billing-preflight.cjs), estimated unposted charges and an independent stop. No reliable hard cap has been verified.
+
+## Review package
+
+[Source 0838856](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/083885634461e87d6796b23cc46c78e95cbc0352) · **Disabled** · source tar SHA-256 `a34acdb2dbef5220f8d2ad0c938358cfc61fccec2b7716c75db80eb55d4964fe`.
+
+The [assembler](../verification/s1/prepare.py) verifies the baseline manifest and all 21 file checksums, keeps 19 unchanged files including the lock, and packages only the separate [diagnostic entry](../verification/s1/index.cjs) and [window guard](../verification/s1/window.cjs) in place of the original entry and disabled composition. The original backend is unchanged. Reproduce the disabled archive using `python3 verification/s1/prepare.py NEW_ARCHIVE.tar`. No upload occurs. No permit is present. This digest identifies the review source only.
+
+**New evidence, 21 December 2026.** Using Node 22.24.0 and the cached locked SDK, the [package checks](../verification/s1/check.cjs) verified missing and incomplete decisions, database scope, separate synthetic write consent, expiry, required 15-second tail margin, private invokers, internal-only ingress, service accounts, resource settings and three 503 refusals. These are local SDK observations. A 503 is expected here and gives no effective access proof.
+
+**Required activation diff.** A separate approval-bound release must include the exact immutable window, owner and independent decisions, current IAM and billing checks, fixture and cleanup references. Review and bind its final hash before execution. No request header or budget setting can turn on this package. The guard limits admission only. Verify the shared attempt counter, independent stop and deadline outside the functions. No reliance on process-local counts or automatic timeout cleanup. Verify internal reachability for both the caller and writer-to-verifier hop, including exact audience and header handling. Internal ingress may require approved VPC routing. No connector, paid network, external ingress or gateway is authorised. If either path is absent, hold and price the missing dependency.
 
 ## Exact S1 scope and missing release facts
 
@@ -55,7 +77,7 @@ Use the [pricing sources and arithmetic](G1-STAGING-VERIFICATION-PROPOSAL.md#cos
 
 **Frozen comparison baseline.** [8e76614](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/8e7661472d8a8ff91099827e8918f41d613d39fe), [21-file manifest](staging-review-source.sha256), manifest SHA-256 `9b112a5ea68c6d8e4ca3bbfa3e0335ba52eddaf1e4ac510749c2b59410251f57`. It covers index.cjs, its literal local require dependencies and both npm manifests. From staging-backend run `sha256sum -c ../docs/staging-review-source.sha256` to compare those files. This does not exclude extra files. Use an explicit reviewed packaging allowlist.
 
-**Do not deploy that baseline.** [Calendar](../staging-backend/index.cjs) and [writer and verifier](../staging-backend/identity-runtime.cjs) are explicitly disabled. The [gateway transport](../staging-backend/gateway-transport.cjs) exports no cloud endpoint. The [shared physical environment](shared-staging-environment.json) is unapproved. A 503 or successful package build cannot establish runtime access. Prepare a separately reviewed diagnostic candidate with enforced expiry and a private operator path before requesting execution. Do not turn on the shipping defaults. The physical demo depends on IAM evidence, so it cannot be used to approve its own prerequisites.
+**Do not deploy that baseline.** [Calendar](../staging-backend/index.cjs) and [writer and verifier](../staging-backend/identity-runtime.cjs) are explicitly disabled. The [gateway transport](../staging-backend/gateway-transport.cjs) exports no cloud endpoint. The [shared physical environment](shared-staging-environment.json) is unapproved. A 503 or successful package build cannot establish runtime access. The separate review package adds an expiry guard. An approved private operator path and a final release decision remain outstanding. Do not turn on the shipping defaults. The physical demo depends on IAM evidence, so it cannot be used to approve its own prerequisites.
 
 ### Final approval record
 
@@ -65,7 +87,7 @@ The operator completes these fields together before asking for one scoped execut
 - [ ] Current effective permission and protected-project review, API status including Cloud Run, service agents, policy versions, exact additions, removals and expiries. Record “none” only after checking. Any billing plan, API, IAM or budget change needs an explicit separate selection.
 - [ ] Actual GBP estimate including tax, remaining allowances, existing spend, confirmed notifications, independent stop evidence and approved maximum. Record start and end UTC and unattended expiry. No overspend authority.
 - [ ] Private fixture manifest with approved disposable identities, exact empty paths, ownership, expected counts, triggers, retention, cleanup operator and version checks. No pre-existing customer, DEV or default records. No live booking.
-- [ ] Named review and stop references, rollback inventory, owner decision with date and separate answers for **spend**, **deployment**, **listed control changes**, **synthetic writes** and **session-only deletion**. No automatic reruns. No pilot or launch approval.
+- [ ] Named review and stop references, rollback inventory, owner decision with date and recorded £5 allocation and separate answers for **deployment**, **listed control changes**, **synthetic writes** and **session-only deletion**. No automatic reruns. No pilot or launch approval.
 
 ### Execution and cleanup if approved
 

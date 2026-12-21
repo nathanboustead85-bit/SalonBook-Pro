@@ -1,6 +1,6 @@
 # Boustio owner decision and staging verification plan
 
-> **Historical budget position.** The [current S1 request](staging-approval.md) supersedes earlier planning amounts and owner actions. £5 is proposed for review. No expenditure or deployment is authorised. Retain the technical checks and evidence below.
+> **Historical budget position.** The [current S1 request](staging-approval.md) supersedes earlier planning amounts and owner actions. The owner approved £20 cumulative with £5 initially allocated and £3 reserved. Deployment and permissions remain pending. Retain the technical checks and evidence below.
 
 
 21 December 2026 UTC · Integration branch · **HOLD at £0 · G1–G7 open**

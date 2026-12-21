@@ -1,6 +1,29 @@
-# Staging budget owner approval
+# Live testing budget and exposure ledger
 
-> **Historical budget position.** The [current S1 request](staging-approval.md) supersedes earlier planning amounts and owner actions. £5 is proposed for review. No expenditure or deployment is authorised. Retain the technical checks and evidence below.
+**Owner approved 21 December 2026 · GBP 20 total across G1–G7 · GBP 5 initial allocation.** Cumulative across sessions and billing months, including tax. No fixed gate shares. £3 must remain reserved for contingency and cleanup, leaving at most £17 for routine work. No deployment follows from this approval. [One deployment decision](staging-approval.md).
+
+## Current ledger
+
+| UTC | Work | Known new chargeable operations | Posted cost | Pending usage | Next action | Decision |
+|---|---|---|---|---|---|---|
+| 21 Dec 2026 09:43 | S1 local preparation | None initiated | Unknown | Unknown | Three-component illustration ≈ £0.12, additional meters unpriced | HOLD |
+
+No live billing feed is connected. Never report a zero balance from a lack of activity here. No background monitor is running. Preserve evidence of each review as a new row with posted, pending, next action and cleanup amounts and a dated redacted reference.
+
+## Operating rule
+
+1. Before starting, verify billing account scope, project, currency, starting balance, existing usage and remaining credits. Separate unrelated activity by project and time. If attribution is uncertain include it conservatively or hold. Track gross charges including tax and delayed usage without assuming credits. Carry forward prior months.
+2. Independently monitor request counts, builds, start and stop times, telemetry freshness and remaining artifacts. Before every build, new batch or retry, at each checkpoint, after cleanup and when late charges post, reconcile cumulative posted charges and upper estimates for unposted use. Replace a pending estimate only once its corresponding charge posts. Never count the same usage twice. Recheck the next statement.
+3. Keep the first exercise within £5 including cleanup. Plan at most £4 of routine work with £1 initial margin. Keep the overall £3 reserve untouched by routine work. Review at £5, £10 and £15, or before the next action would cross each threshold. Record the actuals, outstanding estimates, scope and decision before continuing. A review is not approval for another deployment. Suspend discretionary activity at £15. At £17 routine exposure stop all routine work, earlier if outstanding bills or cleanup require it. Protect containment and cleanup. No authority to exceed £20.
+4. Stop immediately on uncertain cost, missing telemetry, unexplained usage or runaway billing. A separately authenticated operator must be able to halt the work and verify exit independently. [Budget alerts](https://cloud.google.com/billing/docs/how-to/budgets) are delayed. Never test alerts by spending. Preserve required actual alerts at 50%, 90%, 100% plus forecast and verified delivery. For an approved £20 budget these are £10, £18, £20. Add £5 and £15 review notifications and £17 routine-stop notice if separately approved. Keep existing initial controls. Monthly alerts cannot replace cumulative reviews. No budget change has been made.
+
+## Using the tracker
+
+Use a private copy of the [snapshot template](../verification/s1/spend.json). Record integer pence for cumulative posted, estimated pending upper bound, next operation upper bound and remaining cleanup upper bound. Use null for unknowns. The UTC observation is the time of checking billing, not a claim that usage has posted. Set telemetry verified only from independent observations. Record the last completed checkpoint as 0, 500, 1000 or 1500 and a distinct private reference per checkpoint in order. Reconcile references with ledger history before using them.
+
+Run `python3 verification/s1/spend.py PATH_TO_PRIVATE_SNAPSHOT`. It reads no cloud APIs, rejects missing amounts or observations older than 15 minutes and reports the next review or stop. It does not operate the independent stop or authorise deployment. Even a fresh snapshot must account for billing lag. Keep raw billing details and identities private.
+
+## Historical evidence only
 
 Owner approved initial maximum planned staging test spend of GBP 10, with actual spend alert thresholds GBP 5, 9 and 10 (50%, 90%, 100%) and forecast alert required. Scope: boustio-staging only, not SalonBook Pro. This is a spending authorization ceiling, not a guaranteed cloud billing cap. No billing activation or paid test authorized until independent stop controls, bounded workload and alert delivery verification are arranged. Owner configuration evidence is below. Delivery and automatic cutoff remain unverified. All formal launch gates remain open.
 

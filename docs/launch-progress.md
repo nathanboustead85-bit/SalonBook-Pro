@@ -1,16 +1,16 @@
 # Boustio launch work
 
-**21 December 2026 UTC · 0 of 7 closed · NO-GO.** [Decision register](../security/phase51-consolidated-gates.json) · [criteria](security/phase-51-consolidated-verification.md) · [technical handover](phase78-8-review-handover.md). The fourteen supporting checks feed these seven decisions. [Owner verification](owner-verification.md) applies to all seven gates. No paid reviewer. **£5 proposed, £0 released.**
+**21 December 2026 UTC · 0 of 7 closed · NO-GO.** [Decision register](../security/phase51-consolidated-gates.json) · [criteria](security/phase-51-consolidated-verification.md) · [technical handover](phase78-8-review-handover.md). The fourteen supporting checks feed these seven decisions. [Owner verification](owner-verification.md) applies to all seven gates. No paid reviewer. **£20 approved in total, £5 initial allocation, £3 protected. S1 deployment pending.**
 
 [One owner decision and Samsung plan](staging-approval.md) · [Source manifest](staging-review-source.sha256) · [G1 evidence map](G1-STAGING-VERIFICATION-PROPOSAL.md#what-still-needs-proof)
 
 ## Current closure decisions
 
-21 December 2026 UTC · Reviewed [8e76614](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/8e7661472d8a8ff91099827e8918f41d613d39fe). All seven formal entries remain OPEN. The earlier offline results remain valid within their scope. No launch, activation or billing decision follows from them.
+21 December 2026 UTC · Reviewed [S1 source](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/083885634461e87d6796b23cc46c78e95cbc0352). [Budget and exposure ledger](launch-staging-budget-approval.md). All seven formal entries remain OPEN. The earlier offline results remain valid within their scope. No launch, activation or billing decision follows from them.
 
 | Gate | Earliest useful verification | What prevents closure |
 |---|---|---|
-| G1 | Reconcile effective IAM, signing, platform callers and protected projects against existing private evidence. Compare any candidate with the frozen source manifest. | Ten findings require decision references. Runtime and denial evidence, independent review and the private caller path are incomplete. |
+| G1 | Reconcile effective IAM, signing, platform callers and protected projects against existing private evidence. Disabled review archive prepared. Verify private routing and bind the reviewed activation diff before considering execution. | Ten findings require decision references. Runtime and denial evidence, independent review and the private caller path are incomplete. |
 | G2 | Prepare synthetic A/B and expiry observations for the single phone session. | No matched device and staging evidence for session boundaries, recovery and rate controls. |
 | G3 | Review current rules and isolated fixture eligibility alongside G1. | Synthetic deny-all cannot demonstrate owner-positive access. Separate isolated allow and cross-owner denial evidence is required. Never weaken the published rules. |
 | G4 | Review key restrictions, registrations and enforcement settings in parallel with G1. | Missing signed connected build, provider and actual device outcomes, unsupported-device evidence and rollback review. Keep enforcement off. |
@@ -76,6 +76,8 @@ The owner reported four Android activities during 15–17 December. DEV 11.13 do
 - [ ] **Owner · all gates** · [Review S1 and provide the short billing and operator summary](staging-approval.md#owner-decision-in-one-place). No installation or change now. Use [one Samsung session](staging-approval.md#one-samsung-session) only after clearance.
 
 ## Verification log and next work
+
+**21 December 2026 · 09:43 UTC · G1 and G7.** [S1 preparation](staging-approval.md#review-package) produced a reproducible 21-file source archive. The new Node 22 checks confirmed internal-only ingress, exact account settings, expiry and refusal by all three managed function exports in the local SDK. Three [exposure tests](../verification/s1/test_spend.py) passed for checkpoints, reserve protection and incomplete input. The unfilled billing snapshot returns HOLD. No cloud action, IAM change, deployment, paid review or repeated historical suite. G2–G6 share the [one device plan](staging-approval.md#one-samsung-session). No gate has new live closure evidence.
 
 **21 December 2026 · 09:04–09:06 UTC · Read-only GitHub review.** Integration still blocked deletion and non-fast-forward changes. The staging environment reported one required reviewer, self-review permitted, administrator bypass disabled and branch policies for boustio-release-integration and boustio-staging-identity. The latest GitHub staging deployment entry 8711787316 linked to the [successful metadata review job](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/50682787729/job/156391944927) at 5b79326. It supplies no deployed function identity. No Google Cloud control-plane connection in this workspace. Current billing, actual workload activity and private IAM findings remain unverified. No new staging job was dispatched.
 
