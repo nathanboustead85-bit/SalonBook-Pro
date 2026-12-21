@@ -33,6 +33,18 @@ def pence(plan, counts):
     return (total + MICRO - 1) // MICRO
 
 
+def full_reservation(plan):
+    """Same pre-upload commitments for initial controls and the B1 decision."""
+    require(set(plan['microPence'])==set(UNITS) and plan['microPence']['otherPence']==MICRO)
+    reserve = pence(plan,plan['limits'])
+    require(all(plan['limits'][k]>0 for k in ('buildMinutes','registryGiBHours','runCpuSeconds',
+            'runMemoryGiBSeconds','storageOperations','requests','monitorOperations','observerSeconds')))
+    require(reserve>0 and 0 < number(plan['alarmPence']) <= reserve)
+    require(number(plan['cleanupPence']) >= 100)
+    require(plan['limits']['imageScans']>0 or plan.get('noScanChargeVerified') is True)
+    return reserve
+
+
 def validate(d, now):
     proof = d['operationalProof']
     require('notificationProof' not in d and d['scope']=='S1-private' and d['project']==P)
@@ -50,12 +62,7 @@ def validate(d, now):
     require(0 < event <= received <= armed <= now and received-event < 10000)
     require(armed-event <= 900000 and armed <= d['startMs'] <= armed+3600000)
     plan = proof['plan']
-    require(set(plan['microPence'])==set(UNITS) and plan['microPence']['otherPence']==MICRO)
-    reserve = pence(plan,plan['limits'])
-    require(all(plan['limits'][k]>0 for k in ('buildMinutes','runCpuSeconds',
-            'runMemoryGiBSeconds','storageOperations','requests','monitorOperations','observerSeconds')))
-    require(reserve>0 and 0 < number(plan['alarmPence']) <= reserve)
-    require(number(plan['cleanupPence']) >= 100)
+    reserve = full_reservation(plan)
     require(number(plan['priorPence'])+reserve <= d['routineUpperPence'] <= 400)
     require(d['routineUpperPence']+plan['cleanupPence'] <= d['totalUpperPence'] <= 500)
     return reserve

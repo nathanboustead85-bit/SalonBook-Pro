@@ -6,6 +6,10 @@
 
 This changes who performs the owner review. In older handovers, the owner can perform the evidence collection, assessment and witnessing described for reviewers. Record those observations as owner-verified. No separate hire is required. Keep the original criteria and every technical check. Preserve protected environment approvals, separation of duties, applicable independent controls, security tests and the [release register](../security/phase51-consolidated-gates.json). Never use an owner observation to populate an independent approval field. Where a control requires a separate party, leave it pending unless independently satisfied at zero cost. Pilot, expenditure, production and launch each need separate authority.
 
+## Gate 1 sequencing decision
+
+**ADOPTED · 21 December 2026 UTC · governance only.** The sole owner approved the [four-step proposal at dad9c28](https://github.com/nathanboustead85-bit/SalonBook-Pro/blob/dad9c2844d63c3edddf39bf9c88e76ffd322332d/docs/staging-approval.md#gate-1-critical-path). Follow [the current sequence](staging-approval.md#gate-1-critical-path). Verify prerequisites and independent startup protection, prove controls alone on isolated inert targets, conditionally verify private staging, then clean up and reconcile costs before an owner closure decision. Retain all ten findings, every technical safeguard, the £5 initial allocation, £20 overall limit and £3 protected contingency. This decision grants no expenditure, cloud changes, permissions, deployment or gate closure. The owner retains final deployment approval.
+
 ## S1-B1 billing evidence sequencing
 
 **ADOPTED · 21 December 2026 UTC · governance only.** This prospective amendment changes the timing of one item of evidence for the first private S1 exercise. R1 remains in effect. [Technical implementation](../verification/s1/activation.py) · [operator checks](s1-private-run.md#independent-expenditure-monitor) · [deployment record](staging-approval.md#final-approval-record).

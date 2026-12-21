@@ -21,7 +21,7 @@ Generic cloud alert delivery and cancellation safeguards apply to this chargeabl
 
 ### Gate 1 critical path
 
-**21 December 2026 · Proposed sequencing only.** The owner selected temporary hosting. R1 and S1-B1 stand. Keep all existing holds until the owner accepts this ordering and separately authorises the exact release. No authority to spend, change permissions or deploy follows from agreeing to the order.
+**21 December 2026 · ADOPTED · governance only.** The sole owner approved the four steps below and selected temporary hosting. R1 and S1-B1 stand. Keep the execution hold until the owner separately authorises the exact release. No authority to spend, change permissions or deploy follows from agreeing to the order.
 
 | Blocker | Before the affected deployment | Evidence only obtainable live |
 |---|---|---|
@@ -31,14 +31,14 @@ Generic cloud alert delivery and cancellation safeguards apply to this chargeabl
 | 4 · Shutdown | Verify native limits and an independently available stop route for the first control operation. Check durable state, cancellation scope, exact inventory and recovery procedure. No self-supervised build. | Demonstrate manual stop, stale input, submitter failure, controller loss and restart. Observe terminal states, zero active and in-flight work within 30 seconds of stop, no retry or later writes, and verified cleanup. |
 | 5 · Finances | Confirm posted and unposted exposure, tax-inclusive GBP rates, queue and run limits, scan count, retention, recovery and cleanup. Include the control exercise. Unknown exposure stops approval. | Reconcile independent consumption throughout, all residual resources and delayed charges afterwards. Check the original budget and recipients remain unchanged. |
 
-**Proposed resolution of the evidence cycle.** The final checklist currently needs drill receipts before the first control can run. The pinned assembler also consumes these receipts. Never prefill them. Use the following four steps once, with no repeating work on a pass.
+**Approved ordering.** Verify independent startup protection before the first chargeable operation. Collect live controls-only receipts in step 2 before the workload assembler can consume them. Never prefill them. Use the following four steps once, with no repeating work on a pass.
 
 1. **Prepare and decide.** Complete the pre-deployment column for the applicable resources. Require an independently protected first operation, including a working alarm, metering and external stop path before any chargeable action. If the temporary controls would be their own only protection, hold. No such bootstrap path is verified yet. Bind the exact images, code, identities, allowed changes, UTC limits, automatic abort and teardown in one conditional A–D owner decision. Identify which managed builds have enforceable limits. Prior spend plus reserved routine cost must fit £4 and the combined cost including at least £1 cleanup must fit £5. Keep £3 protected within £20.
 2. **Prove controls alone.** Under B and D only, use the independently protected, approved temporary controls on inert targets. No application build, customer or fixture access, backend, public ingress or booking. Require live results in rows 2–4 before releasing A or C. A stop ends that test session. Never reset its latch or reuse a consumed identity. Preserve distinct drill receipts, then require fresh session-bound alarm and readiness evidence for the actual run. Do not introduce a second budget or an additional owner checkpoint for an unchanged, explicitly covered scope.
 3. **Verify the private workload.** Only after checking the receipts against the decision may the operator pin the complete record. A controls-only record must never pass activation. Check generated identifiers and actual effective access before invoking anything. Run the existing 900-second, 12-call maximum plan with authorised synthetic seeds and only explicitly approved writer cases. Keep direct client denial and platform IAM evidence distinct. Obtain separate authorised evidence for assertions the caller does not exercise. Do not add requests or infer update authority from a create, verifier rejection from a calendar rejection, or policy denial from an empty result.
 4. **Retire and decide.** On success or failure stop, drain, restore and independently reconcile only the approved created inventory, permissions, synthetic identities and fixture versions. Confirm preserved records and settings, delayed exposure and no surviving billable worker. The owner closes G1 only when each of the ten findings has matching evidence and no unresolved exception. A failed check freezes progression and preserves cleanup authority. G2–G7 retain their own acceptance criteria.
 
-The sequence is a proposal. The existing activation checks, [approval record](#final-approval-record) and [stop protocol](phase78-4-cloud-stop-verification.md) remain binding. A separate control-only implementation is needed before use. Do not use a provisional digest or create credentials to fill the gap.
+The existing activation checks, [approval record](#final-approval-record) and [stop protocol](phase78-4-cloud-stop-verification.md) remain binding. The [startup recovery path](s1-private-run.md#first-chargeable-operation) remains offline. The authenticated control-only integration is outstanding. Do not use a provisional digest or create credentials to fill the gap.
 
 ### Samsung actions now
 
@@ -209,11 +209,11 @@ No approval applies to a different revision or a public service. If a response i
 
 ### Final approval record
 
-The operator completes these fields together before asking for one scoped execution decision. Any unresolved item blocks the affected work. A change to scope invalidates that part of the approval.
+The operator completes the pre-deployment fields and fixes the acceptance criteria for later receipts before asking for one scoped execution decision. An unresolved item blocks the affected step. Check the receipts from B and D before any A or C execution. No automatic reruns. A change to scope invalidates that part of the approval.
 
 - [ ] Candidate SHA and allowlist digest, reviewed diff, exact builder and operator references, private caller route, service audiences, isolation and expiry. Verify final image digests and attached identities after build before any invocation.
 - [ ] Current effective permission and protected-project review, API status including Cloud Run, service agents, policy versions, exact additions, removals and expiries. Record “none” only after checking. Any billing plan, API, IAM or budget change needs an explicit separate selection.
-- [ ] Actual GBP estimate including tax, remaining allowances, existing spend, verified independent operational alarm and owner acknowledgement, preserved budget configuration, independent stop evidence and approved maximum. Record start and end UTC and unattended expiry. No overspend authority.
+- [ ] Actual GBP estimate including tax, remaining allowances, existing spend, verified independent startup alarm and owner acknowledgement, preserved budget configuration, independent startup stop evidence and approved maximum. Record start and end UTC and unattended expiry. No overspend authority.
 - [ ] Private fixture manifest with approved disposable identities, exact empty paths, ownership, expected counts, triggers, retention, cleanup operator and version checks. No pre-existing customer, DEV or default records. No live booking.
 - [ ] Named review and stop references, rollback inventory, owner decision with date and recorded £5 allocation and separate answers for **deployment**, **listed control changes**, **synthetic writes** and **session-only deletion**. No automatic reruns. No pilot or launch approval.
 
