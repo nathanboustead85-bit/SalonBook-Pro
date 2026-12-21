@@ -35,7 +35,7 @@ Scope is `boustio-staging`, database `boustio-synthetic`, region `europe-west2`.
 | impersonation | Review key metadata, callers, account-use rights, signing targets and deployment scope. Preserve Token Creator. |
 | federation | Metadata provider configuration matched on 21 December. Check environment protections and separate negative cases for each restriction. One successful run and offline checks cover only part of this. |
 | protectedProjects | Verify effective DEV and production isolation using already authorised policy evidence. No live probes. |
-| clientRules | Match active release metadata and client denials. Preserve the synthetic checksum and emulator evidence. |
+| clientRules | Both [published sources](#published-staging-firestore-releases) matched and local denials passed. Connected behaviour remains open. |
 
 ### First owner check after connection
 
@@ -275,5 +275,30 @@ trap 'rm -f "$f"' EXIT
 curl -fsSL https://raw.githubusercontent.com/nathanboustead85-bit/SalonBook-Pro/ad491455c8b6b28e3607e3b082995c0e962a68ef/tools/g1_rules_releases.py -o "$f"
 echo "e49e6a5e8377959da8936f650e7384e1fda0ca23a9f1c93b59d04fd841a0bb79  $f" | sha256sum -c -
 python3 -I "$f"
+)
+```
+
+**Owner observation · 21 December 2026 at 07:13:05 UTC.** The owner ran the checksum-verified script at `ad49145`. Both active staging releases matched their respective SHA-256 values in [the source comparison](BOUSTIO-FIRESTORE-OWNER-CHECKS.md#task-15--isolated-staging-verification-plan). The second list confirmed stable release references and update times during the read. Identifiers below are abbreviated from the screenshot. Retain the original privately.
+
+| Database | Ruleset prefix | Release update UTC | Offline client tests |
+| --- | --- | --- | --- |
+| (default) | `364d6561` | 2026-12-02T20:30:41.525748Z | 11/11 |
+| boustio-synthetic | `3a4a5cef` | 2026-12-07T21:52:16.400741Z | 5/5 |
+
+**Local replay · 92dd092.** Two fresh loopback Firestore v1.19.8 emulators loaded the matching source bytes under demo-g3-default and demo-g3-synthetic. The [owner suite](../tests/firestore-owner-boundaries.test.cjs) covered owner isolation, rollback, retries and migration. The [deny-all suite](../tests/firestore-hosting-boundaries.test.cjs) verified denials for verified and unverified owners, another customer and a guest. Counts include parent tests, zero skips. No live document operations. Keep G1 and G3 open for effective server IAM, actual runtime attribution and separately authorised connected evidence. Preserve the synthetic deny-all policy.
+
+### Project deny policy inventory
+
+Count policies attached directly to the known staging project number. This is a read-only owner check. Stop on errors or an API enablement request. Record only the count and UTC time. A nonzero count requires private scope review. Zero does not establish access or denial. Resource policies, principal access boundaries and actual runtime checks remain separate.
+
+```bash
+(
+set -eo pipefail
+gcloud iam policies list \
+  --attachment-point=cloudresourcemanager.googleapis.com/projects/1035453677284 \
+  --kind=denypolicies --project=boustio-staging \
+  --quiet --format=json |
+jq -er 'if type=="array" then "Staging project deny policies: \(length)" else error("Incomplete result") end'
+date -u
 )
 ```
