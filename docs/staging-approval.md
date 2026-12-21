@@ -13,7 +13,7 @@
 ### Samsung actions now
 
 1. **Now on Samsung**, open [Cloud Console](https://console.cloud.google.com/home/dashboard?project=boustio-staging). Confirm **boustio-staging** and project number **1035453677284**. In the browser menu choose Desktop site if needed. Use read-only screens. Do not press Enable, Upgrade, Link or Save.
-2. From **Billing → Reports**, filter to this project and current month. Note the plan, currency, current spend and any shared billing usage. Budget settings already recorded. Check for an existing matching budget alert email and note its date and trigger if available. Never generate spend to test delivery. London location confirmed. Check [synthetic database eligibility](launch-staging-budget-approval.md#firestore-location-and-quota) using metadata only. Record unknowns. Share only the short summary below.
+2. From **Billing → Reports**, filter to this project and current month. Note the plan, currency, current spend and any shared billing usage. Budget settings already recorded. Check for an existing matching budget alert email and note its date and trigger if available. Never generate spend to test delivery. London location confirmed. [Synthetic database eligibility](launch-staging-budget-approval.md#firestore-location-and-quota) confirmed false. Record unknowns. Share only the short summary below.
 3. Identify an already authorised, unpaid person for any mandatory separate review and an operator able to stop the test independently of the caller. The owner can perform the owner checks. Do not add users or grant access. If either function is unavailable, leave it pending.
 4. In Cloud Run and Cloud Functions, note only whether existing private internal execution and an approved operator are available. Do not create a service, enable an API or send a test request. If the screen asks for a change, record unknown. Leave installed apps alone.
 
@@ -22,7 +22,6 @@ Send one short response. Omit all credentials, account identifiers, billing numb
 ```text
 Staging plan, currency and current month spend —
 Existing budget alert received and approximate date, or unknown —
-Synthetic database freeTier flag — true / false / unknown
 Existing private caller path and Cloud Run available — yes / no / unknown
 Unpaid separate reviewer and independent stop operator available — yes / no / unknown
 ```
@@ -40,14 +39,15 @@ No approval applies to a different revision or a public service. If a response i
 
 ## Expected exposure and limits
 
-Use the [pricing sources and arithmetic](G1-STAGING-VERIFICATION-PROPOSAL.md#cost-decision) reviewed 21 December. This is one short diagnostic run. It excludes a new gateway, device traffic, load, other projects, paid sign-in and subsequent exercises. The account-wide remaining allowances and actual London rates are unverified.
+Use the [pricing sources and arithmetic](G1-STAGING-VERIFICATION-PROPOSAL.md#cost-decision) reviewed 21 December. This is one short diagnostic run. It excludes a new gateway, device traffic, load, other projects, paid sign-in and subsequent exercises. London Firestore rates checked. Remaining shared credits and other regional prices are unverified.
 
 | Meter | One-run model before free credits |
 |---|---|
 | Build | 3 builds × 5 minutes × US$0.006 ≈ $0.090 on the assumed eligible machine |
 | Invocations | 12 total attempts × 15 seconds, 1 CPU, 256 MiB ≈ $0.00444 at the example rates |
 | Registry | 1 GiB for 24 hours ≈ $0.00329 |
-| Partial subtotal | US$0.09773. Illustrative £0.10 using a planning assumption of £1 per US$1, or £0.12 with a hypothetical 20% tax. Neither is a currency quote or total. |
+| [London Firestore](launch-staging-budget-approval.md#firestore-location-and-quota) | 1,000 billable reads, 10 writes and 10 deletes ≈ US$0.000403 with no free quota |
+| Partial subtotal | US$0.098133. Illustrative £0.10 using a planning assumption of £1 per US$1, or £0.12 with a hypothetical 20% tax. Neither is a currency quote or total. |
 
 **What can exceed the model** includes build duration and machine type, cold starts and transient scaling, background or rejected requests, retries, Auth usage, Firestore reads, indexes, writes, backups and deletes, network transfer, source buckets, image scanning and retention, monitoring, logging sinks and delayed cleanup. Only one Firestore database per project gets the free allocation. Credits can be consumed elsewhere. Exchange rates, tax and late billing can move the final amount. No dependable all-in upper bound is established. A separate gateway, new paid service or retry requires a revised estimate. No production or cloud load testing.
 

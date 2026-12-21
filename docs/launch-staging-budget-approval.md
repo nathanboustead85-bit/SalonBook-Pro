@@ -32,9 +32,13 @@ No live billing feed is connected. Never report a zero balance from a lack of ac
 
 ## Firestore location and quota
 
-21 December 2026 · 10:27 UTC review. Both staging databases are in London, matching the proposed functions. Keep S1 confined to boustio-synthetic. [Google’s database metadata](https://cloud.google.com/firestore/docs/reference/rest/v1/projects.databases#Database) defines freeTier as a read-only eligibility flag for at most one database per project. Do not infer the recipient from the name or alphabetical list. Treat the named database as chargeable until confirmed. Even true does not show remaining daily allowance.
+**21 December 2026 · 10:29 UTC review · Resolved.** Owner Cloud Shell returned `freeTier: false` and `locationId: europe-west2` for boustio-synthetic in boustio-staging. No free Firestore allowance applies to this database. Retain synthetic isolation. Never switch to (default) for cost savings.
 
-Read metadata only in Cloud Shell with `gcloud firestore databases describe --project=boustio-staging --database=boustio-synthetic --format='yaml(locationId,freeTier)' --quiet`. Record the returned flag, treating missing or failed output as unknown. Do not enable APIs or expand access.
+[London Standard pricing](https://cloud.google.com/firestore/pricing) reviewed 21 December. Per 100,000 documents, US$0.039 for reads, $0.117 for writes and $0.013 for deletes. An example of 1,000 billed reads, 10 writes and 10 deletes (two seeds plus eight booking documents and their cleanup) costs US$0.000403. This is an illustration, not measured usage or an upper bound. Include additional transaction attempts, index reads, storage, networking, backups and taxes separately.
+
+21 December 2026 · 10:27 UTC review. Both staging databases are in London, matching the proposed functions. Keep S1 confined to boustio-synthetic. [Google’s database metadata](https://cloud.google.com/firestore/docs/reference/rest/v1/projects.databases#Database) defines freeTier as a read-only eligibility flag for at most one database per project. Do not infer the recipient from the name or alphabetical list. The owner subsequently confirmed the flag above.
+
+Completed metadata check in Cloud Shell with `gcloud firestore databases describe --project=boustio-staging --database=boustio-synthetic --format='yaml(locationId,freeTier)' --quiet`. No repeat required unless configuration changes. Do not enable APIs or expand access.
 
 ## Operating rule
 

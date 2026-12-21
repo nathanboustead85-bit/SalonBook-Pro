@@ -78,6 +78,8 @@ The owner reported four Android activities during 15–17 December. DEV 11.13 do
 
 ## Verification log and next work
 
+**21 December 2026 · 10:29 UTC review · G1/G3/G7.** Owner confirmed the London synthetic database has [no free quota](launch-staging-budget-approval.md#firestore-location-and-quota). S1 cost model updated. The metadata check does not establish runtime permissions or tenant isolation. No gate or deployment decision changed.
+
 **21 December 2026 · 10:27 UTC review · G1, G3 and G7.** The owner’s Boustio Staging Firestore list shows green status indicators for both `(default)` and `boustio-synthetic`. Both are Standard edition, Firestore Native, europe-west2 (London). Location matches S1. The list does not establish isolation, free quota, effective access or fixture ownership. No records opened. [Quota evidence and cost treatment](launch-staging-budget-approval.md#firestore-location-and-quota).
 
 **21 December 2026 · 10:25 UTC review · G7.** Owner confirmed the only project currently listed is boustio-staging and the fourth alert is 100% Actual. Configuration review complete. No cloud change or deployment approval.
