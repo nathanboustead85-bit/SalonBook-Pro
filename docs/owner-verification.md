@@ -41,7 +41,7 @@ Scope is `boustio-staging`, database `boustio-synthetic`, region `europe-west2`.
 | Check | What remains |
 | --- | --- |
 | inheritedPolicy | Standalone ancestry matched on 21 December. Project member screen and [direct deny inventory](#project-deny-policy-inventory) recorded. Review resource policies, conditions, principal access boundaries and the [empty post-change sample](launch-progress.md#g1-post-change-log-review). |
-| runtimeIdentities | Identify actual calendar reader, writer and separate verifier. Zero returned functions cannot identify deployed accounts. |
+| runtimeIdentities | [History review](#staging-backend-history-check) complete. No deployment evidenced. Check [candidate account inventory](#candidate-service-account-inventory) separately. Actual runtime attribution remains open. |
 | calendarReader | Direct condition matched. Verify effective synthetic reads and write denial. |
 | bookingWriter | Direct condition and four permissions matched. Verify effective transaction permissions and forbidden deletes. |
 | defaultDatabase | Verify read, create, update and delete denial for the scoped runtimes. Do not access customer records. |
@@ -350,5 +350,35 @@ trap 'rm -f "$f"' EXIT
 curl -fsSL https://raw.githubusercontent.com/nathanboustead85-bit/SalonBook-Pro/a4a3dadcf7f6cabd0a1f5f35d33a5fdf8771e7a3/tools/g1_backend_history.py -o "$f"
 echo "e5bba0f3f489abf240fe85fa24b53d8c507ea6030622507be0549636cdf10495  $f" | sha256sum -c -
 python3 -I "$f"
+)
+```
+
+**Owner result · 21 December 2026 at 07:47:59 UTC.** The Cloud Shell checksum for `a4a3dad` matched. Project identity matched and the known 20 December IAM event was visible. The all-region query from 22 November 2026 at 18:17:34 UTC inclusive to 21 December 2026 at 07:47:59 UTC exclusive returned zero visible Functions or Cloud Run Admin Activity entries and zero lifecycle entries. The script limited the start to project creation. One visible IAM event cannot establish complete logging coverage for other services.
+
+Taken together with [GitHub history](#github-backend-deployment-history) and the [London inventory](#regional-runtime-inventory), there is no recorded deployment of the planned staging backend in the evidence reviewed. Treat the three handlers as deployment candidates only. Do not repeat the history read without a new reason. The legacy inspector belongs to another project. Static Hosting cannot establish runtime identity. At `7a8c904` the offline handler check confirmed three distinct private handlers returning 503 while disabled.
+
+### Candidate service account inventory
+
+Use existing Cloud Shell visibility to check the three account names from [the candidate entry point](../staging-backend/index.cjs). This fills the verifier inventory gap. The metadata reviewer has a different purpose. Share only labels, states and UTC time. A missing listing is inconclusive. Neither existence nor enabled state establishes invocation, effective permissions or deployment. Do not create, enable or grant anything.
+
+```bash
+(
+set -eo pipefail
+gcloud iam service-accounts list --project=boustio-staging --quiet --format='json(email,disabled)' |
+jq -er '
+def state($name):
+  [.[] | select(.email == ($name+"@boustio-staging.iam.gserviceaccount.com"))] |
+  if length==0 then "not listed"
+  elif length!=1 then error("ambiguous")
+  elif .[0].disabled==true then "disabled"
+  elif (.[0]|has("disabled")|not) or .[0].disabled==false then "enabled"
+  else error("unknown state") end;
+if type!="array" or length==0 or any(.[]; (.email|type)!="string") then error("incomplete")
+else
+  "Calendar: "+state("boustio-staging-calendar"),
+  "Writer: "+state("boustio-staging-booking-writer"),
+  "Verifier: "+state("boustio-staging-auth-verifier")
+end'
+date -u
 )
 ```
