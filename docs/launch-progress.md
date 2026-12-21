@@ -1,6 +1,24 @@
 # Boustio launch work
 
-**21 December 2026 UTC · 0 of 7 closed · NO-GO.** [Decision register](../security/phase51-consolidated-gates.json) · [criteria](security/phase-51-consolidated-verification.md) · [technical handover](phase78-8-review-handover.md). The fourteen supporting checks feed these seven decisions. The [zero-cost owner verification decision](owner-verification.md) applies to all seven gates. No gate was signed off by this decision.
+**21 December 2026 UTC · 0 of 7 closed · NO-GO.** [Decision register](../security/phase51-consolidated-gates.json) · [criteria](security/phase-51-consolidated-verification.md) · [technical handover](phase78-8-review-handover.md). The fourteen supporting checks feed these seven decisions. [Owner verification](owner-verification.md) applies to all seven gates. No paid reviewer. **£5 proposed, £0 released.**
+
+[One owner decision and Samsung plan](staging-approval.md) · [Source manifest](staging-review-source.sha256) · [G1 evidence map](G1-STAGING-VERIFICATION-PROPOSAL.md#what-still-needs-proof)
+
+## Current closure decisions
+
+21 December 2026 UTC · Reviewed [8e76614](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/8e7661472d8a8ff91099827e8918f41d613d39fe). All seven formal entries remain OPEN. The earlier offline results remain valid within their scope. No launch, activation or billing decision follows from them.
+
+| Gate | Earliest useful verification | What prevents closure |
+|---|---|---|
+| G1 | Reconcile effective IAM, signing, platform callers and protected projects against existing private evidence. Compare any candidate with the frozen source manifest. | Ten findings require decision references. Runtime and denial evidence, independent review and the private caller path are incomplete. |
+| G2 | Prepare synthetic A/B and expiry observations for the single phone session. | No matched device and staging evidence for session boundaries, recovery and rate controls. |
+| G3 | Review current rules and isolated fixture eligibility alongside G1. | Synthetic deny-all cannot demonstrate owner-positive access. Separate isolated allow and cross-owner denial evidence is required. Never weaken the published rules. |
+| G4 | Review key restrictions, registrations and enforcement settings in parallel with G1. | Missing signed connected build, provider and actual device outcomes, unsupported-device evidence and rollback review. Keep enforcement off. |
+| G5 | Reconcile booking and retry receipts with the operator during the phone session. | S1 replay alone cannot demonstrate concurrency. Witness conflict, cancellation, reschedule and recovery on the same candidate. Performance hold unchanged. |
+| G6 | Review disabled deployment controls, abuse, retention, quotas and payment boundaries independently of deployment. | Current environment evidence and required review remain incomplete. No activation or real payment is needed. |
+| G7 | Prepare project-specific budget, delivery evidence, independent stop and rollback in parallel. | Historical budget scope is insufficient. Live stop, audit, recovery, key retirement, release authority and other handover controls remain pending. |
+
+For each material change update this report and the [formal register](../security/phase51-consolidated-gates.json) together when a decision changes. Record gate, UTC, exact revision, redacted evidence, expected and actual outcome, owner assessment, separately required decision, corrective action and retest. Close eligible gates without waiting for unrelated ones. Reopen affected checks on drift. Preserve production approval as a separate decision.
 
 ## Evidence and outstanding work
 
@@ -55,9 +73,11 @@ The owner reported four Android activities during 15–17 December. DEV 11.13 do
 
 - [x] **Owner log collection** · Both [post-change queries and the App Engine lookup](#g1-post-change-log-review) are recorded. No visible calls, no visible denials and no application found. Workload impact remains unverified. Preserve the backup privately. Do not repeat the removal.
 - [x] **Owner · GitHub** · [Integration history protection](github/integration-protection.md) imported and verified through the live GitHub API. No further owner action for this check.
-- [ ] **Owner · all gates** · Use the [single decision report and checklist](G1-STAGING-VERIFICATION-PROPOSAL.md#formal-evidence-and-one-owner-checklist). Preserve the £0 hold. Gather existing private references first. Deployment, permissions, test data changes, cleanup, expenditure and any release each need their own authority. Keep both original DEV appointments and customer records untouched.
+- [ ] **Owner · all gates** · [Review S1 and provide the short billing and operator summary](staging-approval.md#owner-decision-in-one-place). No installation or change now. Use [one Samsung session](staging-approval.md#one-samsung-session) only after clearance.
 
 ## Verification log and next work
+
+**21 December 2026 · 09:04–09:06 UTC · Read-only GitHub review.** Integration still blocked deletion and non-fast-forward changes. The staging environment reported one required reviewer, self-review permitted, administrator bypass disabled and branch policies for boustio-release-integration and boustio-staging-identity. The latest GitHub staging deployment entry 8711787316 linked to the [successful metadata review job](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/50682787729/job/156391944927) at 5b79326. It supplies no deployed function identity. No Google Cloud control-plane connection in this workspace. Current billing, actual workload activity and private IAM findings remain unverified. No new staging job was dispatched.
 
 **21 December 2026 · All gates open.** [Staging proposal, cost calculation, rollback and offline results](G1-STAGING-VERIFICATION-PROPOSAL.md). 615 local checks and 31 emulator tests passed. Release dependency checks now reject debug helpers. Chat previews discard recordings cancelled on a conversation change. The disabled staging package has a reproducible dependency lock. No live verification, permission changes or deployment. The [owner evidence map](owner-verification.md#g1-evidence-map) remains the historical baseline.
 

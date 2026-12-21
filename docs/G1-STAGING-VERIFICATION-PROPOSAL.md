@@ -1,5 +1,8 @@
 # Boustio owner decision and staging verification plan
 
+> **Historical budget position.** The [current S1 request](staging-approval.md) supersedes earlier planning amounts and owner actions. £5 is proposed for review. No expenditure or deployment is authorised. Retain the technical checks and evidence below.
+
+
 21 December 2026 UTC · Integration branch · **HOLD at £0 · G1–G7 open**
 
 **Recommendation. Keep deployment on hold.** Continue with existing private evidence and local rehearsals. No cloud changes, spending, deployment, paid review, pilot or activation are approved by this document. No action is required to keep the hold. The [owner decision](owner-verification.md), [formal criteria](security/phase-51-consolidated-verification.md), [handover](phase78-8-review-handover.md) and [gate register](../security/phase51-consolidated-gates.json) remain in force.
