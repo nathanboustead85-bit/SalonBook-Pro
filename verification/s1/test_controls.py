@@ -85,6 +85,17 @@ class Controls(TestCase):
         with self.assertRaises(ValueError):
             self.w.publish('running',sample)
 
+    def test_delayed_meter_delivery_cannot_extend_a_lease(self):
+        self.now+=9500
+        sample=dict(self.sample,observedMs=self.now,usage=dict(measuredMs=NOW))
+        self.w.publish('running',sample)
+        self.assertEqual(self.lease['observedMs'],NOW)
+        original=self.w.generation
+        self.now+=500
+        with self.assertRaises(ValueError):
+            self.w.publish('running',sample)
+        self.assertEqual(self.w.generation,original)
+
     def test_phone_lost_with_healthy_telemetry(self):
         def observe():
             return dict(self.sample,observedMs=self.now)

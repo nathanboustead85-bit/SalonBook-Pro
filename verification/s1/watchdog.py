@@ -65,7 +65,13 @@ class Watch:
         doc.update(state=state, at=self.now())
         if state == 'running':
             # A controller failure must not let the last lease extend its inputs.
-            doc.update(ownerAtMs=sample['ownerAtMs'], observedMs=sample['observedMs'])
+            stamp=sample['observedMs']
+            if 'usage' in sample:
+                # S1-B1 delivery time must never renew an older meter reading.
+                measured=sample['usage']['measuredMs']
+                require(type(measured) is int and measured<=stamp)
+                stamp=measured
+            doc.update(ownerAtMs=sample['ownerAtMs'], observedMs=stamp)
             require(0 <= doc['at']-doc['ownerAtMs'] < 30000 and
                     0 <= doc['at']-doc['observedMs'] < 10000)
         blob = self.call('POST', GCS+'upload/storage/v1/'+self.object,
