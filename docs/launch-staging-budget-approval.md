@@ -18,6 +18,8 @@ The Samsung dashboard screenshot shows a billing estimate and no project selecto
 
 No live billing feed is connected. Never report a zero balance from a lack of activity here. No background monitor is running. Preserve evidence of each review as a new row with posted, pending, next action and cleanup amounts and a dated redacted reference.
 
+**21 December 2026 · 09:53 UTC review.** Budgets & caps lists a monthly specified-amount budget named Firebase Project boustio-staging with 50%, 90%, 100% and 80% triggers. The scope column is truncated. The amount, selected projects, actual versus forecast triggers and delivery remain unverified. Do not infer the £5 checkpoint or a hard cap from percentages alone.
+
 ## Operating rule
 
 1. Before starting, verify billing account scope, project, currency, starting balance, existing usage and remaining credits. Separate unrelated activity by project and time. If attribution is uncertain include it conservatively or hold. Track gross charges including tax and delayed usage without assuming credits. Carry forward prior months.
