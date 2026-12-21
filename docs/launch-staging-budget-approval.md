@@ -4,6 +4,8 @@
 
 ## Current ledger
 
+**21 December 2026 · expanded Applies to evidence.** Monthly specified-amount Firebase Project boustio-staging explicitly applies to Project “Boustio Staging”. Owner screenshot confirms saved single-project scope. Previous £0.00 report remains unfiltered. No creation time, delivery, cleanup or final cost recorded yet.
+
 **21 December 2026 · owner console readback, device times.** At 12:58 two projects showed the same billing display name. This does not establish account identity or shared remaining allowances. At 13:01 the 1–21 December report displayed £0.00 with no visible project filter or freshness timestamp. At 13:03 the budget editor showed both role email options checked and Monitoring email and Pub/Sub unchecked. No receipt established. Keep the alerts budget intact. Reconcile a staging-only baseline before execution.
 
 [Owner-approved notification test only](staging-approval.md#samsung-actions-now) · £0.01 planning allowance within £5. No resources created or spending initiated here. Staging-only scope required before change. £20 total and £3 reserve unchanged. [Standard Pub/Sub throughput](https://cloud.google.com/pubsub/pricing) first 10 GiB per billing account monthly free, then USD 40/TiB. At 1 MiB aggregate billable throughput after minimums, about USD 0.000038 beyond allowance. This illustration excludes transfer, retention, retries, currency conversion and applicable tax. Check actual rates and usage. Neither this assumption nor a 24-hour manual cleanup target caps spend. No new API, scanning, build or runtime included.

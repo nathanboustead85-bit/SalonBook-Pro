@@ -33,9 +33,9 @@ Google documents [conditional project bindings for named Firestore databases](ht
 
 **Budget screen checked at 13:03 device time.** Both role email options selected. Monitoring email and Pub/Sub unlinked. Leave via Cancel. Keep the £10 alerts budget. No need to repeat this screen. [Ledger and limits](launch-staging-budget-approval.md#current-ledger).
 
-**Owner approved notification test only · scope unresolved · no changes yet.** £0.01 planning allowance inside £5, no enforced cap. The earlier editor showed “All projects (1)” with one visible project. A visible project count and budget name cannot prove the saved filter.
+**Owner approved notification test only · saved scope confirmed.** £0.01 planning allowance inside £5, no enforced cap. Owner expanded Applies to for Firebase Project boustio-staging. It explicitly shows Project “Boustio Staging”. Earlier project selector identifies boustio-staging. This resolves the ambiguous editor count.
 
-**Samsung · read only.** From Boustio Staging → Billing → Go to linked billing account → Budgets & caps, turn landscape. Slide the table left. Expand the arrow under [Applies to](https://cloud.google.com/billing/docs/how-to/budgets) for the existing Firebase Project boustio-staging row. Record only whether the saved filter explicitly lists the single staging project, all projects, or is unclear. Stop if account-wide, ambiguous, or inconsistent. Do not rescope, replace or save the budget.
+**Samsung · read only.** Run [notification access inventory](../verification/s1/notification_access.py) in authenticated Cloud Shell. Review direct role matches including conditional grants to others. No identities in output. Does not resolve effective access, billing rights, inherited denies, impersonation or receipt. Check staging-only GBP and time before setup. No additional scope screenshot needed.
 
 **Before creation.** No deployment or general B approval. Before any change, open Billing from Boustio Staging, match the linked account privately and verify the saved scope is explicitly staging alone. Stop for all-project scope, uncertain recipients, effective publisher or subscriber access beyond the approved parties, or any missing permission. Budget viewers can see the topic and project IDs. Use existing access only. Validate location and cost before proceeding.
 

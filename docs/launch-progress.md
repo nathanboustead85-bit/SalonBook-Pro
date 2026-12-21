@@ -82,6 +82,8 @@ The owner reported four Android activities during 15–17 December. DEV 11.13 do
 
 ## Verification log and next work
 
+**G1/G7 · 21 December 2026 · saved scope confirmed.** Expanded budget row shows Project “Boustio Staging”. [Next read-only check](staging-approval.md#samsung-actions-now) covers potential Pub/Sub access and name collisions. Two offline test cases passed including redaction, conditional permissions, name collision and parent guard. No cloud execution by the assistant.
+
 **G1/G7 · owner approved the [notification test only](staging-approval.md#samsung-actions-now).** Await explicit saved staging-only scope. No clock started. No receipt, cleanup or expenditure reconciliation claimed. No deployment or wider IAM changes authorised. Record periodic delivery separately from threshold and email evidence.
 
 **21 December 2026 · 13:03 device time · G1/G7.** [Budget screen reviewed](launch-staging-budget-approval.md#current-ledger). Both email groups selected, no Pub/Sub link. £0.00 displayed for the period, staging-only attribution unconfirmed. [Notification-only proposal](staging-approval.md#samsung-actions-now) pending. No delivery, threshold, runtime or cleanup proof. Gates remain open.
