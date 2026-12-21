@@ -1,0 +1,1 @@
+{"name":"boustio-s1-private-caller","version":"1.0.0","private":true,"engines":{"node":"22"},"dependencies":{"google-auth-library":"9.15.1"}}

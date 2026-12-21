@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")"
+export PYTHONDONTWRITEBYTECODE=1
+python3 -m unittest test_controls test_spend
+node --test job.test.cjs
+python3 infra.py >/dev/null
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+python3 source_zip.py "$tmp/review.zip"
+unzip -qq "$tmp/review.zip" -d "$tmp/disabled"
+(cd "$tmp/disabled" && npm ci --ignore-scripts --no-audit --no-fund)
+node check.cjs "$tmp/disabled"
+(cd job && npm ci --ignore-scripts --no-audit --no-fund)
+bash check-job.sh

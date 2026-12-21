@@ -1,0 +1,144 @@
+"""Supervised external control plane. No CLI, credential loading or automatic start.
+
+The operator supplies a separately authenticated, time-bounded HTTPS session,
+approved execution receipt and independent observations. No job-side stop rights.
+"""
+from datetime import datetime, timezone
+from pathlib import Path
+import re
+import time
+from spend import assess
+
+P = 'boustio-staging'
+ROOT = f'projects/{P}/locations/europe-west2'
+RUN = 'https://run.googleapis.com/v2/'
+GCS = 'https://storage.googleapis.com/'
+SECRET = 'https://secretmanager.googleapis.com/v1/'
+
+
+def require(ok):
+    if not ok:
+        raise ValueError('S1 control mismatch')
+
+
+def milliseconds():
+    return time.time_ns() // 1_000_000
+
+
+class Watch:
+    def __init__(self, receipt, client, state_dir, now=milliseconds, sleep=time.sleep):
+        r = dict(receipt)
+        sid = r['session']
+        require(re.fullmatch('[a-f0-9]{12}', sid) and sid != '0'*12)
+        require(r['project'] == P and r['database'] == 'boustio-synthetic')
+        require(r['region'] == 'europe-west2' and type(r['write']) is bool)
+        require(all(type(r[k]) is int for k in ('start','end')) and 0 < r['end']-r['start'] <= 900000)
+        require(re.fullmatch('s1-'+sid+'-[a-z0-9]+', r['execution']))
+        require(all(isinstance(r[k], str) and r[k].strip() for k in ('jobUid','executionUid','secretEtag')))
+        require(r['deploymentApproved'] is True and r['cleanupApproved'] is True)
+        self.job = ROOT+'/jobs/s1-'+sid
+        self.execution = self.job+'/executions/'+r['execution']
+        self.object = 'b/'+P+'-s1-'+sid+'/o'
+        self.secret = f'projects/{P}/secrets/s1-{sid}'
+        self.latch = Path(state_dir)/('consumed-'+sid)
+        self.r, self.client, self.now, self.sleep = r, client, now, sleep
+        self.generation = '0'
+
+    def call(self, method, url, **kw):
+        out = self.client.request(method, url, timeout=2, allow_redirects=False, **kw)
+        require(200 <= out.status_code < 300)
+        return out.json() if out.content else {}
+
+    def inventory(self):
+        job = self.call('GET', RUN+self.job)
+        require(job['uid'] == self.r['jobUid'] and job['labels']['s1'] == self.r['session'])
+        require(job['executionCount'] == 1 and job['latestCreatedExecution']['name'] == self.execution)
+        return job
+
+    def status(self):
+        x = self.call('GET', RUN+self.execution)
+        require(x['uid'] == self.r['executionUid'] and x['name'] == self.execution)
+        return x
+
+    def publish(self, state):
+        doc = {k:self.r[k] for k in ('session','execution','start','end','project','database','write')}
+        doc.update(state=state, at=self.now())
+        blob = self.call('POST', GCS+'upload/storage/v1/'+self.object,
+            params=dict(uploadType='media', name='lease.json', ifGenerationMatch=self.generation),
+            json=doc)
+        require(blob['name'] == 'lease.json' and re.fullmatch('[1-9][0-9]*',blob['generation']))
+        self.generation = blob['generation']
+
+    def check(self, sample):
+        now = self.now()
+        require(self.r['start'] <= now < self.r['end']-20000)
+        require(sample['executionUid'] == self.r['executionUid'] and sample['continue'] is True)
+        require(type(sample['observedMs']) is int and 0 <= now-sample['observedMs'] < 10000)
+        require(sample['alertDeliveryVerified'] is True and sample['inventoryMatched'] is True)
+        require(sample['billing']['reviewedThroughPence'] == 0)
+        result = assess(sample['billing'], datetime.fromtimestamp(now/1000, timezone.utc))
+        require(result['decision'] == 'Within planning limits only')
+
+    def supervise(self, observe):
+        # Exclusive on durable operator storage. Restart cannot renew this session.
+        with self.latch.open('x') as f:
+            f.write(self.r['executionUid'])
+        try:
+            while True:
+                tick = self.now()
+                self.inventory()
+                x = self.status()
+                if x.get('completionTime'):
+                    return x.get('succeededCount') == 1
+                require(x['taskCount'] == 1 and not x.get('retriedCount'))
+                self.check(observe())
+                require(0 <= self.now()-tick < 5000)
+                self.publish('running')
+                self.sleep(max(0, (tick+5000-self.now())/1000))
+        finally:
+            self.stop()
+
+    def stop(self):
+        # Attempt cancellation even if the independent storage channel fails.
+        deadline = self.now()+30000
+        try:
+            self.publish('stopped')
+        finally:
+            x = self.status()
+            if not x.get('completionTime'):
+                self.call('POST', RUN+self.execution+':cancel', json={'etag':x['etag']})
+                while self.now() < deadline:
+                    self.sleep(1)
+                    x = self.status()
+                    if x.get('completionTime'):
+                        break
+            require(self.now() <= deadline and x.get('completionTime') and not x.get('runningCount'))
+
+    def retire(self):
+        # Independent post-drain phase. Never delete a job with a different UID,
+        # a second execution, changed secret or an active worker.
+        require(self.latch.read_text() == self.r['executionUid'])
+        job, x = self.inventory(), self.status()
+        require(x.get('completionTime') and not x.get('runningCount'))
+        lease = GCS+'storage/v1/'+self.object+'/lease.json'
+        doc = self.call('GET',lease,params={'alt':'media','ifGenerationMatch':self.generation})
+        require(doc['state']=='stopped' and doc['execution']==self.r['execution'])
+        secret = self.call('GET',SECRET+self.secret)
+        require(secret['etag']==self.r['secretEtag'] and secret['labels']['s1']==self.r['session'])
+        op = self.call('DELETE',RUN+self.job,params={'etag':job['etag']})
+        require(op['name'].startswith(ROOT+'/operations/') and re.fullmatch(r'[a-zA-Z0-9_-]+',op['name'].split('/operations/')[-1]))
+        for _ in range(30):
+            if op.get('done'):
+                break
+            self.sleep(2)
+            op = self.call('GET',RUN+op['name'])
+        require(op.get('done') and not op.get('error'))
+        self.call('DELETE',SECRET+self.secret,params={'etag':secret['etag']})
+        self.call('DELETE',lease,params={'ifGenerationMatch':self.generation})
+
+    def supervise_and_retire(self, observe):
+        try:
+            return self.supervise(observe)
+        finally:
+            if self.generation != '0':
+                self.retire()

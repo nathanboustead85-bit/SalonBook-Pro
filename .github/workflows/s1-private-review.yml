@@ -1,0 +1,30 @@
+name: S1 private staging offline verification
+on:
+  push:
+    branches: [boustio-release-integration]
+    paths:
+      - 'verification/s1/**'
+      - 'docs/staging-review-source.sha256'
+      - 'staging-backend/**'
+      - '.github/workflows/s1-private-review.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  review:
+    if: github.repository_id == '1438383994' && github.repository_owner_id == '346351662' && github.ref == 'refs/heads/boustio-release-integration'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify private caller, network templates, disabled handlers and stop controls
+        run: bash verification/s1/verify.sh
+      - name: Preserve existing activation blocks
+        run: |
+          node --test staging-backend/physical-test-preflight.test.cjs
+          node staging-backend/physical-test-preflight.cjs
