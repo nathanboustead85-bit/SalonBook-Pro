@@ -82,7 +82,7 @@ class Activation(TestCase):
     def test_retained_controls(self):
         import activation as a
         r=dict(project='boustio-staging',region='europe-west2',database='boustio-synthetic',
-               scope='S1-private',governance='R1',externalReviewer='none-known',
+               controllerEmail='s1-controller@boustio-staging.iam.gserviceaccount.com',scope='S1-private',governance='R1',externalReviewer='none-known',
                independentApproval=False,residualRiskAccepted=True,deploymentApproved=True,stopVerified=True,billingVerified=True,
                effectivePolicyReviewed=True,cleanupApproved=True,seedApproved=True,
                externalRequirementsMet=True,syntheticWritesApproved=False,startMs=1,endMs=900001,
@@ -90,6 +90,9 @@ class Activation(TestCase):
                imageDigest='f'*64,generation='1',sourceSha256=a.digest(a.review_zip()),
                toolingSha256=a.digest(a.archive(a.code())))
         r.update({k:'test-'+k for k in a.REFS})
+        r['notificationProof']=dict(project='boustio-staging',currency='GBP',budgetPence=1000,
+            kind='actual',thresholdPence=500,channelMatched=True,scopeMatched=True,eventMs=1000,receivedMs=1200,
+            eventRef='event-1',receiptRef=r['notificationReference'])
         self.assertNotIn('job',a.validate(r,0))
         for change in [dict(governance='unapproved'),dict(externalReviewer='required'),
                        dict(externalReviewer='unknown'),dict(independentApproval=True),

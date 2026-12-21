@@ -16,7 +16,7 @@ from watchdog import require
 
 APPROVED_RECORD_SHA256 = None
 HERE=Path(__file__).resolve().parent
-FILES=('activation.py','watchdog.py','controller.py','retire.py','spend.py','spend.json',
+FILES=('activation.py','supervisor.py','operator-requirements.txt','policy_check.py','watchdog.py','controller.py','retire.py','spend.py','spend.json',
        'fixture.cjs','infra.py','owner_snapshot.py','job/caller.cjs','job/package.json',
        'job/package-lock.json','job/.dockerignore','job/Dockerfile')
 REFS=('ownerDecision','governanceReference','stopReference','fixtureReference',
@@ -62,6 +62,10 @@ def validate(record,now):
     require(now<=record['startMs']<record['endMs']<=record['startMs']+900000)
     require(all(re.fullmatch('[A-Za-z0-9_-]{4,100}',record[k]) for k in REFS))
     require(len({record[k].lower() for k in REFS})==len(REFS))
+    from supervisor import notification, controller_identity
+    controller_identity(record['controllerEmail'])
+    notification(record['notificationProof'])
+    require(record['notificationProof']['receiptRef']==record['notificationReference'])
     require(record['session']!='0'*12)
     require(record['sourceSha256']==digest(review_zip()))
     require(record['toolingSha256']==digest(archive(code())))
