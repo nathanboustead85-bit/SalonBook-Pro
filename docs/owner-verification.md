@@ -327,3 +327,26 @@ On 21 December, GitHub job status and the corresponding workflow source establis
 - [10 December calendar run](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/48482041860) passed the read verification step. Its [source](https://github.com/nathanboustead85-bit/SalonBook-Pro/blob/ed95effab005ddfe3223b05ab88360d20c2b5c17/.github/workflows/staging-calendar-reader-verification.yml) required a successful missing-document read and empty scoped query on the synthetic database and explicit permission denials for both on the default database.
 - [14 December writer run](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49370119252) passed the writer read verification step. Its [source](https://github.com/nathanboustead85-bit/SalonBook-Pro/blob/d90b34f4d9905dc7912329982f6da53a39d163b3/.github/workflows/staging-booking-writer-verification.yml) required an authorised synthetic missing-document read and a denied default read. The overall run failed the separate reviewer job.
 - [14 December IAM review](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/49403484392) failed the effective calendar permission and completeness checks. Preserve the [case findings](firebase-case-10480510.md). The read checks predate Editor removal. They cannot establish current write denials, deployment identity or signing attribution.
+
+### GitHub backend deployment history
+
+**21 December 2026 UTC · G1 open.** At integration revision `399646c` a fresh bare GitHub clone contained 439 branch heads and 7,045 reachable commits. Reviewed workflow history (1,615 distinct YAML blobs), searched scripts and manifests for deployment commands and checked GitHub's 895 workflow entries and 183 deployment records. Environment records included 21 named boustio-function-deployment and 67 named boustio-staging. An environment record also appears for verification jobs. Its name alone cannot prove a backend release.
+
+- **Existing Android-connected project.** The manually disabled inspector workflow had eleven manual runs, all marked failed. Ten reached the deployment step. In [13 November run 43335561052](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/43335561052), the [workflow](https://github.com/nathanboustead85-bit/SalonBook-Pro/blob/ad40ec232b57d82d4d78b7c2c5f0e3f0af0d030b/.github/workflows/boustio-readonly-inspector-deploy.yml) checked out [source 04885993](https://github.com/nathanboustead85-bit/SalonBook-Pro/blob/048859932e83c23fa40c9acd4987e2ce8de4e594/functions/index.js). Firebase reported deployment of inspectLegacyBookingMigration, a second-generation Node.js 22 function in europe-west2 on salonbook-pro-ad5ff. Setting the invoker policy and configuring image cleanup failed. The warning identified possible image storage cost. Present cost, current deployment and current IAM are unknown. The [existing Android project](security/phase-50-3-staging-design.md) is excluded from staging. Leave it unchanged.
+- **Corroboration.** [IAM read](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/43338313737) found the corresponding service with no public binding and zero invoker bindings. [Unauthenticated check](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/43338668115) recorded 403. [Transport check](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/43338954827) reached the callable and recorded 401 for missing Firebase authentication. [17 November inventory](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/44065095430) reported one visible function in that project. These historical results cannot establish present access.
+- **Boustio Staging.** [4 December run 47338416426](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/47338416426) created static Hosting release 1796388820411000. No GitHub deployment evidence found for the planned staging calendar, writer or separate verifier. The [regional inventory](#regional-runtime-inventory) remains inconclusive. Deleted history, manual deployments, other repositories and external systems are outside the search.
+
+### Staging backend history check
+
+Use existing owner Cloud Shell access only. The [read-only check](../tools/g1_backend_history.py) counts visible staging Admin Activity entries for function and service creation, updates, replacements and deletion across regions over the preceding 399 days. It leaves logging and disabled APIs alone. Stop if activation, new permissions or billing is requested. Share only the summary. Failed attempts, paired start and finish entries and linked Functions and Run events can inflate counts. Empty results cannot prove no deployment ever occurred. If records exist, reconcile successful releases with the planned runtime identities privately.
+
+```bash
+(
+set -e
+f=$(mktemp)
+trap 'rm -f "$f"' EXIT
+curl -fsSL https://raw.githubusercontent.com/nathanboustead85-bit/SalonBook-Pro/84b5eb6b5928bd511fd76e11ffc0bef212a65e2a/tools/g1_backend_history.py -o "$f"
+echo "1c73f1fd50c25c73bb4301bad2c995a5fe5d9198bfcaa4aea289a8fd60bee3c2  $f" | sha256sum -c -
+python3 -I "$f"
+)
+```
