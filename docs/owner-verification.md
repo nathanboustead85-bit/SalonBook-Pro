@@ -26,18 +26,20 @@ Scope is `boustio-staging`, database `boustio-synthetic`, region `europe-west2`.
 
 | Check | What remains |
 | --- | --- |
-| inheritedPolicy | Reconfirm standalone ancestry. Review group, conditional, resource and deny policies and the [empty post-change sample](launch-progress.md#g1-post-change-log-review). |
+| inheritedPolicy | Standalone ancestry matched on 21 December. Review group, conditional, resource and deny policies and the [empty post-change sample](launch-progress.md#g1-post-change-log-review). |
 | runtimeIdentities | Identify actual calendar reader, writer and separate verifier. Zero returned functions cannot identify deployed accounts. |
 | calendarReader | Verify synthetic reads and write denial. |
 | bookingWriter | Verify only required synthetic transaction permissions and forbidden deletes. |
 | defaultDatabase | Verify read, create, update and delete denial for the scoped runtimes. Do not access customer records. |
 | verifier | Verify revocation lookup and restricted invocation. |
 | impersonation | Review key metadata, callers, account-use rights, signing targets and deployment scope. Preserve Token Creator. |
-| federation | Compare installed configuration, environment protections and separate negative cases for each restriction. One successful run and offline checks cover only part of this. |
+| federation | Metadata provider configuration matched on 21 December. Check environment protections and separate negative cases for each restriction. One successful run and offline checks cover only part of this. |
 | protectedProjects | Verify effective DEV and production isolation using already authorised policy evidence. No live probes. |
 | clientRules | Match active release metadata and client denials. Preserve the synthetic checksum and emulator evidence. |
 
 ### First owner check after connection
+
+Completed on 21 December 2026 at 06:01 UTC. See the [observation and limitations](launch-progress.md#verification-log-and-next-work). Keep the command for later rechecks.
 
 Run [the read-only checker](../tools/g1_owner_read.py) in the owner's Cloud Shell from a verified revision. It checks project identity and ancestry, user-managed key metadata, the dedicated role, direct bindings, absence of direct App Engine Editor and the installed pool, provider and caller. It prints a UTC time and summaries only. No installer, role modification, key creation, customer reads or test traffic. A mismatch or unavailable read requires review. Do not rerun provisioning or enable services. A match covers only the configuration sampled at that time.
 
@@ -51,6 +53,20 @@ set -e
 f=$(mktemp)
 curl -fsSL https://raw.githubusercontent.com/nathanboustead85-bit/SalonBook-Pro/41aacd20cadc77eb616d82aa81b6e8fe371b6d86/tools/g1_owner_read.py -o "$f"
 echo "1310e4c8dc8dc0d29fff8826fc527515321e0e75a11c10f02608d52722d68dd7  $f" | sha256sum -c -
+python3 -I "$f"
+)
+```
+
+### Direct database roles
+
+Use the existing owner Cloud Shell session. This reads staging project IAM, service account metadata, key metadata and the writer role. It checks both exact synthetic conditions and reports the calendar Auth Viewer grant separately. Keep any unexpected result for review. Do not change a grant. A direct binding comparison cannot establish effective database permissions, runtime deployment or verifier behaviour.
+
+```bash
+(
+set -e
+f=$(mktemp)
+curl -fsSL https://raw.githubusercontent.com/nathanboustead85-bit/SalonBook-Pro/8fb22afdf0920fa22d3ced914c07349c91b79d7f/tools/g1_database_roles.py -o "$f"
+echo "41c2e76c62653a1d6212c4e2dc49c26a8d9c0aaa13cfaca82a9172d18c0867e6  $f" | sha256sum -c -
 python3 -I "$f"
 )
 ```
