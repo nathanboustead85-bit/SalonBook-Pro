@@ -4,6 +4,8 @@
 
 ## Current ledger
 
+**21 December 2026 · staging Pub/Sub baseline.** Owner Cloud Shell showed zero topics and zero subscriptions before setup. No temporary resources created. No timer started. Counts provide no new GBP reading.
+
 **21 December 2026 · 13:20:07 UTC.** Notification trial stopped before creation on inherited allow grants. £0.01 planning allowance untouched by trial. No cleanup window started, no new cost readback and no authority to change project policies.
 
 **21 December 2026 · 13:17:23 UTC.** Read-only preflight completed. No trial names in staging. IAM review pending. No trial resources created, no cleanup clock started and no new billing reading.
