@@ -61,6 +61,8 @@ The owner reported four Android activities during 15–17 December. DEV 11.13 do
 
 ## Verification log and next work
 
+**21 December 2026 · G1 open.** Owner checksum passed for `84b5eb6`, staging history read incomplete. No deployment count inferred. [Revised read](owner-verification.md#staging-backend-history-check) at `a4a3dad` adds a known audit event, local method classification and redacted stage diagnostics. All 72 Python tool tests passed offline. Owner retry pending.
+
 **21 December 2026 · G1 open.** [Historical GitHub review](owner-verification.md#github-backend-deployment-history) found a deployed legacy inspector despite a red run, with invoker and cleanup errors. No evidence of deployment of the three planned staging runtimes. Prepared staging-only lifecycle count at `84b5eb6`. All 68 Python tool tests passed offline. Cloud read pending. No deployment, change to IAM, logging or billable service activation.
 
 **21 December 2026 · G1 decision review at b915988.** Passed 42 Node checks covering staging isolation, metadata trust and physical preflight, 64 Python tool tests and 26 staging IAM tests. All ten IAM evidence entries still block physical connectivity. This counts missing formal evidence entries, not percentage complete. Consolidated the [owner review](owner-verification.md#zero-cost-g1-decision-path). No cloud operations or activation. Current records do not support closure.

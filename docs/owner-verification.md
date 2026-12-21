@@ -338,15 +338,17 @@ On 21 December, GitHub job status and the corresponding workflow source establis
 
 ### Staging backend history check
 
-Use existing owner Cloud Shell access only. The [read-only check](../tools/g1_backend_history.py) counts visible staging Admin Activity entries for function and service creation, updates, replacements and deletion across regions over the preceding 399 days. It leaves logging and disabled APIs alone. Stop if activation, new permissions or billing is requested. Share only the summary. Failed attempts, paired start and finish entries and linked Functions and Run events can inflate counts. Empty results cannot prove no deployment ever occurred. If records exist, reconcile successful releases with the planned runtime identities privately.
+Use existing owner Cloud Shell access only. The [read-only check](../tools/g1_backend_history.py) counts visible staging Admin Activity entries for function and service creation, updates, replacements and deletion across regions over the preceding 399 days, bounded by project creation when available. It leaves logging and disabled APIs alone. Stop if activation, new permissions or billing is requested. Share only the summary. Failed attempts, paired start and finish entries and linked Functions and Run events can inflate counts. Empty results cannot prove no deployment ever occurred. If records exist, reconcile successful releases with the planned runtime identities privately.
+
+**21 December 2026 · Inconclusive first attempt.** The checksum passed for `84b5eb6` but the read returned UNVERIFIED. The failed stage and exact cause are unknown. Use the revised command below once. It checks the known 20 December staging IAM activity timestamp before querying Functions and Run Admin Activity and classifying methods locally. One visible control event cannot establish complete service coverage. Other admin events are counted separately. A missing control, capped history or command failure leaves the result open. Share only the summary.
 
 ```bash
 (
 set -e
 f=$(mktemp)
 trap 'rm -f "$f"' EXIT
-curl -fsSL https://raw.githubusercontent.com/nathanboustead85-bit/SalonBook-Pro/84b5eb6b5928bd511fd76e11ffc0bef212a65e2a/tools/g1_backend_history.py -o "$f"
-echo "1c73f1fd50c25c73bb4301bad2c995a5fe5d9198bfcaa4aea289a8fd60bee3c2  $f" | sha256sum -c -
+curl -fsSL https://raw.githubusercontent.com/nathanboustead85-bit/SalonBook-Pro/a4a3dadcf7f6cabd0a1f5f35d33a5fdf8771e7a3/tools/g1_backend_history.py -o "$f"
+echo "e5bba0f3f489abf240fe85fa24b53d8c507ea6030622507be0549636cdf10495  $f" | sha256sum -c -
 python3 -I "$f"
 )
 ```
