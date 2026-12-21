@@ -180,3 +180,23 @@ echo "983d542ce4458853b1698cb387277a941a4ee0c3c2369071f1e37e7b068ceb57  $f" | sh
 python3 -I "$f"
 )
 ```
+
+### Shared provider routes
+
+**21 December 2026 at 06:26:05 UTC · Owner observation.** The diagnostic explained two earlier warnings and narrowed the third.
+
+- Service Account Viewer included service account get. The four additional permissions were `iam.serviceAccountKeys.get`, `iam.serviceAccountKeys.list`, `iam.serviceAccounts.listEffectiveTags` and `iam.serviceAccounts.listTagBindings`. These read key metadata and tags. They do not retrieve private key material, create keys or confer impersonation. The need for all four remains a least-privilege question. Preserve the earlier narrow comparison.
+- The calendar provider mapped the subject from sub and compared it to the exact repository, numeric IDs and staging environment subject. The [calendar workflow](../.github/workflows/staging-calendar-reader-verification.yml) declares that environment. The diagnostic also matched repository identifiers, manual event, integration branch and workflow. There was no separate environment claim comparison. Keep any explicit claim requirement and effective negative cases open.
+- The shared provider also used the staging subject and manual event. One allowed pair matched the integration inspector. The earlier diagnostic could not label the other branch or workflow. [Historical identity run](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/46316990042/job/141516038872) identified the [staging identity workflow](https://github.com/nathanboustead85-bit/SalonBook-Pro/blob/cb5a763ad7f44139e765b89c8781a19d81eaab96/.github/workflows/boustio-staging-identity.yml) on boustio-staging-identity. Its source references the shared provider. This makes it a candidate only.
+
+The [read-only comparison](../tools/g1_compare_routes.py) requires the recorded common constraints and the two exact branch/workflow pairs in the observed order. Different syntax can require manual review. A match means both routes share the subject at the provider level. Verify continued need, environment protections and access for each separately. Do not dispatch a workflow, edit IAM or remove either route on the strength of this check.
+
+```bash
+(
+set -e
+f=$(mktemp)
+curl -fsSL https://raw.githubusercontent.com/nathanboustead85-bit/SalonBook-Pro/40fb48db1c2060223bb4d47afdafe2e4dda5e821/tools/g1_compare_routes.py -o "$f"
+echo "77c362c4e5c0f8c6a6ab77ad69e8e6de5fb1b273cc7dab88ce5f54ee5899de74  $f" | sha256sum -c -
+python3 -I "$f"
+)
+```
