@@ -23,18 +23,11 @@ Generic cloud alert delivery and cancellation safeguards apply to this chargeabl
 
 ### First private exercise decision
 
-**[S1-B1 final text for owner approval](owner-verification.md#s1-b1-billing-evidence-sequencing) · execution withheld.** The sole owner accepts sequencing real Cloud Billing delivery at G7. For S1 only, substitute an independently measured, owner-received and acknowledged operational expenditure alarm after its live verification. No Google budget event is claimed. Never trigger spend for evidence. Preserve existing role email alerts. A genuine Google Cloud Billing receipt is mandatory for G7 even if every S1 drill succeeds. No Deny Admin, Pub/Sub setup, new reviewer or support ticket is needed to adopt the sequencing. R1, protected environments and all security controls remain in force.
+**[S1-B1 adopted 21 December 2026](owner-verification.md#s1-b1-billing-evidence-sequencing) · execution withheld.** The sole owner approved sequencing real Cloud Billing delivery at G7. For S1 only, substitute an independently measured, owner-received and acknowledged operational expenditure alarm after its live verification. No Google budget event is claimed. Never trigger spend for evidence. Preserve existing role email alerts. A genuine Google Cloud Billing receipt is mandatory for G7 even if every S1 drill succeeds. No Deny Admin, Pub/Sub setup, new reviewer or further support ticket is required. R1, protected environments and all security controls remain in force.
 
 **Candidate [4416d15](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/4416d15f66a87b8fcb716462bc1d91895ba696b9) · HOLD.** [Meter contract and preconditions](s1-private-run.md#independent-expenditure-monitor) · [cost calculation](launch-staging-budget-approval.md#independent-observer-scenario) · [offline run](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/50823285423). The release digest is unset. This is a review build. Neither a passing workflow nor a support answer constitutes runtime verification.
 
-**One private owner handoff, no configuration edits.** On Samsung use the staging project → Billing → linked account → Reports. Filter to Boustio Staging only, this month, group by service. Record GBP amount, time and whether any unexpected service appears. In Billing → Pricing if visible, check currency, contract pricing or scan-tier differences for regional Run jobs, Build, Artifact Analysis and transfer. Do not change permissions for pricing. Check existing private policy and signing evidence against the [ten rows](G1-STAGING-VERIFICATION-PROPOSAL.md#what-still-needs-proof). Return only the redacted values below. Unknown is acceptable and keeps that item open. No screenshots, secret IDs, records, raw policies or repeat Cloud Shell commands. A fresh execution-time baseline will still be required. Billing Support replied. No further enquiry needed.
-
-```text
-Staging-only GBP / report time / unexpected services
-London pricing or scanning exceptions known / unknown
-Existing private effective-policy, signing and DEV/production exclusion records available / missing
-Existing evidence that the pinned staging test identity is disposable and synthetic / unknown
-```
+**Owner handoff.** The owner will provide current expenditure separately. No duplicate billing request, IAM inventory, credentials or screenshots required. Use the [GitHub evidence review](launch-progress.md#github-identity-and-signing-review) before seeking any missing release-specific evidence. Fresh financial data is required at execution. The final deployment decision remains with the owner.
 
 ### Sequencing review across seven gates
 

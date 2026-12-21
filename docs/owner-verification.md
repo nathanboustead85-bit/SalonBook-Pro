@@ -8,7 +8,7 @@ This changes who performs the owner review. In older handovers, the owner can pe
 
 ## S1-B1 billing evidence sequencing
 
-**Final text for owner decision · approved in principle only.** This prospective amendment changes the timing of one item of evidence for the first private S1 exercise. R1 remains in effect. [Technical implementation](../verification/s1/activation.py) · [operator checks](s1-private-run.md#independent-expenditure-monitor) · [deployment record](staging-approval.md#final-approval-record).
+**ADOPTED · 21 December 2026 UTC · governance only.** This prospective amendment changes the timing of one item of evidence for the first private S1 exercise. R1 remains in effect. [Technical implementation](../verification/s1/activation.py) · [operator checks](s1-private-run.md#independent-expenditure-monitor) · [deployment record](staging-approval.md#final-approval-record).
 
 1. Prior receipt of a genuine Google Cloud Billing email is not required for this one exercise if the operational safeguards below are independently demonstrated before dispatch. Preserve the £10 budget, existing thresholds and recipients. Record the linked scope and eligible recipient roles. Never spend to generate an alert.
 2. Require an authenticated independent usage source and a real owner-acknowledged alarm drill, evidence of loss-of-feed stop and recovery, current inventory and tariffs, full allowance for unposted commitments, independent observation before build submission, bounded cancellation and verified cleanup authority. Refuse dispatch on uncertainty, missing evidence, expired owner presence or cost drift. Do not use a simulated pass or a support response as operational evidence.
@@ -16,7 +16,7 @@ This changes who performs the owner review. In older handovers, the owner can pe
 4. Keep the initial £5 allocation including £1 initial cleanup margin, £20 cumulative ceiling, £3 protected contingency and reviews at £5, £10 and £15. Stop routine activity before crossing £17 or earlier if costs are uncertain. Alerts and planning estimates cannot enforce this ceiling.
 5. **G7 still requires genuine Google Cloud Billing notification evidence.** Preserve the delivered original, account and budget match, source, timestamps and owner verification privately. Commit only redacted references. A verified periodic status can show programmatic delivery only. It cannot establish a triggered threshold, email receipt or all of G7. Keep the existing threshold evidence requirement. If no eligible event occurs, leave that finding open. No control, device check or gate decision is waived.
 
-**Owner decision requested** — approve or decline S1-B1 for the first private staging exercise only. Approval can be recorded in the same owner response as the outstanding [read-only evidence](staging-approval.md#first-private-exercise-decision). The final deployment decision is separate.
+**Decision recorded.** The sole owner explicitly approved S1-B1 as proposed in [0b6291d](https://github.com/nathanboustead85-bit/SalonBook-Pro/blob/0b6291d/docs/owner-verification.md#s1-b1-billing-evidence-sequencing). The five clauses above are unchanged. Pub/Sub is outside the prerequisites for the first controlled private exercise. Keep the original £10 alerts. All seven gates remain open. No workload, expenditure, permissions, deployment, cleanup or production action is authorised by this amendment. The release pin stays unset pending separate owner approval.
 
 ### Google Cloud Billing Support response
 

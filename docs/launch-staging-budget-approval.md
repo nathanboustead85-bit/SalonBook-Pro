@@ -19,7 +19,9 @@ No approval estimate until actual London GBP rates, tax, billing tier, scanning 
 
 ## Current ledger
 
-**21 December 2026 · [Billing Support response](owner-verification.md#google-cloud-billing-support-response).** Eligible checks may fit shared free allowances. No new balance, entitlement, threshold or delivery verified. Enquiry complete. No changes, new expenditure or active trial. [S1-B1](owner-verification.md#s1-b1-billing-evidence-sequencing) is ready for owner decision.
+**21 December 2026 · S1-B1 adopted.** The owner retained £5 initially, £20 overall and £3 protected. No trial, new alert configuration or spend authorised by the governance decision. Current expenditure will be provided separately. Carry prior amounts as historical observations only. Apply gross costs including unposted commitments, reviews at £5/£10/£15 and the independent operational safeguards.
+
+**21 December 2026 · [Billing Support response](owner-verification.md#google-cloud-billing-support-response).** Eligible checks may fit shared free allowances. No new balance, entitlement, threshold or delivery verified. Enquiry complete. No changes, new expenditure or active trial. [S1-B1](owner-verification.md#s1-b1-billing-evidence-sequencing) was subsequently adopted for governance only.
 
 **21 December 2026 · owner sequencing amendment accepted in principle.** Keep Google delivery for G7 and require verified [independent alarm evidence](s1-private-run.md#independent-expenditure-monitor) before S1. No deployment, IAM change or expense. [Current scenario](#independent-observer-scenario) replaces earlier figures for planning.
 
