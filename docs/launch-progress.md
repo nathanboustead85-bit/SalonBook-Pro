@@ -78,6 +78,8 @@ The owner reported four Android activities during 15–17 December. DEV 11.13 do
 
 ## Verification log and next work
 
+**21 December 2026 · 10:32 UTC review · G1/G7.** [S1 service inventory](staging-approval.md#api-and-routing-decision) shows Functions enabled. Run, Build and Artifact Registry were absent from the four-service query. Check Logging and internal routing before any change decision. No deployment, service activation or permission changes.
+
 **21 December 2026 · 10:29 UTC review · G1/G3/G7.** Owner confirmed the London synthetic database has [no free quota](launch-staging-budget-approval.md#firestore-location-and-quota). S1 cost model updated. The metadata check does not establish runtime permissions or tenant isolation. No gate or deployment decision changed.
 
 **21 December 2026 · 10:27 UTC review · G1, G3 and G7.** The owner’s Boustio Staging Firestore list shows green status indicators for both `(default)` and `boustio-synthetic`. Both are Standard edition, Firestore Native, europe-west2 (London). Location matches S1. The list does not establish isolation, free quota, effective access or fixture ownership. No records opened. [Quota evidence and cost treatment](launch-staging-budget-approval.md#firestore-location-and-quota).

@@ -26,6 +26,22 @@ Existing private caller path and Cloud Run available — yes / no / unknown
 Unpaid separate reviewer and independent stop operator available — yes / no / unknown
 ```
 
+### API and routing decision
+
+**21 December 2026 · 10:32 UTC review · S1 blocked.** The owner's enabled-services query for boustio-staging returned only cloudfunctions.googleapis.com among four requested APIs. Treat the three absent dependencies as unavailable for planning. This is a filtered inventory, not a complete project inventory. No activation has been performed.
+
+| Dependency | Observation | Proposed scope for decision B |
+|---|---|---|
+| cloudfunctions.googleapis.com | Listed | Preserve existing service |
+| run.googleapis.com | Absent | Gen 2 runtime management |
+| cloudbuild.googleapis.com | Absent | Source builds |
+| artifactregistry.googleapis.com | Absent | Container images |
+| logging.googleapis.com | Outside filter | Verify availability before proposing any change |
+
+[Google's setup guidance](https://cloud.google.com/functions/docs/console-quickstart) and [build process](https://cloud.google.com/functions/docs/building) identify the required services. Before requesting activation, confirm the exact enabled set, existing service agents and role bindings, and whether the designated private caller and writer can reach their internal destinations. [Cloud Run ingress](https://cloud.google.com/run/docs/securing/ingress) requires a qualifying internal route for the service-to-service hop. IAM alone cannot prove connectivity. An enabled networking API does not prove a route exists. Do not relax ingress or provision a connector to resolve uncertainty.
+
+Keep B on hold until service-agent creation, automatic grants, dependencies and potential networking charges have been assessed. If separately approved, capture before and after service and IAM inventories, stop on unexpected changes, and reconcile costs before any builds. An API approval would not authorise a deployment, new network, build, trial write or manual role grant. Never disable shared APIs as cleanup.
+
 ### Deployment decision form
 
 The operator must fill the [final approval record](#final-approval-record) first. Then use one dated decision with the exact activation revision, UTC window and evidence references. Each selection is independent.
