@@ -82,6 +82,8 @@ The owner reported four Android activities during 15–17 December. DEV 11.13 do
 
 ## Verification log and next work
 
+**21 December 2026 · 13:20:07 UTC · G1/G7 notification blocked.** [Binding evidence](staging-approval.md#samsung-actions-now) confirms unconditional publisher grants for the active owner and Rules agent pattern plus potential Functions agent subscription access. Topic-only grant insufficient. No receipt, policy changes or trial resources. No rerun needed.
+
 **21 December 2026 · 13:17:23 UTC · G1/G7.** [Owner preflight evidence and IAM hold](staging-approval.md#samsung-actions-now). Two additional role bindings require review before creation. Four focused offline tests passed covering the revised report including active user, conditional grants, redaction and policy drift. No delivery proof or change to gate decisions.
 
 **G1/G7 · 21 December 2026 · saved scope confirmed.** Expanded budget row shows Project “Boustio Staging”. [Next read-only check](staging-approval.md#samsung-actions-now) covers potential Pub/Sub access and name collisions. Two offline test cases passed including redaction, conditional permissions, name collision and parent guard. No cloud execution by the assistant.

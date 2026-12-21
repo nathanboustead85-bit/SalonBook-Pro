@@ -4,6 +4,8 @@
 
 ## Current ledger
 
+**21 December 2026 · 13:20:07 UTC.** Notification trial stopped before creation on inherited allow grants. £0.01 planning allowance untouched by trial. No cleanup window started, no new cost readback and no authority to change project policies.
+
 **21 December 2026 · 13:17:23 UTC.** Read-only preflight completed. No trial names in staging. IAM review pending. No trial resources created, no cleanup clock started and no new billing reading.
 
 **21 December 2026 · expanded Applies to evidence.** Monthly specified-amount Firebase Project boustio-staging explicitly applies to Project “Boustio Staging”. Owner screenshot confirms saved single-project scope. Previous £0.00 report remains unfiltered. No creation time, delivery, cleanup or final cost recorded yet.
