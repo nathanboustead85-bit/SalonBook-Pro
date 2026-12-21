@@ -114,6 +114,10 @@ def run(folder,stop_build=False):
     require(receipt['write']==decision['syntheticWritesApproved'] and
             receipt['start']==decision['startMs'] and receipt['end']==decision['endMs'])
     client=attached(decision['controllerEmail'])
+    if decision.get('controllerHost')=='temporary-job':
+        from temporary_host import supervise
+        return supervise(decision,receipt,client)
+    require('controllerHost' not in decision)
     return operate(receipt,client,root/'state',root/'feed')
 
 

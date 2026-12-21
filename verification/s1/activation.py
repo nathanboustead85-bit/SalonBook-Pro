@@ -16,7 +16,7 @@ from watchdog import require
 
 APPROVED_RECORD_SHA256 = None
 HERE=Path(__file__).resolve().parent
-FILES=('activation.py','supervisor.py','operator-requirements.txt','policy_check.py','watchdog.py','controller.py','retire.py','spend.py','spend.json',
+FILES=('activation.py','temporary_host.py','supervisor.py','operator-requirements.txt','policy_check.py','watchdog.py','controller.py','retire.py','spend.py','spend.json',
        'fixture.cjs','infra.py','owner_snapshot.py','job/caller.cjs','job/package.json',
        'job/package-lock.json','job/.dockerignore','job/Dockerfile')
 REFS=('ownerDecision','governanceReference','stopReference','fixtureReference',
@@ -64,6 +64,10 @@ def validate(record,now):
     require(len({record[k].lower() for k in REFS})==len(REFS))
     from supervisor import notification, controller_identity
     controller_identity(record['controllerEmail'])
+    if 'controllerHost' in record:
+        from temporary_host import IDENTITY
+        require(record['controllerHost']=='temporary-job' and record['controllerEmail']==IDENTITY and
+                record.get('temporaryHostApproved') is True)
     notification(record['notificationProof'])
     require(record['notificationProof']['receiptRef']==record['notificationReference'])
     require(record['session']!='0'*12)
@@ -98,6 +102,11 @@ def activate(raw,build=None):
         require(build['callerToolingSha256']==record['toolingSha256'] and
                 build['imageDigest']!='0'*64 and build['session']==record['session'])
         resources=render(record['session'],record['cidr'],build['imageDigest'],build['generation'])
+        if record.get('controllerHost')=='temporary-job':
+            from temporary_host import job
+            require(build['controllerToolingSha256']==record['toolingSha256'] and
+                    build['controllerDigest']!=build['imageDigest'])
+            resources['controllerJob']=job(record['session'],build['controllerDigest'])
         phase='bound'
     return archive({'source.zip':source,phase+'.json':json.dumps(resources,sort_keys=True).encode(),
                     'decision.sha256':digest(raw).encode()})

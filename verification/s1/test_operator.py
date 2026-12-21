@@ -94,6 +94,11 @@ class Activation(TestCase):
             kind='actual',thresholdPence=500,channelMatched=True,scopeMatched=True,eventMs=1000,receivedMs=1200,
             eventRef='event-1',receiptRef=r['notificationReference'])
         self.assertNotIn('job',a.validate(r,0))
+        from temporary_host import IDENTITY
+        hosted=dict(r,controllerHost='temporary-job',controllerEmail=IDENTITY)
+        with self.assertRaises(ValueError):
+            a.validate(hosted,0)
+        self.assertNotIn('controllerJob',a.validate(dict(hosted,temporaryHostApproved=True),0))
         for change in [dict(governance='unapproved'),dict(externalReviewer='required'),
                        dict(externalReviewer='unknown'),dict(independentApproval=True),
                        dict(residualRiskAccepted=False),dict(governanceReference=r['ownerDecision']),

@@ -48,7 +48,7 @@ class Observer:
         return sample
 
 
-def operate(receipt,client,state_dir,feed_dir):
+def operate(receipt,client,state_dir,feed_dir,*,observer=None):
     state=private_root(state_dir)
     watch=Watch(receipt,client,state)
     stopping=False
@@ -59,14 +59,16 @@ def operate(receipt,client,state_dir,feed_dir):
 
     def observe():
         require(not stopping)
-        return feed()
+        sample=feed()
+        require(not stopping)
+        return sample
 
     previous={}
     for sig in (signal.SIGTERM,signal.SIGINT,signal.SIGHUP):
         previous[sig]=signal.signal(sig,interrupt)
     try:
         # Even an absent feed enters the watch's cancellation path.
-        feed=None
+        feed=observer
         def checked():
             nonlocal feed
             if feed is None:
