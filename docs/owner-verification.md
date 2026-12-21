@@ -160,3 +160,23 @@ echo "fd105866383b8677f3e8389e893e826655318227048f8e0bf0437869db6ea3df  $f" | sh
 python3 -I "$f"
 )
 ```
+
+### Three configuration differences
+
+The 21 December comparison matched the calendar Viewer to the shared inspector principal. It matched the exact writer binding and the writer provider’s six claim comparisons. This evidence covers configuration only.
+
+- Viewer · Check for missing service account get permission or permissions outside the initial narrow allowlist. Do not expand that list just to obtain a match.
+- Inspector · The initial checker only understood a conjunction of simple equalities. The [Hosting inventory](../.github/workflows/shared-staging-hosting-inventory.yml) also references this pool. Compare the actual restrictions with each intended workflow. An unparsed expression is inconclusive.
+- Calendar · Five comparisons matched. The explicit environment equality was missing or different. The direct IAM subject matched the exact staging environment and the provider mapped the subject from the GitHub sub claim. Assess the controls separately. A subject match alone does not prove every negative case.
+
+The [diagnostic](../tools/g1_review_details.py) reads only the two provider descriptions and predefined Viewer role. It prints known labels and operators, replacing unrecognised values. It does not evaluate the expression. Treat OTHER_VALUE, OTHER_FIELD or unsupported syntax as unresolved. Do not disclose the underlying policy or modify grants.
+
+```bash
+(
+set -e
+f=$(mktemp)
+curl -fsSL https://raw.githubusercontent.com/nathanboustead85-bit/SalonBook-Pro/d3e297b2017a1d5b1bb7d4f98ccc9fb3493fc9cf/tools/g1_review_details.py -o "$f"
+echo "983d542ce4458853b1698cb387277a941a4ee0c3c2369071f1e37e7b068ceb57  $f" | sha256sum -c -
+python3 -I "$f"
+)
+```
