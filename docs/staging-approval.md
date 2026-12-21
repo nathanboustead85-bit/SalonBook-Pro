@@ -29,7 +29,20 @@ Generic cloud alert delivery and cancellation safeguards apply to this chargeabl
 
 Google documents [conditional project bindings for named Firestore databases](https://firebase.google.com/docs/firestore/manage-databases#manage_access_permissions). The [Firestore v1 database API](https://cloud.google.com/firestore/docs/reference/rest/v1/projects.databases) has no database testIamPermissions method. Do not retry the rejected target format or use document reads to fill that gap. Assess the complete applicable policy chain, actual database attributes, resource support, role contents, membership and independent denial evidence. A contextual match alone does not meet the effective isolation requirement.
 
-**Owner confirmed no separate monitoring environment.** No further setup or repeated permission checks on Samsung. The proposed [temporary controller](s1-private-run.md#temporary-controller-option) needs a dedicated identity and one extra Cloud Run job. It remains disabled. No repeat inbox search, artificial spending or new mailbox permissions.
+**One read-only Samsung session.** No existing controller host. No further Firestore commands. In [Cloud Shell](https://shell.cloud.google.com/) use landscape and paste once. Cancel any prompt to change permissions, enable APIs or link billing. No log content, records or private account identifiers are requested.
+
+```bash
+(
+set -eu
+f=$(mktemp)
+trap 'rm -f "$f"' EXIT
+curl -fsSL https://raw.githubusercontent.com/nathanboustead85-bit/SalonBook-Pro/0491ee7ff83455a6a2c202cffc20e13fdea47571/verification/s1/account_scope.py -o "$f"
+echo "f7cfae3a9640e9abba5bfba798d7b5c1b502bf6f1acd1dd35646cf1acb15c4f7  $f" | sha256sum -c -
+python3 -I "$f"
+)
+```
+
+In Billing → Reports select the linked account, this month, project boustio-staging only. Record displayed GBP total and update time if shown. Under Budgets & caps open the existing £10 budget. Look at the Pub/Sub connection without saving. Return only the S1 lines, amount, time and connected / unconnected / unavailable. Do not share topic, account, project numbers or raw policy details. Keep existing email and threshold settings.
 
 **Consolidated private evidence list.** For existing records below supply only an opaque reference and outcome if available. Missing records can be marked unknown together. Never post private evidence to public GitHub or change permissions to collect it.
 
@@ -39,9 +52,13 @@ Google documents [conditional project bindings for named Firestore databases](ht
 | Service account policies, custom role definitions, key metadata, federation provider restrictions, protected environments, actAs, token and signing audit coverage | Exactly who can invoke, build, deploy, delegate and sign. Include policy versions and visibility gaps. |
 | Effective policy decisions for synthetic and default databases, Auth, DEV and production, plus published rules release references | Only named synthetic rights permitted. Policy records only for protected environments. No real data queries. |
 | London routing, address overlap, firewall hierarchy, DNS, existing names, active triggers, retention, audit sinks, scanning and quota settings | Approve precise network, cleanup ownership and upper exposure. No provisioning for evidence collection. |
-| Billing and notification records | £0 and no email already recorded. No repeat check now. Refresh project-scoped charges, tax, unposted estimates and cleanup provision at execution. |
+| Billing and notification records | £0 and no email already recorded. Refresh project-scoped charges, tax, unposted estimates and cleanup provision at execution. |
 
-**Delivery procedure.** Keep the existing £10 alerts-only settings. Match an actual budget event to the scoped budget, trigger type, amount, UTC and received notification in an authorised mailbox or already configured delivery channel. Keep only redacted event and receipt references. A test of a separate email channel proves that channel alone. No delivery can be inferred at £0. Do not lower thresholds, spend, add recipients or create infrastructure to force a signal. Without an eligible receipt the present controller holds. A new notification route would require a reviewed change in B.
+**Notification dependency · no change authorised.** [Google documents](https://cloud.google.com/billing/docs/how-to/budgets-programmatic-notifications) that budget status goes to Pub/Sub several times daily even at zero usage. Emails require a threshold event. A separate test message does not prove Google Billing delivery. The previously reported no email at £0 remains expected.
+
+If unconnected, proposed limited change under B is one private topic boustio-s1-budget and one pull subscription boustio-s1-budget-pull in staging with no public push endpoint, exports or custom retention. Confirm effective publisher restrictions, account privacy, API status, message storage location and rates before approval. Restrict publishing to Cloud Billing. Do not replace an existing connection. Existing budget modification requires billing.budgets.get/list/update and topic access including pubsub.topics.list and applicable setIamPolicy. Additional creation, attachment, subscription consumption and removal rights must be reviewed. Do not add broad permissions. Check the scoped topic and actual budget metadata privately against a received push or pull event. Do not put the raw payload in Git. Preserve redacted evidence and restore only the session link and new resources after authorised use.
+
+[billing_delivery.py](../verification/s1/billing_delivery.py) validates a private pull message and matched metadata. A status message without a threshold can demonstrate programmatic delivery only. It cannot satisfy the current trigger-specific approval proof or verify email. Keep that release check closed until actual qualifying evidence is available. Never create spend to cross a threshold. Billing delay makes this feed unsuitable as the five-second usage monitor.
 
 ### API and routing decision
 
@@ -70,7 +87,7 @@ No approval applies to a different revision or a public service. If a response i
 
 ## Expected exposure and limits
 
-[Worked model](s1-private-run.md#one-session-cost-model) about £0.47 including the temporary controller for the priced quantities. Additional build, scanning, network, telemetry, tax and retention exposure remains unresolved. No hard cap. Require posted plus pending plus proposed routine exposure ≤£4, total with cleanup ≤£5 initially, reviews at £5/£10/£15, £3 protected out of £20. Stop on unknown exposure. No extra allocation requested.
+[Worked model](s1-private-run.md#one-session-cost-model) £0.47 for the base quantities, with [additional scenarios](launch-staging-budget-approval.md#current-ledger) before host costs. Additional build, scanning, network, telemetry, tax and retention exposure remains unresolved. No hard cap. Require posted plus pending plus proposed routine exposure ≤£4, total with cleanup ≤£5 initially, reviews at £5/£10/£15, £3 protected out of £20. Stop on unknown exposure. No extra allocation requested.
 
 ## Review package
 

@@ -4,6 +4,10 @@
 
 ## Current ledger
 
+**Operational scenarios, 21 December · HOLD.** Existing base USD 0.389 plus USD 0.03 build margin, 0.25 GiB single-copy [logging](https://cloud.google.com/stackdriver/pricing) at USD 0.50/GiB, 1 GiB [network](https://cloud.google.com/vpc/network-pricing) at illustrative USD 0.12, 1 MiB aggregate basic [Pub/Sub](https://cloud.google.com/pubsub/pricing) at USD 40/TiB and USD 0.005 extra storage operations. [Standard scanning](https://cloud.google.com/artifact-analysis/pricing) at USD 0.26/scan. Using illustrative £1/USD and 20% tax, rounded up, zero scans £0.81, five £2.37, ten £3.93 and eleven £4.24. These are sensitivities only. Do not turn off security scans. Eleven already exceeds the initial routine limit. Even five leaves only £1.63 of routine margin before other charges.
+
+Pending actual GBP SKUs, tax, independent host and producer duration, number of generated images, logging copies, retention, delayed billing and possible additional API effects. Basic Pub/Sub first 10 GiB per billing account per month may be free. No allowance assumed. No deployment approval until conservative exposure fits the ledger. Never use a test alert as a cost cap.
+
 **Temporary controller proposal · HOLD.** No existing host. [Updated session illustration](s1-private-run.md#one-session-cost-model) adds USD 0.0923 to the earlier subtotal, approximately £0.47 in total for modelled quantities. Independent publishers and build supervision remain unpriced. No authorisation or new cloud activity. Existing programme limits unchanged.
 
 **S1 Direct VPC revision · HOLD.** [Model and controls](s1-private-run.md#one-session-cost-model). No cloud charges initiated by this preparation. £0.00 reported 1–21 December is historical with unconfirmed filter. Owner reports £0 current spend and no alert received. Project attribution, pending exposure, unpriced extras and delivery remain unverified. Modelled items about £0.36 for one session. No funds released. The offline template deliberately withholds clearance. No live billing reader or alert receiver is connected here.
