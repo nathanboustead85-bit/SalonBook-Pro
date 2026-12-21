@@ -23,7 +23,24 @@ Generic cloud alert delivery and cancellation safeguards apply to this chargeabl
 
 **Completed 21 December 2026 at 11:38:53 UTC.** The owner supplied the checksum-verified [collector](../verification/s1/owner_snapshot.py) result. No repeat command or screenshot needed. [Prior collection instructions](https://github.com/nathanboustead85-bit/SalonBook-Pro/blob/51c600e218753e1e1bbf8c9441933dbcd450b52a/docs/staging-approval.md#samsung-actions-now).
 
-**Owner response recorded** — [R1 adopted](owner-verification.md#r1-governance-review--21-december-2026), no known external requirement. No repeat response or cloud action needed now.
+**Owner response recorded** — [R1 adopted](owner-verification.md#r1-governance-review--21-december-2026), no known external requirement. No repeat governance response needed.
+
+**Next authenticated step · one read-only policy check.** Open [Cloud Shell](https://shell.cloud.google.com/) on Samsung. Use landscape, paste once, and leave the tab open for up to several minutes. Cancel any API enablement, permission change or billing prompt. Return only the short S1 summary. No screenshots or raw output. No direct requests to Firestore, DEV, production or customer records.
+
+```bash
+(
+set -eu
+f=$(mktemp)
+trap 'rm -f "$f"' EXIT
+curl -fsSL https://raw.githubusercontent.com/nathanboustead85-bit/SalonBook-Pro/1b9679e7aed673d777b0f894f7cb61fc8b8ff696/verification/s1/policy_check.py -o "$f"
+echo "0ea6f89424accd565f25a6e21c57de47d9a0c1a42061cef7ec270279c1bad31b  $f" | sha256sum -c -
+python3 -I "$f"
+)
+```
+
+[Policy check](../verification/s1/policy_check.py) compares selected direct role contents and counts additional permissions. If already enabled, [Policy Troubleshooter](https://docs.cloud.google.com/sdk/gcloud/reference/policy-intelligence/troubleshoot-policy/iam) models 39 decisions. Per runtime it evaluates synthetic entity get/list/create/update/delete plus database get, default entity get/list/create/update/delete and staging Auth user get/update. Expected grants are the exact selected subset of the operator table. The rest must be denied. Unknown, ambiguous, incomplete, unsupported and mismatched outcomes cannot pass. No policy API activation authorised. Reconcile against actual role contents, resource support, condition attributes, principal boundaries, protected-project isolation, invocation, signing and runtime evidence separately. Full matches do not prove end-to-end access.
+
+In the same reply, indicate whether an existing approved Google-hosted operator environment with a dedicated attached service account and independent feeds is available (yes, no, unknown). Do not set one up. If an actual qualifying billing notification has arrived since the last check, supply only its type, threshold and approximate UTC date. No new mailbox search or expenditure required.
 
 **Consolidated private evidence list.** For existing records below supply only an opaque reference and outcome if available. Missing records can be marked unknown together. Never post private evidence to public GitHub or change permissions to collect it.
 
