@@ -19,6 +19,8 @@ No approval estimate until actual London GBP rates, tax, billing tier, scanning 
 
 ## Current ledger
 
+**21 December 2026 · [Billing Support response](owner-verification.md#google-cloud-billing-support-response).** Eligible checks may fit shared free allowances. No new balance, entitlement, threshold or delivery verified. Enquiry complete. No changes, new expenditure or active trial. [S1-B1](owner-verification.md#s1-b1-billing-evidence-sequencing) is ready for owner decision.
+
 **21 December 2026 · owner sequencing amendment accepted in principle.** Keep Google delivery for G7 and require verified [independent alarm evidence](s1-private-run.md#independent-expenditure-monitor) before S1. No deployment, IAM change or expense. [Current scenario](#independent-observer-scenario) replaces earlier figures for planning.
 
 **21 December 2026 · [Delivery and exposure review](staging-approval.md#delivery-decision-and-owner-action).** No new Cloud activity. The £10 monthly alerts and £20 cumulative authorisation are distinct. Keep the original monthly settings. Trigger receipt remains unverified. No paid enquiry or IAM change. [Google pricing](https://cloud.google.com/build/pricing) lists e2-standard-2 at USD 0.006/min and [standard Pub/Sub throughput](https://cloud.google.com/pubsub/pricing) at USD 40/TiB beyond the shared allowance. No remaining allowance or GBP conversion assumed as fact.

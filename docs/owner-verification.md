@@ -6,6 +6,36 @@
 
 This changes who performs the owner review. In older handovers, the owner can perform the evidence collection, assessment and witnessing described for reviewers. Record those observations as owner-verified. No separate hire is required. Keep the original criteria and every technical check. Preserve protected environment approvals, separation of duties, applicable independent controls, security tests and the [release register](../security/phase51-consolidated-gates.json). Never use an owner observation to populate an independent approval field. Where a control requires a separate party, leave it pending unless independently satisfied at zero cost. Pilot, expenditure, production and launch each need separate authority.
 
+## S1-B1 billing evidence sequencing
+
+**Final text for owner decision · approved in principle only.** This prospective amendment changes the timing of one item of evidence for the first private S1 exercise. R1 remains in effect. [Technical implementation](../verification/s1/activation.py) · [operator checks](s1-private-run.md#independent-expenditure-monitor) · [deployment record](staging-approval.md#final-approval-record).
+
+1. Prior receipt of a genuine Google Cloud Billing email is not required for this one exercise if the operational safeguards below are independently demonstrated before dispatch. Preserve the £10 budget, existing thresholds and recipients. Record the linked scope and eligible recipient roles. Never spend to generate an alert.
+2. Require an authenticated independent usage source and a real owner-acknowledged alarm drill, evidence of loss-of-feed stop and recovery, current inventory and tariffs, full allowance for unposted commitments, independent observation before build submission, bounded cancellation and verified cleanup authority. Refuse dispatch on uncertainty, missing evidence, expired owner presence or cost drift. Do not use a simulated pass or a support response as operational evidence.
+3. Require the same release-specific owner approval, reviewed revision and one-use session. Pin the decision only after evidence verification. Bind billingSequence S1-B1 and operationalProof to that decision. Its notificationReference identifies the operational alarm receipt only. Approval of this text cannot authorise deployment, new permissions, APIs, test spending or activation. If evidence is absent, stay on hold. No automatic substitution or extension to subsequent exercises.
+4. Keep the initial £5 allocation including £1 initial cleanup margin, £20 cumulative ceiling, £3 protected contingency and reviews at £5, £10 and £15. Stop routine activity before crossing £17 or earlier if costs are uncertain. Alerts and planning estimates cannot enforce this ceiling.
+5. **G7 still requires genuine Google Cloud Billing notification evidence.** Preserve the delivered original, account and budget match, source, timestamps and owner verification privately. Commit only redacted references. A verified periodic status can show programmatic delivery only. It cannot establish a triggered threshold, email receipt or all of G7. Keep the existing threshold evidence requirement. If no eligible event occurs, leave that finding open. No control, device check or gate decision is waived.
+
+**Owner decision requested** — approve or decline S1-B1 for the first private staging exercise only. Approval can be recorded in the same owner response as the outstanding [read-only evidence](staging-approval.md#first-private-exercise-decision). The final deployment decision is separate.
+
+### Google Cloud Billing Support response
+
+Recorded 21 December 2026 from the sole owner's summary of a response received from Google Cloud Billing Support. The original correspondence was not supplied for independent inspection. No case identifiers, account details or raw messages are included. This is supporting governance evidence only. The enquiry is complete.
+
+- Support advised that genuine alert emails cannot be generated on demand at zero expenditure. It does not provide budget email delivery logs or failure reporting. Budget configuration and recipient IAM roles can be checked.
+- Support confirmed that Pub/Sub receives genuine periodic budget status messages even at zero spend. Authenticity depends on IAM limiting publication to the Cloud Billing service agent. Basic message inspection requires no elevated administrative role.
+- Support indicated that checks can be free within applicable allowances. Remaining shared allowance and the actual cost of any future configuration are unverified.
+
+[Budget recipients](https://cloud.google.com/billing/docs/how-to/budgets-notification-recipients) · [Programmatic updates](https://cloud.google.com/billing/docs/how-to/budgets-programmatic-notifications) · [Pub/Sub access control](https://cloud.google.com/pubsub/docs/access-control) · [IAM inheritance](https://cloud.google.com/iam/docs/resource-hierarchy-access-control) · [Pricing](https://cloud.google.com/pubsub/pricing).
+
+### Least-privilege decision
+
+For an existing approved pull subscription, pubsub.subscriptions.consume is the delivery permission for pull and acknowledgement. Subscription metadata readback needs pubsub.subscriptions.get. The consumer needs no publisher or IAM administration power. Creating or linking resources is a separate operation. A verifier must check the exact subscription, target topic, original resource creation and linkage times, trusted service identity, scoped budget, effective grants and absence of other readers or control paths through receipt. Preserve and compare private policy snapshots. The [reader](../verification/s1/billing_delivery.py) rejects missing attestations. It cannot discover or authenticate IAM by inspecting a payload.
+
+At 13:20:07 UTC the [owner evidence](staging-approval.md#completed-owner-checks) showed unconditional project grants to publish for the Owner and Rules agent pattern and subscription access/control for the Functions agent pattern. At 13:40:38 UTC the direct deny inventory returned zero. No evidence neutralises those inherited grants. Adding an exclusive-looking topic binding cannot remove them. The project had zero topics and subscriptions. There is no existing isolated destination to inspect.
+
+**Decision** — no Pub/Sub test in the current project under the existing constraints. No Deny Admin, basic-role removal, agent changes, budget edits, test publishes, additional project or paid workaround. Reconsider only if an authorised destination with independently verified exclusive access becomes available. Do not alter existing permissions to manufacture evidence. Prefer a naturally delivered original email through the existing channel. No trial started and no cleanup timer exists.
+
 ## R1 governance review · 21 December 2026
 
 **R1 adopted · 21 December 2026 UTC.** The sole owner explicitly approved R1 and separately declared no known external mandatory reviewer requirement. This is an owner statement, not an independent legal finding. It authorises the governance change only. It does not accept any release risk or authorise a deployment. See the [R1 decision record](r1-decisions.json) and [preserved proposal](https://github.com/nathanboustead85-bit/SalonBook-Pro/blob/304d6b4/docs/owner-verification.md).
