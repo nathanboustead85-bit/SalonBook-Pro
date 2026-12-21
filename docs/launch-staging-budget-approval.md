@@ -4,6 +4,10 @@
 
 ## Current ledger
 
+**Owner configuration check complete · 21 December 2026, reviewed 10:25 UTC.** The expanded list shows Boustio Staging (`boustio-staging`) as the sole checked project under All projects (1). The fourth row shows £10 at 100% Actual. Combined with earlier observations, the £10 monthly alerts-only budget covers all services with actual triggers at £5, £9 and £10 and a forecast trigger at £8. Both email recipient groups are selected. Recheck scope if billing links change. This account-wide setting could include future projects.
+
+Delivery, an independent stop and the separate cost report’s project filter remain unverified. Do not incur charges to generate an alert. No change to the £20 overall authority, £5 initial allocation or £3 reserve.
+
 | UTC | Work | Known new chargeable operations | Posted cost | Pending usage | Next action | Decision |
 |---|---|---|---|---|---|---|
 | 21 Dec 2026 09:43 | S1 local preparation | None initiated | Unknown | Unknown | Three-component illustration ≈ £0.12, additional meters unpriced | HOLD |

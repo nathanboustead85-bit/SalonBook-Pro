@@ -16,7 +16,7 @@
 | G4 | Review key restrictions, registrations and enforcement settings in parallel with G1. | Missing signed connected build, provider and actual device outcomes, unsupported-device evidence and rollback review. Keep enforcement off. |
 | G5 | Reconcile booking and retry receipts with the operator during the phone session. | S1 replay alone cannot demonstrate concurrency. Witness conflict, cancellation, reschedule and recovery on the same candidate. Performance hold unchanged. |
 | G6 | Review disabled deployment controls, abuse, retention, quotas and payment boundaries independently of deployment. | Current environment evidence and required review remain incomplete. No activation or real payment is needed. |
-| G7 | Prepare project-specific budget, delivery evidence, independent stop and rollback in parallel. | Historical budget scope is insufficient. Live stop, audit, recovery, key retirement, release authority and other handover controls remain pending. |
+| G7 | Budget configuration observed for staging. Verify delivery, independent stop and rollback in parallel. | Alert delivery and current exposure remain unverified. Live stop, audit, recovery, key retirement, release authority and other handover controls remain pending. |
 
 For each material change update this report and the [formal register](../security/phase51-consolidated-gates.json) together when a decision changes. Record gate, UTC, exact revision, redacted evidence, expected and actual outcome, owner assessment, separately required decision, corrective action and retest. Close eligible gates without waiting for unrelated ones. Reopen affected checks on drift. Preserve production approval as a separate decision.
 
@@ -73,9 +73,12 @@ The owner reported four Android activities during 15–17 December. DEV 11.13 do
 
 - [x] **Owner log collection** · Both [post-change queries and the App Engine lookup](#g1-post-change-log-review) are recorded. No visible calls, no visible denials and no application found. Workload impact remains unverified. Preserve the backup privately. Do not repeat the removal.
 - [x] **Owner · GitHub** · [Integration history protection](github/integration-protection.md) imported and verified through the live GitHub API. No further owner action for this check.
+- [x] **G7 budget configuration** · [Staging membership and all four alert types verified from owner screenshots](launch-staging-budget-approval.md#current-ledger). Delivery and independent stop remain open.
 - [ ] **Owner · all gates** · [Review S1 and provide the short billing and operator summary](staging-approval.md#owner-decision-in-one-place). No installation or change now. Use [one Samsung session](staging-approval.md#one-samsung-session) only after clearance.
 
 ## Verification log and next work
+
+**21 December 2026 · 10:25 UTC review · G7.** Owner confirmed the only project currently listed is boustio-staging and the fourth alert is 100% Actual. Configuration review complete. No cloud change or deployment approval.
 
 **21 December 2026 · 10:01 UTC review · G7.** [Scope and recipients](launch-staging-budget-approval.md#current-ledger) show all projects (one), all services, both savings categories, both email groups and a £10 fourth threshold. Verify the project ID, fourth trigger type and delivery. The billing hold remains in place.
 
