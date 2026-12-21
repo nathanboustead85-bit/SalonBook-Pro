@@ -10,6 +10,8 @@ This changes who performs the owner review. In older handovers, the owner can pe
 
 **ADOPTED · 21 December 2026 UTC · governance only.** The sole owner approved the [four-step proposal at dad9c28](https://github.com/nathanboustead85-bit/SalonBook-Pro/blob/dad9c2844d63c3edddf39bf9c88e76ffd322332d/docs/staging-approval.md#gate-1-critical-path). Follow [the current sequence](staging-approval.md#gate-1-critical-path). Verify prerequisites and independent startup protection, prove controls alone on isolated inert targets, conditionally verify private staging, then clean up and reconcile costs before an owner closure decision. Retain all ten findings, every technical safeguard, the £5 initial allocation, £20 overall limit and £3 protected contingency. This decision grants no expenditure, cloud changes, permissions, deployment or gate closure. The owner retains final deployment approval.
 
+**21 December 2026 UTC · conditional only.** The owner accepted the [inert controls-only option](phase78-4-cloud-stop-verification.md#correction-and-transaction-reconciliation) in principle subject to correction and verification. No eligible target or priced outer deadline has been demonstrated. The original 30-second rule remains active in full.
+
 ## S1-B1 billing evidence sequencing
 
 **ADOPTED · 21 December 2026 UTC · governance only.** This prospective amendment changes the timing of one item of evidence for the first private S1 exercise. R1 remains in effect. [Technical implementation](../verification/s1/activation.py) · [operator checks](s1-private-run.md#independent-expenditure-monitor) · [deployment record](staging-approval.md#final-approval-record).

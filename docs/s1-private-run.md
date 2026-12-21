@@ -4,7 +4,9 @@
 
 ## Operator entry points
 
-Use offline review commit 473f2e6d0eef4562dbdcb5ff4a466fd24a963c45 from the integration branch. From the repository root run `python3 -B verification/s1/activation.py s1-review.zip` on the operator machine. Reproducible review archive SHA-256 `bcb88505ef24c51e8953e9588646f186605f9cbafad3e12497bee478901827e6`. Contains the disabled ZIP, controller, caller sources, checksum inventory and supporting files. Run the assembler from the checkout. No automatic provisioning.
+Use offline review commit cb1bd6979bbbcd65eda6a7430864143825103f6e from the integration branch. From the repository root run `python3 -B verification/s1/activation.py s1-review.zip` on the operator machine. Reproducible review archive SHA-256 `1330e05f994ea57ddaed8adde9b4dc6f591d66905b48d7bf527a8e2ee2a250bf`. Contains the disabled ZIP, controller, caller sources, checksum inventory and supporting files. Run the assembler from the checkout. No automatic provisioning.
+
+**Startup remains blocked.** [Timing correction and evidence limits](phase78-4-cloud-stop-verification.md#correction-and-transaction-reconciliation). Preserve the original trusted stop event across handover. Manual build rescue takes `stopTriggerMs` in UTC milliseconds from that event. Missing or invalid timing permits an otherwise authorised rescue attempt but cannot earn a pass. Never reset the clock on receipt or restart.
 
 [Activation assembler](../verification/s1/activation.py) currently refuses any decision because no reviewed decision digest is pinned. It requires a release-specific owner decision and evidence under [R1](owner-verification.md#r1-governance-review--21-december-2026). After a legitimate decision the operator verifies its origin, evidence and exact release diff before pinning. A digest checks integrity only. The first local stage produces source and bootstrap bodies. The second binds independently checked upload generation, source hash, tooling, registry image digest, decision and session. Never use guessed build receipts. Neither stage performs a cloud write. The enabled path is untested against live services.
 
