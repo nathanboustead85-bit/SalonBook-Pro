@@ -51,6 +51,8 @@ def inspect(call=read):
         require(rows and before.get('version') == 3, stage)
         grants = [b for b in rows if 'serviceAccount:' + ACCOUNT in b['members']]
         print('Direct project grants', len(grants))
+        # Compare only the observable direct profile from the owner's 21 Dec review.
+        matches = len(grants) == 1
         for b in grants:
             role = b['role']
             stage = 'role definition'
@@ -67,6 +69,8 @@ def inspect(call=read):
                     and definition['stage'] in ('GA', 'BETA', 'ALPHA')
                     and isinstance(permissions, list) and permissions
                     and all(isinstance(item, str) and item for item in permissions), stage)
+            matches = (matches and role.startswith(CUSTOM) and 'condition' not in b
+                       and permissions == ['firebaseauth.users.get'])
             print(label, 'conditional' if 'condition' in b else 'unconditional',
                   'permissions', len(permissions))
             print('Auth users.get', 'firebaseauth.users.get' in permissions,
@@ -82,7 +86,9 @@ def inspect(call=read):
         print('Account policy bindings', len(direct))
         stage = 'project policy readback'
         require(call(*policy).get('etag') == before['etag'], stage)
-        print('Project policy stable · G1 OPEN · direct scope only')
+        if not matches or keys or direct:
+            raise SystemExit('REVIEW · verifier direct profile differs · G1 OPEN')
+        print('MATCH · verifier direct profile only · G1 OPEN')
     except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError, AttributeError):
         raise SystemExit('UNVERIFIED · ' + stage) from None
 
