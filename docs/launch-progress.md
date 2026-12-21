@@ -82,6 +82,8 @@ The owner reported four Android activities during 15–17 December. DEV 11.13 do
 
 ## Verification log and next work
 
+**G1/G7 · owner approved the [notification test only](staging-approval.md#samsung-actions-now).** Await explicit saved staging-only scope. No clock started. No receipt, cleanup or expenditure reconciliation claimed. No deployment or wider IAM changes authorised. Record periodic delivery separately from threshold and email evidence.
+
 **21 December 2026 · 13:03 device time · G1/G7.** [Budget screen reviewed](launch-staging-budget-approval.md#current-ledger). Both email groups selected, no Pub/Sub link. £0.00 displayed for the period, staging-only attribution unconfirmed. [Notification-only proposal](staging-approval.md#samsung-actions-now) pending. No delivery, threshold, runtime or cleanup proof. Gates remain open.
 
 **21 December 2026 · 12:27:24 UTC · G1/G7 cost inventory completed.** Owner supplied [0491ee7 results](launch-staging-budget-approval.md#current-ledger). Pub/Sub is available, the proposed names were unlisted and the default global log bucket showed 30 days. [Remaining Samsung readback](staging-approval.md#samsung-actions-now) covers the project-filtered GBP report and connection status of the existing budget. No live delivery, new activation, deployment or gate decision.
