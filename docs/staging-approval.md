@@ -29,7 +29,7 @@ Generic cloud alert delivery and cancellation safeguards apply to this chargeabl
 
 Google documents [conditional project bindings for named Firestore databases](https://firebase.google.com/docs/firestore/manage-databases#manage_access_permissions). The [Firestore v1 database API](https://cloud.google.com/firestore/docs/reference/rest/v1/projects.databases) has no database testIamPermissions method. Do not retry the rejected target format or use document reads to fill that gap. Assess the complete applicable policy chain, actual database attributes, resource support, role contents, membership and independent denial evidence. A contextual match alone does not meet the effective isolation requirement.
 
-The remaining owner input is whether an existing approved Google-hosted operator environment with a dedicated attached service account and independent feeds is available (yes, no, unknown). Do not set one up. If an actual qualifying billing notification has arrived since the last check, supply only its type, threshold and approximate UTC date. No new mailbox search or expenditure required.
+**Owner confirmed no separate monitoring environment.** No further setup or repeated permission checks on Samsung. The proposed [temporary controller](s1-private-run.md#temporary-controller-option) needs a dedicated identity and one extra Cloud Run job. It remains disabled. No repeat inbox search, artificial spending or new mailbox permissions.
 
 **Consolidated private evidence list.** For existing records below supply only an opaque reference and outcome if available. Missing records can be marked unknown together. Never post private evidence to public GitHub or change permissions to collect it.
 
@@ -61,8 +61,8 @@ Propose one fresh custom VPC, one non-overlapping /26 subnet with Private Google
 
 The operator must fill the [final approval record](#final-approval-record) first. Then use one dated decision with the exact activation revision, UTC window and evidence references. Each selection is independent.
 
-- **A · Private deployment** — approve or hold one 900-second job with Direct VPC egress, the named three functions in this request and the bounded read checks. No replacement of an existing service.
-- **B · Control changes** — default none. Explicitly approve or decline each attached IAM, API, networking, budget or monitoring change. If existing rights or connectivity are insufficient, stop.
+- **A · Private deployment** — include a separate opt-in 1,200-second controller job alongside one 900-second verification job with Direct VPC egress, the named three functions in this request and the bounded read checks. No replacement of an existing service.
+- **B · Control changes** — default none. Explicitly include temporary controller identity, narrowly scoped storage and cancellation permissions and separate feed publishers if used. Explicitly approve or decline each attached IAM, API, networking, budget or monitoring change. If existing rights or connectivity are insufficient, stop.
 - **C · Synthetic fixture** — approve or decline only the manifest-bound creation, booking replay and conflict checks. Even a calendar read requires two newly created synthetic fixture documents. Without authorised seeding, hold the run. Booking writes require an explicit opt-in within C. Never use an existing customer or DEV record.
 - **D · Teardown** — authorise removal of only the listed new resources, session grants, fixtures and artifacts. Require this before creating anything. No permission to delete a pre-existing resource.
 
@@ -70,7 +70,7 @@ No approval applies to a different revision or a public service. If a response i
 
 ## Expected exposure and limits
 
-[Worked model](s1-private-run.md#one-session-cost-model) about £0.36 for the priced quantities. Additional build, scanning, network, telemetry, tax and retention exposure remains unresolved. No hard cap. Require posted plus pending plus proposed routine exposure ≤£4, total with cleanup ≤£5 initially, reviews at £5/£10/£15, £3 protected out of £20. Stop on unknown exposure. No extra allocation requested.
+[Worked model](s1-private-run.md#one-session-cost-model) about £0.47 including the temporary controller for the priced quantities. Additional build, scanning, network, telemetry, tax and retention exposure remains unresolved. No hard cap. Require posted plus pending plus proposed routine exposure ≤£4, total with cleanup ≤£5 initially, reviews at £5/£10/£15, £3 protected out of £20. Stop on unknown exposure. No extra allocation requested.
 
 ## Review package
 
