@@ -68,7 +68,10 @@ def validate(record,now):
         from temporary_host import IDENTITY
         require(record['controllerHost']=='temporary-job' and record['controllerEmail']==IDENTITY and
                 record.get('temporaryHostApproved') is True)
-    if 'operationalProof' in record:
+    # The same release decision pins the owner-approved sequencing amendment.
+    # Do not silently fall back to an email if its usage evidence is missing.
+    if 'operationalProof' in record or 'billingSequence' in record:
+        require(record.get('billingSequence')=='S1-B1' and 'operationalProof' in record)
         from expenditure import validate as validate_usage
         validate_usage(record,now)
     else:

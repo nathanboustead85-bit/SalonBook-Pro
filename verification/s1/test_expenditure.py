@@ -50,7 +50,17 @@ class Exposure(TestCase):
         for k in activation.REFS:
             d.setdefault(k,'test-'+k)
         d['sourceSha256']=self.proof['sourceSha256']=activation.digest(activation.review_zip())
+        with self.assertRaises(ValueError):
+            activation.validate(d,self.now)
+        d['billingSequence']='S1-B1'
         self.assertNotIn('job',activation.validate(d,self.now))
+        for invalid in ('', 'S1-B2'):
+            with self.assertRaises(ValueError):
+                activation.validate(dict(d,billingSequence=invalid),self.now)
+        without_proof=dict(d)
+        del without_proof['operationalProof']
+        with self.assertRaises(ValueError):
+            activation.validate(without_proof,self.now)
         from supervisor import notification
         with self.assertRaises((KeyError,ValueError)):
             notification(self.proof)

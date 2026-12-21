@@ -12,6 +12,13 @@ class Billing(TestCase):
     def setUp(self):
         self.now=datetime(2026,12,2,tzinfo=timezone.utc)
         self.expected=dict(scope=op.P,onlyBillingPublisher=True,budgetScopeVerified=True,pullSourceVerified=True,
+                           effectiveAccessReviewed=True,billingAgentMatched=True,
+                           ownerOnlyConsumption=True,subscriptionControlRestricted=True,
+                           policyStableThroughReceipt=True,
+                           topic='projects/boustio-staging/topics/boustio-s1-budget',
+                           subscriptionTopic='projects/boustio-staging/topics/boustio-s1-budget',
+                           subscription='projects/boustio-staging/subscriptions/boustio-s1-budget-pull',
+                           firstResourceAt=self.now-timedelta(hours=4),
                            billingAccountId='account',budgetId='budget',linkedAt=self.now-timedelta(hours=3))
         self.body=dict(budgetAmountType='SPECIFIED_AMOUNT',budgetAmount=10,costAmount=0,
                        currencyCode='GBP',costIntervalStart='2026-12-01T08:00:00Z')
@@ -26,6 +33,25 @@ class Billing(TestCase):
         self.assertTrue(result['periodicDelivery'])
         self.assertFalse(result['emailVerified'])
         self.assertEqual(result['thresholds'],[])
+
+    def test_incomplete_isolation(self):
+        for key in ('effectiveAccessReviewed','billingAgentMatched','ownerOnlyConsumption',
+                    'subscriptionControlRestricted','policyStableThroughReceipt'):
+            with self.subTest(key=key),patch.dict(self.expected,{key:False}),self.assertRaises(ValueError):
+                self.verify()
+        del self.expected['ownerOnlyConsumption']
+        with self.assertRaises(ValueError):
+            self.verify()
+
+    def test_wrong_binding(self):
+        for key in ('topic','subscriptionTopic','subscription'):
+            with self.subTest(key=key),patch.dict(self.expected,{key:'different'}),self.assertRaises(ValueError):
+                self.verify()
+
+    def test_recent_message_cannot_extend_trial(self):
+        self.expected['firstResourceAt']=self.now-timedelta(hours=24)
+        with self.assertRaises(ValueError):
+            self.verify()
 
     def test_trigger(self):
         self.body.update(alertThresholdExceeded=0.5)
