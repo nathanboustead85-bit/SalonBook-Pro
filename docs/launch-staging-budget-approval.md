@@ -4,7 +4,7 @@
 
 ## Current ledger
 
-**S1 Direct VPC revision · HOLD.** [Model and controls](s1-private-run.md#one-session-cost-model). No cloud charges initiated by this preparation. £0.00 reported 1–21 December is historical with unconfirmed filter. Current attributable spend, unposted exposure, unpriced extras and alert receipt remain unknown. Modelled items about £0.36 for one session. No funds released. The offline template deliberately withholds clearance. No live billing reader or alert receiver is connected here.
+**S1 Direct VPC revision · HOLD.** [Model and controls](s1-private-run.md#one-session-cost-model). No cloud charges initiated by this preparation. £0.00 reported 1–21 December is historical with unconfirmed filter. Owner reports £0 current spend and no alert received. Project attribution, pending exposure, unpriced extras and delivery remain unverified. Modelled items about £0.36 for one session. No funds released. The offline template deliberately withholds clearance. No live billing reader or alert receiver is connected here.
 
 **Owner configuration check complete · 21 December 2026, reviewed 10:25 UTC.** The expanded list shows Boustio Staging (`boustio-staging`) as the sole checked project under All projects (1). The fourth row shows £10 at 100% Actual. Combined with earlier observations, the £10 monthly alerts-only budget covers all services with actual triggers at £5, £9 and £10 and a forecast trigger at £8. Both email recipient groups are selected. Recheck scope if billing links change. This account-wide setting could include future projects.
 
@@ -15,6 +15,7 @@ Delivery, an independent stop and the separate cost report’s project filter re
 | 21 Dec 2026 09:43 | S1 local preparation | None initiated | Unknown | Unknown | Three-component illustration ≈ £0.12, additional meters unpriced | HOLD |
 | 21 Dec 2026 09:48 review | Owner dashboard observation for 1–21 Dec 2026 | None initiated | Unverified, displayed estimate £0.00 GBP | Unknown | View detailed charges filtered to boustio-staging and confirm alerts | HOLD |
 | 21 Dec 2026 09:50 review | Detailed billing report for 1–21 Dec 2026 | None initiated | Report displays £0.00 total and £0.00 savings, staging share unverified | Unknown | Confirm Projects filter and budget alert coverage | HOLD |
+| 21 Dec 2026 11:12 review | Owner update | None initiated | £0 reported, no metering timestamp | Unknown | No email received. Check delivery evidence without generating spend | HOLD |
 
 **21 December 2026 · 09:51 UTC review.** The owner saw multiple billing accounts and one linked to the selected project. The project ID was outside the screenshot. Use the linked account and confirm boustio-staging in project scope before attributing costs or alerts. Account details withheld.
 

@@ -15,16 +15,15 @@
 ### Samsung actions now
 
 1. **Now on Samsung**, open [Cloud Console](https://console.cloud.google.com/home/dashboard?project=boustio-staging). Confirm **boustio-staging** and project number **1035453677284**. In the browser menu choose Desktop site if needed. Use read-only screens. Do not press Enable, Upgrade, Link or Save.
-2. From **Billing → Reports**, filter to this project and current month. Note the plan, currency, current spend and any shared billing usage. Budget settings already recorded. Check for an existing matching budget alert email and note its date and trigger if available. Never generate spend to test delivery. London location confirmed. [Synthetic database eligibility](launch-staging-budget-approval.md#firestore-location-and-quota) confirmed false. Record unknowns. Share only the short summary below.
+2. **Recorded** — £0 reported and no budget email received. No repeat inbox check needed. The first actual trigger is £5 and the £8 forecast is separate. No threshold crossing is evidenced. Leave delivery unverified. Never generate spend to trigger a message. At preflight the operator should verify the linked project's fresh GBP figures, delayed exposure and any existing redacted delivery evidence. A separate notification-channel test alone cannot prove budget delivery.
 3. Identify an already authorised, unpaid person for any mandatory separate review and an operator able to stop the test independently of the caller. The owner can perform the owner checks. Do not add users or grant access. If either function is unavailable, leave it pending.
 4. The previous filter covered the original service inventory. For the new session secret and build review, an authorised operator should check Secret Manager, IAM, Resource Manager, Service Usage and scanning status read-only. Owner confirmed no manually configured private route. No further network history is needed. No additional service-list capture is needed. Do not create a service, enable an API or send a test request. If the screen asks for a change, record unknown. Leave installed apps alone.
 
 Send one short response. Omit all credentials, account identifiers, billing numbers and customer details. No APK or terminal commands are needed.
 
 ```text
-Staging plan, currency and current month spend —
-Existing budget alert received and approximate date, or unknown —
-Unpaid separate reviewer and independent stop operator available — yes / no / unknown
+Unpaid separate reviewer available — yes / no / unknown
+Independent stop operator available — yes / no / unknown
 ```
 
 ### API and routing decision
