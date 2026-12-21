@@ -57,7 +57,23 @@ The existing activation checks, [approval record](#final-approval-record) and [s
 
 ### Samsung actions now
 
-For the outstanding spend figure use Firebase Payment → Reports → current month → Projects → Boustio Staging only. Report the GBP total and observation time with time zone. Do not send credentials, customer details or a screenshot. A displayed zero still requires an allowance for reporting lag. No Cloud Shell or console changes.
+One read-only session for the four remaining controls. Use the existing standard Cloud Shell only. No activation, new grant, secret handling, ilert test, deployment or paid service. Stop on a request for any of these. The [reviewed script](https://github.com/nathanboustead85-bit/SalonBook-Pro/blob/8e8b2a7c2603bc75dd9c7da42c24615414d65377/tools/s1_owner_controls.py) checks project identity, enabled services, project policy stability and the three proposed hosted operators. Only when already available does it request project-level Build policy evaluations. It cannot enable a missing service by design. A HOLD is expected, including on success.
+
+1. Open [Cloud Shell](https://shell.cloud.google.com) in landscape. Paste this block once.
+
+```bash
+(
+set -eu
+f=$(mktemp)
+trap 'rm -f "$f"' EXIT
+curl -qfsSL https://raw.githubusercontent.com/nathanboustead85-bit/SalonBook-Pro/8e8b2a7c2603bc75dd9c7da42c24615414d65377/tools/s1_owner_controls.py -o "$f"
+echo "42c5a2911e9147d9b0017d17838fee69d958412b5340627ca3e2a1dfb2b09654  $f" | sha256sum -c -
+python3 -I "$f"
+)
+```
+
+2. Open Firebase Payment → Reports → current month → Projects → Boustio Staging only. Keep all services selected. Record the displayed GBP total and observation time with time zone. Report known work awaiting billing or mark it unknown. A zero is only posted spend. Do not assume unused free allowances or enter estimated zeroes.
+3. Return only the redacted output and figures together. No screenshots, keys, account identifiers or raw policy. Do not create resources if an identity is unlisted. [How the four controls are assessed](s1-private-run.md#four-operational-prerequisites).
 
 ### First private exercise decision
 
