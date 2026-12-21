@@ -258,3 +258,7 @@ echo "17eacd9c22702d5b4c51091e526889c5587afa75f4b1423c06836851b0d90690  $f" | sh
 python3 -I "$f"
 )
 ```
+
+**Owner result · 21 December 2026 at 07:00:48 UTC.** The checksum for `9a7e58d` passed. In `boustio-staging`, `europe-west2`, Functions v2 returned zero rows. The enabled API list omitted Cloud Run so both service and revision queries were skipped. Neither count is known. No reader, writer or separate verifier could be attributed to a running release. Keep runtimeIdentities open. Leave the API disabled. Revisit when authorised deployment evidence or a new inventory becomes available. The same query against the same configuration adds no evidence.
+
+**Offline follow-up · 7c08513.** Staging physical preflight now checks the London region, exact proposed calendar roles, exact writer permissions and preservation of the two expected writer denials. Plan comparison cannot confirm actual runtime access or approve a deployment.
