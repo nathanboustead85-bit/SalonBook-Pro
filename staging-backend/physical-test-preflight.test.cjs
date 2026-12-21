@@ -8,6 +8,7 @@ const writer=require('./writer-permission-plan.json');
 const evidence={
  projectId:'boustio-staging',databaseId:'boustio-synthetic',
  readerIdentity:plan.proposedRuntimeIdentity,writerIdentity:writer.identity,
+ verifierIdentity:require('./service-identity.cjs').verifier,
  reviewer:'synthetic-independent-reviewer',observedAt:'2026-12-08T10:00:00Z',reviewReference:'fixture-review',
  checks:Object.fromEntries(Object.keys(iamChecks).map(key=>[key,{status:'verified',reference:'fixture-'+key}]))
 };
@@ -106,4 +107,22 @@ test('writer plan preserves exact grants and required denials',()=>{
  assert.deepEqual(blockers(e,{...p,proposedRuntimeRoles:[...p.proposedRuntimeRoles].reverse()},
   {...w,proposedPermissions:[...w.proposedPermissions].reverse(),
    deniedExpected:[...w.deniedExpected,'datastore.entities.list']}),[]);
+});
+
+
+test('the IAM review and owner evidence must name the same three service accounts',()=>{
+ const {identities}=require('./owner-approval-evidence.cjs');
+ assert.deepEqual([evidence.readerIdentity,evidence.writerIdentity,evidence.verifierIdentity],identities);
+ assert.equal(new Set(identities).size,3);
+});
+
+test('an otherwise complete review cannot omit or substitute the authentication verifier',()=>{
+ const {verifierIdentity,...withoutVerifier}=evidence;
+ const invalid=[withoutVerifier,...[null,' ',writer.identity,plan.proposedRuntimeIdentity,
+  'boustio-review-reader@boustio-staging.iam.gserviceaccount.com',
+  verifierIdentity.replace('@boustio-staging.', '@other-project.')
+ ].map(value=>({...evidence,verifierIdentity:value}))];
+ for(const iamEvidence of invalid){
+  assert.ok(blockers({...e,iamEvidence},p,w).includes('Scoped independent IAM review reference and timestamp'));
+ }
 });

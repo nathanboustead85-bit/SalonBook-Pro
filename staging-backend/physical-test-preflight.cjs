@@ -7,6 +7,7 @@ const project='boustio-staging';
 const databaseId='boustio-synthetic';
 const readerIdentity='boustio-staging-calendar@boustio-staging.iam.gserviceaccount.com';
 const writerIdentity='boustio-staging-booking-writer@boustio-staging.iam.gserviceaccount.com';
+const verifierIdentity='boustio-staging-auth-verifier@boustio-staging.iam.gserviceaccount.com';
 const iamChecks=Object.freeze({
  inheritedPolicy:'Effective inherited grants, conditions, groups and denies',
  runtimeIdentities:'Actual reader, writer and separate verifier runtime identities',
@@ -24,6 +25,7 @@ const present=value=>typeof value==='string'&&value.trim().length>0;
 function reviewedIam(evidence){
  return evidence?.projectId===project&&evidence.databaseId===databaseId&&
   evidence.readerIdentity===readerIdentity&&evidence.writerIdentity===writerIdentity&&
+  evidence.verifierIdentity===verifierIdentity&&
   present(evidence.reviewer)&&present(evidence.reviewReference)&&
   typeof evidence.observedAt==='string'&&
   /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3})?Z$/.test(evidence.observedAt)&&
