@@ -6,6 +6,8 @@
 
 ## Current closure decisions
 
+**21 December 2026 · G1/G7 · [Owner billing overview recorded](launch-staging-budget-approval.md#current-ledger).** Account cost and forecast both displayed £0.00. Staging appeared as the top project at £0. Project-only pence and pending exposure remain unknown. No change to executable limits, operational approval or gate status.
+
 **21 December 2026 · 22:02:08 UTC · G1/G7 · Owner Cloud Shell inventory complete.** [Pinned metadata check](https://github.com/nathanboustead85-bit/SalonBook-Pro/blob/8e8b2a7c2603bc75dd9c7da42c24615414d65377/tools/s1_owner_controls.py) passed its checksum and staging identity checks. Monitoring, Logging, Storage, Policy Troubleshooter and IAM were listed. Cloud Run, Cloud Build, Artifact Registry, Secret Manager, Container Scanning, Container Analysis and On-Demand Scanning were unlisted. The proposed meter, observer and controller accounts were unlisted, each with zero direct and zero conditional project bindings. Build evaluation skipped because both the observer and Cloud Build were unlisted. No denial or effective cancellation conclusion. The separate STOP principal was outside the check. No current balance, monitoring feed, secret handoff or first-charge protection established. Keep deployment blocked.
 
 **21 December 2026 UTC · G1/G7 · [One owner session](staging-approval.md#samsung-actions-now) prepared, live evidence pending.** [8e8b2a7](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/8e8b2a7c2603bc75dd9c7da42c24615414d65377) passed four new isolated metadata checks with `cd tools && python3 -B -m unittest test_s1_owner_controls`. Published download hash verified. [Four dependencies and permission sources](s1-private-run.md#four-operational-prerequisites). Reuse both notification results. No key, live query, grant, deployment or expenditure initiated. No new G2–G6 claim.
@@ -133,7 +135,8 @@ The owner reported four Android activities during 15–17 December. DEV 11.13 do
 - [x] **Owner · GitHub** · [Integration history protection](github/integration-protection.md) imported and verified through the live GitHub API. No further owner action for this check.
 - [x] **G7 budget configuration** · [Staging membership and all four alert types verified from owner screenshots](launch-staging-budget-approval.md#current-ledger). Delivery and independent stop remain open.
 - [x] **Owner · controls inventory** · Completed 21 December at 22:02:08 UTC. Do not repeat for the same configuration.
-- [ ] **Owner · billing** · [Return the staging-only posted amount, observation time and any pending exposure](staging-approval.md#samsung-actions-now). No installation or change now. Use [one Samsung session](staging-approval.md#one-samsung-session) only after clearance.
+- [x] **Owner · billing overview** · Recorded in the ledger.
+- [ ] **Owner · pre-start billing** · [Refresh project-specific costs and pending exposure when the other protections are ready](staging-approval.md#samsung-actions-now). No installation or change now. Use [one Samsung session](staging-approval.md#one-samsung-session) only after clearance.
 
 ## Verification log and next work
 

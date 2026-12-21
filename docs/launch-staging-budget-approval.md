@@ -31,6 +31,10 @@ No approval estimate until actual London GBP rates, tax, billing tier, scanning 
 
 ## Current ledger
 
+**21 December 2026 · Owner billing overview · planning only.** For 1–21 December 2026 the overview displayed £0.00 cost, £0.00 savings and £0.00 forecast. The top project was Boustio Staging at £0 (whole pounds). Device times 22:24–22:25, time zone unconfirmed. The account also covers another project. No project-only filter, exact project pence or unposted amount was established. Preserve these observations separately from the live spend record. No free allowance or absence of pending costs inferred.
+
+**Reservation decision · HOLD.** At most £4 covers prior posted costs, unposted commitments and new routine costs. Keep at least £1 for cleanup inside £5, £20 total and £3 protected. The illustrative five-scan case at £3.58 including cleanup leaves at most £1.42 for earlier or omitted costs. The longer-build comparison at £4.66 leaves £0.34. Neither establishes a ceiling. Require bounded costs and a staging-only reading no older than 15 minutes before admission.
+
 **21 December 2026 · S1-B1 adopted.** The owner retained £5 initially, £20 overall and £3 protected. No trial, new alert configuration or spend authorised by the governance decision. Current expenditure will be provided separately. Carry prior amounts as historical observations only. Apply gross costs including unposted commitments, reviews at £5/£10/£15 and the independent operational safeguards.
 
 **21 December 2026 · [Billing Support response](owner-verification.md#google-cloud-billing-support-response).** Eligible checks may fit shared free allowances. No new balance, entitlement, threshold or delivery verified. Enquiry complete. No changes, new expenditure or active trial. [S1-B1](owner-verification.md#s1-b1-billing-evidence-sequencing) was subsequently adopted for governance only.

@@ -59,7 +59,7 @@ The existing activation checks, [approval record](#final-approval-record) and [s
 
 The [owner controls inventory](launch-progress.md#current-closure-decisions) is complete. No repeat Cloud Shell command or alert test. Leave services, accounts, permissions and ilert keys unchanged.
 
-In Google Cloud Billing, open Firebase Payment → Reports → current month → Projects → Boustio Staging only. Keep all services selected. Return the displayed GBP total, observation time and time zone, and any known work awaiting billing or “unknown”. No screenshot required. A zero is only posted spend. Do not assume unused free allowances. The [four operational prerequisites](s1-private-run.md#four-operational-prerequisites) remain subject to verification before any paid startup.
+The [account overview](launch-staging-budget-approval.md#current-ledger) is recorded. No repeat now. When startup protection is ready and within the 15-minute freshness window, open Firebase Payment → Reports → current month → Projects → Boustio Staging only. Keep all services selected. Return the displayed GBP total, observation time and time zone, and any known work awaiting billing or “unknown”. No screenshot required. A zero is only posted spend. Do not assume unused free allowances. The [four operational prerequisites](s1-private-run.md#four-operational-prerequisites) remain subject to verification before any paid startup.
 
 ### First private exercise decision
 
