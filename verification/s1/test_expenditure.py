@@ -53,6 +53,14 @@ class Exposure(TestCase):
         with self.assertRaises(ValueError):
             activation.validate(d,self.now)
         d['billingSequence']='S1-B1'
+        from session_source import bind
+        disabled, planner=bind(d['session'])
+        d['fixturePlanSha256']=activation.digest(planner)
+        with self.assertRaises(ValueError):
+            activation.validate(d,self.now)  # old fixed-identity package
+        d['sourceSha256']=self.proof['sourceSha256']=activation.digest(disabled)
+        with self.assertRaises(ValueError):
+            activation.validate(dict(d,fixturePlanSha256='0'*64),self.now)
         self.assertNotIn('job',activation.validate(d,self.now))
         for invalid in ('', 'S1-B2'):
             with self.assertRaises(ValueError):
@@ -145,4 +153,55 @@ class Exposure(TestCase):
              patch.object(operations,'cancel_build') as stop:
             with self.assertRaises(ValueError):
                 operations.guard_build(self,receipt,lambda:({},self.sample),self.d,b'simulation')
+            stop.assert_called_once()
+
+    def test_registered_build_feed_before_worker(self):
+        from temporary_host import Feed
+        objects={}
+        def request(method,url,**opts):
+            self.assertFalse(opts['allow_redirects'])
+            if method=='POST':
+                key=opts['params']['name']
+                self.assertEqual(opts['params']['ifGenerationMatch'],'0')
+                objects[key]=opts['json']
+                return SimpleNamespace(status_code=200,json=lambda:dict(
+                    bucket=operations.P+'-s1-'+self.d['session'],name=key,generation='1'))
+            key=url.rsplit('/',1)[1]
+            return SimpleNamespace(status_code=200 if key in objects else 404,
+                                   content=b'item',json=lambda:objects[key])
+        client=SimpleNamespace(request=request)
+        name=operations.ROOT+'/builds/12345678-abcd-abcd-abcd-123456789abc'
+        self.sample['executionUid']=name
+        self.d.update(startMs=self.now+60000,billingSequence='S1-B1')
+        receipt=dict(name=name,component='caller',decisionSha256=activation.digest(b'simulation'),
+                     cancelApproved=True,session=self.d['session'],
+                     created=datetime.fromtimestamp(self.now/1000,timezone.utc).isoformat())
+        def publisher(channel,uid=name,record=receipt):
+            return operations.Publisher(client,b'simulation',self.d,uid,channel,build_receipt=record)
+        feed=Feed(client,self.sample)
+        def pair():
+            result=feed.read('presence.json',build=True),feed.read('telemetry.json',build=True)
+            feed.read('STOP')
+            return result
+        with patch.object(operations,'approved'),patch.object(operations,'milliseconds',return_value=self.now), \
+             patch.object(operations,'build_state',return_value='SUCCESS'), \
+             patch.object(operations,'cancel_build') as stop:
+            with self.assertRaises(ValueError):
+                publisher('presence','worker',None).send(self.now)
+            with self.assertRaises(ValueError):
+                publisher('presence','wrong')
+            with self.assertRaises(ValueError):
+                publisher('presence',record=dict(receipt,session='other'))
+            with self.assertRaises(ValueError):
+                publisher('presence').send(self.now-1)
+            with self.assertRaises(ValueError):
+                publisher('telemetry').send(dict(self.sample,usage=dict(self.sample['usage'],measuredMs=self.now-1)))
+            publisher('presence').send(self.now)
+            publisher('telemetry').send(self.sample)
+            self.assertNotIn('presence.json',objects)
+            self.assertEqual(operations.guard_build(client,receipt,pair,self.d,b'simulation'),'SUCCESS')
+            stop.assert_not_called()
+            objects['STOP']={}
+            with self.assertRaises(ValueError):
+                operations.guard_build(client,receipt,pair,self.d,b'simulation')
             stop.assert_called_once()

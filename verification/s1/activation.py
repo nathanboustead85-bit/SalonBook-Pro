@@ -16,7 +16,7 @@ from watchdog import require
 
 APPROVED_RECORD_SHA256 = None
 HERE=Path(__file__).resolve().parent
-FILES=('activation.py','expenditure.py','operations.py','billing_delivery.py','temporary_host.py','supervisor.py','operator-requirements.txt','policy_check.py','watchdog.py','controller.py','retire.py','spend.py','spend.json',
+FILES=('activation.py','session_source.py','expenditure.py','operations.py','billing_delivery.py','temporary_host.py','supervisor.py','operator-requirements.txt','policy_check.py','watchdog.py','controller.py','retire.py','spend.py','spend.json',
        'fixture.cjs','infra.py','owner_snapshot.py','job/caller.cjs','job/package.json',
        'job/package-lock.json','job/.dockerignore','job/Dockerfile')
 REFS=('ownerDecision','governanceReference','stopReference','fixtureReference',
@@ -43,6 +43,15 @@ def review():
     payload['HOLD.txt']=b'Review only. Run activation.py from the reviewed repository. No cloud action.\n'
     payload['SHA256SUMS']=''.join(digest(data)+'  '+key+'\n' for key,data in sorted(payload.items())).encode()
     return archive(payload)
+
+
+def source_for(record):
+    if record.get('billingSequence')=='S1-B1':
+        from session_source import bind
+        source, planner=bind(record['session'])
+        require(record.get('fixturePlanSha256')==digest(planner))
+        return source
+    return review_zip()
 
 
 def validate(record,now):
@@ -78,7 +87,7 @@ def validate(record,now):
         notification(record['notificationProof'])
         require(record['notificationProof']['receiptRef']==record['notificationReference'])
     require(record['session']!='0'*12)
-    require(record['sourceSha256']==digest(review_zip()))
+    require(record['sourceSha256']==digest(source_for(record)))
     require(record['toolingSha256']==digest(archive(code())))
     # Generation and OCI digest exist only after upload and build.
     plan=render(record['session'],record['cidr'],'0'*64,'1')
@@ -90,7 +99,9 @@ def activate(raw,build=None):
     require(APPROVED_RECORD_SHA256 is not None and digest(raw)==APPROVED_RECORD_SHA256)
     record=json.loads(raw)
     resources=validate(record,time.time_ns()//1000000)
-    with ZipFile(BytesIO(review_zip())) as src:
+    disabled=source_for(record)
+    require(digest(disabled)==record['sourceSha256'])
+    with ZipFile(BytesIO(disabled)) as src:
         files={key:src.read(key) for key in src.namelist()}
     fields=('project','region','database','scope','startMs','endMs','deploymentApproved',
             'stopVerified','billingVerified','effectivePolicyReviewed','cleanupApproved',

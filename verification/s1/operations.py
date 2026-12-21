@@ -40,14 +40,38 @@ def check_sample(sample,decision,uid,now,stream=None):
             report['projectedPence']+billing['cleanupUpperPence']<=decision['totalUpperPence'])
 
 
+def build_window(receipt,decision,raw):
+    require(receipt['decisionSha256']==activation.digest(raw) and
+            receipt['session']==decision['session'] and receipt['cancelApproved'] is True)
+    require(receipt['component'] in ('caller','controller','stagingCalendar','stagingBookingWriter','stagingBookingVerifier'))
+    name=receipt['name']
+    build_prefix(name)
+    created=datetime.fromisoformat(receipt['created'].replace('Z','+00:00'))
+    require(created.tzinfo is not None)
+    start=int(created.timestamp()*1000)
+    end=min(start+600000,decision['startMs'])
+    return name,start,end
+
+
+def build_prefix(name):
+    require(re.fullmatch(ROOT+r'/builds/[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}',name))
+    return 'build-'+name.rsplit('/',1)[1]+'-'
+
+
 class Publisher:
     """Use separate authenticated processes and separate object IAM bindings.
     Conditional creates prevent two publishers assuming ownership on restart."""
-    def __init__(self,client,raw,decision,uid,channel):
+    def __init__(self,client,raw,decision,uid,channel,*,build_receipt=None):
         approved(raw,decision)
         require(channel in ('telemetry','presence','STOP'))
         require(isinstance(uid,str) and uid.strip())
         self.client,self.raw,self.decision,self.uid=client,raw,decision,uid
+        self.start,self.end,self.prefix=decision['startMs'],decision['endMs'],''
+        if build_receipt is not None:
+            require(decision.get('billingSequence')=='S1-B1' and channel!='STOP')
+            name,self.start,self.end=build_window(build_receipt,decision,raw)
+            require(name==uid and decision['operationalProof']['armedMs']<=self.start<self.end)
+            self.prefix=build_prefix(name)
         self.channel=channel
         self.bucket=P+'-s1-'+decision['session']
         self.generation='0'
@@ -63,14 +87,16 @@ class Publisher:
             require(signal=='STOP' and self.generation=='0')
             name='STOP'
         else:
-            require(d['startMs']<=now<d['endMs']-20000)
-            name=self.channel+'.json'
+            require(self.start<=now<self.end-20000)
+            name=self.prefix+self.channel+'.json'
             body['continue']=True
             if self.channel=='presence':
                 # Pass only a new timestamp from an explicit owner event.
-                require(type(signal) is int and d['startMs']<=signal<=now and now-signal<10000)
+                require(type(signal) is int and self.start<=signal<=now and now-signal<10000)
                 body['ownerAtMs']=stamp=signal
             else:
+                if self.prefix:
+                    require(signal['usage']['measuredMs']>=self.start)
                 check_sample(signal,d,self.uid,now,self.meter)
                 if 'operationalProof' in d:
                     body['usage']=signal['usage']
@@ -92,18 +118,12 @@ def guard_build(client,receipt,read_pair,decision,raw,clock=time.monotonic,sleep
     """Run independently of the submitting process for one registered build.
     No re-submission. A poll failure requests cancellation and propagates."""
     approved(raw,decision)
-    require(receipt['decisionSha256']==activation.digest(raw) and
-            receipt['session']==decision['session'] and receipt['cancelApproved'] is True)
-    require(receipt['component'] in ('caller','controller','stagingCalendar','stagingBookingWriter','stagingBookingVerifier'))
-    name=receipt['name']
-    require(re.fullmatch(ROOT+r'/builds/[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}',name))
-    created=datetime.fromisoformat(receipt['created'].replace('Z','+00:00'))
-    require(created.tzinfo is not None)
-    start=int(created.timestamp()*1000)
-    end=min(start+600000,decision['startMs'])
+    name,start,end=build_window(receipt,decision,raw)
     meter=Stream()
     deadline=clock()+max(0,end-milliseconds())/1000
     try:
+        if 'operationalProof' in decision:
+            require(decision['operationalProof']['armedMs']<=start<=milliseconds())
         while True:
             tick=clock()
             require(tick<deadline)
@@ -113,6 +133,8 @@ def guard_build(client,receipt,read_pair,decision,raw,clock=time.monotonic,sleep
             require(state in ('PENDING','QUEUED','WORKING','SUCCESS'))
             owner,sample=read_pair()
             now=milliseconds()
+            if 'operationalProof' in decision:
+                require(sample['usage']['measuredMs']>=start)
             check_sample(sample,decision,name,now,meter)
             require(owner['session']==decision['session'] and owner['executionUid']==name and
                     owner['continue'] is True and type(owner['ownerAtMs']) is int and

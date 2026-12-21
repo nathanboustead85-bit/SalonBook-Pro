@@ -130,7 +130,15 @@ def run(folder,stop_build=False,monitor_build=False):
             def pair():
                 feed=private_root(root/'feed')
                 require(not halt and not os.path.lexists(feed/'STOP'))
-                return read_record(feed,'presence.json'),read_record(feed,'telemetry.json')
+                if decision.get('billingSequence')=='S1-B1' and decision.get('controllerHost')=='temporary-job':
+                    from temporary_host import Feed
+                    remote=Feed(client,dict(session=decision['session'],executionUid=receipt['name']))
+                    result=remote.read('presence.json',build=True),remote.read('telemetry.json',build=True)
+                    remote.read('STOP')
+                else:
+                    result=read_record(feed,'presence.json'),read_record(feed,'telemetry.json')
+                require(not halt and not os.path.lexists(feed/'STOP'))
+                return result
             handlers={sig:signal.signal(sig,interrupt) for sig in (signal.SIGTERM,signal.SIGINT,signal.SIGHUP)}
             try:
                 return guard_build(client,receipt,pair,decision,raw)

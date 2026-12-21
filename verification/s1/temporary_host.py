@@ -46,8 +46,11 @@ class Feed:
         require(info['name']=='controller-used.json' and info['bucket']==self.bucket and
                 re.fullmatch('[1-9][0-9]*',info['generation']))
 
-    def read(self,name):
+    def read(self,name,*,build=False):
         require(name in ('presence.json','telemetry.json','STOP'))
+        if name!='STOP' and build:
+            from operations import build_prefix
+            name=build_prefix(self.uid)+name
         url=GCS+'storage/v1/b/'+self.bucket+'/o/'+name
         response=self.client.request('GET',url,params={'alt':'media'},
               headers={'Cache-Control':'no-cache'},timeout=2,allow_redirects=False)
