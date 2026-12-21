@@ -6,7 +6,7 @@
 
 ## Owner decision in one place
 
-**HOLD · one decision, no authorisation requested yet.** [Technical details, scoped permissions, checks and rollback](s1-private-run.md) · [Ten G1 findings](G1-STAGING-VERIFICATION-PROPOSAL.md#what-still-needs-proof). Only the exact completed [approval record](#final-approval-record) can authorise the [A–D selections](#deployment-decision-form). No production, public services, real records, existing DEV appointments, UI changes, paid reviewers or load work.
+**HOLD · one decision, no authorisation requested yet.** [Technical details, scoped permissions, checks and rollback](s1-private-run.md) · [Ten G1 findings](G1-STAGING-VERIFICATION-PROPOSAL.md#what-still-needs-proof). Only the exact completed [approval record](#final-approval-record) can authorise the [R1 and A–D selections](#deployment-decision-form). No production, public services, real records, existing DEV appointments, UI changes, paid reviewers or load work.
 
 ### Who can approve
 
@@ -21,11 +21,32 @@ Generic cloud alert delivery and cancellation safeguards apply to this chargeabl
 
 ### Samsung actions now
 
-**Owner response complete. No Samsung action now.** The owner is the only available person. No separate reviewer or backup operator is available. No new access, paid review or self-approval of protected steps. Preserve [owner verification](owner-verification.md) and the [formal decision requirements](security/phase-51-consolidated-verification.md).
+**One read-only collection.** Open [Cloud Shell](https://shell.cloud.google.com/) in Samsung Internet, select Desktop site and landscape if needed. Use the existing authorised account. Paste this entire block once. If asked to enable an API, grant a role, link billing or change settings, cancel. Send only the summary starting S1. No screenshots, IDs, policies, credentials or raw errors. The file is downloaded at the exact reviewed revision, checksum verified and removed after use.
 
-- Owner reports £0 and no alert. The first actual trigger is £5 and the forecast trigger is £8. No threshold crossing is evidenced. Leave delivery unverified and never spend to generate a message.
-- Before any later approval, verify boustio-staging (1035453677284), fresh project-scoped GBP figures, pending exposure and actual delivery evidence. Check Secret Manager, IAM, Resource Manager, Service Usage and scanning status read-only.
-- A supervisor outside the caller could provide technical independence under owner control. See the [loss-of-contact plan](s1-private-run.md#sole-owner-and-loss-of-contact). No independent human decision follows from automation. Keep deployment on hold.
+```bash
+(
+set -eu
+f=$(mktemp)
+trap 'rm -f "$f"' EXIT
+curl -fsSL https://raw.githubusercontent.com/nathanboustead85-bit/SalonBook-Pro/38843fd623e7eeda8dae99dfdfab31e3624c3de1/verification/s1/owner_snapshot.py -o "$f"
+echo "7e39e3328c45664503b81e95d576d84102a60e48a75e12bfe72a2ad7460ed097  $f" | sha256sum -c -
+python3 -I "$f"
+)
+```
+
+The collector reads project identity, enabled services, direct allow-policy revision and counts, relevant service account state, synthetic database metadata and London function collisions. Its policy fingerprint supports comparison only. It cannot show effective denials. It does not read business documents.
+
+**Consolidated private evidence list.** In the same reply note whether any binding agreement, regulator or insurer requires an outside reviewer (yes, no known requirement, or unknown). For existing records below supply only an opaque reference and outcome if available. Missing records can be marked unknown together. Never post private evidence to public GitHub or change permissions to collect it.
+
+| Existing private record | Decision it supports |
+|---|---|
+| Project and resource allow/deny policies, ancestry, groups, conditions, principal boundaries, organisation constraints and service agent defaults | Effective grants, permitted API changes and side effects. Check default network creation and automatic default-account grants. |
+| Service account policies, custom role definitions, key metadata, federation provider restrictions, protected environments, actAs, token and signing audit coverage | Exactly who can invoke, build, deploy, delegate and sign. Include policy versions and visibility gaps. |
+| Effective policy decisions for synthetic and default databases, Auth, DEV and production, plus published rules release references | Only named synthetic rights permitted. Policy records only for protected environments. No real data queries. |
+| London routing, address overlap, firewall hierarchy, DNS, existing names, active triggers, retention, audit sinks, scanning and quota settings | Approve precise network, cleanup ownership and upper exposure. No provisioning for evidence collection. |
+| Billing and notification records | £0 and no email already recorded. No repeat check now. Refresh project-scoped charges, tax, unposted estimates and cleanup provision at execution. |
+
+**Delivery procedure.** Keep the existing £10 alerts-only settings. Match an actual budget event to the scoped budget, trigger type, amount, UTC and received notification in an authorised mailbox or already configured delivery channel. Keep only redacted event and receipt references. A test of a separate email channel proves that channel alone. No delivery can be inferred at £0. Do not lower thresholds, spend, add recipients or create infrastructure to force a signal. Without an eligible receipt the present controller holds. A new notification route would require a reviewed change in B.
 
 ### API and routing decision
 
@@ -41,6 +62,7 @@ Propose one fresh custom VPC, one non-overlapping /26 subnet with Private Google
 
 The operator must fill the [final approval record](#final-approval-record) first. Then use one dated decision with the exact activation revision, UTC window and evidence references. Each selection is independent.
 
+- **R1 · Governance** — adopt the [prospective owner decision policy](owner-verification.md#r1-governance-review--21-december-2026) solely for eligible internal human decisions, or retain the existing rule. No technical waiver.
 - **A · Private deployment** — approve or hold one 900-second job with Direct VPC egress, the named three functions in this request and the bounded read checks. No replacement of an existing service.
 - **B · Control changes** — default none. Explicitly approve or decline each attached IAM, API, networking, budget or monitoring change. If existing rights or connectivity are insufficient, stop.
 - **C · Synthetic fixture** — approve or decline only the manifest-bound creation, booking replay and conflict checks. Even a calendar read requires two newly created synthetic fixture documents. Without authorised seeding, hold the run. Booking writes require an explicit opt-in within C. Never use an existing customer or DEV record.
