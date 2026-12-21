@@ -19,7 +19,7 @@ HERE=Path(__file__).resolve().parent
 FILES=('activation.py','watchdog.py','controller.py','retire.py','spend.py','spend.json',
        'fixture.cjs','infra.py','owner_snapshot.py','job/caller.cjs','job/package.json',
        'job/package-lock.json','job/.dockerignore','job/Dockerfile')
-REFS=('ownerDecision','independentDecision','stopReference','fixtureReference',
+REFS=('ownerDecision','governanceReference','stopReference','fixtureReference',
       'iamReference','rollbackReference','notificationReference','residualRiskReference',
       'githubEvidence','externalObligationsReference','costReference')
 
@@ -46,6 +46,11 @@ def review():
 
 
 def validate(record,now):
+    # R1 is limited to internal decisions. A new or uncertain external
+    # obligation stops this path for separate review.
+    require(record.get('governance')=='R1' and record.get('externalReviewer')=='none-known'
+            and record.get('independentApproval') is False and 'independentDecision' not in record
+            and record.get('residualRiskAccepted') is True)
     require(record['project']=='boustio-staging' and record['region']=='europe-west2' and
             record['database']=='boustio-synthetic' and record['scope']=='S1-private')
     require(all(record[k] is True for k in ('deploymentApproved','stopVerified','billingVerified',
@@ -74,7 +79,8 @@ def activate(raw,build=None):
         files={key:src.read(key) for key in src.namelist()}
     fields=('project','region','database','scope','startMs','endMs','deploymentApproved',
             'stopVerified','billingVerified','effectivePolicyReviewed','cleanupApproved',
-            'syntheticWritesApproved','ownerDecision','independentDecision','stopReference','fixtureReference')
+            'syntheticWritesApproved','governance','externalReviewer','independentApproval',
+            'residualRiskAccepted','externalRequirementsMet','seedApproved',*REFS)
     permit=json.dumps({k:record[k] for k in fields},sort_keys=True,separators=(',',':')).encode()
     marker=b'const permit = null;'
     require(files['index.cjs'].count(marker)==1)

@@ -1,5 +1,5 @@
 'use strict';
-// Review package only. No permit is issued. An independently reviewed release
+// Review package only. No permit is issued. An R1-reviewed release
 // must bind the private approval record and enforce caller limits externally.
 const permit = null;
 const {onRequest} = require('firebase-functions/v2/https');

@@ -7,7 +7,14 @@ function admits(record, target, now) {
       record.scope !== 'S1-private' || record.deploymentApproved !== true ||
       record.stopVerified !== true || record.billingVerified !== true ||
       record.effectivePolicyReviewed !== true || record.cleanupApproved !== true) return false;
-  const refs = [record.ownerDecision,record.independentDecision,record.stopReference,record.fixtureReference];
+  if (record.governance !== 'R1' || record.externalReviewer !== 'none-known' ||
+      record.independentApproval !== false || 'independentDecision' in record ||
+      record.residualRiskAccepted !== true || record.externalRequirementsMet !== true ||
+      record.seedApproved !== true || typeof record.syntheticWritesApproved !== 'boolean') return false;
+  const refs = [record.ownerDecision, record.governanceReference, record.stopReference,
+    record.fixtureReference, record.iamReference, record.rollbackReference,
+    record.notificationReference, record.residualRiskReference, record.githubEvidence,
+    record.externalObligationsReference, record.costReference];
   if (!refs.every(x => typeof x === 'string' && /^[A-Za-z0-9_-]{4,100}$/.test(x)) ||
       new Set(refs.map(x=>x.toLowerCase())).size !== refs.length) return false;
   const {startMs,endMs} = record;

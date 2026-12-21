@@ -82,7 +82,8 @@ class Activation(TestCase):
     def test_retained_controls(self):
         import activation as a
         r=dict(project='boustio-staging',region='europe-west2',database='boustio-synthetic',
-               scope='S1-private',deploymentApproved=True,stopVerified=True,billingVerified=True,
+               scope='S1-private',governance='R1',externalReviewer='none-known',
+               independentApproval=False,residualRiskAccepted=True,deploymentApproved=True,stopVerified=True,billingVerified=True,
                effectivePolicyReviewed=True,cleanupApproved=True,seedApproved=True,
                externalRequirementsMet=True,syntheticWritesApproved=False,startMs=1,endMs=900001,
                totalUpperPence=500,routineUpperPence=400,session='abababababab',cidr='10.240.0.0/26',
@@ -90,7 +91,10 @@ class Activation(TestCase):
                toolingSha256=a.digest(a.archive(a.code())))
         r.update({k:'test-'+k for k in a.REFS})
         self.assertNotIn('job',a.validate(r,0))
-        for change in [dict(independentDecision=r['ownerDecision']),dict(totalUpperPence=501),
+        for change in [dict(governance='unapproved'),dict(externalReviewer='required'),
+                       dict(externalReviewer='unknown'),dict(independentApproval=True),
+                       dict(residualRiskAccepted=False),dict(governanceReference=r['ownerDecision']),
+                       dict(independentDecision=r['ownerDecision']),dict(totalUpperPence=501),
                        dict(database='(default)'),dict(endMs=900002),dict(stopVerified=False),
                        dict(externalRequirementsMet=False),dict(toolingSha256='0'*64)]:
             with self.assertRaises(ValueError):

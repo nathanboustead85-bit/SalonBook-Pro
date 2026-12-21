@@ -8,7 +8,7 @@ import sys
 
 def review_zip():
     tar, files = assemble()
-    if digest(tar) != 'a34acdb2dbef5220f8d2ad0c938358cfc61fccec2b7716c75db80eb55d4964fe':
+    if digest(tar) != '850fe21de1006d55acb22cfd05c8c62e83868818c3fa8271659ddfd8aaf1c8d2':
         raise ValueError('Review archive changed')
     stream = BytesIO()
     with ZipFile(stream, 'w') as archive:

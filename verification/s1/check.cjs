@@ -7,7 +7,12 @@ const {admits} = require(path.join(dir,'window.cjs'));
 const sample = {
   project:'boustio-staging',database:'boustio-synthetic',region:'europe-west2',scope:'S1-private',
   deploymentApproved:true,stopVerified:true,billingVerified:true,effectivePolicyReviewed:true,
-  cleanupApproved:true,ownerDecision:'example-owner',independentDecision:'example-independent',
+  cleanupApproved:true,ownerDecision:'example-owner',governanceReference:'example-r1',
+  governance:'R1',externalReviewer:'none-known',independentApproval:false,
+  residualRiskAccepted:true,externalRequirementsMet:true,seedApproved:true,syntheticWritesApproved:false,
+  iamReference:'example-iam',rollbackReference:'example-rollback',notificationReference:'example-alert',
+  residualRiskReference:'example-risk',githubEvidence:'example-run',externalObligationsReference:'example-external',
+  costReference:'example-cost',
   stopReference:'example-stop',fixtureReference:'example-fixture',startMs:1000,endMs:901000
 };
 const cal = 'stagingCalendar';
@@ -18,7 +23,9 @@ for (const key of Object.keys(sample)) {
 }
 a.equal(admits(sample,cal,1000),true);
 for (const t of [999,886000,901000,NaN]) a.equal(admits(sample,cal,t),false);
-for (const patch of [{endMs:901001},{database:'(default)'},{independentDecision:'example-owner'}])
+for (const patch of [{endMs:901001},{database:'(default)'},{independentDecision:'example-owner'},
+  {governanceReference:'example-owner'},{externalReviewer:'required'},{externalReviewer:'unknown'},
+  {independentApproval:true},{residualRiskAccepted:false},{externalRequirementsMet:false}])
   a.equal(admits({...sample,...patch},cal,1000),false);
 for (const t of ['stagingBookingWriter','stagingBookingVerifier']) {
   a.equal(admits(sample,t,1000),false);
