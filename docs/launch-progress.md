@@ -6,7 +6,7 @@
 
 ## Current closure decisions
 
-**[Operational blockers, permissions, costs and Samsung action](staging-approval.md#delivery-decision-and-owner-action).** The deny route is retired. No further shell inventory. The first real budget threshold is an internal S1 prerequisite. No launch or deployment safeguard was changed. A free billing enquiry is drafted, unsent. All gates remain open.
+**[Operational blockers, permissions, costs and Samsung action](staging-approval.md#delivery-decision-and-owner-action).** The deny route is retired. No further shell inventory. Real Billing delivery remains mandatory for G7. The owner approved a separate first-run operational alarm in principle. No launch or deployment safeguard was changed. The free billing enquiry is optional and unsent. All gates remain open.
 
 **21 December 2026 · [R1 adopted](owner-verification.md#r1-governance-review--21-december-2026).** [Current decisions](r1-decisions.json). Owner reports no known external reviewer mandate. Historical entries below reflect their original review dates. The internal second-person requirement is superseded prospectively. Technical requirements and actual gate approvals remain outstanding.
 
@@ -83,6 +83,8 @@ The owner reported four Android activities during 15–17 December. DEV 11.13 do
 - [ ] **Owner · all gates** · [Review S1 and provide the short billing and operator summary](staging-approval.md#owner-decision-in-one-place). No installation or change now. Use [one Samsung session](staging-approval.md#one-samsung-session) only after clearance.
 
 ## Verification log and next work
+
+**21 December 2026 · [986dc64](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/986dc6419cde9f16186a32ad0099810605ca2a97) · [GitHub 50816716748 passed](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/50816716748).** [One owner handoff](staging-approval.md#first-private-exercise-decision) · [Seven-gate sequencing review](staging-approval.md#sequencing-review-across-seven-gates) · [Cost model](launch-staging-budget-approval.md#independent-observer-scenario). 58 focused Python checks passed locally on changed paths, including ten additional exposure tests. Covered lost or stale measurements, latched regression, wrong session, reservation, cleanup, separation of threshold evidence, simulated cancellation and existing recovery. Review ZIP is disabled. No real session, live alarm, closure or permission decision. G2–G6 app results unchanged. Do not repeat successful suites solely for a later review date.
 
 **21 December 2026 · G2–G7 evidence comparison at 80d0f61.** [Offline results and limitations](G1-STAGING-VERIFICATION-PROPOSAL.md) remain scoped to their original runs. Compared with f3e9511 outside docs and verification, only AGENTS.md, the offline S1 workflow, tools/launch_gate_offline.sh, staging-backend/package-lock.json and tests/phase75-6-auth.test.cjs differ. Use the later 33564dc lock evidence and d41827c corrected authentication rehearsal for those two changes. The following comparison returned no differences. No additional app test runs, cloud identity, deployed configuration, installed build or device results inferred.
 

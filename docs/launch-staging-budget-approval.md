@@ -2,7 +2,24 @@
 
 **Owner approved 21 December 2026 · GBP 20 total across G1–G7 · GBP 5 initial allocation.** Cumulative across sessions and billing months, including tax. No fixed gate shares. £3 must remain reserved for contingency and cleanup, leaving at most £17 for routine work. No deployment follows from this approval. [One deployment decision](staging-approval.md).
 
+## Independent observer scenario
+
+[Reproduce locally](../tools/s1_cost_scenarios.py) with `python3 -B tools/s1_cost_scenarios.py`. The model retains USD 0.089 of earlier non-build quantities including the 1,200-second controller. Replace the fifth build with a trusted externally prepared image. Assume four serial ten-minute [builds](https://cloud.google.com/build/pricing) USD 0.24 plus 0.03 margin. Two additional [Run jobs](https://cloud.google.com/run/pricing) at 1 vCPU and 0.5 GiB for 3,600 and 4,500 seconds model USD 0.08208 and 0.10260 at USD 0.0000228/s. No retries. Budget USD 0.005 for 10,000 [time series returned](https://cloud.google.com/stackdriver/pricing), 0.125 for 0.25 GiB single-copy logs, 0.12 for 1 GiB [transfer](https://cloud.google.com/vpc/network-pricing) and 0.055 for additional storage and operations. No Pub/Sub trial, VM, connector, external address, NAT or paid reviewer.
+
+Subtotal USD 0.84868 plus USD 0.26 per [standard scan](https://cloud.google.com/artifact-analysis/pricing). Illustrative £1 per USD and 20% tax with total rounded up to pence, assuming no prior exposure or free tier.
+
+| Scans | Routine | Including £1 initial cleanup provision | Status |
+|---|---:|---:|---|
+| 0 | £1.02 | £2.02 | Sensitivity only. Never disable required scans. |
+| 5 | £2.58 | £3.58 | £1.42 routine margin if all assumptions hold |
+| 9 | £3.83 | £4.83 | Only £0.17 margin |
+| 10 | £4.14 | £5.14 | Hold |
+
+No approval estimate until actual London GBP rates, tax, billing tier, scanning count, automatic dependencies, prebuilt upload and operator startup, network routes, retained data, audit copies, stable measurement coverage and cleanup are bounded. This excludes later connected testing and does not predict total gate expenditure. A separate paid observer to protect bootstrap would need a revised calculation. Apply a lower stop threshold where cancellation or metering delay could exceed the margin.
+
 ## Current ledger
+
+**21 December 2026 · owner sequencing amendment accepted in principle.** Keep Google delivery for G7 and require verified [independent alarm evidence](s1-private-run.md#independent-expenditure-monitor) before S1. No deployment, IAM change or expense. [Current scenario](#independent-observer-scenario) replaces earlier figures for planning.
 
 **21 December 2026 · [Delivery and exposure review](staging-approval.md#delivery-decision-and-owner-action).** No new Cloud activity. The £10 monthly alerts and £20 cumulative authorisation are distinct. Keep the original monthly settings. Trigger receipt remains unverified. No paid enquiry or IAM change. [Google pricing](https://cloud.google.com/build/pricing) lists e2-standard-2 at USD 0.006/min and [standard Pub/Sub throughput](https://cloud.google.com/pubsub/pricing) at USD 40/TiB beyond the shared allowance. No remaining allowance or GBP conversion assumed as fact.
 
