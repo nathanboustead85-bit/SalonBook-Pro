@@ -118,3 +118,12 @@ test('Android provider inventory rejects edges outside the requested report',()=
   valid.replace(sdk,sdk+' -> 1.0 -> com.google.firebase:firebase-appcheck-debug:19.0.0')
  ]) assert.throws(()=>inventory(release,bad),/report/);
 });
+
+test('release rejects resolved App Check debug test helpers, including substitutions',()=>{
+ const helper='com.google.firebase:firebase-appcheck-debug-testing:19.0.0';
+ for(const edge of ['+--- '+helper,sdk+' -> '+helper]){
+  assert.throws(()=>inventory(release,report(release,edge)),/Debug App Check/);
+ }
+ // A dependency constraint alone does not install the module.
+ assert.deepEqual(inventory(release,report(release,'+--- '+helper+' (c)')),{debug:false,integrity:false});
+});

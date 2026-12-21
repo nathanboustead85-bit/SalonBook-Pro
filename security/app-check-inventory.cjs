@@ -51,7 +51,9 @@ function inventory(configuration, report) {
  }
  const debug = modules.has('firebase-appcheck-debug');
  const integrity = modules.has('firebase-appcheck-playintegrity');
- if (configuration === 'standardReleaseRuntimeClasspath' && debug) {
+ // Debug test helpers must never ship in a release even if their provider is excluded.
+ const debugHelper = [...modules].some(name=>name.startsWith('firebase-appcheck-debug-'));
+ if (configuration === 'standardReleaseRuntimeClasspath' && (debug || debugHelper)) {
   throw Error('Debug App Check provider in release dependency graph');
  }
  return {debug, integrity};

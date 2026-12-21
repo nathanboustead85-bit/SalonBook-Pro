@@ -36,7 +36,14 @@ test('backend remains emulator-bound and disabled by default',()=>{
 test('Android upgrade safety is explicit and version must be verified before replacement',()=>{
  const gradle=read('app/build.gradle.kts');
  assert.match(gradle,/applicationId\s*=\s*"com\.salonbook\.pro"/);
- assert.match(gradle,/versionCode\s*=\s*2/);
+ const checkpoint=require('../planning/phase71-10-verification.json');
+ const versions=[...gradle.matchAll(/^\s*versionCode\s*=\s*(\d+)\s*$/gm)];
+ assert.deepEqual(versions.map(match=>Number(match[1])),[checkpoint.versionCode]);
+ assert.ok(checkpoint.versionCode>2);
+ assert.deepEqual([...gradle.matchAll(/^\s*versionName\s*=\s*"([^"]+)"\s*$/gm)].map(m=>m[1]),[checkpoint.versionName]);
+ const isolated=gradle.match(/create\("isolated"\)\s*\{([^}]+)\}/);
+ assert.ok(isolated);
+ assert.match(isolated[1],/^\s*applicationIdSuffix\s*=\s*"\.isolated"\s*$/m);
  for(const key of ['neverUninstall','neverClearData','neverOverwriteWithoutVerifiedUpgrade','disposableTestApplicationIdSuffix'])assert.equal(handover.androidSafeguards[key],true);
  assert.equal(handover.androidSafeguards.installedOriginalAppointments,2);
 });

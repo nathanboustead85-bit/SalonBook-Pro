@@ -35,3 +35,74 @@ test('all production launch gates remain open',()=>{
  for(const gate of Object.values(gates.gates))assert.equal(gate.status,'OPEN');
  for(const key of ['messaging','deployment','payments','liveBookings'])assert.equal(gates[key],false);
 });
+
+function recordingFixture(){
+ const pending=[],recorders=[],tracks=[];
+ let time=0;
+ function element(){
+  return {addEventListener(name,fn){this[name]=fn},setAttribute(){},replaceChildren(){}};
+ }
+ const context={
+  module:{exports:{}},document:{createElement:element},Blob,Date:{now:()=>time},
+  setTimeout:()=>1,clearTimeout(){},
+  navigator:{mediaDevices:{getUserMedia:()=>new Promise(resolve=>pending.push(resolve))}},
+  MediaRecorder:class{
+   constructor(){recorders.push(this);this.mimeType='audio/webm'}
+   start(){this.state='recording'}
+   stop(){this.state='inactive'}
+   finish(){this.ondataavailable({data:new Blob(['test'])});this.onstop()}
+  }
+ };
+ require('node:vm').runInNewContext(read('web/chat/media-controls.js'),context);
+ const recordButton=element(),preview=element(),status=element();
+ const controls=context.module.exports.mount({recordButton,preview,status,photoInput:element()});
+ function grant(){
+  const track={stopped:false,stop(){this.stopped=true}};
+  tracks.push(track);
+  pending.shift()({getTracks:()=>[track]});
+ }
+ return {controls,grant,recorders,tracks,preview,status,click:()=>recordButton.click(),tick:ms=>{time+=ms}};
+}
+
+test('a conversation switch cancels pending microphone access without starting a recorder',async()=>{
+ const f=recordingFixture();
+ const wait=f.click();
+ f.controls.clear();f.grant();await wait;
+ assert.equal(f.tracks[0].stopped,true);
+ assert.equal(f.recorders.length,0);
+ assert.equal(f.controls.snapshot().voice,null);
+});
+
+test('late callbacks from a previous chat cannot stop or populate the new recording',async()=>{
+ const f=recordingFixture();
+ const first=f.click();f.grant();await first;
+ f.controls.clear();
+ assert.equal(f.tracks[0].stopped,true);
+ const next=f.click();f.grant();await next;
+ f.tick(1200);f.recorders[0].finish();f.recorders[0].onerror();
+ assert.equal(f.controls.snapshot().voice,null);
+ assert.equal(f.tracks[1].stopped,false);
+ f.controls.stop();f.tick(900);f.recorders[1].finish();
+ assert.equal(f.tracks[1].stopped,true);
+ assert.equal(f.controls.snapshot().voice.seconds,1.2);
+ assert.equal(f.controls.snapshot().voice.size,4);
+});
+
+test('a late timer cannot turn an overlong recording into a 60 second preview',async()=>{
+ const f=recordingFixture();
+ const start=f.click();f.grant();await start;
+ f.tick(61000);f.controls.stop();f.recorders[0].finish();
+ assert.equal(f.controls.snapshot().voice,null);
+ assert.equal(f.preview.hidden,true);
+ assert.equal(f.tracks[0].stopped,true);
+});
+
+test('leaving the inbox releases the microphone and ignores a queued voice preview',async()=>{
+ const f=recordingFixture();
+ const start=f.click();f.grant();await start;
+ f.tick(1000);f.controls.stop();f.controls.dispose();f.recorders[0].finish();
+ assert.equal(f.tracks[0].stopped,true);
+ assert.equal(f.preview.hidden,true);
+ assert.equal(f.controls.snapshot().voice,null);
+ await f.click();assert.equal(f.recorders.length,1);
+});
