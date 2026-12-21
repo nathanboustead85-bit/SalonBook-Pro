@@ -104,6 +104,9 @@ class Publisher:
                 body.update({k:signal[k] for k in ('observedMs','alertDeliveryVerified','inventoryMatched','billing','notificationRef')})
             require(stamp>self.last)
             self.last=stamp
+        self._write(name,body)
+
+    def _write(self,name,body):
         response=self.client.request('POST',GCS+'upload/storage/v1/b/'+self.bucket+'/o',
             params={'ifGenerationMatch':self.generation,'uploadType':'media','name':name},
             json=body,timeout=2,allow_redirects=False)

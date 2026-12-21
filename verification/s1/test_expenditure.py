@@ -212,3 +212,178 @@ class Exposure(TestCase):
             with self.assertRaises(ValueError):
                 operations.guard_build(client,receipt,pair,self.d,b'simulation')
             stop.assert_called_once()
+
+    def alarm_setup(self):
+        import alarm
+        import json
+        import os
+        self.d.update(billingSequence='S1-B1', controllerHost='temporary-job',
+                      meterEmail=alarm.METER, observerEmail=alarm.OBSERVER,
+                      controllerEmail=alarm.IDENTITY,
+                      stopPublisherEmail='s1-stop@boustio-staging.iam.gserviceaccount.com')
+        self.objects = {}
+        self.writes = []
+        def request(method,url,**kw):
+            self.assertFalse(kw['allow_redirects'])
+            if method == 'GET':
+                name = url.rsplit('/',1)[1]
+                return SimpleNamespace(status_code=200 if name in self.objects else 404,
+                                       content=b'item',json=lambda:self.objects[name])
+            params = kw['params']
+            name = params['name']
+            self.assertEqual(method,'POST')
+            self.writes.append((name,params['ifGenerationMatch']))
+            self.objects[name] = kw['json']
+            return SimpleNamespace(status_code=200,json=lambda:dict(
+                bucket='boustio-staging-s1-'+self.d['session'],name=name,generation=str(len(self.writes))))
+        self.client = SimpleNamespace(request=request)
+        self.enterContext(patch.dict(os.environ, S1_SESSION=self.d['session'],S1_ROLE='meter',
+            CLOUD_RUN_JOB='s1-meter-'+self.d['session'],CLOUD_RUN_TASK_INDEX='0',
+            CLOUD_RUN_TASK_COUNT='1',CLOUD_RUN_TASK_ATTEMPT='0'))
+        self.enterContext(patch.object(operations,'milliseconds',return_value=self.now))
+        self.alarm_clock=self.enterContext(patch.object(alarm,'milliseconds',return_value=self.now))
+        self.enterContext(patch.object(operations,'approved'))
+        self.auth = self.enterContext(patch.object(alarm.supervisor,'attached',return_value=self.client))
+        self.key = 'test'*8
+        return json.dumps(self.d).encode()
+
+    def test_meter_holds_before_identity_without_approval(self):
+        import alarm
+        with patch.object(alarm.supervisor,'attached') as auth:
+            for action in (alarm.emergency_stop,lambda raw:alarm.Meter(raw,'job','t'*32)):
+                with self.assertRaises(ValueError):
+                    action(b'{}')
+            auth.assert_not_called()
+
+    def test_meter_trip_while_ilert_stalls_stops_worker(self):
+        import alarm
+        import threading
+        import test_controls
+        from temporary_host import Feed
+        worker = test_controls.Controls()
+        worker.setUp()
+        self.addCleanup(worker.doCleanups)
+        self.d['session']=self.proof['session']=self.sample['session']=test_controls.SID
+        self.sample['executionUid']='exec'
+        raw=self.alarm_setup()
+        meter=alarm.Meter(raw,'exec',self.key)
+        self.auth.assert_called_once_with(alarm.METER)
+        release=threading.Event()
+        entered=threading.Event()
+        def stall(*args):
+            entered.set()
+            release.wait(4)
+            raise TimeoutError()
+        with patch.object(alarm,'_post',side_effect=stall) as post:
+            try:
+                meter.poll(lambda:self.sample)
+                post.assert_not_called()
+                self.totals.update({k:2 for k in list(UNITS)[:10]})
+                self.assertEqual(pence(self.plan,self.totals), self.plan['alarmPence'])
+                self.sample['usage']['measuredMs']+=1
+                self.sample['observedMs']+=1
+                operations.milliseconds.return_value+=1
+                self.alarm_clock.return_value+=1
+                with self.assertRaises(ValueError):
+                    meter.poll(lambda:self.sample)
+                self.assertTrue(entered.wait(1))
+                self.assertEqual(self.writes,[('telemetry.json','0'),('telemetry.json','1')])
+                self.assertTrue(meter.stop_written)
+                with self.assertRaises(ValueError):
+                    meter.poll(lambda:self.fail('latched'))
+                with self.assertRaises(ValueError):
+                    worker.w.supervise(Feed(self.client,worker.w.r,self.d))
+                self.assertTrue(worker.w.confirmed)
+                self.assertFalse(worker.live)
+                self.assertTrue(meter.sender.is_alive())
+            finally:
+                release.set()
+                if meter.sender:
+                    meter.sender.join(2)
+            post.assert_called_once()
+            self.assertFalse(meter.queued)
+
+    def test_build_feed_loss_triggers_exact_cancel(self):
+        import alarm
+        import test_supervisor
+        from temporary_host import Feed
+        # Registered build must predate the real rescue clock.
+        self.now=1767312000000
+        self.proof["armedMs"]=self.now-3000
+        build=test_supervisor.Supervisor()
+        build.setUp()
+        self.d["startMs"]=self.now+60000
+        raw=self.alarm_setup()
+        receipt=dict(build.receipt, component='caller', decisionSha256=activation.digest(raw),
+                     session=self.d['session'],created=datetime.fromtimestamp(self.now/1000,timezone.utc).isoformat())
+        build.receipt=receipt
+        meter=alarm.Meter(raw,build.name,self.key,build_receipt=receipt)
+        with patch.object(alarm,'_post',return_value=True):
+            with self.assertRaises(TimeoutError):
+                meter.poll(lambda:(_ for _ in ()).throw(TimeoutError()))
+            meter.sender.join(1)
+        self.assertTrue(meter.queued)
+        feed=Feed(self.client,dict(session=self.d['session'],executionUid=build.name))
+        with self.assertRaises(ValueError):
+            operations.guard_build(build.client,receipt,lambda:({},feed.read('telemetry.json',build=True)),
+                                   self.d,raw,lambda:build.now,build.sleep)
+        self.assertEqual((build.posts,build.state),(1,'CANCELLED'))
+
+    def test_session_stop_scope(self):
+        import alarm
+        import json
+        from temporary_host import Feed
+        raw=self.alarm_setup()
+        for email in (alarm.METER,alarm.OBSERVER,alarm.IDENTITY,'other@example.org'):
+            with self.assertRaises(ValueError):
+                alarm.emergency_stop(json.dumps(dict(self.d,stopPublisherEmail=email)).encode())
+        self.auth.assert_not_called()
+        self.assertEqual(alarm.emergency_stop(raw),'1')
+        self.auth.assert_called_once_with(self.d['stopPublisherEmail'])
+        self.assertEqual(self.writes,[('STOP','0')])
+        with self.assertRaises(ValueError):
+            Feed(self.client,self.sample).read('STOP')
+
+    def test_alarm_is_send_only_and_no_redirect(self):
+        import alarm
+        import json
+        with patch.object(alarm.http.client,'HTTPSConnection') as http:
+            conn=http.return_value
+            conn.getresponse.return_value.status=307
+            self.assertFalse(alarm._post('t'*32,'s1-test'))
+            http.assert_called_once_with('api.ilert.com',timeout=4)
+            conn.request.assert_called_once()
+            self.assertEqual(conn.request.call_args.args,('POST','/api/events'))
+            data=json.loads(conn.request.call_args.kwargs['body'])
+            self.assertEqual((data['eventType'],data['priority']),('ALERT','HIGH'))
+            self.assertNotIn('boustio-staging',str(data))
+            conn.close.assert_called_once()
+
+    def test_meter_expiry_and_lost_stop_response(self):
+        import alarm
+        raw=self.alarm_setup()
+        meter=alarm.Meter(raw,'job',self.key)
+        self.alarm_clock.return_value=self.d['endMs']
+        with patch.object(self.client,'request',side_effect=TimeoutError()) as write, \
+             patch.object(alarm,'_post',return_value=True) as post:
+            with self.assertRaises(TimeoutError):
+                meter.poll(lambda:self.fail('expired read'))
+            meter.sender.join(1)
+            with self.assertRaises(ValueError):
+                meter.poll(lambda:self.fail('resumed'))
+            write.assert_called_once()
+            post.assert_called_once()
+            self.assertFalse(meter.stop_written)
+            self.assertTrue(meter.stopped)
+
+    def test_unavailable_identity_or_retried_task_stays_closed(self):
+        import alarm
+        import os
+        raw=self.alarm_setup()
+        with patch.dict(os.environ,CLOUD_RUN_TASK_ATTEMPT='1'),self.assertRaises(ValueError):
+            alarm.Meter(raw,'job',self.key)
+        self.auth.assert_not_called()
+        self.auth.side_effect=PermissionError()
+        with self.assertRaises(PermissionError):
+            alarm.emergency_stop(raw)
+        self.assertEqual(self.writes,[])
