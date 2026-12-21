@@ -47,9 +47,27 @@ Scope is `boustio-staging`, database `boustio-synthetic`, region `europe-west2`.
 | defaultDatabase | Verify read, create, update and delete denial for the scoped runtimes. Do not access customer records. |
 | verifier | [Direct access](#verifier-direct-access-review) matched the lookup requirement. Verify effective revocation lookup and restricted invocation when runtime evidence exists. |
 | impersonation | Review key metadata, callers, account-use rights, signing targets and deployment scope. Preserve Token Creator. |
-| federation | Metadata provider configuration matched on 21 December. Check environment protections and separate negative cases for each restriction. One successful run and offline checks cover only part of this. |
+| federation | Metadata provider configuration matched on 21 December. [Environment and local workflow checks](#owner-review-update-21-december-2026) passed. Cloud decisions for each individual restriction remain outstanding. One successful run and offline checks cover only part of this. |
 | protectedProjects | Verify effective DEV and production isolation using already authorised policy evidence. No live probes. |
 | clientRules | Both [published sources](#published-staging-firestore-releases) matched and local denials passed. Connected behaviour remains open. |
+
+### Owner review update, 21 December 2026
+
+**G1 remains open.** Owner observations support direct configuration. No new Cloud Shell read is needed to repeat those observations. The self-assessment covers the evidence below. No independent approval, owner signature or deployment authority has been inferred.
+
+**Identity checks.** [b119bae](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/b119bae1c4376df36f6a6312991d6b6464656f40) requires `verifierIdentity` alongside the calendar and writer identities in physical review evidence. Tests confirm that missing, wrong-project and substituted identities block a hypothetical otherwise complete review. The repository remains blocked on all ten formal IAM entries. This is a count of outstanding evidence fields, not a measure of work completed.
+
+**GitHub review.** Read-only GitHub checks at 08:20 UTC found the two expected branches, one required reviewer, self-review permitted and administrator bypass disabled on the staging environment. Integration deletion and force pushes were blocked without a listed bypass. Ordinary pushes remain possible. The identity branch at `cb5a763` still required a pull request with zero required approving reviews. Neither configuration establishes independent code approval.
+
+[580bb72](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/580bb72ba133ac42d848f9594b2b534d99e93052) checks the integration calendar and writer verification jobs and both inspector jobs. With PyYAML 6.0.3 installed, run `python3 -B -m unittest discover -s tools -p 'test_g1_workflow_scope.py'` offline. Each job matched the expected branch, repository, numeric owner and repository IDs, manual event, staging environment, provider, project and account route. All 56 single changes were flagged locally. These consist of 40 omitted or changed job conditions and 16 changes to environment, provider, account or project. The tests compare workflow source. They do not evaluate hosted credentials or prove that the cloud provider rejects each case.
+
+The separate [Hosting inventory run](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/47190889663) failed at federation on a push. Its workflow path is outside the two recorded inspector routes. This is consistent with the restrictions but does not isolate the reason. Keep the routes unchanged. Do not broaden the provider for this job. Recheck the exact source before a future protected run.
+
+**Local checks.** 175 Node tests, 87 Python tool tests and 26 staging IAM tests passed. A separate clean loopback Auth and Firestore run against `b119bae` on demo-boustio-sdk passed four tests with zero skips. These covered owner-scoped transactions, revocation, foreign-owner denial and concurrent booking replay. Temporary dependencies matched the manifest's Firebase Admin 13.4.0, Firebase Functions 6.4.0 and Google Auth Library 9.15.1. This resolves the earlier direct SDK version mismatch. The Firebase CLI could not fetch its informational remote configuration. Emulator tests completed successfully.
+
+**Least privilege decision.** The pinned Admin SDK revocation path looks up the user. The verifier's observed single permission covers that lookup at the role level. The calendar's Auth Viewer role contains six more permissions. The tests do not establish that the calendar needs the entire role or that it can safely lose those permissions. Preserve both revocation checks and the grants pending effective access evidence. No role changes, signing changes, extra logging, deployment or customer data access were performed.
+
+**Next evidence.** First use any existing, authorised, dated access assessment for the three accounts and their delegates across staging, DEV and production. It must cover conditional database decisions, restricted invocation, signing attribution and individual federation restrictions. Keep missing cases open. No confirmed runtime release was available to connect to that evidence. Without new evidence, repeating the same inventories or running more emulators cannot certify the live environment.
 
 ### First owner check after connection
 
