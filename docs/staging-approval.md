@@ -25,20 +25,20 @@ Generic cloud alert delivery and cancellation safeguards apply to this chargeabl
 
 **Owner response recorded** — [R1 adopted](owner-verification.md#r1-governance-review--21-december-2026), no known external requirement. No repeat governance response needed.
 
-**Next authenticated step · one read-only policy check.** Open [Cloud Shell](https://shell.cloud.google.com/) on Samsung. Use landscape, paste once, and leave the tab open for up to several minutes. Cancel any API enablement, permission change or billing prompt. Return only the short S1 summary. No screenshots or raw output. No direct requests to Firestore, DEV, production or customer records.
+**Next authenticated step · Firestore policies only.** Open [Cloud Shell](https://shell.cloud.google.com/) on Samsung. Use landscape, paste once, and leave the tab open for up to several minutes. Cancel any API enablement, permission change or billing prompt. Return only the short S1 summary. No screenshots or raw output. No direct requests to Firestore, DEV, production or customer records.
 
 ```bash
 (
 set -eu
 f=$(mktemp)
 trap 'rm -f "$f"' EXIT
-curl -fsSL https://raw.githubusercontent.com/nathanboustead85-bit/SalonBook-Pro/1b9679e7aed673d777b0f894f7cb61fc8b8ff696/verification/s1/policy_check.py -o "$f"
-echo "0ea6f89424accd565f25a6e21c57de47d9a0c1a42061cef7ec270279c1bad31b  $f" | sha256sum -c -
-python3 -I "$f"
+curl -fsSL https://raw.githubusercontent.com/nathanboustead85-bit/SalonBook-Pro/2c52068b0e4a120ae24a3085a2cb4df69b8ca61a/verification/s1/policy_check.py -o "$f"
+echo "0d4f7a908e1648e53c39873d109ddbc91bdbc07e4a8c4778618de6e4c78ff376  $f" | sha256sum -c -
+python3 -I "$f" --firestore-only
 )
 ```
 
-[Policy check](../verification/s1/policy_check.py) compares selected direct role contents and counts additional permissions. If already enabled, [Policy Troubleshooter](https://docs.cloud.google.com/sdk/gcloud/reference/policy-intelligence/troubleshoot-policy/iam) models 39 decisions. Per runtime it evaluates synthetic entity get/list/create/update/delete plus database get, default entity get/list/create/update/delete and staging Auth user get/update. Expected grants are the exact selected subset of the operator table. The rest must be denied. Unknown, ambiguous, incomplete, unsupported and mismatched outcomes cannot pass. No policy API activation authorised. Reconcile against actual role contents, resource support, condition attributes, principal boundaries, protected-project isolation, invocation, signing and runtime evidence separately. Full matches do not prove end-to-end access.
+[Focused check](../verification/s1/policy_check.py) evaluates 18 synthetic and 15 default database permission cases with the existing [Policy Troubleshooter](https://docs.cloud.google.com/sdk/gcloud/reference/policy-intelligence/troubleshoot-policy/iam). It skips Auth and direct role expansion. On unresolved cases it may additionally evaluate project policy with the database condition context. Keep that evidence separate. Never add these figures to the original six because the original scope breakdown is unknown. Treat unsupported targets, skipped cases and incomplete answers as unresolved. No API or permission change requested.
 
 In the same reply, indicate whether an existing approved Google-hosted operator environment with a dedicated attached service account and independent feeds is available (yes, no, unknown). Do not set one up. If an actual qualifying billing notification has arrived since the last check, supply only its type, threshold and approximate UTC date. No new mailbox search or expenditure required.
 
