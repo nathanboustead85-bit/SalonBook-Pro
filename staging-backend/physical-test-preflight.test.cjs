@@ -84,3 +84,26 @@ test('repository preflight reports the outstanding cloud review and default data
  assert.ok(missing.includes('IAM evidence: '+iamChecks.defaultDatabase));
  assert.ok(missing.includes('IAM evidence: '+iamChecks.runtimeIdentities));
 });
+
+test('reviewed reader region and roles must match even with complete fixture evidence',()=>{
+ for(const region of [undefined,'us-central1']){
+  assert.ok(blockers(e,{...p,region},w).includes('Reviewed staging calendar region'));
+ }
+ for(const proposedRuntimeRoles of [null,[],[...p.proposedRuntimeRoles,'roles/editor'],
+    ['roles/datastore.viewer','roles/datastore.viewer']]){
+  assert.ok(blockers(e,{...p,proposedRuntimeRoles},w).includes('Review changed calendar role plan'));
+ }
+});
+
+test('writer plan preserves exact grants and required denials',()=>{
+ for(const proposedPermissions of [null,w.proposedPermissions.slice(1),
+    [...w.proposedPermissions,'datastore.entities.delete'],Array(4).fill('datastore.entities.get')]){
+  assert.ok(blockers(e,p,{...w,proposedPermissions}).includes('Review changed booking writer permission plan'));
+ }
+ for(const deniedExpected of [null,[],['firebaseauth.users.update'],['datastore.entities.delete']]){
+  assert.ok(blockers(e,p,{...w,deniedExpected}).includes('Preserve booking writer denial checks'));
+ }
+ assert.deepEqual(blockers(e,{...p,proposedRuntimeRoles:[...p.proposedRuntimeRoles].reverse()},
+  {...w,proposedPermissions:[...w.proposedPermissions].reverse(),
+   deniedExpected:[...w.deniedExpected,'datastore.entities.list']}),[]);
+});
