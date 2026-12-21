@@ -77,6 +77,8 @@ The owner reported four Android activities during 15–17 December. DEV 11.13 do
 
 ## Verification log and next work
 
+**21 December 2026 · 10:01 UTC review · G7.** [Scope and recipients](launch-staging-budget-approval.md#current-ledger) show all projects (one), all services, both savings categories, both email groups and a £10 fourth threshold. Verify the project ID, fourth trigger type and delivery. The billing hold remains in place.
+
 **21 December 2026 · 09:57 UTC review · G7.** [£10 alerts-only budget](launch-staging-budget-approval.md#current-ledger) confirmed with £5 and £9 actual triggers and £8 forecasted. Verify the 100% trigger type, project scope, delivery and independent stop. No cap enforced by this budget. S1 remains on hold.
 
 **21 December 2026 · 09:54 UTC review · G7.** [Budget detail](launch-staging-budget-approval.md#current-ledger) appears consistent with the earlier £10 monthly account-wide budget. Check linked project identity, actual and forecast trigger labels, delivery and independent stop. No change to spending or deployment authority.
