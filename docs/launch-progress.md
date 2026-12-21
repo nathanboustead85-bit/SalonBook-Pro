@@ -77,6 +77,8 @@ The owner reported four Android activities during 15–17 December. DEV 11.13 do
 
 ## Verification log and next work
 
+**21 December 2026 · 09:54 UTC review · G7.** [Budget detail](launch-staging-budget-approval.md#current-ledger) appears consistent with the earlier £10 monthly account-wide budget. Check linked project identity, actual and forecast trigger labels, delivery and independent stop. No change to spending or deployment authority.
+
 **21 December 2026 · 09:53 UTC review · G7.** [Monthly budget and four trigger percentages observed](launch-staging-budget-approval.md#current-ledger). Verify scope, amount, trigger types and notification delivery before relying on alerts. No settings changed.
 
 **21 December 2026 · 09:50 UTC review · G7.** The [detailed report](launch-staging-budget-approval.md#current-ledger) shows £0.00 for 1–21 December. Active project scope and pending charges remain unknown. Check the report filter and budget scope together. Deployment remains on hold.

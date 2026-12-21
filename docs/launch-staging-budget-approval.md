@@ -20,6 +20,8 @@ No live billing feed is connected. Never report a zero balance from a lack of ac
 
 **21 December 2026 · 09:53 UTC review.** Budgets & caps lists a monthly specified-amount budget named Firebase Project boustio-staging with 50%, 90%, 100% and 80% triggers. The scope column is truncated. The amount, selected projects, actual versus forecast triggers and delivery remain unverified. Do not infer the £5 checkpoint or a hard cap from percentages alone.
 
+**21 December 2026 · 09:54 UTC review.** The owner’s Edit Budget view appears consistent with the earlier £10 monthly observation, All projects (1), all services and two enabled email recipient groups. Monitoring email channels and Pub/Sub appear unchecked. The small image does not establish the selected project ID or which triggers use actual versus forecast spend. Confirm both privately. Delivery and independent stop remain unverified. Preserve the existing budget. Raising it to £20 would double a 50% trigger from £5 to £10. The cumulative testing allocation is separate.
+
 ## Operating rule
 
 1. Before starting, verify billing account scope, project, currency, starting balance, existing usage and remaining credits. Separate unrelated activity by project and time. If attribution is uncertain include it conservatively or hold. Track gross charges including tax and delayed usage without assuming credits. Carry forward prior months.
