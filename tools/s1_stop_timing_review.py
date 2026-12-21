@@ -15,8 +15,12 @@ def build():
     case.setUp()
     case.now=5  # t=0 trigger, noticed on next poll
     case.lost_reads=25
-    state=case.stop()
-    return state,case.now
+    with case.assertRaises(TimeoutError):
+        case.stop()
+    case.assertEqual((case.posts,case.now),(1,30))
+    case.sleep(1)
+    case.assertEqual(case.request('GET','',timeout=2,allow_redirects=False).json()['status'],'CANCELLED')
+    return 'timed out at 30, independent readback at',case.now
 
 
 def worker():
@@ -33,8 +37,13 @@ def worker():
                 return result
             return response(method,url,**kw)
         case.request=delayed
-        case.w.stop()
-        return 'returned',(case.now-test_controls.NOW)//1000
+        with case.assertRaises(ValueError):
+            case.w.stop(trigger_ms=test_controls.NOW)
+        case.assertFalse(case.w.confirmed)
+        case.assertEqual(case.now-test_controls.NOW,30000)
+        case.sleep(1)
+        case.assertTrue(case.w.status()['completionTime'])
+        return 'timed out at 30, independent readback at',(case.now-test_controls.NOW)//1000
     finally:
         case.doCleanups()
 

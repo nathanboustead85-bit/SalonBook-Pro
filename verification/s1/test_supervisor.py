@@ -34,12 +34,26 @@ class Supervisor(TestCase):
         self.now+=n
 
     def stop(self):
-        return s.cancel_build(self.client,self.receipt,lambda:self.now,self.sleep)
+        return s.cancel_build(self.client,self.receipt,lambda:self.now,self.sleep,trigger=0)
 
     def test_stop_and_confirm(self):
         self.assertEqual(self.stop(),'CANCELLED')
         self.assertEqual(self.stop(),'CANCELLED')
         self.assertEqual(self.posts,1)
+
+    def test_late_build_stop_cancels_without_certifying(self):
+        self.now=31
+        with self.assertRaises(TimeoutError):
+            self.stop()
+        self.assertEqual(self.posts,1)
+        with self.assertRaises(TimeoutError):
+            self.stop()
+        self.assertEqual(self.posts,1)
+
+    def test_just_in_time_readback(self):
+        self.now=29
+        self.assertEqual(self.stop(),'CANCELLED')
+        self.assertEqual(self.now,30)
 
     def test_lost_cancel_reply_then_readback(self):
         self.lost_reply=True
@@ -75,7 +89,7 @@ class Supervisor(TestCase):
     def test_unapproved_or_other_region(self):
         for patch in [dict(cancelApproved=False),dict(name=self.name.replace('europe-west2','us-central1'))]:
             with self.assertRaises(ValueError):
-                s.cancel_build(self.client,dict(self.receipt,**patch))
+                s.cancel_build(self.client,dict(self.receipt,**patch),trigger=0)
         self.assertEqual(self.posts,0)
 
     def test_transport_scope(self):

@@ -144,7 +144,9 @@ class Controls(TestCase):
         from controller import operate
         with TemporaryDirectory() as root:
             with self.assertRaises(FileNotFoundError):
-                operate(self.w.r,self,root,Path(root)/'missing')
+                import time
+                start=time.time_ns()//1000000
+                operate(dict(self.w.r,start=start,end=start+900000),self,root,Path(root)/'missing')
         self.assertFalse(self.live)
         self.assertEqual(self.lease['state'],'stopped')
         self.assertEqual(len(self.deleted),3)
@@ -162,6 +164,26 @@ class Controls(TestCase):
         self.assertTrue(self.live)
         self.assertFalse(self.deleted)
         self.assertEqual(self.lease['state'],'stopped')
+
+    def test_lost_cancel_reply_is_read_back_once(self):
+        original=self.request
+        def lost(method,url,**kw):
+            reply=original(method,url,**kw)
+            if url.endswith(':cancel'):
+                raise TimeoutError()
+            return reply
+        self.request=lost
+        self.w.stop(trigger_ms=NOW)
+        self.assertTrue(self.w.confirmed)
+        self.assertEqual(sum(url.endswith(':cancel') for _,url in self.calls),1)
+
+    def test_expired_worker_rescue_blocks_retirement(self):
+        self.now=NOW+31000
+        with self.assertRaises(ValueError):
+            self.w.supervise_and_retire(lambda:(_ for _ in ()).throw(TimeoutError()))
+        self.assertFalse(self.live)
+        self.assertFalse(self.w.confirmed)
+        self.assertFalse(self.deleted)
 
     def test_no_alert_delivery(self):
         self.sample['alertDeliveryVerified']=False

@@ -82,6 +82,12 @@ class Startup(TestCase):
         self.assertEqual(self.now,30)
         self.assertEqual(self.posts,0)
 
+    def test_overdue_stop_attempts_rescue_without_claiming_success(self):
+        self.now=31
+        with self.assertRaises(TimeoutError):
+            self.recover()
+        self.assertEqual((self.now,self.posts),(31,1))
+
     def test_cancel_without_drain(self):
         self.drain=False
         self.lost=True
@@ -124,3 +130,97 @@ class Startup(TestCase):
         for unit in ('registryGiBHours','imageScans'):
             with patch.dict(limits,{unit:0}),self.assertRaises(ValueError):
                 s.reserve(plan,billing,now)
+
+
+import asyncio
+from unittest import IsolatedAsyncioTestCase
+
+
+class Expiry(IsolatedAsyncioTestCase):
+    def window(self,role,until=50000):
+        self.now=10000
+        signal=dict(session='abc123abc123',role=role,ownerAtMs=self.now,measuredMs=self.now,
+                    expiresMs=until,alarmHealthy=True,inventoryMatched=True,cancelReady=True)
+        signal['continue']=True
+        return s.StartupWindow(signal['session'],role,10000,50000,now=lambda:self.now),signal
+
+    async def test_expiry_cancels_pending_io_and_latches(self):
+        for role in ('upload','meter','observer'):
+            window,signal=self.window(role,10100)
+            closed=[]
+            async def stalled():
+                try:
+                    await asyncio.Event().wait()
+                finally:
+                    closed.append(role)
+            with self.assertRaises(ValueError):
+                await asyncio.wait_for(window.once('first',signal,stalled),2)
+            with self.assertRaises(ValueError):
+                await window.once('next',dict(signal,expiresMs=50000),stalled)
+            self.assertEqual(closed,[role])
+
+    async def test_stop_interrupts_without_waiting_for_expiry(self):
+        window,signal=self.window('upload')
+        async def transfer():
+            window.stop()
+            await asyncio.Event().wait()
+        with self.assertRaises(ValueError):
+            await asyncio.wait_for(window.once('blob',signal,transfer),1)
+        self.assertTrue(window.stop_event.is_set())
+
+    async def test_stale_inputs_and_wrong_target_block_before_dispatch(self):
+        async def never():
+            self.fail('unexpected dispatch')
+        for field,value in [('role','upload'),('session','wrong'),('cancelReady',False),
+                            ('expiresMs',10000),('alarmHealthy',False),('continue',False)]:
+            window,signal=self.window('meter')
+            with self.assertRaises(ValueError):
+                await window.once('read',{**signal,field:value},never)
+        for at,meter in ((20000,10000),(40000,40000)):
+            window,signal=self.window('meter')
+            self.now=at
+            with self.assertRaises(ValueError):
+                await window.once('read',dict(signal,measuredMs=meter),never)
+
+    async def test_new_sample_cannot_bridge_a_lapse(self):
+        window,signal=self.window('meter')
+        await window.once('one',signal,lambda:asyncio.sleep(0))
+        self.now+=10000
+        with self.assertRaises(ValueError):
+            await window.once('two',dict(signal,measuredMs=self.now),lambda:self.fail('late renewal'))
+
+    async def test_delayed_start_duplicate_and_late_success(self):
+        with self.assertRaises(ValueError):
+            s.StartupWindow('abc123abc123','observer',1000,2000,now=lambda:2000)
+        window,signal=self.window('upload')
+        calls=[]
+        async def send():
+            calls.append(1)
+        await window.once('blob',signal,send)
+        with self.assertRaises(ValueError):
+            await window.once('blob',signal,send)
+        self.assertEqual(calls,[1])
+        window,signal=self.window('observer')
+        async def late():
+            self.now+=10000
+        with self.assertRaises(ValueError):
+            await window.once('poll',signal,late)
+
+    async def test_expiry_interrupts_local_transfer_but_cannot_recall_sent_bytes(self):
+        import socket
+        window,signal=self.window('upload',10150)
+        source,sink=socket.socketpair()
+        with source,sink:
+            source.setblocking(False)
+            payload=b"x"*(8*1024*1024)
+            async def transfer():
+                try:
+                    await asyncio.get_running_loop().sock_sendall(source,payload)
+                finally:
+                    source.close()
+            with self.assertRaises(ValueError):
+                await asyncio.wait_for(window.once('blob',signal,transfer),2)
+            sink.settimeout(1)
+            received=sum(len(chunk) for chunk in iter(lambda:sink.recv(16384),b''))
+            self.assertGreater(received,0)
+            self.assertLess(received,len(payload))

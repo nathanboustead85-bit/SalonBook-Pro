@@ -43,6 +43,7 @@ class Watch:
         self.latch = Path(state_dir)/('consumed-'+sid)
         self.r, self.client, self.now, self.sleep = r, client, now, sleep
         self.generation = '0'
+        self.confirmed = False
 
     def call(self, method, url, **kw):
         out = self.client.request(method, url, timeout=2, allow_redirects=False, **kw)
@@ -100,9 +101,15 @@ class Watch:
         # Exclusive on durable operator storage. Restart cannot renew this session.
         with self.latch.open('x') as f:
             f.write(self.r['executionUid'])
+        # The stop could have occurred just after the last clear poll.
+        # Use its beginning as a conservative lower bound, never detection time.
+        trigger_ms = self.r['start']
+        trigger_tick = time.monotonic() - max(0,self.now()-trigger_ms)/1000
         try:
             while True:
+                poll_tick = time.monotonic()
                 tick = self.now()
+                require(trigger_ms <= tick)
                 self.inventory()
                 x = self.status()
                 require(x['taskCount'] == 1 and not x.get('retriedCount'))
@@ -115,26 +122,47 @@ class Watch:
                 sample = observe()
                 self.check(sample)
                 require(0 <= self.now()-tick < 5000)
+                trigger_ms,trigger_tick = tick,poll_tick
                 self.publish('running',sample)
                 self.sleep(max(0, (tick+5000-self.now())/1000))
         finally:
-            self.stop()
+            self.stop(trigger_ms=trigger_ms,trigger_tick=trigger_tick)
 
-    def stop(self):
+    def stop(self, *, trigger_ms, trigger_tick=None):
         # Attempt cancellation even if the independent storage channel fails.
-        deadline = self.now()+30000
+        self.confirmed=False
+        entered=self.now()
+        valid=type(trigger_ms) is int and 0<=trigger_ms<=entered
+        if trigger_tick is None:
+            trigger_tick=time.monotonic()-(entered-trigger_ms)/1000 if valid else 0
+        def remaining():
+            stamp=self.now()
+            elapsed=time.monotonic()-trigger_tick
+            if not valid or stamp<entered or elapsed<0:
+                return -1
+            return min((trigger_ms+30000-stamp)/1000,30-elapsed)
         try:
             self.publish('stopped')
         finally:
             x = self.status()
             if not x.get('completionTime'):
-                self.call('POST', RUN+self.execution+':cancel', json={'etag':x['etag']})
-                while self.now() < deadline:
-                    self.sleep(1)
-                    x = self.status()
+                try:
+                    self.call('POST', RUN+self.execution+':cancel', json={'etag':x['etag']})
+                except OSError:
+                    pass  # A lost response is ambiguous. Never repeat the mutation.
+                while (left:=remaining())>0:
+                    self.sleep(min(1,left))
+                    if remaining()<0:
+                        break
+                    try:
+                        x = self.status()
+                    except OSError:
+                        continue
                     if x.get('completionTime'):
                         break
-            require(self.now() <= deadline and x.get('completionTime') and not x.get('runningCount'))
+            require(remaining()>=0 and x.get('completionTime') and not x.get('runningCount')
+                    and not x.get('reconciling'))
+        self.confirmed=True
 
     def retire(self):
         # Independent post-drain phase. Never delete a job with a different UID,
@@ -168,5 +196,5 @@ class Watch:
         try:
             return self.supervise(observe)
         finally:
-            if self.generation != '0':
+            if self.confirmed and self.generation != '0':
                 self.retire()

@@ -68,7 +68,7 @@ def build_state(client,name,created):
     return row['status']
 
 
-def cancel_build(client,receipt,clock=time.monotonic,sleep=time.sleep):
+def cancel_build(client,receipt,clock=time.monotonic,sleep=time.sleep,*,trigger):
     # The receipt must come from the approved submission operation, never a
     # broad build list. Re-read identity before any cancellation.
     require(receipt['cancelApproved'] is True)
@@ -77,9 +77,13 @@ def cancel_build(client,receipt,clock=time.monotonic,sleep=time.sleep):
     created=receipt['created']
     created_at=datetime.fromisoformat(created.replace('Z','+00:00'))
     require(created_at.tzinfo is not None and created_at<=datetime.now(timezone.utc))
-    deadline=clock()+30
+    entered=clock()
+    # Invalid or late timing must not prevent a safety cancellation.
+    deadline=trigger+30 if type(trigger) in (int,float) and trigger<=entered else float('-inf')
     state=build_state(client,name,created)
     if state in TERMINAL:
+        if not entered<=clock()<=deadline:
+            raise TimeoutError('Build drain unverified')
         return state
     require(state in {'PENDING','QUEUED','WORKING'})
     # A lost reply can follow a successful cancel. Never repeat the POST or
@@ -90,15 +94,15 @@ def cancel_build(client,receipt,clock=time.monotonic,sleep=time.sleep):
         pass
     else:
         require(200<=response.status_code<300)
-    while clock()<deadline:
-        sleep(1)
-        if clock()>=deadline:
+    while entered<=(tick:=clock())<deadline:
+        sleep(min(1,deadline-tick))
+        if not entered<=clock()<=deadline:
             break
         try:
             state=build_state(client,name,created)
         except OSError:
             continue
-        if state in TERMINAL and clock()<=deadline:
+        if state in TERMINAL and entered<=clock()<=deadline:
             return state
     raise TimeoutError('Build drain unverified')
 
@@ -146,7 +150,13 @@ def run(folder,stop_build=False,monitor_build=False):
             finally:
                 for sig,handler in handlers.items():
                     signal.signal(sig,handler)
-        return cancel_build(client,receipt)
+        # Manual rescue uses the original trusted event in UTC milliseconds.
+        # Unknown timing still attempts cancellation but cannot certify a pass.
+        tick=time.monotonic()
+        now=milliseconds()
+        stamp=receipt.get('stopTriggerMs')
+        trigger=tick-(now-stamp)/1000 if type(stamp) is int and 0<=stamp<=now else None
+        return cancel_build(client,receipt,trigger=trigger)
     receipt=read_record(root,'execution.json')
     for k in ('session','project','region','database','deploymentApproved','cleanupApproved'):
         require(receipt[k]==decision[k])

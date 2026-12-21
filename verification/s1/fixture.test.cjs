@@ -29,7 +29,9 @@ test('real staging writer in memory produces exactly ten approved records across
  a.deepEqual(rows,p.expected);
  const stamp='2027-01-01T00:00:00.123456Z';
  const receipts={database,session,complete:true,cleanupApproved:true,records:{}};
- const live={database,session,complete:true,frozen:true,drained:true,records:{}};
+ const live={database,session,complete:true,frozen:true,drained:true,records:{},
+  stopRequestedAt:'2027-01-01T00:00:01Z',zeroObservedAt:'2027-01-01T00:00:31Z',
+  activeWorkers:0,inFlightRequests:0,pendingWrites:0,retriesAfterStop:0};
  for(const [path,data] of Object.entries(rows)){
   receipts.records[path]={created:true,updateTime:stamp};
   live.records[path]={createTime:stamp,updateTime:stamp,data};
@@ -72,4 +74,30 @@ test('real calendar boundary accepts planned empty fixture and denies other sess
    return Response.json(result.body,{status:result.status});
   }},fixture);
  a.equal(count,6);a.equal(reads,1);a.equal(checks,6);
+});
+
+test('submitted transaction must drain before clearance, with no late or split commit',()=>{
+ const p=plan(session,date,true,baseline);
+ const stamp='2027-01-01T00:00:00.123456Z';
+ const stop='2027-01-01T00:00:00.123457Z';
+ const receipts={database,session,complete:true,cleanupApproved:true,records:{}};
+ const live={database,session,complete:true,frozen:true,drained:true,records:{},
+  stopRequestedAt:stop,zeroObservedAt:'2027-01-01T00:00:30.123457Z',
+  activeWorkers:0,inFlightRequests:0,pendingWrites:0,retriesAfterStop:0};
+ const set=(path,t)=>{
+  receipts.records[path]={created:true,updateTime:t};
+  live.records[path]={createTime:t,updateTime:t,data:p.expected[path]};
+ };
+ for(const path of Object.keys(p.expected))set(path,stamp);
+ const review=patch=>retire(session,date,true,baseline,receipts,{...live,...patch});
+ a.equal(review({}).length,10);
+ for(const patch of [{pendingWrites:1},{pendingWrites:undefined},{inFlightRequests:1},
+  {activeWorkers:1},{retriesAfterStop:1},{stopRequestedAt:stamp},
+  {zeroObservedAt:'2027-01-01T00:00:30.123458Z'}])a.throws(()=>review(patch));
+ const path=Object.keys(p.expected).find(k=>k.includes('/appointments/'));
+ set(path,'2027-01-01T00:00:00.123455Z');
+ a.throws(()=>review({}));
+ for(const k of Object.keys(p.expected).filter(k=>!p.creates.some(x=>x.path===k)))
+  set(k,'2027-01-01T00:00:00.123458Z');
+ a.throws(()=>review({}));
 });

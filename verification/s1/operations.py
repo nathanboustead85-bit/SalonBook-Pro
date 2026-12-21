@@ -120,13 +120,16 @@ def guard_build(client,receipt,read_pair,decision,raw,clock=time.monotonic,sleep
     approved(raw,decision)
     name,start,end=build_window(receipt,decision,raw)
     meter=Stream()
-    deadline=clock()+max(0,end-milliseconds())/1000
+    anchor=clock()
+    now=milliseconds()
+    deadline=anchor+(end-now)/1000
+    trigger=min(deadline,anchor-max(0,now-start)/1000)
     try:
         if 'operationalProof' in decision:
             require(decision['operationalProof']['armedMs']<=start<=milliseconds())
         while True:
             tick=clock()
-            require(tick<deadline)
+            require(trigger<=tick<deadline)
             state=build_state(client,name,receipt['created'])
             if state in TERMINAL and state!='SUCCESS':
                 return state
@@ -143,7 +146,9 @@ def guard_build(client,receipt,read_pair,decision,raw,clock=time.monotonic,sleep
             require(0<=elapsed<5 and clock()<deadline)
             if state=='SUCCESS':
                 return state
+            # The last independently clear poll bounds a subsequent stop.
+            trigger=tick
             sleep(min(5-elapsed,max(0,deadline-clock())))
     except BaseException:
-        cancel_build(client,receipt,clock,sleep)
+        cancel_build(client,receipt,clock,sleep,trigger=trigger)
         raise
