@@ -6,6 +6,10 @@
 
 ## Current closure decisions
 
+**21 December 2026 UTC · G1/G7 · Test 001 passed for manual Samsung delivery.** Owner screenshots show push enabled, a clean device configuration check and immediate high-priority push. Owner confirmed source visibility, receipt, audible notification, approximately one second to delivery and personal acceptance. Acceptance time was not measured. No independent timestamps or provider timeline were inspected. No repeat manual test needed. Keep the alert history private.
+
+The next qualifying [drill](s1-private-run.md#samsung-alarm-channel-candidate) needs a fresh single-use event from the independent expenditure monitor and verified delivery in under ten seconds plus attributable owner acceptance. Do not populate operationalProof from this manual test. Metering, cancellation and Google billing delivery remain unverified. No gate or deployment decision changed.
+
 **21 December 2026 UTC · G1/G7 · Owner evidence, subscription confirmed.** Following trial onboarding, the Samsung subscription screen shows ilert Free ACTIVE, monthly, one seat used and only a free status page entitlement. No paid add-on shown. This supersedes the earlier channel availability observation. No inference of page publication. No screenshots stored. Next confirm immediate push and personal acceptance with a private synthetic alert. A manual check cannot certify the [independent timed drill](s1-private-run.md#samsung-alarm-channel-candidate), metering or shutdown. Deployment remains blocked.
 
 **21 December 2026 UTC · G1/G7 · HOLD.** Owner has no separate Samsung alert service. [Free delivery candidate and acknowledgement limits](s1-private-run.md#samsung-alarm-channel-candidate) reviewed against the existing receipt check at b6ad8c3. No enrolment, third-party integration, key, cloud change, paid action or drill initiated. Independent usage source and recovery identity remain unavailable. G2–G6 unchanged.
