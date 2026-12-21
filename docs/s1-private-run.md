@@ -63,7 +63,7 @@ The [overlap checker](../tools/s1_handoff.py) compares private, independently au
 
 ### Workflows suitability decision
 
-**21 December 2026 · Unsuitable as the sole first-action safeguard. Keep disabled.** A running workflow can supervise independently of GitHub, the phone and the submitted job. It shares Google control-plane dependencies. It cannot protect the cost of its own first step, force an uploader to stop sending, or guarantee a downstream job has exited. No approval request for activation alone.
+**21 December 2026 · Retired by owner. Leave both APIs disabled.** See the [deadline review](phase78-4-cloud-stop-verification.md#s1-deadline-review--21-december-2026). A running workflow can supervise independently of GitHub, the phone and the submitted job. It shares Google control-plane dependencies. It cannot protect the cost of its own first step, force an uploader to stop sending, or guarantee a downstream job has exited. No approval request for activation alone.
 
 **Where the cycle starts.** [Service Usage](https://cloud.google.com/service-usage/pricing) and [IAM API use](https://cloud.google.com/iam/pricing) are free. Creating an inline definition without invoking it incurs no [execution steps](https://cloud.google.com/workflows/pricing). These are still restricted changes. Check [audit routing and storage](https://cloud.google.com/logging/docs/audit) and automatic service-agent effects before treating setup as zero cost. The first execution can consume paid steps including failures before an independent guard is ready. Neither API absence nor a £0 report proves available shared free steps. An invocation that can spend before protection is active fails step 1. Never use a trial execution to establish its own free eligibility.
 
