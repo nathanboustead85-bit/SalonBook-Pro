@@ -6,6 +6,8 @@
 
 ## Current closure decisions
 
+**Latest S1 update · [operator plan](s1-private-run.md) · [verification evidence](#verification-log-and-next-work).** Offline network and job review passed. G1 and G7 still lack effective access, live routing, verified delivery, supervised shutdown and cleanup evidence. All seven remain open. No physical, cloud or performance run authorised by preparation.
+
 21 December 2026 UTC · Reviewed [S1 source](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/083885634461e87d6796b23cc46c78e95cbc0352). [Budget and exposure ledger](launch-staging-budget-approval.md). All seven formal entries remain OPEN. The earlier offline results remain valid within their scope. No launch, activation or billing decision follows from them.
 
 | Gate | Earliest useful verification | What prevents closure |
@@ -77,6 +79,8 @@ The owner reported four Android activities during 15–17 December. DEV 11.13 do
 - [ ] **Owner · all gates** · [Review S1 and provide the short billing and operator summary](staging-approval.md#owner-decision-in-one-place). No installation or change now. Use [one Samsung session](staging-approval.md#one-samsung-session) only after clearance.
 
 ## Verification log and next work
+
+**S1 private network and caller.** Commit 6b794fb8afd9e69964c3f567e82ff80f84c77bd0 passed [offline package and control checks](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/50785214933), [integration readiness](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/50785214838), [physical preflight](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/50785374562), [writer readiness](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/50785379141) and [rules preflight](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/50785384131). Commit 415e21076cfb03ac85501251a608b1158bd65014 added receipt-bound network retirement and [passed the changed suite](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/50786043875). Physical preflight confirmed the block. These checks do not establish live behaviour. Preserve previous evidence for unaffected gates. Next steps are the [consolidated owner checks](staging-approval.md#samsung-actions-now), operator integration and the release-specific approval record. Keep the single device session separate from internal S1.
 
 **21 December 2026 · 10:46 UTC review · G1/G7.** Owner reports no manually configured private connection. [Proposed temporary private caller and routing](staging-approval.md#private-route-amendment) costed separately. No assumption about default resources. Deployment, networking and API changes remain on hold. Existing owner history request retired.
 

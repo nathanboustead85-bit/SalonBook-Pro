@@ -6,7 +6,7 @@
 
 ## Owner decision in one place
 
-**[Private route amendment](#private-route-amendment) proposed, pending review.** The earlier three-function estimate excludes the private test caller.
+**[Current Direct VPC and Cloud Run job plan](s1-private-run.md) · preparation approved, execution on hold.** This operator sheet supersedes earlier route and pricing assumptions below. It includes the temporary network, job, session secret, lease and retirement controls. The operator must attach the exact change set, observed effective access, independent shutdown and alert evidence before requesting final A–D approval. No paid reviewer.
 
 **Original S1 scope.** One supervised private staging diagnostic in London. Three new internal-only functions, one build each, 15 minutes of invocation at most and 12 total attempts including internal hops. No public gateway, production traffic, paid reviewer, Samsung traffic, load test or shared data change. [Approved budget and ledger](launch-staging-budget-approval.md) cover £20 in total, £5 initially allocated and £3 reserved across the programme. No further budget confirmation is needed.
 
@@ -17,7 +17,7 @@
 1. **Now on Samsung**, open [Cloud Console](https://console.cloud.google.com/home/dashboard?project=boustio-staging). Confirm **boustio-staging** and project number **1035453677284**. In the browser menu choose Desktop site if needed. Use read-only screens. Do not press Enable, Upgrade, Link or Save.
 2. From **Billing → Reports**, filter to this project and current month. Note the plan, currency, current spend and any shared billing usage. Budget settings already recorded. Check for an existing matching budget alert email and note its date and trigger if available. Never generate spend to test delivery. London location confirmed. [Synthetic database eligibility](launch-staging-budget-approval.md#firestore-location-and-quota) confirmed false. Record unknowns. Share only the short summary below.
 3. Identify an already authorised, unpaid person for any mandatory separate review and an operator able to stop the test independently of the caller. The owner can perform the owner checks. Do not add users or grant access. If either function is unavailable, leave it pending.
-4. Service inventory complete. Owner confirmed no manually configured private route. No further network history is needed. No additional service-list capture is needed. Do not create a service, enable an API or send a test request. If the screen asks for a change, record unknown. Leave installed apps alone.
+4. The previous filter covered the original service inventory. For the new session secret and build review, an authorised operator should check Secret Manager, IAM, Resource Manager, Service Usage and scanning status read-only. Owner confirmed no manually configured private route. No further network history is needed. No additional service-list capture is needed. Do not create a service, enable an API or send a test request. If the screen asks for a change, record unknown. Leave installed apps alone.
 
 Send one short response. Omit all credentials, account identifiers, billing numbers and customer details. No APK or terminal commands are needed.
 
@@ -76,7 +76,7 @@ Keep B on hold until service-agent creation, automatic grants, dependencies and 
 
 The operator must fill the [final approval record](#final-approval-record) first. Then use one dated decision with the exact activation revision, UTC window and evidence references. Each selection is independent.
 
-- **A · Private deployment** — approve or hold the named three functions in this request and the bounded read checks. No replacement of an existing service.
+- **A · Private deployment** — approve or hold one 900-second job with Direct VPC egress, the named three functions in this request and the bounded read checks. No replacement of an existing service.
 - **B · Control changes** — default none. Explicitly approve or decline each attached IAM, API, networking, budget or monitoring change. If existing rights or connectivity are insufficient, stop.
 - **C · Synthetic fixture** — approve or decline only the manifest-bound creation, booking replay and conflict checks. Without this authorisation stop after approved reads. Never use an existing customer or DEV record.
 - **D · Teardown** — authorise removal of only the listed new resources, session grants, fixtures and artifacts. Require this before creating anything. No permission to delete a pre-existing resource.
@@ -84,6 +84,8 @@ The operator must fill the [final approval record](#final-approval-record) first
 No approval applies to a different revision or a public service. If a response is incomplete, continue only independent preparation.
 
 ## Expected exposure and limits
+
+**Historical baseline only. Use the [revised cost model](s1-private-run.md#one-session-cost-model) for the complete proposed session.**
 
 Use the [pricing sources and arithmetic](G1-STAGING-VERIFICATION-PROPOSAL.md#cost-decision) reviewed 21 December. This is one short diagnostic run. It excludes a new gateway, device traffic, load, other projects, paid sign-in and subsequent exercises. London Firestore rates checked. Remaining shared credits and other regional prices are unverified.
 
