@@ -2,7 +2,7 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 export PYTHONDONTWRITEBYTECODE=1
-python3 -m unittest test_controls test_spend
+python3 -m unittest test_controls test_spend test_retire
 node --test job.test.cjs
 python3 infra.py >/dev/null
 tmp=$(mktemp -d)
