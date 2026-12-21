@@ -32,6 +32,8 @@ async function verify(ctx,{clock,lease,identity,send,report},fixture){
   demand(response.status===expected && /^application\/json\b/i.test(response.headers.get('content-type')||''));
   const result=await response.json();
   demand(result.acceptingBookings===false);
+  const keys=expected===200?(body?"acceptingBookings,appointmentId,synthetic":"acceptingBookings,appointments,synthetic"):"acceptingBookings,error";
+  demand(Object.keys(result).sort().join(",")===keys);
   if(expected===200){
    demand(result.synthetic===true);
    if(body)demand(/^[a-f0-9]{64}$/.test(result.appointmentId));

@@ -72,6 +72,12 @@ class Watch:
     def check(self, sample):
         now = self.now()
         require(self.r['start'] <= now < self.r['end']-20000)
+        require(sample['session'] == self.r['session'])
+        # The independent observer must forward the owner's last actual signal.
+        # Refreshing telemetry must never extend stale owner consent.
+        require(type(sample['ownerAtMs']) is int and
+                self.r['start'] <= sample['ownerAtMs'] <= now and
+                now-sample['ownerAtMs'] < 30000)
         require(sample['executionUid'] == self.r['executionUid'] and sample['continue'] is True)
         require(type(sample['observedMs']) is int and 0 <= now-sample['observedMs'] < 10000)
         require(sample['alertDeliveryVerified'] is True and sample['inventoryMatched'] is True)
@@ -88,10 +94,15 @@ class Watch:
                 tick = self.now()
                 self.inventory()
                 x = self.status()
-                if x.get('completionTime'):
-                    return x.get('succeededCount') == 1
                 require(x['taskCount'] == 1 and not x.get('retriedCount'))
-                self.check(observe())
+                if x.get('completionTime'):
+                    require(self.generation != '0' and not x.get('runningCount') and
+                            not x.get('failedCount') and not x.get('cancelledCount') and
+                            self.r['start'] <= self.now() < self.r['end'])
+                    self.check(observe())
+                    return x.get('succeededCount') == 1
+                sample = observe()
+                self.check(sample)
                 require(0 <= self.now()-tick < 5000)
                 self.publish('running')
                 self.sleep(max(0, (tick+5000-self.now())/1000))
@@ -131,10 +142,16 @@ class Watch:
             if op.get('done'):
                 break
             self.sleep(2)
-            op = self.call('GET',RUN+op['name'])
+            operation = op['name']
+            op = self.call('GET',RUN+operation)
+            require(op['name'] == operation)
         require(op.get('done') and not op.get('error'))
         self.call('DELETE',SECRET+self.secret,params={'etag':secret['etag']})
         self.call('DELETE',lease,params={'ifGenerationMatch':self.generation})
+
+        for url in [RUN+self.job, SECRET+self.secret, lease]:
+            reply = self.client.request('GET', url, timeout=2, allow_redirects=False)
+            require(reply.status_code == 404)
 
     def supervise_and_retire(self, observe):
         try:

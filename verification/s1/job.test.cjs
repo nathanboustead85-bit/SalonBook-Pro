@@ -49,3 +49,8 @@ test('no retries or false passes on unavailable endpoint or nonempty fixture',as
   await a.rejects(verify(ctx,io,fixture));a.equal(n,1);
  }
 });
+test('unexpected response data stops the sequence without recording it',async()=>{
+ const io=fake();
+ io.send=async()=>Response.json({synthetic:true,acceptingBookings:false,appointments:[],extra:'unexpected'});
+ await a.rejects(verify(ctx,io,fixture));a.deepEqual(io.events,[]);
+});

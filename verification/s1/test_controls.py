@@ -20,11 +20,12 @@ class Controls(TestCase):
                        jobUid='job',executionUid='exec',secretEtag='pinned',deploymentApproved=True,cleanupApproved=True)
         self.w = Watch(receipt,self,temp.name,lambda:self.now,self.sleep)
         self.calls=[]
+        self.deleted=set()
         self.live=True
         self.lease={}
         self.match=True
         self.broken=False
-        self.sample={'executionUid':'exec','observedMs':NOW,'continue':True,'alertDeliveryVerified':True,
+        self.sample={'session':SID,'ownerAtMs':NOW,'executionUid':'exec','observedMs':NOW,'continue':True,'alertDeliveryVerified':True,
                      'inventoryMatched':True,'billing':dict(scope=P,currency='GBP',postedPence=0,
                      unpostedUpperPence=0,nextActionUpperPence=18,cleanupUpperPence=100,
                      reviewedThroughPence=0,reviewReferences=[],telemetryVerified=True,
@@ -36,7 +37,10 @@ class Controls(TestCase):
     def request(self,method,url,**kw):
         self.calls.append((method,url))
         self.assertFalse(kw['allow_redirects'])
+        if method=='GET' and url in self.deleted:
+            return SimpleNamespace(status_code=404)
         if method=='DELETE':
+            self.deleted.add(url)
             self.assertTrue(kw['params'].get('etag') or kw['params'].get('ifGenerationMatch'))
             data={'name':ROOT+'/operations/retire','done':True}
         elif url.endswith(':cancel'):
@@ -69,6 +73,35 @@ class Controls(TestCase):
         self.assertEqual(sum(m=='DELETE' for m,_ in self.calls),3)
         with self.assertRaises(FileExistsError):
             self.w.supervise(observe)
+
+    def test_phone_lost_with_healthy_telemetry(self):
+        def observe():
+            return dict(self.sample,observedMs=self.now)
+        with self.assertRaises(ValueError):
+            self.w.supervise_and_retire(observe)
+        self.assertEqual(self.lease["at"]-NOW,30000)
+        self.assertEqual(self.now-NOW,31000)  # includes drain observation
+        self.assertFalse(self.live)
+        self.assertEqual(len(self.deleted),3)
+
+    def test_session_mixup_or_future_owner_signal(self):
+        for changes in [dict(session='000000000000'),dict(ownerAtMs=NOW+1)]:
+            with self.assertRaises(ValueError):
+                self.w.check(dict(self.sample,**changes))
+
+    def test_success_without_a_lease_never_counts(self):
+        self.live=False
+        with self.assertRaises(ValueError):
+            self.w.supervise(lambda:self.sample)
+
+    def test_lost_consent_on_completion(self):
+        def observe():
+            consent=self.live
+            self.live=False
+            return dict(self.sample,**{'continue':consent})
+        with self.assertRaises(ValueError):
+            self.w.supervise(observe)
+        self.assertEqual(self.lease['state'],'stopped')
 
     def test_stale_fails_and_cancels(self):
         self.sample['observedMs']-=10001
