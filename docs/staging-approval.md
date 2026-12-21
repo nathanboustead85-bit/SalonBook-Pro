@@ -25,24 +25,11 @@ Generic cloud alert delivery and cancellation safeguards apply to this chargeabl
 
 **Owner response recorded** — [R1 adopted](owner-verification.md#r1-governance-review--21-december-2026), no known external requirement. No repeat governance response needed.
 
-**Next authenticated step · six default-context decisions only.** Open [Cloud Shell](https://shell.cloud.google.com/) on Samsung. Use landscape, paste once, and leave the tab open for up to several minutes. Cancel any API enablement, permission change or billing prompt. Return only the short S1 summary. No screenshots or raw output. No direct requests to Firestore, DEV, production or customer records.
-
-```bash
-(
-set -eu
-f=$(mktemp)
-trap 'rm -f "$f"' EXIT
-curl -fsSL https://raw.githubusercontent.com/nathanboustead85-bit/SalonBook-Pro/42721fa95d8567077a21a39dafc3d679355dd3ba/verification/s1/policy_check.py -o "$f"
-echo "d3dc231fabbb20810222dfe9444cff4a3bc3e5295009e82cb0e459fe8c55e05b  $f" | sha256sum -c -
-python3 -I "$f" --default-tail
-)
-```
-
-[Focused check](../verification/s1/policy_check.py) requests only the six project-policy evaluations left unresolved at 12:07 UTC, with the default database as condition context. A further quota error stops evaluation. Do not request a quota increase. No direct database target or successful contextual check is repeated. The previous run had no policy fingerprint in its output. Keep outcomes separately dated and verify policy stability before any release.
+**Project policy checks complete.** Owner results at 12:07:52 and 12:13:25 UTC covered 18 synthetic and 15 default cases across two runs. All matched the expected project-level outcomes. No repeat Cloud Shell command or quota increase. [Evidence and limitations](launch-progress.md#verification-log-and-next-work).
 
 Google documents [conditional project bindings for named Firestore databases](https://firebase.google.com/docs/firestore/manage-databases#manage_access_permissions). The [Firestore v1 database API](https://cloud.google.com/firestore/docs/reference/rest/v1/projects.databases) has no database testIamPermissions method. Do not retry the rejected target format or use document reads to fill that gap. Assess the complete applicable policy chain, actual database attributes, resource support, role contents, membership and independent denial evidence. A contextual match alone does not meet the effective isolation requirement.
 
-In the same reply, indicate whether an existing approved Google-hosted operator environment with a dedicated attached service account and independent feeds is available (yes, no, unknown). Do not set one up. If an actual qualifying billing notification has arrived since the last check, supply only its type, threshold and approximate UTC date. No new mailbox search or expenditure required.
+The remaining owner input is whether an existing approved Google-hosted operator environment with a dedicated attached service account and independent feeds is available (yes, no, unknown). Do not set one up. If an actual qualifying billing notification has arrived since the last check, supply only its type, threshold and approximate UTC date. No new mailbox search or expenditure required.
 
 **Consolidated private evidence list.** For existing records below supply only an opaque reference and outcome if available. Missing records can be marked unknown together. Never post private evidence to public GitHub or change permissions to collect it.
 

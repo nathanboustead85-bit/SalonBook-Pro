@@ -81,6 +81,15 @@ The owner reported four Android activities during 15–17 December. DEV 11.13 do
 - [ ] **Owner · all gates** · [Review S1 and provide the short billing and operator summary](staging-approval.md#owner-decision-in-one-place). No installation or change now. Use [one Samsung session](staging-approval.md#one-samsung-session) only after clearance.
 
 ## Verification log and next work
+
+**21 December 2026 · 12:13:25 UTC · owner Cloud Shell result** at [42721fa](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/42721fa95d8567077a21a39dafc3d679355dd3ba). Checksum OK. The final six default-context cases all returned expected denials. Booking Writer delete and Auth Verifier get, list, create, update and delete complete the 15 default cases. Zero collective, public or unclassified member occurrences reported. The displayed policy fingerprint matched the 11:38:53 snapshot using the same digest method. The 12:07:52 run checked within-run stability but did not display a fingerprint. The two observations cannot prove uninterrupted stability.
+
+| Project IAM model with Firestore attributes | Calendar | Writer | Verifier | Total matched |
+|---|---:|---:|---:|---:|
+| Synthetic | 6 | 6 | 6 | 18/18 |
+| Default | 5 | 5 | 5 | 15/15 |
+
+All 33 contextual cases are now accounted for across the two runs. Exclude the six earlier unscoped matches. No direct database decision, real workload outcome or closure is implied. No more contextual retries. [S1 holds](staging-approval.md#samsung-actions-now) remain, including confirmed controller hosting and notification delivery.
 **[42721fa workflow](https://github.com/nathanboustead85-bit/SalonBook-Pro/actions/runs/50797645753)** passed 43 Python and nine Node checks. The published script hash matched. Tests verified the six exact outstanding cases and stopping at quota.
 
 **21 December 2026 · 12:07:52 UTC · owner Cloud Shell evidence** at [2c52068](https://github.com/nathanboustead85-bit/SalonBook-Pro/commit/2c52068b0e4a120ae24a3085a2cb4df69b8ca61a). Checksum OK. Direct database evaluation returned INVALID_ARGUMENT once per target, then skipped 17 synthetic and 14 default. No direct decision obtained. Project-level IAM with database context matched 18/18 synthetic and 9/15 default. In the fixed order the writer delete check hit quota and all five verifier checks were skipped. No mismatch reported. Do not sum these figures with the earlier unscoped six. [Targeted remaining cases](staging-approval.md#samsung-actions-now). No release or access changes.
