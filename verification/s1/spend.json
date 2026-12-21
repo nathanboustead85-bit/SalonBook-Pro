@@ -1,0 +1,12 @@
+{
+  "scope": "boustio-staging",
+  "currency": "GBP",
+  "billingAsOfUTC": null,
+  "postedPence": null,
+  "unpostedUpperPence": null,
+  "nextActionUpperPence": null,
+  "cleanupUpperPence": null,
+  "reviewedThroughPence": 0,
+  "reviewReferences": [],
+  "telemetryVerified": false
+}
